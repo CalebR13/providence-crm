@@ -2,17 +2,25 @@
 
 use App\Http\Controllers\ChurchController;
 use App\Http\Controllers\ChurchVisitController;
+use App\Http\Controllers\DataQualityController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\ImportController;
 use App\Http\Controllers\PersonController;
 use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\RecruitingCentralController;
 use App\Http\Controllers\RecruitingActivityController;
+use App\Http\Controllers\SearchController;
 use Illuminate\Support\Facades\Route;
 
 Route::redirect('/', '/dashboard');
 
 Route::middleware('auth')->group(function () {
     Route::get('/dashboard', DashboardController::class)->name('dashboard');
+    Route::get('/search', [SearchController::class, 'index'])->name('search.index');
+    Route::get('/search/suggestions', [SearchController::class, 'suggestions'])->name('search.suggestions');
+    Route::get('/recruiting', RecruitingCentralController::class)->name('recruiting.index');
+    Route::get('/admin/data-quality', [DataQualityController::class, 'index'])->name('admin.data-quality.index');
+    Route::get('/admin/data-quality/{category}', [DataQualityController::class, 'show'])->name('admin.data-quality.show');
     Route::get('/import', [ImportController::class, 'index'])->name('import.index');
     Route::post('/import/preview', [ImportController::class, 'preview'])->name('import.preview');
     Route::post('/import/process', [ImportController::class, 'process'])->name('import.process');

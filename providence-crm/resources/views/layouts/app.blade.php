@@ -15,12 +15,123 @@
         @vite(['resources/css/app.css', 'resources/js/app.js'])
     </head>
     <body class="bg-slate-950 font-sans text-slate-100 antialiased">
-        <div class="min-h-screen bg-[radial-gradient(circle_at_top,_rgba(56,189,248,0.14),_transparent_32%),linear-gradient(180deg,_#020617_0%,_#111827_48%,_#f8fafc_48%,_#f8fafc_100%)]">
+        <div class="min-h-screen bg-[radial-gradient(circle_at_top,_rgba(56,189,248,0.14),_transparent_32%),linear-gradient(180deg,_#020617_0%,_#111827_48%,_#f8fafc_48%,_#f8fafc_100%)] lg:pl-72">
             @include('layouts.navigation')
+
+            <div class="sticky top-0 z-40 hidden border-b border-white/10 bg-slate-950/70 backdrop-blur-xl lg:block">
+                <div class="mx-auto flex max-w-[1600px] items-center justify-between gap-6 px-6 py-4 xl:px-8">
+                    <div class="w-48"></div>
+
+                    <div class="min-w-0 flex-1">
+                        <div
+                            x-data="globalSearch('{{ route('search.suggestions') }}', '{{ route('search.index') }}')"
+                            @click.outside="close()"
+                            class="relative mx-auto max-w-4xl"
+                        >
+                            <form @submit.prevent="submit()" class="relative">
+                                <span class="pointer-events-none absolute inset-y-0 left-5 flex items-center text-slate-400">
+                                    <svg class="h-5 w-5" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="m21 21-4.35-4.35m1.85-5.15a7 7 0 1 1-14 0 7 7 0 0 1 14 0Z" />
+                                    </svg>
+                                </span>
+                                <input
+                                    x-model="query"
+                                    @focus="if (query.trim().length >= 2) open = true"
+                                    @keydown.arrow-down.prevent="moveNext()"
+                                    @keydown.arrow-up.prevent="movePrevious()"
+                                    @keydown.enter.prevent="submit()"
+                                    @keydown.escape.prevent="close()"
+                                    type="search"
+                                    placeholder="Search people and churches"
+                                    class="h-14 w-full rounded-full border border-sky-500/60 bg-slate-950/85 pl-14 pr-14 text-base text-slate-100 shadow-lg shadow-slate-950/20 placeholder:text-slate-400 focus:border-sky-400 focus:outline-none focus:ring-2 focus:ring-sky-500/40"
+                                >
+                                <button
+                                    x-show="query"
+                                    x-transition.opacity
+                                    type="button"
+                                    @click="query = ''; results = []; activeIndex = -1; close()"
+                                    class="absolute inset-y-0 right-5 flex items-center text-slate-400 hover:text-white"
+                                >
+                                    <svg class="h-5 w-5" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M6 18 18 6M6 6l12 12" />
+                                    </svg>
+                                </button>
+                            </form>
+
+                            <div
+                                x-show="open"
+                                x-transition.opacity
+                                class="absolute left-0 right-0 top-full mt-3 overflow-hidden rounded-3xl border border-white/10 bg-slate-900/95 shadow-2xl shadow-slate-950/40 backdrop-blur"
+                                style="display: none;"
+                            >
+                                <div class="border-b border-white/10 px-5 py-4 text-sm font-semibold text-slate-200">
+                                    All search results
+                                </div>
+
+                                <template x-if="loading">
+                                    <div class="px-5 py-4 text-sm text-slate-400">Searching...</div>
+                                </template>
+
+                                <template x-if="!loading && results.length === 0">
+                                    <div class="px-5 py-4 text-sm text-slate-400">No results found.</div>
+                                </template>
+
+                                <div x-show="!loading && results.length > 0" class="max-h-[28rem] overflow-y-auto">
+                                    <template x-for="(result, index) in results" :key="`${result.type}-${result.id}`">
+                                        <a
+                                            :href="result.url"
+                                            class="flex items-start gap-4 border-b border-white/5 px-5 py-4 transition last:border-b-0"
+                                            :class="activeIndex === index ? 'bg-white/10' : 'hover:bg-white/5'"
+                                            @mouseenter="activeIndex = index"
+                                        >
+                                            <div class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-sky-500/15 text-xs font-bold text-sky-200" x-text="result.icon"></div>
+                                            <div class="min-w-0 flex-1">
+                                                <div class="flex items-center gap-3">
+                                                    <p class="truncate text-base font-semibold text-white" x-html="result.title_html"></p>
+                                                    <span class="rounded-full bg-white/10 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-[0.16em] text-slate-300" x-text="result.badge"></span>
+                                                </div>
+                                                <p class="mt-1 truncate text-sm text-slate-400" x-html="result.subtitle_html"></p>
+                                                <p class="mt-1 text-[11px] font-medium uppercase tracking-[0.16em] text-sky-300" x-text="result.match_context"></p>
+                                            </div>
+                                        </a>
+                                    </template>
+                                </div>
+
+                                <div class="border-t border-white/10 px-5 py-3 text-right">
+                                    <button @click="submit()" type="button" class="text-sm font-semibold text-sky-300 hover:text-white">See all results</button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="flex w-48 justify-end">
+                        <x-dropdown align="right" width="48">
+                            <x-slot name="trigger">
+                                <button class="inline-flex items-center rounded-full border border-white/10 bg-white/5 px-4 py-2 text-sm font-medium leading-4 text-slate-200 transition hover:bg-white/10 hover:text-white focus:outline-none">
+                                    <div>{{ Auth::user()->name }}</div>
+                                    <div class="ms-1">
+                                        <svg class="h-4 w-4 fill-current" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20">
+                                            <path fill-rule="evenodd" d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" clip-rule="evenodd" />
+                                        </svg>
+                                    </div>
+                                </button>
+                            </x-slot>
+
+                            <x-slot name="content">
+                                <x-dropdown-link :href="route('profile.edit')">{{ __('Profile') }}</x-dropdown-link>
+                                <form method="POST" action="{{ route('logout') }}">
+                                    @csrf
+                                    <x-dropdown-link :href="route('logout')" onclick="event.preventDefault(); this.closest('form').submit();">{{ __('Log Out') }}</x-dropdown-link>
+                                </form>
+                            </x-slot>
+                        </x-dropdown>
+                    </div>
+                </div>
+            </div>
 
             @isset($header)
                 <header class="border-b border-white/10 bg-slate-950/40 backdrop-blur">
-                    <div class="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
+                    <div class="mx-auto max-w-[1600px] px-4 py-6 sm:px-6 lg:px-8 xl:px-10">
                         {{ $header }}
                     </div>
                 </header>

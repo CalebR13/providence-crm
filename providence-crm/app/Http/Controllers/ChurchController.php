@@ -73,7 +73,6 @@ class ChurchController extends Controller
         return $request->validate([
             'name' => ['required', 'string', 'max:255'],
             'pastor' => ['nullable', 'string', 'max:255'],
-            'denomination' => ['nullable', 'string', 'max:255'],
             'city' => ['nullable', 'string', 'max:255'],
             'state' => ['nullable', 'string', 'size:2'],
             'phone' => ['nullable', 'string', 'max:50'],

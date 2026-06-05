@@ -4,17 +4,18 @@ namespace App\Http\Controllers;
 
 use App\Models\Church;
 use App\Models\Person;
-use App\Models\RecruitingActivity;
 use Illuminate\View\View;
 
 class DashboardController extends Controller
 {
     public function __invoke(): View
     {
+        $recruitingPeople = Person::query()->whereNotNull('recruiting_status');
+
         $pipeline = collect(Person::RECRUITING_STATUSES)
             ->map(fn (string $status) => [
                 'status' => $status,
-                'count' => Person::query()
+                'count' => (clone $recruitingPeople)
                     ->where('recruiting_status', $status)
                     ->count(),
             ]);
@@ -22,14 +23,13 @@ class DashboardController extends Controller
         return view('dashboard', [
             'stats' => [
                 'churches' => Church::count(),
-                'people' => Person::count(),
-                'prospects' => Person::where('relationship_status', 'prospect')->count(),
-                'activities' => RecruitingActivity::count(),
+                'people' => (clone $recruitingPeople)->count(),
+                'prospects' => (clone $recruitingPeople)->where('relationship_status', 'prospect')->count(),
             ],
             'pipeline' => $pipeline,
-            'recentPeople' => Person::with(['church', 'personRoles'])->latest()->take(5)->get(),
-            'upcomingActivities' => RecruitingActivity::with('church')
-                ->orderBy('date')
+            'recentPeople' => (clone $recruitingPeople)
+                ->with(['church', 'personRoles'])
+                ->latest()
                 ->take(5)
                 ->get(),
         ]);

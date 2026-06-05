@@ -20,20 +20,16 @@
                 <p class="mt-3 text-4xl font-semibold text-slate-950">{{ $stats['churches'] }}</p>
             </div>
             <div class="crm-panel p-6">
-                <p class="crm-muted">People</p>
+                <p class="crm-muted">Recruiting People</p>
                 <p class="mt-3 text-4xl font-semibold text-slate-950">{{ $stats['people'] }}</p>
             </div>
             <div class="crm-panel p-6">
                 <p class="crm-muted">Prospects</p>
                 <p class="mt-3 text-4xl font-semibold text-slate-950">{{ $stats['prospects'] }}</p>
             </div>
-            <div class="crm-panel p-6">
-                <p class="crm-muted">Activities</p>
-                <p class="mt-3 text-4xl font-semibold text-slate-950">{{ $stats['activities'] }}</p>
-            </div>
         </div>
 
-        <div class="grid gap-8 xl:grid-cols-[1.4fr_1fr]">
+        <div>
             <section class="crm-panel p-6 sm:p-8">
                 <div class="flex items-center justify-between">
                     <div>
@@ -50,32 +46,6 @@
                             <p class="mt-3 text-4xl font-semibold">{{ $stage['count'] }}</p>
                         </div>
                     @endforeach
-                </div>
-            </section>
-
-            <section class="crm-panel p-6 sm:p-8">
-                <div class="flex items-center justify-between">
-                    <div>
-                        <p class="text-sm font-semibold uppercase tracking-[0.2em] text-sky-600">Upcoming</p>
-                        <h3 class="mt-2 text-2xl font-semibold text-slate-950">Recruiting activities</h3>
-                    </div>
-                    <a href="{{ route('recruiting-activities.index') }}" class="text-sm font-semibold text-sky-700">View all</a>
-                </div>
-
-                <div class="mt-6 space-y-4">
-                    @forelse ($upcomingActivities as $activity)
-                        <div class="rounded-2xl border border-slate-200 px-4 py-4">
-                            <div class="flex items-start justify-between gap-4">
-                                <div>
-                                    <p class="font-semibold text-slate-950">{{ $activity->name }}</p>
-                                    <p class="mt-1 text-sm text-slate-500">{{ $activity->type }} · {{ $activity->date->format('M j, Y') }}</p>
-                                </div>
-                                <span class="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-600">{{ $activity->church?->name ?? 'No church linked' }}</span>
-                            </div>
-                        </div>
-                    @empty
-                        <p class="crm-muted">No recruiting activities recorded yet.</p>
-                    @endforelse
                 </div>
             </section>
         </div>

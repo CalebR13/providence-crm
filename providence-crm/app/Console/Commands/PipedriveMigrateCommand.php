@@ -124,7 +124,6 @@ class PipedriveMigrateCommand extends Command
                 return [
                     'name' => $this->stringValue($organization['name'] ?? null) ?? 'Unnamed Organization',
                     'pastor' => $this->stringValue($this->resolveFieldValue($organization, $fieldMap, ['Pastor'])),
-                    'denomination' => $this->stringValue($this->resolveFieldValue($organization, $fieldMap, ['Denomination'])),
                     'city' => $this->stringValue($this->resolveFieldValue($organization, $fieldMap, ['City'])) ?? $this->stringValue($organization['address_locality'] ?? null),
                     'state' => $this->truncate($this->stringValue($this->resolveFieldValue($organization, $fieldMap, ['State'])) ?? $this->stringValue($organization['address_admin_area_level_1'] ?? null), 2),
                     'phone' => $this->extractContactValue($organization['phone'] ?? null),
@@ -141,7 +140,7 @@ class PipedriveMigrateCommand extends Command
             })->all();
 
             if (! $this->isDryRun()) {
-                Church::upsert($payload, ['pipedrive_id'], ['name', 'pastor', 'denomination', 'city', 'state', 'phone', 'email', 'website', 'nationality', 'christian_school', 'po_box', 'notes', 'updated_at']);
+                Church::upsert($payload, ['pipedrive_id'], ['name', 'pastor', 'city', 'state', 'phone', 'email', 'website', 'nationality', 'christian_school', 'po_box', 'notes', 'updated_at']);
             }
 
             $this->line("Organizations page {$page}: ".count($payload).' mapped');

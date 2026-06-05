@@ -27,7 +27,6 @@ class DatabaseSeeder extends Seeder
             [
                 'name' => 'Grace Fellowship Church',
                 'pastor' => 'Rev. Mark Ellison',
-                'denomination' => 'Non-Denominational',
                 'city' => 'Nashville',
                 'state' => 'TN',
                 'phone' => '(615) 555-0141',
@@ -38,7 +37,6 @@ class DatabaseSeeder extends Seeder
             [
                 'name' => 'Providence Baptist Church',
                 'pastor' => 'Dr. James Carter',
-                'denomination' => 'Baptist',
                 'city' => 'Birmingham',
                 'state' => 'AL',
                 'phone' => '(205) 555-0127',
@@ -49,7 +47,6 @@ class DatabaseSeeder extends Seeder
             [
                 'name' => 'Redeemer Community Church',
                 'pastor' => 'Pastor Alicia Monroe',
-                'denomination' => 'Presbyterian',
                 'city' => 'Chattanooga',
                 'state' => 'TN',
                 'phone' => '(423) 555-0193',

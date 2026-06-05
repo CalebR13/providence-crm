@@ -13,7 +13,6 @@ class Church extends Model
     protected $fillable = [
         'name',
         'pastor',
-        'denomination',
         'city',
         'state',
         'phone',

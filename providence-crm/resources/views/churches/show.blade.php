@@ -3,7 +3,7 @@
         <div class="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
             <div>
                 <h2 class="text-3xl font-semibold text-white">{{ $church->name }}</h2>
-                <p class="mt-2 text-sm text-slate-300">{{ $church->denomination ?: 'Denomination not set' }}</p>
+                <p class="mt-2 text-sm text-slate-300">{{ collect([$church->city, $church->state])->filter()->join(', ') ?: 'Baptist church record' }}</p>
             </div>
             <div class="flex gap-3">
                 <a href="{{ route('churches.edit', $church) }}" class="crm-button-secondary bg-white/10 text-white hover:bg-white/15">Edit</a>

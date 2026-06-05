@@ -14,12 +14,6 @@
     </div>
 
     <div>
-        <x-input-label for="denomination" :value="'Denomination'" />
-        <input id="denomination" name="denomination" type="text" value="{{ old('denomination', $church->denomination) }}" class="crm-input">
-        <x-input-error :messages="$errors->get('denomination')" class="mt-2" />
-    </div>
-
-    <div>
         <x-input-label for="phone" :value="'Phone'" />
         <input id="phone" name="phone" type="text" value="{{ old('phone', $church->phone) }}" class="crm-input">
         <x-input-error :messages="$errors->get('phone')" class="mt-2" />
