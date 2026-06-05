@@ -55,6 +55,33 @@ class Person extends Model
         'declined',
     ];
 
+    public const ORIGINS = [
+        'mens_tour',
+        'ladies_tour',
+        'youth_conference',
+        'kyte_river',
+        'other_nw_events',
+        'website',
+        'phone_inquiry',
+        'email_inquiry',
+        'referral',
+        'other',
+    ];
+
+    public const MAJORS_OF_INTEREST = [
+        'Pastoral Theology',
+        'Pastoral Assistant',
+        'Missions',
+        'Evangelism',
+        'Church Music Education',
+        'Elementary Education',
+        'Secondary Education',
+        'Graphic Design',
+        'Secretarial',
+        'General Studies',
+        'One Year Bible Certificate',
+    ];
+
     protected $fillable = [
         'first_name',
         'last_name',
@@ -73,13 +100,19 @@ class Person extends Model
         'location',
         'relationship_status',
         'completion_status',
+        'origin',
         'lead_type',
         'mailing_list',
+        'interested_in_visiting',
+        'interested_in_applying',
         'unsubscribe',
         'supporter',
         'bio',
         'potential_camps',
+        'majors_of_interest',
+        'card_photo_url',
         'lead_source',
+        'submitted_by',
         'pipedrive_id',
         'nationality',
         'notes',
@@ -93,9 +126,12 @@ class Person extends Model
             'birthday' => 'date',
             'mailing_list' => 'boolean',
             'campus_visit' => 'boolean',
+            'interested_in_visiting' => 'boolean',
+            'interested_in_applying' => 'boolean',
             'unsubscribe' => 'array',
             'supporter' => 'array',
             'potential_camps' => 'array',
+            'majors_of_interest' => 'array',
         ];
     }
 

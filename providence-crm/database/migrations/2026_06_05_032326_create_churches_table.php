@@ -25,6 +25,9 @@ return new class extends Migration
             $table->string('christian_school')->nullable();
             $table->string('po_box')->nullable();
             $table->unsignedBigInteger('pipedrive_id')->nullable()->unique();
+            $table->unsignedTinyInteger('latest_soul_winning_rating')->nullable();
+            $table->unsignedTinyInteger('latest_recommend_returning')->nullable();
+            $table->unsignedInteger('total_visits')->default(0);
             $table->text('notes')->nullable();
             $table->timestamps();
         });

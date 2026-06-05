@@ -23,8 +23,20 @@ class Church extends Model
         'christian_school',
         'po_box',
         'pipedrive_id',
+        'latest_soul_winning_rating',
+        'latest_recommend_returning',
+        'total_visits',
         'notes',
     ];
+
+    protected function casts(): array
+    {
+        return [
+            'latest_soul_winning_rating' => 'integer',
+            'latest_recommend_returning' => 'integer',
+            'total_visits' => 'integer',
+        ];
+    }
 
     public function people(): HasMany
     {
@@ -34,5 +46,10 @@ class Church extends Model
     public function recruitingActivities(): HasMany
     {
         return $this->hasMany(RecruitingActivity::class);
+    }
+
+    public function churchVisits(): HasMany
+    {
+        return $this->hasMany(ChurchVisit::class);
     }
 }

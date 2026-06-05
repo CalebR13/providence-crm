@@ -21,6 +21,9 @@
                     <x-nav-link :href="route('recruiting-activities.index')" :active="request()->routeIs('recruiting-activities.*')" class="border-sky-400 text-slate-100 hover:text-sky-200 focus:border-sky-400 focus:text-sky-200">
                         {{ __('Activities') }}
                     </x-nav-link>
+                    <x-nav-link :href="route('import.index')" :active="request()->routeIs('import.*')" class="border-sky-400 text-slate-100 hover:text-sky-200 focus:border-sky-400 focus:text-sky-200">
+                        {{ __('Import') }}
+                    </x-nav-link>
                 </div>
             </div>
 
@@ -81,6 +84,9 @@
             </x-responsive-nav-link>
             <x-responsive-nav-link :href="route('recruiting-activities.index')" :active="request()->routeIs('recruiting-activities.*')">
                 {{ __('Activities') }}
+            </x-responsive-nav-link>
+            <x-responsive-nav-link :href="route('import.index')" :active="request()->routeIs('import.*')">
+                {{ __('Import') }}
             </x-responsive-nav-link>
         </div>
 

@@ -101,10 +101,17 @@ class PersonController extends Controller
             'location' => ['nullable', 'string', 'max:255'],
             'relationship_status' => ['required', Rule::in(Person::RELATIONSHIP_STATUSES)],
             'completion_status' => ['nullable', Rule::in(Person::COMPLETION_STATUSES)],
+            'origin' => ['nullable', Rule::in(Person::ORIGINS)],
             'lead_type' => ['nullable', 'string', 'max:255'],
             'mailing_list' => ['nullable', 'boolean'],
             'campus_visit' => ['nullable', 'boolean'],
+            'interested_in_visiting' => ['nullable', 'boolean'],
+            'interested_in_applying' => ['nullable', 'boolean'],
+            'majors_of_interest' => ['nullable', 'array'],
+            'majors_of_interest.*' => ['required', Rule::in(Person::MAJORS_OF_INTEREST)],
+            'card_photo_url' => ['nullable', 'url', 'max:2048'],
             'lead_source' => ['nullable', 'string', 'max:255'],
+            'submitted_by' => ['nullable', 'string', 'max:255'],
             'nationality' => ['nullable', 'string', 'max:255'],
             'bio' => ['nullable', 'string'],
             'notes' => ['nullable', 'string'],
@@ -116,6 +123,8 @@ class PersonController extends Controller
 
         $validated['mailing_list'] = (bool) ($validated['mailing_list'] ?? false);
         $validated['campus_visit'] = (bool) ($validated['campus_visit'] ?? false);
+        $validated['interested_in_visiting'] = (bool) ($validated['interested_in_visiting'] ?? false);
+        $validated['interested_in_applying'] = (bool) ($validated['interested_in_applying'] ?? false);
 
         if (in_array($validated['relationship_status'], ['prospect', 'applicant', 'never_attended'], true)) {
             $validated['completion_status'] = null;
