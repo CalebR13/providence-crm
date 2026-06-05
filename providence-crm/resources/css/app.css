@@ -1,0 +1,31 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer components {
+    .crm-shell {
+        @apply mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8;
+    }
+
+    .crm-panel {
+        @apply rounded-3xl border border-slate-200 bg-white/95 shadow-xl shadow-slate-950/5 backdrop-blur;
+    }
+
+    .crm-muted {
+        @apply text-sm text-slate-500;
+    }
+
+    .crm-button-primary {
+        @apply inline-flex items-center rounded-full bg-slate-950 px-4 py-2 text-sm font-semibold text-white transition hover:bg-sky-600;
+    }
+
+    .crm-button-secondary {
+        @apply inline-flex items-center rounded-full border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 transition hover:border-slate-400 hover:text-slate-950;
+    }
+
+    .crm-input,
+    .crm-select,
+    .crm-textarea {
+        @apply mt-2 w-full rounded-2xl border-slate-300 bg-white px-4 py-3 text-sm text-slate-900 shadow-sm focus:border-sky-500 focus:ring-sky-500;
+    }
+}
