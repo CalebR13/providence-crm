@@ -34,8 +34,14 @@
         </div>
 
         <div class="flex items-center justify-end mt-4">
+            @if (Route::has('register'))
+                <a class="rounded-md text-sm text-slate-400 underline hover:text-white focus:outline-none focus:ring-2 focus:ring-sky-500 focus:ring-offset-2 focus:ring-offset-slate-900" href="{{ route('register') }}">
+                    {{ __('Register') }}
+                </a>
+            @endif
+
             @if (Route::has('password.request'))
-                <a class="rounded-md text-sm text-slate-400 underline hover:text-white focus:outline-none focus:ring-2 focus:ring-sky-500 focus:ring-offset-2 focus:ring-offset-slate-900" href="{{ route('password.request') }}">
+                <a class="ms-4 rounded-md text-sm text-slate-400 underline hover:text-white focus:outline-none focus:ring-2 focus:ring-sky-500 focus:ring-offset-2 focus:ring-offset-slate-900" href="{{ route('password.request') }}">
                     {{ __('Forgot your password?') }}
                 </a>
             @endif

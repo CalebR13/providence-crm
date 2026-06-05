@@ -43,10 +43,10 @@
                     <a href="{{ route('people.index') }}" class="text-sm font-semibold text-sky-700">View people</a>
                 </div>
 
-                <div class="mt-6 grid gap-4 md:grid-cols-5">
+                <div class="mt-6 grid gap-4 md:grid-cols-2 xl:grid-cols-4 2xl:grid-cols-8">
                     @foreach ($pipeline as $stage)
                         <div class="rounded-3xl bg-slate-950 px-5 py-6 text-white shadow-lg shadow-slate-950/10">
-                            <p class="text-sm text-slate-300">{{ $stage['status'] }}</p>
+                            <p class="text-sm text-slate-300">{{ str($stage['status'])->replace('_', ' ')->title() }}</p>
                             <p class="mt-3 text-4xl font-semibold">{{ $stage['count'] }}</p>
                         </div>
                     @endforeach

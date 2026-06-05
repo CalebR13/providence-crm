@@ -31,9 +31,11 @@ class PipedriveMigrateCommand extends Command
     protected array $leadTypeSummary = [
         'awareness' => 0,
         'engaged' => 0,
+        'committed' => 0,
         'applied' => 0,
         'accepted' => 0,
         'enrolled' => 0,
+        'not_interested' => 0,
         'declined' => 0,
     ];
 
@@ -404,10 +406,11 @@ class PipedriveMigrateCommand extends Command
         $mappedStatus = match ($normalizedLeadType) {
             'acoldlead', 'a', 'ffuturelead', 'futurelead', 'f' => 'awareness',
             'uinterestednoconnection', 'u', 'winterestedconnected', 'w' => 'engaged',
-            'ycommittedtoapply', 'y', 'yspcommittedspring', 'ysp', 'rapplicationreceived', 'r', 'rspapplicationreceivedspring', 'rsp' => 'applied',
+            'ycommittedtoapply', 'y', 'yspcommittedspring', 'ysp' => 'committed',
+            'rapplicationreceived', 'r', 'rspapplicationreceivedspring', 'rsp' => 'applied',
             'xaccepted', 'x', 'xspacceptedspring', 'xsp' => 'accepted',
             'rtreturningstudent', 'rt', 'rtspreturningspring', 'rtsp' => 'enrolled',
-            'ddeadlead', 'd' => 'declined',
+            'ddeadlead', 'd' => 'not_interested',
             default => null,
         };
 

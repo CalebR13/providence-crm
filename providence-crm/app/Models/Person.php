@@ -47,9 +47,11 @@ class Person extends Model
     public const RECRUITING_STATUSES = [
         'awareness',
         'engaged',
+        'committed',
         'applied',
         'accepted',
         'enrolled',
+        'not_interested',
         'declined',
     ];
 

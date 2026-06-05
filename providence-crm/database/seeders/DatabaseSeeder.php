@@ -84,7 +84,7 @@ class DatabaseSeeder extends Seeder
                 'location' => 'Hoover, AL',
                 'relationship_status' => 'applicant',
                 'notes' => 'Application nearly complete. Parent follow-up requested.',
-                'recruiting_status' => 'applied',
+                'recruiting_status' => 'committed',
             ],
             [
                 'first_name' => 'Mia',
@@ -121,7 +121,7 @@ class DatabaseSeeder extends Seeder
                 'location' => 'Birmingham, AL',
                 'relationship_status' => 'prospect',
                 'notes' => 'Declined after choosing a local option.',
-                'recruiting_status' => 'declined',
+                'recruiting_status' => 'not_interested',
             ],
             [
                 'first_name' => 'Noah',
