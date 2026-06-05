@@ -4,13 +4,22 @@ import Alpine from 'alpinejs';
 
 window.Alpine = Alpine;
 
-Alpine.data('globalSearch', (suggestionsUrl, resultsUrl) => ({
-    open: false,
+Alpine.store('shell', {
+    sidebarCollapsed: JSON.parse(window.localStorage.getItem('sidebarCollapsed') ?? 'false'),
+
+    toggleSidebar() {
+        this.sidebarCollapsed = !this.sidebarCollapsed;
+        window.localStorage.setItem('sidebarCollapsed', JSON.stringify(this.sidebarCollapsed));
+    },
+});
+
+const createGlobalSearch = (suggestionsUrl, resultsUrl) => ({
     query: '',
     results: [],
     activeIndex: -1,
     loading: false,
     debounceTimer: null,
+    resultsOpen: false,
 
     init() {
         this.$watch('query', (value) => {
@@ -19,13 +28,13 @@ Alpine.data('globalSearch', (suggestionsUrl, resultsUrl) => ({
             if (value.trim().length < 2) {
                 this.results = [];
                 this.activeIndex = -1;
-                this.open = false;
+                this.resultsOpen = false;
                 this.loading = false;
                 return;
             }
 
             this.loading = true;
-            this.open = true;
+            this.resultsOpen = true;
             this.debounceTimer = window.setTimeout(() => this.fetchResults(), 180);
         });
     },
@@ -48,7 +57,7 @@ Alpine.data('globalSearch', (suggestionsUrl, resultsUrl) => ({
             const payload = await response.json();
             this.results = payload.results ?? [];
             this.activeIndex = this.results.length > 0 ? 0 : -1;
-            this.open = true;
+            this.resultsOpen = true;
         } catch {
             this.results = [];
             this.activeIndex = -1;
@@ -88,7 +97,38 @@ Alpine.data('globalSearch', (suggestionsUrl, resultsUrl) => ({
     },
 
     close() {
-        this.open = false;
+        this.resultsOpen = false;
+    },
+});
+
+Alpine.data('globalSearch', createGlobalSearch);
+
+Alpine.data('mobileGlobalSearch', (suggestionsUrl, resultsUrl) => ({
+    ...createGlobalSearch(suggestionsUrl, resultsUrl),
+    sheetOpen: false,
+
+    openSheet() {
+        this.sheetOpen = true;
+        this.$nextTick(() => this.$refs.mobileSearchInput?.focus());
+    },
+
+    closeSheet() {
+        this.sheetOpen = false;
+        this.close();
+    },
+
+    submit() {
+        if (this.activeIndex >= 0 && this.results[this.activeIndex]) {
+            window.location.href = this.results[this.activeIndex].url;
+            return;
+        }
+
+        if (this.query.trim().length === 0) {
+            return;
+        }
+
+        const searchParams = new URLSearchParams({ q: this.query.trim() });
+        window.location.href = `${resultsUrl}?${searchParams.toString()}`;
     },
 }));
 

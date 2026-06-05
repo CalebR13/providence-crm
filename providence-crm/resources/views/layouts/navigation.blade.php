@@ -1,60 +1,123 @@
 <nav x-data="{ open: false }" class="relative z-50">
-    <aside class="fixed inset-y-0 left-0 hidden w-72 flex-col border-r border-white/10 bg-slate-950/95 px-5 py-6 backdrop-blur-xl lg:flex">
-        <div class="flex items-center">
-            <a href="{{ route('dashboard') }}">
-                <x-application-logo class="block h-10 w-auto" />
+    <aside
+        class="fixed inset-y-0 left-0 hidden flex-col border-r border-white/10 bg-slate-950/95 py-6 backdrop-blur-xl transition-[width,padding] duration-300 lg:flex"
+        :class="$store.shell.sidebarCollapsed ? 'w-24 px-3' : 'w-72 px-5'"
+    >
+        <div class="flex items-center justify-between" :class="$store.shell.sidebarCollapsed ? 'justify-center' : 'justify-between'">
+            <a href="{{ route('dashboard') }}" class="block overflow-hidden">
+                <div x-show="!$store.shell.sidebarCollapsed">
+                    <x-application-logo class="block h-10 w-auto" />
+                </div>
+                <div x-show="$store.shell.sidebarCollapsed" class="flex h-10 w-10 items-center justify-center rounded-2xl bg-gradient-to-br from-sky-400 via-cyan-300 to-emerald-300 text-sm font-bold text-slate-950 shadow-lg shadow-sky-500/20" style="display: none;">
+                    P
+                </div>
             </a>
+
+            <button
+                type="button"
+                @click="$store.shell.toggleSidebar()"
+                class="hidden h-10 w-10 items-center justify-center rounded-2xl border border-white/10 bg-white/5 text-slate-300 transition hover:bg-white/10 hover:text-white lg:inline-flex"
+                :class="$store.shell.sidebarCollapsed ? 'absolute -right-5 top-6' : ''"
+                :title="$store.shell.sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'"
+            >
+                <svg class="h-4 w-4" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" :class="$store.shell.sidebarCollapsed ? 'rotate-180' : ''">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="m15 19-7-7 7-7" />
+                </svg>
+            </button>
+        </div>
+
+        <div x-show="!$store.shell.sidebarCollapsed" class="mt-6 rounded-3xl border border-white/10 bg-white/[0.03] px-4 py-4" style="display: none;">
+            <p class="text-xs font-semibold uppercase tracking-[0.28em] text-slate-500">Workspace</p>
+            <p class="mt-3 text-sm leading-6 text-slate-300">Navigate recruiting work, CRM records, imports, and data cleanup from one place.</p>
         </div>
 
         <div class="mt-8">
-            <p class="px-3 text-xs font-semibold uppercase tracking-[0.3em] text-slate-500">Workspace</p>
+            <p x-show="!$store.shell.sidebarCollapsed" class="px-3 text-xs font-semibold uppercase tracking-[0.3em] text-slate-500" style="display: none;">Workspace</p>
             <div class="mt-3 space-y-1.5">
-                <a href="{{ route('dashboard') }}" class="{{ request()->routeIs('dashboard') ? 'bg-sky-500/15 text-white ring-1 ring-sky-400/30' : 'text-slate-300 hover:bg-white/5 hover:text-white' }} flex items-center gap-3 rounded-2xl px-3 py-3 text-sm font-medium transition">
-                    <span class="flex h-9 w-9 items-center justify-center rounded-xl bg-white/5 text-xs font-semibold">DB</span>
-                    <span>Dashboard</span>
+                <a href="{{ route('dashboard') }}" class="crm-sidebar-link {{ request()->routeIs('dashboard') ? 'crm-sidebar-link-active' : '' }}" :class="$store.shell.sidebarCollapsed ? 'justify-center px-0' : ''" :title="$store.shell.sidebarCollapsed ? 'Dashboard' : ''">
+                    <span class="crm-sidebar-icon">
+                        <svg class="h-4 w-4" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M3 13.5h6v7H3zm12-10h6v17h-6zM9 8h6v12H9z" />
+                        </svg>
+                    </span>
+                    <span x-show="!$store.shell.sidebarCollapsed" style="display: none;">Dashboard</span>
                 </a>
-                <a href="{{ route('recruiting.index') }}" class="{{ request()->routeIs('recruiting.*') ? 'bg-sky-500/15 text-white ring-1 ring-sky-400/30' : 'text-slate-300 hover:bg-white/5 hover:text-white' }} flex items-center gap-3 rounded-2xl px-3 py-3 text-sm font-medium transition">
-                    <span class="flex h-9 w-9 items-center justify-center rounded-xl bg-white/5 text-xs font-semibold">RC</span>
-                    <span>Recruiting Central</span>
+                <a href="{{ route('recruiting.index') }}" class="crm-sidebar-link {{ request()->routeIs('recruiting.*') ? 'crm-sidebar-link-active' : '' }}" :class="$store.shell.sidebarCollapsed ? 'justify-center px-0' : ''" :title="$store.shell.sidebarCollapsed ? 'Recruiting Central' : ''">
+                    <span class="crm-sidebar-icon">
+                        <svg class="h-4 w-4" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M4 19V5m0 14 4-4m-4 4-4-4m16 4V9m0 10 4-4m-4 4-4-4M9 9h6" />
+                        </svg>
+                    </span>
+                    <span x-show="!$store.shell.sidebarCollapsed" style="display: none;">Recruiting Central</span>
                 </a>
-                <a href="{{ route('people.index') }}" class="{{ request()->routeIs('people.*') ? 'bg-sky-500/15 text-white ring-1 ring-sky-400/30' : 'text-slate-300 hover:bg-white/5 hover:text-white' }} flex items-center gap-3 rounded-2xl px-3 py-3 text-sm font-medium transition">
-                    <span class="flex h-9 w-9 items-center justify-center rounded-xl bg-white/5 text-xs font-semibold">PE</span>
-                    <span>People</span>
+                <a href="{{ route('people.index') }}" class="crm-sidebar-link {{ request()->routeIs('people.*') ? 'crm-sidebar-link-active' : '' }}" :class="$store.shell.sidebarCollapsed ? 'justify-center px-0' : ''" :title="$store.shell.sidebarCollapsed ? 'People' : ''">
+                    <span class="crm-sidebar-icon">
+                        <svg class="h-4 w-4" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M15 19a6 6 0 0 0-12 0m15-9a3 3 0 1 1-6 0 3 3 0 0 1 6 0ZM9 10a4 4 0 1 1 0-8 4 4 0 0 1 0 8Zm11 9a5 5 0 0 0-5-5h-1" />
+                        </svg>
+                    </span>
+                    <span x-show="!$store.shell.sidebarCollapsed" style="display: none;">People</span>
                 </a>
-                <a href="{{ route('churches.index') }}" class="{{ request()->routeIs('churches.*') ? 'bg-sky-500/15 text-white ring-1 ring-sky-400/30' : 'text-slate-300 hover:bg-white/5 hover:text-white' }} flex items-center gap-3 rounded-2xl px-3 py-3 text-sm font-medium transition">
-                    <span class="flex h-9 w-9 items-center justify-center rounded-xl bg-white/5 text-xs font-semibold">CH</span>
-                    <span>Churches</span>
+                <a href="{{ route('churches.index') }}" class="crm-sidebar-link {{ request()->routeIs('churches.*') ? 'crm-sidebar-link-active' : '' }}" :class="$store.shell.sidebarCollapsed ? 'justify-center px-0' : ''" :title="$store.shell.sidebarCollapsed ? 'Churches' : ''">
+                    <span class="crm-sidebar-icon">
+                        <svg class="h-4 w-4" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M12 3 4 7v2h16V7l-8-4Zm-6 8h12v8H6zm3 0V8m6 3V8M4 19h16" />
+                        </svg>
+                    </span>
+                    <span x-show="!$store.shell.sidebarCollapsed" style="display: none;">Churches</span>
                 </a>
-                <a href="{{ route('recruiting-activities.index') }}" class="{{ request()->routeIs('recruiting-activities.*') ? 'bg-sky-500/15 text-white ring-1 ring-sky-400/30' : 'text-slate-300 hover:bg-white/5 hover:text-white' }} flex items-center gap-3 rounded-2xl px-3 py-3 text-sm font-medium transition">
-                    <span class="flex h-9 w-9 items-center justify-center rounded-xl bg-white/5 text-xs font-semibold">AC</span>
-                    <span>Activities</span>
+                <a href="{{ route('recruiting-activities.index') }}" class="crm-sidebar-link {{ request()->routeIs('recruiting-activities.*') ? 'crm-sidebar-link-active' : '' }}" :class="$store.shell.sidebarCollapsed ? 'justify-center px-0' : ''" :title="$store.shell.sidebarCollapsed ? 'Activities' : ''">
+                    <span class="crm-sidebar-icon">
+                        <svg class="h-4 w-4" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M8 7V3m8 4V3M4 11h16M6 5h12a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2Z" />
+                        </svg>
+                    </span>
+                    <span x-show="!$store.shell.sidebarCollapsed" style="display: none;">Activities</span>
                 </a>
             </div>
         </div>
 
         <div class="mt-8">
-            <p class="px-3 text-xs font-semibold uppercase tracking-[0.3em] text-slate-500">Admin</p>
+            <p x-show="!$store.shell.sidebarCollapsed" class="px-3 text-xs font-semibold uppercase tracking-[0.3em] text-slate-500" style="display: none;">Admin</p>
             <div class="mt-3 space-y-1.5">
-                <a href="{{ route('import.index') }}" class="{{ request()->routeIs('import.*') ? 'bg-sky-500/15 text-white ring-1 ring-sky-400/30' : 'text-slate-300 hover:bg-white/5 hover:text-white' }} flex items-center gap-3 rounded-2xl px-3 py-3 text-sm font-medium transition">
-                    <span class="flex h-9 w-9 items-center justify-center rounded-xl bg-white/5 text-xs font-semibold">IM</span>
-                    <span>Import</span>
+                <a href="{{ route('import.index') }}" class="crm-sidebar-link {{ request()->routeIs('import.*') ? 'crm-sidebar-link-active' : '' }}" :class="$store.shell.sidebarCollapsed ? 'justify-center px-0' : ''" :title="$store.shell.sidebarCollapsed ? 'Import' : ''">
+                    <span class="crm-sidebar-icon">
+                        <svg class="h-4 w-4" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M12 16V4m0 12 4-4m-4 4-4-4M4 18v1a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-1" />
+                        </svg>
+                    </span>
+                    <span x-show="!$store.shell.sidebarCollapsed" style="display: none;">Import</span>
                 </a>
-                <a href="{{ route('admin.data-quality.index') }}" class="{{ request()->routeIs('admin.data-quality.*') ? 'bg-sky-500/15 text-white ring-1 ring-sky-400/30' : 'text-slate-300 hover:bg-white/5 hover:text-white' }} flex items-center gap-3 rounded-2xl px-3 py-3 text-sm font-medium transition">
-                    <span class="flex h-9 w-9 items-center justify-center rounded-xl bg-white/5 text-xs font-semibold">DQ</span>
-                    <span>Data Quality</span>
+                <a href="{{ route('admin.data-quality.index') }}" class="crm-sidebar-link {{ request()->routeIs('admin.data-quality.*') ? 'crm-sidebar-link-active' : '' }}" :class="$store.shell.sidebarCollapsed ? 'justify-center px-0' : ''" :title="$store.shell.sidebarCollapsed ? 'Data Quality' : ''">
+                    <span class="crm-sidebar-icon">
+                        <svg class="h-4 w-4" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M9 17v-5m3 5V7m3 10v-3M5 21h14a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2Z" />
+                        </svg>
+                    </span>
+                    <span x-show="!$store.shell.sidebarCollapsed" style="display: none;">Data Quality</span>
                 </a>
             </div>
         </div>
 
-        <div class="mt-auto rounded-3xl border border-white/10 bg-white/5 p-4">
+        <div class="mt-auto rounded-3xl border border-white/10 bg-gradient-to-br from-white/[0.07] to-white/[0.02] p-4 shadow-2xl shadow-slate-950/20" :class="$store.shell.sidebarCollapsed ? 'px-2 py-3' : 'p-4'">
             <p class="text-xs font-semibold uppercase tracking-[0.25em] text-slate-500">Signed In</p>
-            <p class="mt-3 text-sm font-semibold text-white">{{ Auth::user()->name }}</p>
-            <p class="mt-1 text-sm text-slate-400">{{ Auth::user()->email }}</p>
-            <div class="mt-4 flex gap-2">
-                <a href="{{ route('profile.edit') }}" class="crm-button-secondary border-white/10 bg-white/5 px-3 py-2 text-white hover:bg-white/10">Profile</a>
+            <p x-show="!$store.shell.sidebarCollapsed" class="mt-3 text-sm font-semibold text-white" style="display: none;">{{ Auth::user()->name }}</p>
+            <p x-show="!$store.shell.sidebarCollapsed" class="mt-1 text-sm text-slate-400" style="display: none;">{{ Auth::user()->email }}</p>
+            <div class="mt-4 flex gap-2" :class="$store.shell.sidebarCollapsed ? 'flex-col' : 'flex-row'">
+                <a href="{{ route('profile.edit') }}" class="crm-button-secondary border-white/10 bg-white/5 px-3 py-2 text-white hover:bg-white/10" :class="$store.shell.sidebarCollapsed ? 'justify-center px-0' : ''" :title="$store.shell.sidebarCollapsed ? 'Profile' : ''">
+                    <span x-show="!$store.shell.sidebarCollapsed" style="display: none;">Profile</span>
+                    <svg x-show="$store.shell.sidebarCollapsed" class="h-4 w-4" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" style="display: none;">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M15.75 6.75a3.75 3.75 0 1 1-7.5 0 3.75 3.75 0 0 1 7.5 0ZM4.5 20.118a7.5 7.5 0 0 1 15 0A17.933 17.933 0 0 1 12 21.75a17.933 17.933 0 0 1-7.5-1.632Z" />
+                    </svg>
+                </a>
                 <form method="POST" action="{{ route('logout') }}">
                     @csrf
-                    <button type="submit" class="crm-button-secondary border-white/10 bg-white/5 px-3 py-2 text-white hover:bg-white/10">Log Out</button>
+                    <button type="submit" class="crm-button-secondary border-white/10 bg-white/5 px-3 py-2 text-white hover:bg-white/10" :class="$store.shell.sidebarCollapsed ? 'justify-center px-0 w-full' : ''" :title="$store.shell.sidebarCollapsed ? 'Log Out' : ''">
+                        <span x-show="!$store.shell.sidebarCollapsed" style="display: none;">Log Out</span>
+                        <svg x-show="$store.shell.sidebarCollapsed" class="h-4 w-4" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" style="display: none;">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M15.75 9V5.25A2.25 2.25 0 0 0 13.5 3h-6A2.25 2.25 0 0 0 5.25 5.25v13.5A2.25 2.25 0 0 0 7.5 21h6a2.25 2.25 0 0 0 2.25-2.25V15m-3 0 3-3m0 0 3 3m-3-3H9" />
+                        </svg>
+                    </button>
                 </form>
             </div>
         </div>
