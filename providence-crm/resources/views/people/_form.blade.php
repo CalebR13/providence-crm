@@ -1,193 +1,262 @@
 @csrf
 
-@php($selectedRoles = collect(old('roles', $person->roles ?? []))->all())
+@php
+    $selectedMajors = collect(old('majors_of_interest', $person->majors_of_interest ?? []))->values()->all();
+@endphp
 
-<div class="grid gap-6 md:grid-cols-2">
-    <div>
-        <x-input-label for="first_name" :value="'First name'" />
-        <input id="first_name" name="first_name" type="text" value="{{ old('first_name', $person->first_name) }}" class="crm-input" required>
-        <x-input-error :messages="$errors->get('first_name')" class="mt-2" />
-    </div>
-
-    <div>
-        <x-input-label for="last_name" :value="'Last name'" />
-        <input id="last_name" name="last_name" type="text" value="{{ old('last_name', $person->last_name) }}" class="crm-input" required>
-        <x-input-error :messages="$errors->get('last_name')" class="mt-2" />
-    </div>
-
-    <div>
-        <x-input-label for="title" :value="'Title'" />
-        <input id="title" name="title" type="text" value="{{ old('title', $person->title) }}" class="crm-input">
-        <x-input-error :messages="$errors->get('title')" class="mt-2" />
-    </div>
-
-    <div>
-        <x-input-label for="gender" :value="'Gender'" />
-        <input id="gender" name="gender" type="text" value="{{ old('gender', $person->gender) }}" class="crm-input">
-        <x-input-error :messages="$errors->get('gender')" class="mt-2" />
-    </div>
-
-    <div class="md:col-span-2">
-        <x-input-label :value="'Roles'" />
-        <div class="mt-3 grid gap-3 rounded-2xl border border-slate-200 p-4 sm:grid-cols-2 xl:grid-cols-3">
-            @foreach ($roles as $role)
-                <label class="flex items-center gap-3 text-sm text-slate-700">
-                    <input type="checkbox" name="roles[]" value="{{ $role }}" class="rounded border-slate-300 text-sky-600 focus:ring-sky-500" @checked(in_array($role, $selectedRoles, true))>
-                    <span>{{ $role }}</span>
-                </label>
-            @endforeach
+<div
+    x-data="personProfiles(@js((bool) old('has_providence_profile', $person->has_providence_profile)), @js(old('relationship_status', $person->relationship_status)))"
+    class="space-y-8"
+>
+    <section class="space-y-6">
+        <div class="flex items-start gap-4 rounded-3xl border border-slate-200 bg-slate-50 px-5 py-5">
+            <div @class([
+                'flex h-20 w-20 items-center justify-center rounded-full text-xl font-semibold text-white shadow-sm',
+                'bg-sky-600' => old('gender', $person->gender) === 'male',
+                'bg-pink-500' => old('gender', $person->gender) === 'female',
+                'bg-slate-500' => ! in_array(old('gender', $person->gender), ['male', 'female'], true),
+            ])>
+                {{ strtoupper(substr(old('first_name', $person->first_name ?: 'P'), 0, 1).substr(old('last_name', $person->last_name ?: ''), 0, 1)) }}
+            </div>
+            <div>
+                <p class="text-sm font-semibold uppercase tracking-[0.2em] text-sky-600">Personal Information</p>
+                <p class="mt-2 text-sm text-slate-600">Profile photo is a placeholder for now. Church relationships and contact details live here for every person.</p>
+            </div>
         </div>
-        <x-input-error :messages="$errors->get('roles')" class="mt-2" />
-        <x-input-error :messages="$errors->get('roles.*')" class="mt-2" />
-    </div>
 
-    <div>
-        <x-input-label for="relationship_status" :value="'Relationship status'" />
-        <select id="relationship_status" name="relationship_status" class="crm-select" required>
-            @foreach ($relationshipStatuses as $status)
-                <option value="{{ $status }}" @selected(old('relationship_status', $person->relationship_status) === $status)>{{ str($status)->replace('_', ' ')->title() }}</option>
-            @endforeach
-        </select>
-        <x-input-error :messages="$errors->get('relationship_status')" class="mt-2" />
-    </div>
+        <div class="grid gap-6 md:grid-cols-2 xl:grid-cols-4">
+            <div>
+                <x-input-label for="first_name" :value="'First name'" />
+                <input id="first_name" name="first_name" type="text" value="{{ old('first_name', $person->first_name) }}" class="crm-input" required>
+                <x-input-error :messages="$errors->get('first_name')" class="mt-2" />
+            </div>
 
-    <div>
-        <x-input-label for="completion_status" :value="'Completion status'" />
-        <select id="completion_status" name="completion_status" class="crm-select">
-            <option value="">No completion status</option>
-            @foreach ($completionStatuses as $status)
-                <option value="{{ $status }}" @selected(old('completion_status', $person->completion_status) === $status)>{{ str($status)->replace('_', ' ')->title() }}</option>
-            @endforeach
-        </select>
-        <x-input-error :messages="$errors->get('completion_status')" class="mt-2" />
-    </div>
+            <div>
+                <x-input-label for="last_name" :value="'Last name'" />
+                <input id="last_name" name="last_name" type="text" value="{{ old('last_name', $person->last_name) }}" class="crm-input" required>
+                <x-input-error :messages="$errors->get('last_name')" class="mt-2" />
+            </div>
 
-    <div>
-        <x-input-label for="recruiting_status" :value="'Recruiting status'" />
-        <select id="recruiting_status" name="recruiting_status" class="crm-select">
-            <option value="">No recruiting status</option>
-            @foreach ($recruitingStatuses as $status)
-                <option value="{{ $status }}" @selected(old('recruiting_status', $person->recruiting_status) === $status)>{{ str($status)->replace('_', ' ')->title() }}</option>
-            @endforeach
-        </select>
-        <x-input-error :messages="$errors->get('recruiting_status')" class="mt-2" />
-    </div>
+            <div>
+                <x-input-label for="gender" :value="'Gender'" />
+                <select id="gender" name="gender" class="crm-select">
+                    <option value="">Select gender</option>
+                    @foreach ($genders as $gender)
+                        <option value="{{ $gender }}" @selected(old('gender', $person->gender) === $gender)>{{ str($gender)->title() }}</option>
+                    @endforeach
+                </select>
+                <x-input-error :messages="$errors->get('gender')" class="mt-2" />
+            </div>
 
-    <div>
-        <label class="flex items-center gap-3 rounded-2xl border border-slate-200 px-4 py-3 text-sm font-medium text-slate-700">
-            <input type="hidden" name="campus_visit" value="0">
-            <input type="checkbox" name="campus_visit" value="1" class="rounded border-slate-300 text-sky-600 focus:ring-sky-500" @checked(old('campus_visit', $person->campus_visit))>
-            <span>Completed campus visit</span>
-        </label>
-        <x-input-error :messages="$errors->get('campus_visit')" class="mt-2" />
-    </div>
+            <div>
+                <x-input-label for="birthday" :value="'Birthday'" />
+                <input id="birthday" name="birthday" type="date" value="{{ old('birthday', optional($person->birthday)->format('Y-m-d')) }}" class="crm-input">
+                <x-input-error :messages="$errors->get('birthday')" class="mt-2" />
+            </div>
 
-    <div>
-        <x-input-label for="church_id" :value="'Church connection'" />
-        <select id="church_id" name="church_id" class="crm-select">
-            <option value="">No church selected</option>
-            @foreach ($churches as $church)
-                <option value="{{ $church->id }}" @selected((string) old('church_id', $person->church_id) === (string) $church->id)>{{ $church->name }}</option>
-            @endforeach
-        </select>
-        <x-input-error :messages="$errors->get('church_id')" class="mt-2" />
-    </div>
+            <div>
+                <x-input-label for="email" :value="'Email'" />
+                <input id="email" name="email" type="email" value="{{ old('email', $person->email) }}" class="crm-input">
+                <x-input-error :messages="$errors->get('email')" class="mt-2" />
+            </div>
 
-    <div>
-        <x-input-label for="email" :value="'Email'" />
-        <input id="email" name="email" type="email" value="{{ old('email', $person->email) }}" class="crm-input">
-        <x-input-error :messages="$errors->get('email')" class="mt-2" />
-    </div>
+            <div>
+                <x-input-label for="phone" :value="'Phone'" />
+                <input id="phone" name="phone" type="text" value="{{ old('phone', $person->phone) }}" class="crm-input">
+                <x-input-error :messages="$errors->get('phone')" class="mt-2" />
+            </div>
 
-    <div>
-        <x-input-label for="phone" :value="'Phone'" />
-        <input id="phone" name="phone" type="text" value="{{ old('phone', $person->phone) }}" class="crm-input">
-        <x-input-error :messages="$errors->get('phone')" class="mt-2" />
-    </div>
+            <div class="xl:col-span-2">
+                <x-church-search-select
+                    name="current_church_id"
+                    label="Current Church"
+                    :churches="$churches"
+                    :selected="old('current_church_id', $person->current_church_id)"
+                    empty-option="Unknown / No Church"
+                    :create-url="route('churches.create')"
+                />
+            </div>
 
-    <div>
-        <x-input-label for="birthday" :value="'Birthday'" />
-        <input id="birthday" name="birthday" type="date" value="{{ old('birthday', optional($person->birthday)->format('Y-m-d')) }}" class="crm-input">
-        <x-input-error :messages="$errors->get('birthday')" class="mt-2" />
-    </div>
+            <div>
+                <x-input-label for="ministry_role" :value="'Ministry role'" />
+                <select id="ministry_role" name="ministry_role" class="crm-select">
+                    <option value="">Unknown / No Ministry Role</option>
+                    @foreach ($ministryRoleOptions as $value => $label)
+                        <option value="{{ $value }}" @selected(old('ministry_role', $person->ministry_role) === $value)>{{ $label }}</option>
+                    @endforeach
+                </select>
+                <x-input-error :messages="$errors->get('ministry_role')" class="mt-2" />
+            </div>
 
-    <div>
-        <x-input-label for="nationality" :value="'Nationality'" />
-        <input id="nationality" name="nationality" type="text" value="{{ old('nationality', $person->nationality) }}" class="crm-input">
-        <x-input-error :messages="$errors->get('nationality')" class="mt-2" />
-    </div>
+            <div class="xl:col-span-2">
+                <x-person-search-select
+                    name="spouse_id"
+                    label="Spouse link"
+                    :people="$peopleOptions"
+                    :selected="old('spouse_id', $person->spouse_id)"
+                    empty-option="No linked spouse"
+                />
+            </div>
 
-    <div>
-        <x-input-label for="hs_grad_year" :value="'High school grad year'" />
-        <input id="hs_grad_year" name="hs_grad_year" type="number" min="1900" max="2100" value="{{ old('hs_grad_year', $person->hs_grad_year) }}" class="crm-input">
-        <x-input-error :messages="$errors->get('hs_grad_year')" class="mt-2" />
-    </div>
+            <div>
+                <x-input-label for="spouse_name_unlisted" :value="'Spouse name (unlisted)'" />
+                <input id="spouse_name_unlisted" name="spouse_name_unlisted" type="text" value="{{ old('spouse_name_unlisted', $person->spouse_name_unlisted) }}" class="crm-input">
+                <x-input-error :messages="$errors->get('spouse_name_unlisted')" class="mt-2" />
+            </div>
 
-    <div>
-        <x-input-label for="pbc_grad_year" :value="'Providence grad year'" />
-        <input id="pbc_grad_year" name="pbc_grad_year" type="number" min="1900" max="2100" value="{{ old('pbc_grad_year', $person->pbc_grad_year) }}" class="crm-input">
-        <x-input-error :messages="$errors->get('pbc_grad_year')" class="mt-2" />
-    </div>
+            <div class="md:col-span-2">
+                <x-input-label for="address_street" :value="'Street'" />
+                <input id="address_street" name="address_street" type="text" value="{{ old('address_street', $person->address_street) }}" class="crm-input">
+                <x-input-error :messages="$errors->get('address_street')" class="mt-2" />
+            </div>
 
-    <div>
-        <x-input-label for="spouse_name" :value="'Spouse name'" />
-        <input id="spouse_name" name="spouse_name" type="text" value="{{ old('spouse_name', $person->spouse_name) }}" class="crm-input">
-        <x-input-error :messages="$errors->get('spouse_name')" class="mt-2" />
-    </div>
+            <div>
+                <x-input-label for="address_city" :value="'City'" />
+                <input id="address_city" name="address_city" type="text" value="{{ old('address_city', $person->address_city) }}" class="crm-input">
+                <x-input-error :messages="$errors->get('address_city')" class="mt-2" />
+            </div>
 
-    <div>
-        <x-input-label for="maiden_name" :value="'Maiden name'" />
-        <input id="maiden_name" name="maiden_name" type="text" value="{{ old('maiden_name', $person->maiden_name) }}" class="crm-input">
-        <x-input-error :messages="$errors->get('maiden_name')" class="mt-2" />
-    </div>
+            <div>
+                <x-input-label for="address_state" :value="'State'" />
+                <input id="address_state" name="address_state" type="text" maxlength="2" value="{{ old('address_state', $person->address_state) }}" class="crm-input uppercase">
+                <x-input-error :messages="$errors->get('address_state')" class="mt-2" />
+            </div>
 
-    <div>
-        <x-input-label for="lead_type" :value="'Lead type'" />
-        <input id="lead_type" name="lead_type" type="text" value="{{ old('lead_type', $person->lead_type) }}" class="crm-input">
-        <x-input-error :messages="$errors->get('lead_type')" class="mt-2" />
-    </div>
+            <div>
+                <x-input-label for="address_zip" :value="'Zip'" />
+                <input id="address_zip" name="address_zip" type="text" value="{{ old('address_zip', $person->address_zip) }}" class="crm-input">
+                <x-input-error :messages="$errors->get('address_zip')" class="mt-2" />
+            </div>
 
-    <div>
-        <x-input-label for="lead_source" :value="'Lead source'" />
-        <input id="lead_source" name="lead_source" type="text" value="{{ old('lead_source', $person->lead_source) }}" class="crm-input">
-        <x-input-error :messages="$errors->get('lead_source')" class="mt-2" />
-    </div>
+            <div class="md:col-span-2 xl:col-span-4">
+                <p class="text-sm font-semibold uppercase tracking-[0.2em] text-sky-600">Profiles</p>
+                <div class="mt-3 grid gap-4 rounded-2xl border border-slate-200 p-4 md:grid-cols-1">
+                    <label class="flex items-center gap-3 rounded-2xl border border-slate-200 px-4 py-3 text-sm font-medium text-slate-700">
+                        <input type="hidden" name="has_providence_profile" value="0">
+                        <input type="checkbox" name="has_providence_profile" value="1" class="rounded border-slate-300 text-sky-600 focus:ring-sky-500" x-model="hasProvidenceProfile">
+                        <span>Providence Profile</span>
+                    </label>
+                </div>
+            </div>
+        </div>
+    </section>
 
-    <div class="md:col-span-2">
-        <label class="flex items-center gap-3 rounded-2xl border border-slate-200 px-4 py-3 text-sm font-medium text-slate-700">
-            <input type="hidden" name="mailing_list" value="0">
-            <input type="checkbox" name="mailing_list" value="1" class="rounded border-slate-300 text-sky-600 focus:ring-sky-500" @checked(old('mailing_list', $person->mailing_list))>
-            <span>Included on mailing list</span>
-        </label>
-        <x-input-error :messages="$errors->get('mailing_list')" class="mt-2" />
-    </div>
+    <section x-show="hasProvidenceProfile" class="space-y-6 rounded-3xl border border-slate-200 px-6 py-6">
+        <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+            <div>
+                <p class="text-sm font-semibold uppercase tracking-[0.2em] text-sky-600">Providence Profile</p>
+                <p class="mt-2 text-sm text-slate-600">Providence status and recruited church are always shown here. Other fields adapt to the person’s Providence relationship.</p>
+            </div>
+            <div class="sm:text-right">
+                <p class="text-xs font-semibold uppercase tracking-[0.18em] text-slate-400">Last activity</p>
+                <p class="mt-1 text-sm font-medium text-slate-700">{{ optional($person->last_activity_date)->format('M j, Y') ?: 'No activity yet' }}</p>
+            </div>
+        </div>
 
-    <div class="md:col-span-2">
-        <x-input-label for="location" :value="'Location'" />
-        <input id="location" name="location" type="text" value="{{ old('location', $person->location) }}" class="crm-input">
-        <x-input-error :messages="$errors->get('location')" class="mt-2" />
-    </div>
+        <div class="grid gap-6 md:grid-cols-2 xl:grid-cols-4">
+            <div>
+                <x-input-label for="relationship_status" :value="'Providence status'" />
+                <select id="relationship_status" name="relationship_status" class="crm-select" x-model="providenceStatus" :disabled="!hasProvidenceProfile">
+                    @foreach ($relationshipStatuses as $status)
+                        @continue($status === 'never_attended')
+                        <option value="{{ $status }}" @selected(old('relationship_status', $person->relationship_status) === $status)>{{ str($status)->replace('_', ' ')->title() }}</option>
+                    @endforeach
+                </select>
+                <x-input-error :messages="$errors->get('relationship_status')" class="mt-2" />
+            </div>
 
-    <div class="md:col-span-2">
-        <x-input-label for="personal_address" :value="'Personal address'" />
-        <textarea id="personal_address" name="personal_address" rows="3" class="crm-textarea">{{ old('personal_address', $person->personal_address) }}</textarea>
-        <x-input-error :messages="$errors->get('personal_address')" class="mt-2" />
-    </div>
+            <div class="xl:col-span-2">
+                <x-church-search-select
+                    name="home_church_id"
+                    label="Recruited Church"
+                    :churches="$churches"
+                    :selected="old('home_church_id', $person->home_church_id)"
+                    empty-option="No recruited church selected"
+                />
+            </div>
 
-    <div class="md:col-span-2">
-        <x-input-label for="bio" :value="'Bio'" />
-        <textarea id="bio" name="bio" rows="4" class="crm-textarea">{{ old('bio', $person->bio) }}</textarea>
-        <x-input-error :messages="$errors->get('bio')" class="mt-2" />
-    </div>
+            <template x-if="isRecruitingStatus()">
+                <div class="contents">
+                    <div>
+                        <x-input-label for="hs_grad_year" :value="'HS Grad Year'" />
+                        <input id="hs_grad_year" name="hs_grad_year" type="number" min="1900" max="2100" value="{{ old('hs_grad_year', $person->hs_grad_year) }}" class="crm-input" :disabled="!hasProvidenceProfile || !isRecruitingStatus()">
+                        <x-input-error :messages="$errors->get('hs_grad_year')" class="mt-2" />
+                    </div>
 
-    <div class="md:col-span-2">
-        <x-input-label for="notes" :value="'Notes'" />
-        <textarea id="notes" name="notes" rows="5" class="crm-textarea">{{ old('notes', $person->notes) }}</textarea>
-        <x-input-error :messages="$errors->get('notes')" class="mt-2" />
-    </div>
-</div>
+                    <div>
+                        <x-input-label for="interest_level" :value="'Interest Level'" />
+                        <select id="interest_level" name="interest_level" class="crm-select" :disabled="!hasProvidenceProfile || !isRecruitingStatus()">
+                            <option value="">No interest level</option>
+                            @foreach ($interestLevels as $level)
+                                <option value="{{ $level }}" @selected(old('interest_level', $person->interest_level) === $level)>{{ $level }}</option>
+                            @endforeach
+                        </select>
+                        <x-input-error :messages="$errors->get('interest_level')" class="mt-2" />
+                    </div>
 
-<div class="mt-8 flex items-center gap-3">
-    <button type="submit" class="crm-button-primary">{{ $submitLabel }}</button>
-    <a href="{{ $cancelRoute }}" class="crm-button-secondary">Cancel</a>
+                    <div>
+                        <x-input-label for="origin" :value="'Origin'" />
+                        <select id="origin" name="origin" class="crm-select" :disabled="!hasProvidenceProfile || !isRecruitingStatus()">
+                            <option value="">No origin selected</option>
+                            @foreach (App\Models\Person::ORIGINS as $origin)
+                                <option value="{{ $origin }}" @selected(old('origin', $person->origin) === $origin)>{{ str($origin)->replace('_', ' ')->title() }}</option>
+                            @endforeach
+                        </select>
+                        <x-input-error :messages="$errors->get('origin')" class="mt-2" />
+                    </div>
+
+                    <div class="md:col-span-2 xl:col-span-4">
+                        <x-input-label for="majors_of_interest" :value="'Majors of interest'" />
+                        <div class="mt-2 grid gap-3 rounded-2xl border border-slate-200 p-4 sm:grid-cols-2 lg:grid-cols-3">
+                            @foreach (App\Models\Person::MAJORS_OF_INTEREST as $major)
+                                <label class="flex items-start gap-3 text-sm text-slate-700">
+                                    <input type="checkbox" name="majors_of_interest[]" value="{{ $major }}" class="mt-0.5 rounded border-slate-300 text-sky-600 focus:ring-sky-500" @checked(in_array($major, $selectedMajors, true)) :disabled="!hasProvidenceProfile || !isRecruitingStatus()">
+                                    <span>{{ $major }}</span>
+                                </label>
+                            @endforeach
+                        </div>
+                        <x-input-error :messages="$errors->get('majors_of_interest')" class="mt-2" />
+                        <x-input-error :messages="$errors->get('majors_of_interest.*')" class="mt-2" />
+                    </div>
+                </div>
+            </template>
+
+            <template x-if="isAttendeeStatus()">
+                <div class="contents">
+                    <div>
+                        <x-input-label for="completion_status" :value="'Completion status'" />
+                        <select id="completion_status" name="completion_status" class="crm-select" :disabled="!hasProvidenceProfile || !isAttendeeStatus()">
+                            <option value="">No completion status</option>
+                            @foreach ($completionStatuses as $status)
+                                <option value="{{ $status }}" @selected(old('completion_status', $person->completion_status) === $status)>{{ str($status)->replace('_', ' ')->title() }}</option>
+                            @endforeach
+                        </select>
+                        <x-input-error :messages="$errors->get('completion_status')" class="mt-2" />
+                    </div>
+
+                    <div>
+                        <x-input-label for="pbc_grad_year" :value="'PBC grad year'" />
+                        <input id="pbc_grad_year" name="pbc_grad_year" type="number" min="1900" max="2100" value="{{ old('pbc_grad_year', $person->pbc_grad_year) }}" class="crm-input" :disabled="!hasProvidenceProfile || !isAttendeeStatus()">
+                        <x-input-error :messages="$errors->get('pbc_grad_year')" class="mt-2" />
+                    </div>
+
+                    <div>
+                        <x-input-label for="major_studied" :value="'Major studied'" />
+                        <select id="major_studied" name="major_studied" class="crm-select" :disabled="!hasProvidenceProfile || !isAttendeeStatus()">
+                            <option value="">Select major studied</option>
+                            @foreach (App\Models\Person::MAJORS_OF_INTEREST as $major)
+                                <option value="{{ $major }}" @selected(old('major_studied', $person->major_studied) === $major)>{{ $major }}</option>
+                            @endforeach
+                        </select>
+                        <x-input-error :messages="$errors->get('major_studied')" class="mt-2" />
+                    </div>
+                </div>
+            </template>
+        </div>
+    </section>
+
+    <div class="flex items-center gap-3">
+        <button type="submit" class="crm-button-primary">{{ $submitLabel }}</button>
+        <a href="{{ $cancelRoute }}" class="crm-button-secondary">Cancel</a>
+    </div>
 </div>

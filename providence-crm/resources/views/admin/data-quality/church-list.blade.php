@@ -18,7 +18,7 @@
                             <th class="px-4 py-3 font-semibold">Name</th>
                             <th class="px-4 py-3 font-semibold">Pastor</th>
                             <th class="px-4 py-3 font-semibold">Location</th>
-                            <th class="px-4 py-3 font-semibold">Connected People</th>
+                            <th class="px-4 py-3 font-semibold">Home Church People</th>
                             <th class="px-4 py-3"></th>
                         </tr>
                     </thead>
@@ -28,7 +28,7 @@
                                 <td class="px-4 py-4 font-medium text-slate-950">{{ $church->name }}</td>
                                 <td class="px-4 py-4 text-slate-600">{{ $church->pastor ?: 'N/A' }}</td>
                                 <td class="px-4 py-4 text-slate-600">{{ collect([$church->city, $church->state])->filter()->join(', ') ?: 'N/A' }}</td>
-                                <td class="px-4 py-4 text-slate-600">{{ $church->people_count }}</td>
+                                <td class="px-4 py-4 text-slate-600">{{ $church->home_people_count }}</td>
                                 <td class="px-4 py-4 text-right"><a href="{{ route('churches.show', $church) }}" class="font-semibold text-sky-700">View</a></td>
                             </tr>
                         @empty

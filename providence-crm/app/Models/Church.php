@@ -18,7 +18,6 @@ class Church extends Model
         'phone',
         'email',
         'website',
-        'nationality',
         'christian_school',
         'po_box',
         'pipedrive_id',
@@ -37,9 +36,19 @@ class Church extends Model
         ];
     }
 
-    public function people(): HasMany
+    public function homePeople(): HasMany
     {
-        return $this->hasMany(Person::class);
+        return $this->hasMany(Person::class, 'home_church_id');
+    }
+
+    public function currentPeople(): HasMany
+    {
+        return $this->hasMany(Person::class, 'current_church_id');
+    }
+
+    public function ministryPeople(): HasMany
+    {
+        return $this->hasMany(Person::class, 'primary_ministry_church_id');
     }
 
     public function recruitingActivities(): HasMany

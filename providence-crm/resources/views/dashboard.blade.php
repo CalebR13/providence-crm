@@ -34,16 +34,16 @@
                 <div class="flex items-center justify-between">
                     <div>
                         <p class="text-sm font-semibold uppercase tracking-[0.2em] text-sky-600">Pipeline</p>
-                        <h3 class="mt-2 text-2xl font-semibold text-slate-950">Prospect recruiting stages</h3>
+                        <h3 class="mt-2 text-2xl font-semibold text-slate-950">Prospect interest levels</h3>
                     </div>
                     <a href="{{ route('people.index') }}" class="text-sm font-semibold text-sky-700">View people</a>
                 </div>
 
                 <div class="mt-6 grid gap-4 md:grid-cols-2 xl:grid-cols-4 2xl:grid-cols-8">
-                    @foreach ($pipeline as $stage)
+                    @foreach ($pipeline as $level)
                         <div class="rounded-3xl bg-slate-950 px-5 py-6 text-white shadow-lg shadow-slate-950/10">
-                            <p class="text-sm text-slate-300">{{ str($stage['status'])->replace('_', ' ')->title() }}</p>
-                            <p class="mt-3 text-4xl font-semibold">{{ $stage['count'] }}</p>
+                            <p class="text-sm text-slate-300">{{ $level['level'] }}</p>
+                            <p class="mt-3 text-4xl font-semibold">{{ $level['count'] }}</p>
                         </div>
                     @endforeach
                 </div>
@@ -65,7 +65,7 @@
                         <tr>
                             <th class="px-4 py-3 font-semibold">Name</th>
                             <th class="px-4 py-3 font-semibold">Roles</th>
-                            <th class="px-4 py-3 font-semibold">Church</th>
+                            <th class="px-4 py-3 font-semibold">Home Church</th>
                             <th class="px-4 py-3 font-semibold">Status</th>
                         </tr>
                     </thead>
@@ -74,8 +74,15 @@
                             <tr>
                                 <td class="px-4 py-4 font-medium text-slate-950">{{ $person->full_name }}</td>
                                 <td class="px-4 py-4 text-slate-600">{{ collect($person->roles)->join(', ') ?: 'N/A' }}</td>
-                                <td class="px-4 py-4 text-slate-600">{{ $person->church?->name ?? 'Unassigned' }}</td>
-                                <td class="px-4 py-4 text-slate-600">{{ $person->recruiting_status ? str($person->recruiting_status)->replace('_', ' ')->title() : 'N/A' }}</td>
+                                <td class="px-4 py-4 text-slate-600">
+                                    @if ($person->homeChurch)
+                                        <p>{{ $person->homeChurch->name }}</p>
+                                        <p class="mt-1 text-xs text-slate-500">{{ collect([$person->homeChurch->pastor ? 'Pastor '.$person->homeChurch->pastor : null, collect([$person->homeChurch->city, $person->homeChurch->state])->filter()->join(', ')])->filter()->join(' · ') }}</p>
+                                    @else
+                                        Unassigned
+                                    @endif
+                                </td>
+                                <td class="px-4 py-4 text-slate-600">{{ $person->interest_level ?: 'N/A' }}</td>
                             </tr>
                         @empty
                             <tr>

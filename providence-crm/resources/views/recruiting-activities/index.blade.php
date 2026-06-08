@@ -31,7 +31,14 @@
                                 <td class="px-4 py-4 font-medium text-slate-950">{{ $activity->name }}</td>
                                 <td class="px-4 py-4 text-slate-600">{{ $activity->type }}</td>
                                 <td class="px-4 py-4 text-slate-600">{{ $activity->date->format('M j, Y') }}</td>
-                                <td class="px-4 py-4 text-slate-600">{{ $activity->church?->name ?? 'Unassigned' }}</td>
+                                <td class="px-4 py-4 text-slate-600">
+                                    @if ($activity->church)
+                                        <p>{{ $activity->church->name }}</p>
+                                        <p class="mt-1 text-xs text-slate-500">{{ collect([$activity->church->pastor ? 'Pastor '.$activity->church->pastor : null, collect([$activity->church->city, $activity->church->state])->filter()->join(', ')])->filter()->join(' · ') }}</p>
+                                    @else
+                                        Unassigned
+                                    @endif
+                                </td>
                                 <td class="px-4 py-4 text-slate-600">{{ $activity->attendee_count ?? 'N/A' }}</td>
                                 <td class="px-4 py-4 text-right"><a href="{{ route('recruiting-activities.show', $activity) }}" class="font-semibold text-sky-700">View</a></td>
                             </tr>

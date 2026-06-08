@@ -34,14 +34,16 @@ class ChurchController extends Controller
     public function show(Church $church): View
     {
         $church->load([
-            'people' => fn ($query) => $query->with('personRoles')->latest()->take(8),
+            'homePeople' => fn ($query) => $query->with('personRoles')->latest()->take(8),
+            'currentPeople' => fn ($query) => $query->with('personRoles')->latest()->take(8),
+            'ministryPeople' => fn ($query) => $query->with('personRoles')->latest()->take(8),
             'recruitingActivities' => fn ($query) => $query->latest('date')->take(8),
             'churchVisits' => fn ($query) => $query->latest('visit_date'),
         ]);
 
         return view('churches.show', [
             'church' => $church,
-            'visitPeople' => $church->people()->orderBy('first_name')->orderBy('last_name')->get(),
+            'visitPeople' => $church->homePeople()->orderBy('first_name')->orderBy('last_name')->get(),
         ]);
     }
 

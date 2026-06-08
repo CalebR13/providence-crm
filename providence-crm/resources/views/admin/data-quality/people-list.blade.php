@@ -19,7 +19,7 @@
                             <th class="px-4 py-3 font-semibold">Roles</th>
                             <th class="px-4 py-3 font-semibold">Email</th>
                             <th class="px-4 py-3 font-semibold">Phone</th>
-                            <th class="px-4 py-3 font-semibold">Church</th>
+                            <th class="px-4 py-3 font-semibold">Home Church</th>
                             <th class="px-4 py-3 font-semibold">HS Grad Year</th>
                             <th class="px-4 py-3 font-semibold">Status</th>
                             <th class="px-4 py-3"></th>
@@ -32,9 +32,16 @@
                                 <td class="px-4 py-4 text-slate-600">{{ collect($person->roles)->join(', ') ?: 'None' }}</td>
                                 <td class="px-4 py-4 text-slate-600">{{ $person->email ?: 'N/A' }}</td>
                                 <td class="px-4 py-4 text-slate-600">{{ $person->phone ?: 'N/A' }}</td>
-                                <td class="px-4 py-4 text-slate-600">{{ $person->church?->name ?? 'Unassigned' }}</td>
+                                <td class="px-4 py-4 text-slate-600">
+                                    @if ($person->homeChurch)
+                                        <p>{{ $person->homeChurch->name }}</p>
+                                        <p class="mt-1 text-xs text-slate-500">{{ collect([$person->homeChurch->pastor ? 'Pastor '.$person->homeChurch->pastor : null, collect([$person->homeChurch->city, $person->homeChurch->state])->filter()->join(', ')])->filter()->join(' · ') }}</p>
+                                    @else
+                                        Unassigned
+                                    @endif
+                                </td>
                                 <td class="px-4 py-4 text-slate-600">{{ $person->hs_grad_year ?: 'N/A' }}</td>
-                                <td class="px-4 py-4 text-slate-600">{{ $person->recruiting_status ? str($person->recruiting_status)->replace('_', ' ')->title() : 'N/A' }}</td>
+                                <td class="px-4 py-4 text-slate-600">{{ $person->interest_level ?: 'N/A' }}</td>
                                 <td class="px-4 py-4 text-right"><a href="{{ route('people.show', $person) }}" class="font-semibold text-sky-700">View</a></td>
                             </tr>
                         @empty

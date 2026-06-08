@@ -132,4 +132,17 @@ Alpine.data('mobileGlobalSearch', (suggestionsUrl, resultsUrl) => ({
     },
 }));
 
+Alpine.data('personProfiles', (initialHasProvidenceProfile = false, initialProvidenceStatus = '') => ({
+    hasProvidenceProfile: initialHasProvidenceProfile,
+    providenceStatus: initialProvidenceStatus ?? '',
+
+    isRecruitingStatus() {
+        return ['prospect', 'applicant', 'did_not_attend'].includes(this.providenceStatus);
+    },
+
+    isAttendeeStatus() {
+        return ['current_student', 'alumni', 'former_student'].includes(this.providenceStatus);
+    },
+}));
+
 Alpine.start();

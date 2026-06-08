@@ -29,14 +29,11 @@ class PipedriveMigrateCommand extends Command
     ];
 
     protected array $leadTypeSummary = [
-        'awareness' => 0,
-        'engaged' => 0,
-        'committed' => 0,
-        'applied' => 0,
-        'accepted' => 0,
-        'enrolled' => 0,
-        'not_interested' => 0,
-        'declined' => 0,
+        'Aware' => 0,
+        'Engaged' => 0,
+        'Committed' => 0,
+        'Not Interested' => 0,
+        'Declined' => 0,
     ];
 
     protected array $fallbacks = [
@@ -129,7 +126,6 @@ class PipedriveMigrateCommand extends Command
                     'phone' => $this->extractContactValue($organization['phone'] ?? null),
                     'email' => $this->extractContactValue($organization['email'] ?? null),
                     'website' => $this->stringValue($this->resolveFieldValue($organization, $fieldMap, ['Website'])) ?? $this->stringValue($organization['website'] ?? null),
-                    'nationality' => $this->stringValue($this->resolveFieldValue($organization, $fieldMap, ['Nationality'])),
                     'christian_school' => $this->stringValue($this->resolveFieldValue($organization, $fieldMap, ['Christian School'])),
                     'po_box' => $this->stringValue($this->resolveFieldValue($organization, $fieldMap, ['PO Box', 'P.O. Box'])),
                     'pipedrive_id' => $organization['id'],
@@ -140,7 +136,7 @@ class PipedriveMigrateCommand extends Command
             })->all();
 
             if (! $this->isDryRun()) {
-                Church::upsert($payload, ['pipedrive_id'], ['name', 'pastor', 'city', 'state', 'phone', 'email', 'website', 'nationality', 'christian_school', 'po_box', 'notes', 'updated_at']);
+                Church::upsert($payload, ['pipedrive_id'], ['name', 'pastor', 'city', 'state', 'phone', 'email', 'website', 'christian_school', 'po_box', 'notes', 'updated_at']);
             }
 
             $this->line("Organizations page {$page}: ".count($payload).' mapped');
@@ -182,7 +178,7 @@ class PipedriveMigrateCommand extends Command
                 $studentStatus = $this->stringValue($this->resolveFieldValue($person, $fieldMap, ['PBC Student Status']));
                 $leadType = $this->stringValue($this->resolveFieldValue($person, $fieldMap, ['PBC: Lead Type', 'Lead Type']));
                 $classification = $this->classifyPerson($rawTitle, $studentStatus);
-                $recruitingStatus = $this->mapLeadTypeToRecruitingStatus($leadType);
+                $interestLevel = $this->mapLeadTypeToInterestLevel($leadType);
                 $nameParts = $this->splitName($person);
                 $spouseRaw = $this->resolveFieldValue($person, $fieldMap, ['Spouse', 'Spouse Name']);
                 $spouseName = $this->stringValue($this->resolveFieldValue($person, $fieldMap, ['Spouse Name'])) ?? $this->stringValue($spouseRaw);
@@ -195,31 +191,22 @@ class PipedriveMigrateCommand extends Command
                     'last_name' => $nameParts['last_name'],
                     'email' => $this->extractContactValue($person['email'] ?? null),
                     'phone' => $this->extractContactValue($person['phone'] ?? null),
-                    'church_id' => $existingChurches[$this->linkedEntityId($person['org_id'] ?? null)] ?? null,
-                    'title' => $rawTitle,
+                    'home_church_id' => $existingChurches[$this->linkedEntityId($person['org_id'] ?? null)] ?? null,
                     'gender' => $this->stringValue($this->resolveFieldValue($person, $fieldMap, ['Gender'])),
                     'birthday' => $this->dateValue($this->resolveFieldValue($person, $fieldMap, ['Birthday'])),
-                    'personal_address' => $this->stringValue($this->resolveFieldValue($person, $fieldMap, ['Personal Address', 'Address'])),
                     'maiden_name' => $this->stringValue($this->resolveFieldValue($person, $fieldMap, ['Maiden Name'])),
-                    'spouse_name' => $spouseName,
+                    'spouse_name_unlisted' => $spouseName,
                     'spouse_id' => null,
                     'hs_grad_year' => $this->yearValue($this->resolveFieldValue($person, $fieldMap, ['HS Grad Year', 'High School Grad Year'])),
                     'pbc_grad_year' => $this->yearValue($this->resolveFieldValue($person, $fieldMap, ['PBC Grad Year'])),
-                    'location' => $this->stringValue($this->resolveFieldValue($person, $fieldMap, ['Location'])) ?? $this->stringValue($person['address'] ?? null),
                     'relationship_status' => $classification['relationship_status'],
                     'completion_status' => $classification['completion_status'],
-                    'lead_type' => $leadType,
                     'mailing_list' => $this->booleanValue($this->resolveFieldValue($person, $fieldMap, ['Mailing List'])),
                     'unsubscribe' => $this->jsonValue($this->resolveFieldValue($person, $fieldMap, ['Unsubscribe'])),
-                    'supporter' => $this->jsonValue($this->resolveFieldValue($person, $fieldMap, ['Supporter'])),
-                    'bio' => $this->stringValue($this->resolveFieldValue($person, $fieldMap, ['Bio'])),
-                    'potential_camps' => $this->jsonValue($this->resolveFieldValue($person, $fieldMap, ['Potential Camps'])),
-                    'lead_source' => $this->stringValue($this->resolveFieldValue($person, $fieldMap, ['Lead Source'])),
                     'pipedrive_id' => $person['id'],
                     'nationality' => $this->stringValue($this->resolveFieldValue($person, $fieldMap, ['Nationality'])),
                     'notes' => $this->stringValue($this->resolveFieldValue($person, $fieldMap, ['Notes'])),
-                    'recruiting_status' => $recruitingStatus,
-                    'campus_visit' => $existing?->campus_visit ?? false,
+                    'interest_level' => $interestLevel,
                     'created_at' => $timestamp,
                     'updated_at' => $timestamp,
                 ]);
@@ -238,13 +225,13 @@ class PipedriveMigrateCommand extends Command
                 ];
                 $pendingSpouses[] = [
                     'person_pipedrive_id' => $person['id'],
-                    'spouse_name' => $spouseName,
+                    'spouse_name_unlisted' => $spouseName,
                     'spouse_raw' => $spouseRaw,
                 ];
             }
 
             if (! $this->isDryRun()) {
-                Person::upsert($payload, ['pipedrive_id'], ['first_name', 'last_name', 'email', 'phone', 'church_id', 'title', 'gender', 'birthday', 'personal_address', 'maiden_name', 'spouse_name', 'spouse_id', 'hs_grad_year', 'pbc_grad_year', 'location', 'relationship_status', 'completion_status', 'lead_type', 'mailing_list', 'unsubscribe', 'supporter', 'bio', 'potential_camps', 'lead_source', 'nationality', 'notes', 'recruiting_status', 'campus_visit', 'updated_at']);
+                Person::upsert($payload, ['pipedrive_id'], ['first_name', 'last_name', 'email', 'phone', 'home_church_id', 'gender', 'birthday', 'maiden_name', 'spouse_name_unlisted', 'spouse_id', 'hs_grad_year', 'pbc_grad_year', 'relationship_status', 'completion_status', 'mailing_list', 'unsubscribe', 'nationality', 'notes', 'interest_level', 'updated_at']);
 
                 $peopleByPipedrive = Person::whereIn('pipedrive_id', array_keys($rolesToSync))->get()->keyBy('pipedrive_id');
 
@@ -388,28 +375,25 @@ class PipedriveMigrateCommand extends Command
         return ['roles' => ['Prospect'], 'relationship_status' => 'prospect', 'completion_status' => null];
     }
 
-    protected function mapLeadTypeToRecruitingStatus(?string $leadType): ?string
+    protected function mapLeadTypeToInterestLevel(?string $leadType): ?string
     {
         if ($leadType === null || $leadType === '') {
             return null;
         }
 
         if (trim($leadType) === '?') {
-            $this->leadTypeSummary['awareness']++;
+            $this->leadTypeSummary['Aware']++;
 
-            return 'awareness';
+            return 'Aware';
         }
 
         $normalizedLeadType = $this->normalize($leadType);
 
         $mappedStatus = match ($normalizedLeadType) {
-            'acoldlead', 'a', 'ffuturelead', 'futurelead', 'f' => 'awareness',
-            'uinterestednoconnection', 'u', 'winterestedconnected', 'w' => 'engaged',
-            'ycommittedtoapply', 'y', 'yspcommittedspring', 'ysp' => 'committed',
-            'rapplicationreceived', 'r', 'rspapplicationreceivedspring', 'rsp' => 'applied',
-            'xaccepted', 'x', 'xspacceptedspring', 'xsp' => 'accepted',
-            'rtreturningstudent', 'rt', 'rtspreturningspring', 'rtsp' => 'enrolled',
-            'ddeadlead', 'd' => 'not_interested',
+            'acoldlead', 'a', 'ffuturelead', 'futurelead', 'f' => 'Aware',
+            'uinterestednoconnection', 'u', 'winterestedconnected', 'w' => 'Engaged',
+            'ycommittedtoapply', 'y', 'yspcommittedspring', 'ysp', 'rapplicationreceived', 'r', 'rspapplicationreceivedspring', 'rsp', 'xaccepted', 'x', 'xspacceptedspring', 'xsp', 'rtreturningstudent', 'rt', 'rtspreturningspring', 'rtsp' => 'Committed',
+            'ddeadlead', 'd' => 'Not Interested',
             default => null,
         };
 
@@ -426,7 +410,7 @@ class PipedriveMigrateCommand extends Command
 
     protected function preparePersonPayload(array $payload): array
     {
-        foreach (['unsubscribe', 'supporter', 'potential_camps'] as $jsonField) {
+        foreach (['unsubscribe'] as $jsonField) {
             if (is_array($payload[$jsonField] ?? null)) {
                 $payload[$jsonField] = json_encode($payload[$jsonField], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
             }

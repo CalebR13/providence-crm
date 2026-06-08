@@ -75,22 +75,22 @@
         <div class="grid gap-8 xl:grid-cols-2">
             <section class="crm-panel p-6 sm:p-8">
                 <div class="flex items-center justify-between">
-                    <h3 class="text-xl font-semibold text-slate-950">Connected people</h3>
+                    <h3 class="text-xl font-semibold text-slate-950">Home church people</h3>
                     <a href="{{ route('people.create') }}" class="text-sm font-semibold text-sky-700">Add person</a>
                 </div>
                 <div class="mt-5 space-y-4">
-                    @forelse ($church->people as $person)
+                    @forelse ($church->homePeople as $person)
                         <div class="rounded-2xl border border-slate-200 px-4 py-4">
                             <div class="flex items-center justify-between gap-4">
                                 <div>
                                     <p class="font-semibold text-slate-950">{{ $person->full_name }}</p>
-                                    <p class="mt-1 text-sm text-slate-500">{{ collect($person->roles)->join(', ') ?: str($person->relationship_status)->replace('_', ' ')->title() }}{{ $person->recruiting_status ? ' · '.str($person->recruiting_status)->replace('_', ' ')->title() : '' }}</p>
+                                    <p class="mt-1 text-sm text-slate-500">{{ collect($person->roles)->join(', ') ?: str($person->relationship_status)->replace('_', ' ')->title() }}{{ $person->interest_level ? ' · '.$person->interest_level : '' }}</p>
                                 </div>
                                 <a href="{{ route('people.show', $person) }}" class="text-sm font-semibold text-sky-700">View</a>
                             </div>
                         </div>
                     @empty
-                        <p class="crm-muted">No people linked to this church yet.</p>
+                        <p class="crm-muted">No home church people linked to this church yet.</p>
                     @endforelse
                 </div>
             </section>
@@ -113,6 +113,46 @@
                         </div>
                     @empty
                         <p class="crm-muted">No activities linked to this church yet.</p>
+                    @endforelse
+                </div>
+            </section>
+        </div>
+
+        <div class="grid gap-8 xl:grid-cols-2">
+            <section class="crm-panel p-6 sm:p-8">
+                <h3 class="text-xl font-semibold text-slate-950">Current church people</h3>
+                <div class="mt-5 space-y-4">
+                    @forelse ($church->currentPeople as $person)
+                        <div class="rounded-2xl border border-slate-200 px-4 py-4">
+                            <div class="flex items-center justify-between gap-4">
+                                <div>
+                                    <p class="font-semibold text-slate-950">{{ $person->full_name }}</p>
+                                    <p class="mt-1 text-sm text-slate-500">{{ collect($person->roles)->join(', ') ?: 'No roles assigned' }}</p>
+                                </div>
+                                <a href="{{ route('people.show', $person) }}" class="text-sm font-semibold text-sky-700">View</a>
+                            </div>
+                        </div>
+                    @empty
+                        <p class="crm-muted">No current church relationships recorded yet.</p>
+                    @endforelse
+                </div>
+            </section>
+
+            <section class="crm-panel p-6 sm:p-8">
+                <h3 class="text-xl font-semibold text-slate-950">Ministry relationships</h3>
+                <div class="mt-5 space-y-4">
+                    @forelse ($church->ministryPeople as $person)
+                        <div class="rounded-2xl border border-slate-200 px-4 py-4">
+                            <div class="flex items-center justify-between gap-4">
+                                <div>
+                                    <p class="font-semibold text-slate-950">{{ $person->full_name }}</p>
+                                    <p class="mt-1 text-sm text-slate-500">{{ collect($person->roles)->join(', ') ?: 'No roles assigned' }}</p>
+                                </div>
+                                <a href="{{ route('people.show', $person) }}" class="text-sm font-semibold text-sky-700">View</a>
+                            </div>
+                        </div>
+                    @empty
+                        <p class="crm-muted">No ministry relationships recorded yet.</p>
                     @endforelse
                 </div>
             </section>

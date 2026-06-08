@@ -85,8 +85,6 @@ class ImportController extends Controller
                 $birthday,
             );
 
-            $interests = Str::lower((string) Arr::get($row, 'Interests', ''));
-
             $previewRows[] = [
                 'row_number' => $index + 2,
                 'first_name' => trim((string) Arr::get($row, 'First Name')),
@@ -101,8 +99,6 @@ class ImportController extends Controller
                     'ladies' => 'ladies_tour',
                     default => 'other',
                 },
-                'interested_in_visiting' => Str::contains($interests, 'visiting'),
-                'interested_in_applying' => Str::contains($interests, 'applying'),
                 'majors_of_interest' => $this->parseMajors((string) Arr::get($row, 'Majors of Interest')),
                 'row' => $row,
             ];
@@ -131,7 +127,7 @@ class ImportController extends Controller
 
             $duplicateVisit = ChurchVisit::query()
                 ->where('source_timestamp', $timestamp)
-                ->when($church['matched_id'], fn ($query) => $query->where('church_id', $church['matched_id']))
+                ->when($church['matched_id'], fn ($query) => $query->where('home_church_id', $church['matched_id']))
                 ->exists();
 
             $previewRows[] = [
@@ -175,15 +171,11 @@ class ImportController extends Controller
                 'hs_grad_year' => $this->normalizeYear(Arr::get($row, 'HS Grad Year')),
                 'email' => trim((string) Arr::get($row, 'Email')) ?: null,
                 'phone' => trim((string) Arr::get($row, 'Phone')) ?: null,
-                'location' => collect([
-                    trim((string) Arr::get($row, 'City')),
-                    trim((string) Arr::get($row, 'State')),
-                    trim((string) Arr::get($row, 'Zip')),
-                ])->filter()->join(', '),
-                'church_id' => $church->id,
+                'address_city' => trim((string) Arr::get($row, 'City')) ?: null,
+                'address_state' => trim((string) Arr::get($row, 'State')) ?: null,
+                'address_zip' => trim((string) Arr::get($row, 'Zip')) ?: null,
+                'home_church_id' => $church->id,
                 'origin' => $previewRow['origin'],
-                'interested_in_visiting' => $previewRow['interested_in_visiting'],
-                'interested_in_applying' => $previewRow['interested_in_applying'],
                 'majors_of_interest' => $previewRow['majors_of_interest'],
                 'card_photo_url' => trim((string) Arr::get($row, 'Interest Form Photo Link')) ?: null,
                 'submitted_by' => trim((string) Arr::get($row, 'Submitted By')) ?: null,

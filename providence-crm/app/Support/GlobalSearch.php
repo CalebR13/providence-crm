@@ -28,7 +28,7 @@ class GlobalSearch
         $like = '%'.$query.'%';
 
         return Person::query()
-            ->with(['church', 'personRoles'])
+            ->with(['homeChurch', 'currentChurch', 'personRoles'])
             ->where(function ($builder) use ($like) {
                 $builder
                     ->where('first_name', 'like', $like)
@@ -36,7 +36,10 @@ class GlobalSearch
                     ->orWhereRaw("CONCAT(first_name, ' ', last_name) LIKE ?", [$like])
                     ->orWhere('email', 'like', $like)
                     ->orWhere('phone', 'like', $like)
-                    ->orWhereHas('church', function ($churchQuery) use ($like) {
+                    ->orWhereHas('homeChurch', function ($churchQuery) use ($like) {
+                        $churchQuery->where('name', 'like', $like);
+                    })
+                    ->orWhereHas('currentChurch', function ($churchQuery) use ($like) {
                         $churchQuery->where('name', 'like', $like);
                     });
             })
@@ -79,7 +82,8 @@ class GlobalSearch
             'name' => $fullName,
             'email' => $person->email,
             'phone' => $person->phone,
-            'church' => $person->church?->name,
+            'home church' => $person->homeChurch?->name,
+            'current church' => $person->currentChurch?->name,
         ]);
 
         if (! $match) {
@@ -88,7 +92,8 @@ class GlobalSearch
 
         $subtitleParts = collect([
             collect($person->roles)->join(', ') ?: null,
-            $person->church?->name,
+            $person->currentChurch?->name,
+            $person->homeChurch?->name,
             $person->email,
         ])->filter()->values();
 

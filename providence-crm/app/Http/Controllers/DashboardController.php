@@ -10,13 +10,13 @@ class DashboardController extends Controller
 {
     public function __invoke(): View
     {
-        $recruitingPeople = Person::query()->whereNotNull('recruiting_status');
+        $recruitingPeople = Person::query()->whereNotNull('interest_level');
 
-        $pipeline = collect(Person::RECRUITING_STATUSES)
-            ->map(fn (string $status) => [
-                'status' => $status,
+        $pipeline = collect(Person::INTEREST_LEVELS)
+            ->map(fn (string $level) => [
+                'level' => $level,
                 'count' => (clone $recruitingPeople)
-                    ->where('recruiting_status', $status)
+                    ->where('interest_level', $level)
                     ->count(),
             ]);
 
@@ -28,7 +28,7 @@ class DashboardController extends Controller
             ],
             'pipeline' => $pipeline,
             'recentPeople' => (clone $recruitingPeople)
-                ->with(['church', 'personRoles'])
+                ->with(['homeChurch', 'personRoles'])
                 ->latest()
                 ->take(5)
                 ->get(),

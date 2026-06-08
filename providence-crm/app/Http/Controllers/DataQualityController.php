@@ -26,7 +26,7 @@ class DataQualityController extends Controller
                 ],
                 [
                     'key' => 'people-without-church',
-                    'label' => 'People with no church connection',
+                    'label' => 'People with no home church',
                     'count' => $this->peopleWithoutChurchQuery()->count(),
                 ],
                 [
@@ -46,7 +46,7 @@ class DataQualityController extends Controller
                 ],
                 [
                     'key' => 'churches-without-people',
-                    'label' => 'Churches with no people connected',
+                    'label' => 'Churches with no home church people',
                     'count' => $this->churchesWithoutPeopleQuery()->count(),
                 ],
             ],
@@ -58,11 +58,11 @@ class DataQualityController extends Controller
         return match ($category) {
             'people-without-roles' => $this->peopleListView($category, 'People with no roles assigned', $this->peopleWithoutRolesQuery()),
             'people-without-contact' => $this->peopleListView($category, 'People with no email and no phone', $this->peopleWithoutContactQuery()),
-            'people-without-church' => $this->peopleListView($category, 'People with no church connection', $this->peopleWithoutChurchQuery()),
+            'people-without-church' => $this->peopleListView($category, 'People with no home church', $this->peopleWithoutChurchQuery()),
             'recruiting-without-hs-grad-year' => $this->peopleListView($category, 'People with recruiting status but no HS grad year', $this->recruitingWithoutHsGradYearQuery()),
             'possible-duplicates' => $this->peopleListView($category, 'Possible duplicates by matching first and last name', $this->possibleDuplicatesQuery()),
             'churches-without-pastor' => $this->churchListView($category, 'Churches with no pastor name', $this->churchesWithoutPastorQuery()),
-            'churches-without-people' => $this->churchListView($category, 'Churches with no people connected', $this->churchesWithoutPeopleQuery()),
+            'churches-without-people' => $this->churchListView($category, 'Churches with no home church people', $this->churchesWithoutPeopleQuery()),
             default => abort(404),
         };
     }
@@ -72,7 +72,7 @@ class DataQualityController extends Controller
         return view('admin.data-quality.people-list', [
             'title' => $title,
             'category' => $category,
-            'people' => $query->with(['church', 'personRoles'])->orderBy('last_name')->orderBy('first_name')->paginate(50),
+            'people' => $query->with(['homeChurch', 'personRoles'])->orderBy('last_name')->orderBy('first_name')->paginate(50),
         ]);
     }
 
@@ -81,7 +81,7 @@ class DataQualityController extends Controller
         return view('admin.data-quality.church-list', [
             'title' => $title,
             'category' => $category,
-            'churches' => $query->withCount('people')->orderBy('name')->paginate(50),
+            'churches' => $query->withCount('homePeople')->orderBy('name')->paginate(50),
         ]);
     }
 
@@ -103,13 +103,13 @@ class DataQualityController extends Controller
 
     protected function peopleWithoutChurchQuery(): Builder
     {
-        return Person::query()->whereNull('church_id');
+        return Person::query()->whereNull('home_church_id');
     }
 
     protected function recruitingWithoutHsGradYearQuery(): Builder
     {
         return Person::query()
-            ->whereNotNull('recruiting_status')
+            ->whereNotNull('interest_level')
             ->whereNull('hs_grad_year');
     }
 
@@ -138,6 +138,6 @@ class DataQualityController extends Controller
 
     protected function churchesWithoutPeopleQuery(): Builder
     {
-        return Church::query()->doesntHave('people');
+        return Church::query()->doesntHave('homePeople');
     }
 }
