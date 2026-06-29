@@ -13,22 +13,34 @@
         <x-input-error :messages="$errors->get('pastor')" class="mt-2" />
     </div>
 
+    <div class="md:col-span-2">
+        <x-input-label for="address_street" :value="'Street'" />
+        <input id="address_street" name="address_street" type="text" value="{{ old('address_street', $church->address_street) }}" class="crm-input">
+        <x-input-error :messages="$errors->get('address_street')" class="mt-2" />
+    </div>
+
+    <div>
+        <x-input-label for="address_city" :value="'City'" />
+        <input id="address_city" name="address_city" type="text" value="{{ old('address_city', $church->address_city) }}" class="crm-input">
+        <x-input-error :messages="$errors->get('address_city')" class="mt-2" />
+    </div>
+
+    <div>
+        <x-input-label for="address_state" :value="'State'" />
+        <input id="address_state" name="address_state" type="text" maxlength="2" value="{{ old('address_state', $church->address_state) }}" class="crm-input uppercase">
+        <x-input-error :messages="$errors->get('address_state')" class="mt-2" />
+    </div>
+
+    <div>
+        <x-input-label for="address_zip" :value="'Zip'" />
+        <input id="address_zip" name="address_zip" type="text" value="{{ old('address_zip', $church->address_zip) }}" class="crm-input">
+        <x-input-error :messages="$errors->get('address_zip')" class="mt-2" />
+    </div>
+
     <div>
         <x-input-label for="phone" :value="'Phone'" />
         <input id="phone" name="phone" type="text" value="{{ old('phone', $church->phone) }}" class="crm-input">
         <x-input-error :messages="$errors->get('phone')" class="mt-2" />
-    </div>
-
-    <div>
-        <x-input-label for="city" :value="'City'" />
-        <input id="city" name="city" type="text" value="{{ old('city', $church->city) }}" class="crm-input">
-        <x-input-error :messages="$errors->get('city')" class="mt-2" />
-    </div>
-
-    <div>
-        <x-input-label for="state" :value="'State'" />
-        <input id="state" name="state" type="text" maxlength="2" value="{{ old('state', $church->state) }}" class="crm-input uppercase">
-        <x-input-error :messages="$errors->get('state')" class="mt-2" />
     </div>
 
     <div>
@@ -43,10 +55,12 @@
         <x-input-error :messages="$errors->get('website')" class="mt-2" />
     </div>
 
-    <div class="md:col-span-2">
-        <x-input-label for="notes" :value="'Notes'" />
-        <textarea id="notes" name="notes" rows="5" class="crm-textarea">{{ old('notes', $church->notes) }}</textarea>
-        <x-input-error :messages="$errors->get('notes')" class="mt-2" />
+    <div class="flex items-center pt-7">
+        <label class="flex items-center gap-3 rounded-2xl border border-slate-200 px-4 py-3 text-sm font-medium text-slate-700">
+            <input type="hidden" name="has_christian_school" value="0">
+            <input id="has_christian_school" name="has_christian_school" type="checkbox" value="1" class="rounded border-slate-300 text-sky-600 focus:ring-sky-500" @checked(old('has_christian_school', $church->has_christian_school))>
+            <span>Christian School</span>
+        </label>
     </div>
 </div>
 

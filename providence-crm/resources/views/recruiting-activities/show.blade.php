@@ -25,7 +25,7 @@
                     <p class="crm-muted">Church connection</p>
                     <p class="mt-2 text-lg font-semibold text-slate-950">{{ $activity->church?->name ?? 'Unassigned' }}</p>
                     @if ($activity->church)
-                        <p class="mt-1 text-xs text-slate-500">{{ collect([$activity->church->pastor ? 'Pastor '.$activity->church->pastor : null, collect([$activity->church->city, $activity->church->state])->filter()->join(', ')])->filter()->join(' · ') }}</p>
+                        <p class="mt-1 text-xs text-slate-500">{{ collect([$activity->church->pastor ? 'Pastor '.$activity->church->pastor : null, collect([$activity->church->address_city, $activity->church->address_state])->filter()->join(', ')])->filter()->join(' · ') }}</p>
                     @endif
                 </div>
                 <div>

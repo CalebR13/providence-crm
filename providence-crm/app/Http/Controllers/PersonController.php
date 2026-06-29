@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Church;
 use App\Models\Person;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -13,8 +14,47 @@ class PersonController extends Controller
 {
     public function index(): View
     {
+        $filters = [
+            'search' => trim((string) request()->string('search')),
+            'has_providence_profile' => request()->string('has_providence_profile')->toString(),
+            'relationship_status' => request()->string('relationship_status')->toString(),
+            'interest_level' => request()->string('interest_level')->toString(),
+            'ministry_role' => request()->string('ministry_role')->toString(),
+            'home_church_id' => request()->string('home_church_id')->toString(),
+            'recruited_church_id' => request()->string('recruited_church_id')->toString(),
+            'hs_grad_year' => request()->string('hs_grad_year')->toString(),
+            'pbc_grad_year' => request()->string('pbc_grad_year')->toString(),
+            'origin' => request()->string('origin')->toString(),
+            'has_email' => request()->string('has_email')->toString(),
+            'has_phone' => request()->string('has_phone')->toString(),
+        ];
+
+        $query = Person::query()->with(['homeChurch', 'recruitedChurch', 'personRoles']);
+
         return view('people.index', [
-            'people' => Person::with(['homeChurch', 'currentChurch', 'primaryMinistryChurch', 'personRoles'])->latest()->paginate(12),
+            'people' => $this->applyIndexFilters($query, $filters)
+                ->latest()
+                ->paginate(12)
+                ->withQueryString(),
+            'filters' => $filters,
+            'churches' => Church::query()->orderBy('name')->get(['id', 'name']),
+            'relationshipStatuses' => collect(Person::RELATIONSHIP_STATUSES)
+                ->reject(fn (string $status) => $status === 'never_attended')
+                ->values()
+                ->all(),
+            'interestLevels' => Person::INTEREST_LEVELS,
+            'ministryRoleOptions' => Person::MINISTRY_ROLE_OPTIONS,
+            'origins' => Person::ORIGINS,
+            'hsGradYears' => Person::query()
+                ->whereNotNull('hs_grad_year')
+                ->distinct()
+                ->orderBy('hs_grad_year')
+                ->pluck('hs_grad_year'),
+            'pbcGradYears' => Person::query()
+                ->whereNotNull('pbc_grad_year')
+                ->distinct()
+                ->orderBy('pbc_grad_year')
+                ->pluck('pbc_grad_year'),
         ]);
     }
 
@@ -23,10 +63,10 @@ class PersonController extends Controller
         return view('people.create', [
             'person' => new Person(),
             'churches' => Church::orderBy('name')->get(),
-            'peopleOptions' => Person::with(['currentChurch:id,name,pastor,city,state', 'homeChurch:id,name,pastor,city,state'])
+            'peopleOptions' => Person::with(['homeChurch:id,name,pastor,address_city,address_state', 'recruitedChurch:id,name,pastor,address_city,address_state'])
                 ->orderBy('first_name')
                 ->orderBy('last_name')
-                ->get(['id', 'first_name', 'last_name', 'current_church_id', 'home_church_id']),
+                ->get(['id', 'first_name', 'last_name', 'home_church_id', 'recruited_church_id']),
             'genders' => Person::GENDERS,
             'relationshipStatuses' => Person::RELATIONSHIP_STATUSES,
             'completionStatuses' => Person::COMPLETION_STATUSES,
@@ -49,7 +89,7 @@ class PersonController extends Controller
     public function show(Person $person): View
     {
         return view('people.show', [
-            'person' => $person->load(['homeChurch', 'currentChurch', 'primaryMinistryChurch', 'spouse', 'personRoles']),
+            'person' => $person->load(['homeChurch', 'recruitedChurch', 'spouse', 'personRoles']),
         ]);
     }
 
@@ -59,11 +99,11 @@ class PersonController extends Controller
             'person' => $person->load('personRoles'),
             'churches' => Church::orderBy('name')->get(),
             'peopleOptions' => Person::query()
-                ->with(['currentChurch:id,name,pastor,city,state', 'homeChurch:id,name,pastor,city,state'])
+                ->with(['homeChurch:id,name,pastor,address_city,address_state', 'recruitedChurch:id,name,pastor,address_city,address_state'])
                 ->whereKeyNot($person->id)
                 ->orderBy('first_name')
                 ->orderBy('last_name')
-                ->get(['id', 'first_name', 'last_name', 'current_church_id', 'home_church_id']),
+                ->get(['id', 'first_name', 'last_name', 'home_church_id', 'recruited_church_id']),
             'genders' => Person::GENDERS,
             'relationshipStatuses' => Person::RELATIONSHIP_STATUSES,
             'completionStatuses' => Person::COMPLETION_STATUSES,
@@ -98,9 +138,8 @@ class PersonController extends Controller
             'last_name' => ['required', 'string', 'max:255'],
             'email' => ['nullable', 'email', 'max:255'],
             'phone' => ['nullable', 'string', 'max:50'],
+            'recruited_church_id' => ['nullable', 'exists:churches,id'],
             'home_church_id' => ['nullable', 'exists:churches,id'],
-            'current_church_id' => ['nullable', 'exists:churches,id'],
-            'primary_ministry_church_id' => ['nullable', 'exists:churches,id'],
             'gender' => ['nullable', Rule::in(Person::GENDERS)],
             'birthday' => ['nullable', 'date'],
             'address_street' => ['nullable', 'string', 'max:255'],
@@ -145,8 +184,8 @@ class PersonController extends Controller
             $person?->relationship_status,
         );
 
-        if ($validated['has_providence_profile'] && in_array($validated['relationship_status'], ['prospect', 'applicant'], true) && empty($validated['home_church_id']) && ! empty($validated['current_church_id'])) {
-            $validated['home_church_id'] = $validated['current_church_id'];
+        if ($validated['has_providence_profile'] && in_array($validated['relationship_status'], ['prospect', 'applicant'], true) && empty($validated['recruited_church_id']) && ! empty($validated['home_church_id'])) {
+            $validated['recruited_church_id'] = $validated['home_church_id'];
         }
 
         if ($validated['interest_level'] ?? null) {
@@ -158,6 +197,46 @@ class PersonController extends Controller
         }
 
         return $validated;
+    }
+
+    protected function applyIndexFilters(Builder $query, array $filters): Builder
+    {
+        return $query
+            ->when($filters['search'] !== '', function (Builder $query) use ($filters) {
+                $term = '%'.$filters['search'].'%';
+
+                $query->where(function (Builder $searchQuery) use ($term) {
+                    $searchQuery
+                        ->where('first_name', 'like', $term)
+                        ->orWhere('last_name', 'like', $term)
+                        ->orWhereRaw("CONCAT(first_name, ' ', last_name) LIKE ?", [$term])
+                        ->orWhere('email', 'like', $term)
+                        ->orWhere('phone', 'like', $term);
+                });
+            })
+            ->when($filters['has_providence_profile'] !== '', fn (Builder $query) => $query->where('has_providence_profile', $filters['has_providence_profile'] === 'yes'))
+            ->when($filters['relationship_status'] !== '', fn (Builder $query) => $query->where('relationship_status', $filters['relationship_status']))
+            ->when($filters['interest_level'] !== '', fn (Builder $query) => $query->where('interest_level', $filters['interest_level']))
+            ->when($filters['ministry_role'] !== '', fn (Builder $query) => $query->where('ministry_role', $filters['ministry_role']))
+            ->when($filters['home_church_id'] !== '', fn (Builder $query) => $query->where('home_church_id', $filters['home_church_id']))
+            ->when($filters['recruited_church_id'] !== '', fn (Builder $query) => $query->where('recruited_church_id', $filters['recruited_church_id']))
+            ->when($filters['hs_grad_year'] !== '', fn (Builder $query) => $query->where('hs_grad_year', $filters['hs_grad_year']))
+            ->when($filters['pbc_grad_year'] !== '', fn (Builder $query) => $query->where('pbc_grad_year', $filters['pbc_grad_year']))
+            ->when($filters['origin'] !== '', fn (Builder $query) => $query->where('origin', $filters['origin']))
+            ->when($filters['has_email'] !== '', function (Builder $query) use ($filters) {
+                $filters['has_email'] === 'yes'
+                    ? $query->whereNotNull('email')->where('email', '!=', '')
+                    : $query->where(function (Builder $emailQuery) {
+                        $emailQuery->whereNull('email')->orWhere('email', '');
+                    });
+            })
+            ->when($filters['has_phone'] !== '', function (Builder $query) use ($filters) {
+                $filters['has_phone'] === 'yes'
+                    ? $query->whereNotNull('phone')->where('phone', '!=', '')
+                    : $query->where(function (Builder $phoneQuery) {
+                        $phoneQuery->whereNull('phone')->orWhere('phone', '');
+                    });
+            });
     }
 
     protected function resolveRelationshipStatus(bool $hasProvidenceProfile, ?string $selectedStatus, ?string $currentStatus = null): string

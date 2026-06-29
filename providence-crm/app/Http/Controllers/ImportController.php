@@ -3,7 +3,6 @@
 namespace App\Http\Controllers;
 
 use App\Models\Church;
-use App\Models\ChurchVisit;
 use App\Models\Person;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -14,10 +13,10 @@ use Illuminate\View\View;
 
 class ImportController extends Controller
 {
-    public function index(Request $request): View
+    public function index(): View
     {
         return view('import.index', [
-            'activeTab' => $request->query('tab', 'interest-cards'),
+            'activeTab' => 'interest-cards',
             'preview' => session('import.preview'),
             'result' => session('import.result'),
             'majors' => Person::MAJORS_OF_INTEREST,
@@ -27,40 +26,35 @@ class ImportController extends Controller
     public function preview(Request $request): RedirectResponse
     {
         $validated = $request->validate([
-            'tab' => ['required', Rule::in(['interest-cards', 'church-evaluations'])],
+            'tab' => ['required', Rule::in(['interest-cards'])],
             'csv_file' => ['required', 'file', 'mimes:csv,txt'],
         ]);
 
         $rows = $this->readCsv($request->file('csv_file')->getRealPath());
-
-        $preview = $validated['tab'] === 'interest-cards'
-            ? $this->buildInterestCardPreview($rows)
-            : $this->buildChurchEvaluationPreview($rows);
+        $preview = $this->buildInterestCardPreview($rows);
 
         session()->forget('import.result');
         session(['import.preview' => array_merge($preview, ['tab' => $validated['tab']])]);
 
-        return redirect()->route('import.index', ['tab' => $validated['tab']]);
+        return redirect()->route('import.index');
     }
 
     public function process(Request $request): RedirectResponse
     {
         $validated = $request->validate([
-            'tab' => ['required', Rule::in(['interest-cards', 'church-evaluations'])],
+            'tab' => ['required', Rule::in(['interest-cards'])],
         ]);
 
         $preview = session('import.preview');
 
         abort_unless($preview && $preview['tab'] === $validated['tab'], 422, 'Import preview expired. Please upload the CSV again.');
 
-        $result = $validated['tab'] === 'interest-cards'
-            ? $this->importInterestCards($preview)
-            : $this->importChurchEvaluations($preview);
+        $result = $this->importInterestCards($preview);
 
         session()->forget('import.preview');
         session(['import.result' => $result]);
 
-        return redirect()->route('import.index', ['tab' => $validated['tab']]);
+        return redirect()->route('import.index');
     }
 
     protected function buildInterestCardPreview(array $rows): array
@@ -100,43 +94,6 @@ class ImportController extends Controller
                     default => 'other',
                 },
                 'majors_of_interest' => $this->parseMajors((string) Arr::get($row, 'Majors of Interest')),
-                'row' => $row,
-            ];
-        }
-
-        return [
-            'rows' => $previewRows,
-            'count' => count($previewRows),
-        ];
-    }
-
-    protected function buildChurchEvaluationPreview(array $rows): array
-    {
-        $previewRows = [];
-
-        foreach ($rows as $index => $row) {
-            if ($this->rowIsEmpty($row)) {
-                continue;
-            }
-
-            $timestamp = trim((string) Arr::get($row, 'Timestamp'));
-            $church = $this->matchOrCreateChurchCandidate(
-                Arr::get($row, 'Church Name / City / State'),
-                Arr::get($row, 'Pastor Name')
-            );
-
-            $duplicateVisit = ChurchVisit::query()
-                ->where('source_timestamp', $timestamp)
-                ->when($church['matched_id'], fn ($query) => $query->where('home_church_id', $church['matched_id']))
-                ->exists();
-
-            $previewRows[] = [
-                'row_number' => $index + 2,
-                'visit_date' => $this->normalizeDate(Arr::get($row, 'Visit Date')),
-                'church' => $church,
-                'duplicate' => $duplicateVisit,
-                'action' => $duplicateVisit ? 'skip' : 'create',
-                'provided_by_church' => $this->parseProvidedByChurch((string) Arr::get($row, 'Provided by Church')),
                 'row' => $row,
             ];
         }
@@ -197,56 +154,6 @@ class ImportController extends Controller
         ];
     }
 
-    protected function importChurchEvaluations(array $preview): array
-    {
-        $created = 0;
-        $updated = 0;
-        $skipped = 0;
-
-        foreach ($preview['rows'] as $previewRow) {
-            if ($previewRow['duplicate']) {
-                $skipped++;
-                continue;
-            }
-
-            $row = $previewRow['row'];
-            $church = $this->resolveChurch($previewRow['church']);
-
-            if (! $church) {
-                $skipped++;
-                continue;
-            }
-
-            $connectedPeople = $this->resolveConnectedPeople((string) Arr::get($row, 'PBC Connection Details'));
-
-            $church->churchVisits()->create([
-                'visit_date' => $previewRow['visit_date'],
-                'tour_group' => Str::lower((string) Arr::get($row, 'Tour Group')) === 'ladies' ? 'ladies' : 'mens',
-                'submitted_by' => trim((string) Arr::get($row, 'Submitted By')) ?: null,
-                'teenagers_in_attendance' => $this->normalizeTeenAttendance(Arr::get($row, 'Teenagers in Attendance')),
-                'pbc_connections' => $this->yesNo((string) Arr::get($row, 'PBC Connections')),
-                'pbc_connection_details' => trim((string) Arr::get($row, 'PBC Connection Details')) ?: null,
-                'pbc_connected_people' => $connectedPeople,
-                'other_bible_college_connections' => trim((string) Arr::get($row, 'Other Bible College Connections')) ?: null,
-                'provided_by_church' => $previewRow['provided_by_church'],
-                'soul_winning_rating' => $this->normalizeRating(Arr::get($row, 'Soul-Winning Rating'), 1, 5),
-                'differences_from_standards' => trim((string) Arr::get($row, 'Differences from Standards')) ?: null,
-                'notes_for_future_visits' => trim((string) Arr::get($row, 'Notes for Future Visits')) ?: null,
-                'recommend_returning' => $this->normalizeRating(Arr::get($row, 'Recommend Returning'), 0, 5),
-                'source_timestamp' => trim((string) Arr::get($row, 'Timestamp')) ?: null,
-            ]);
-
-            $created++;
-        }
-
-        return [
-            'tab' => 'church-evaluations',
-            'created' => $created,
-            'updated' => $updated,
-            'skipped' => $skipped,
-        ];
-    }
-
     protected function readCsv(string $path): array
     {
         $handle = fopen($path, 'r');
@@ -293,15 +200,15 @@ class ImportController extends Controller
         $bestMatch = null;
         $bestScore = 0;
 
-        foreach (Church::all(['id', 'name', 'city', 'state']) as $church) {
+        foreach (Church::all(['id', 'name', 'address_city', 'address_state']) as $church) {
             $score = 0;
             similar_text(Str::lower($church->name), Str::lower($name), $score);
 
-            if ($city && $church->city && Str::lower($city) === Str::lower($church->city)) {
+            if ($city && $church->address_city && Str::lower($city) === Str::lower($church->address_city)) {
                 $score += 5;
             }
 
-            if ($state && $church->state && Str::upper($state) === Str::upper($church->state)) {
+            if ($state && $church->address_state && Str::upper($state) === Str::upper($church->address_state)) {
                 $score += 5;
             }
 
@@ -328,8 +235,8 @@ class ImportController extends Controller
 
         return Church::create([
             'name' => $candidate['name'],
-            'city' => $candidate['city'],
-            'state' => $candidate['state'],
+            'address_city' => $candidate['city'],
+            'address_state' => $candidate['state'],
             'pastor' => $candidate['pastor'],
         ]);
     }
@@ -339,27 +246,6 @@ class ImportController extends Controller
         return collect(array_map('trim', explode(',', $majors)))
             ->filter()
             ->intersect(Person::MAJORS_OF_INTEREST)
-            ->values()
-            ->all();
-    }
-
-    protected function parseProvidedByChurch(string $providedByChurch): array
-    {
-        return collect(array_map('trim', preg_split('/\//', $providedByChurch) ?: []))
-            ->filter()
-            ->intersect(ChurchVisit::PROVIDED_BY_CHURCH_OPTIONS)
-            ->values()
-            ->all();
-    }
-
-    protected function resolveConnectedPeople(string $details): array
-    {
-        $needle = Str::lower($details);
-
-        return Person::query()
-            ->get(['id', 'first_name', 'last_name'])
-            ->filter(fn (Person $person) => $needle !== '' && Str::contains($needle, Str::lower($person->full_name)))
-            ->pluck('id')
             ->values()
             ->all();
     }
@@ -380,29 +266,6 @@ class ImportController extends Controller
     protected function normalizeYear(mixed $value): ?int
     {
         return is_numeric($value) ? (int) $value : null;
-    }
-
-    protected function normalizeTeenAttendance(mixed $value): ?string
-    {
-        $value = trim((string) $value);
-
-        return in_array($value, ChurchVisit::TEENAGER_ATTENDANCE_OPTIONS, true) ? $value : null;
-    }
-
-    protected function normalizeRating(mixed $value, int $min, int $max): ?int
-    {
-        if (! is_numeric($value)) {
-            return null;
-        }
-
-        $value = (int) $value;
-
-        return $value >= $min && $value <= $max ? $value : null;
-    }
-
-    protected function yesNo(string $value): bool
-    {
-        return in_array(Str::lower(trim($value)), ['yes', 'y', 'true', '1'], true);
     }
 
     protected function rowIsEmpty(array $row): bool

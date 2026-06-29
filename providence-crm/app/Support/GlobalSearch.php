@@ -28,7 +28,7 @@ class GlobalSearch
         $like = '%'.$query.'%';
 
         return Person::query()
-            ->with(['homeChurch', 'currentChurch', 'personRoles'])
+            ->with(['homeChurch', 'recruitedChurch', 'personRoles'])
             ->where(function ($builder) use ($like) {
                 $builder
                     ->where('first_name', 'like', $like)
@@ -39,7 +39,7 @@ class GlobalSearch
                     ->orWhereHas('homeChurch', function ($churchQuery) use ($like) {
                         $churchQuery->where('name', 'like', $like);
                     })
-                    ->orWhereHas('currentChurch', function ($churchQuery) use ($like) {
+                    ->orWhereHas('recruitedChurch', function ($churchQuery) use ($like) {
                         $churchQuery->where('name', 'like', $like);
                     });
             })
@@ -61,8 +61,10 @@ class GlobalSearch
                 $builder
                     ->where('name', 'like', $like)
                     ->orWhere('pastor', 'like', $like)
-                    ->orWhere('city', 'like', $like)
-                    ->orWhere('state', 'like', $like)
+                    ->orWhere('address_street', 'like', $like)
+                    ->orWhere('address_city', 'like', $like)
+                    ->orWhere('address_state', 'like', $like)
+                    ->orWhere('address_zip', 'like', $like)
                     ->orWhere('email', 'like', $like)
                     ->orWhere('website', 'like', $like);
             })
@@ -82,8 +84,8 @@ class GlobalSearch
             'name' => $fullName,
             'email' => $person->email,
             'phone' => $person->phone,
+            'recruited church' => $person->recruitedChurch?->name,
             'home church' => $person->homeChurch?->name,
-            'current church' => $person->currentChurch?->name,
         ]);
 
         if (! $match) {
@@ -92,8 +94,8 @@ class GlobalSearch
 
         $subtitleParts = collect([
             collect($person->roles)->join(', ') ?: null,
-            $person->currentChurch?->name,
             $person->homeChurch?->name,
+            $person->recruitedChurch?->name,
             $person->email,
         ])->filter()->values();
 
@@ -114,7 +116,7 @@ class GlobalSearch
 
     protected function mapChurchResult(Church $church, string $query): ?array
     {
-        $location = collect([$church->city, $church->state])->filter()->join(', ');
+        $location = collect([$church->address_city, $church->address_state])->filter()->join(', ');
         $match = $this->bestMatch($query, [
             'church name' => $church->name,
             'pastor' => $church->pastor,

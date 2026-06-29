@@ -68,10 +68,10 @@
 
             <div class="xl:col-span-2">
                 <x-church-search-select
-                    name="current_church_id"
-                    label="Current Church"
+                    name="home_church_id"
+                    label="Home Church"
                     :churches="$churches"
-                    :selected="old('current_church_id', $person->current_church_id)"
+                    :selected="old('home_church_id', $person->home_church_id)"
                     empty-option="Unknown / No Church"
                     :create-url="route('churches.create')"
                 />
@@ -167,10 +167,10 @@
 
             <div class="xl:col-span-2">
                 <x-church-search-select
-                    name="home_church_id"
+                    name="recruited_church_id"
                     label="Recruited Church"
                     :churches="$churches"
-                    :selected="old('home_church_id', $person->home_church_id)"
+                    :selected="old('recruited_church_id', $person->recruited_church_id)"
                     empty-option="No recruited church selected"
                 />
             </div>

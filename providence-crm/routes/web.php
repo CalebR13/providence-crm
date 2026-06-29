@@ -1,7 +1,6 @@
 <?php
 
 use App\Http\Controllers\ChurchController;
-use App\Http\Controllers\ChurchVisitController;
 use App\Http\Controllers\DataQualityController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\ImportController;
@@ -25,7 +24,6 @@ Route::middleware('auth')->group(function () {
     Route::post('/import/preview', [ImportController::class, 'preview'])->name('import.preview');
     Route::post('/import/process', [ImportController::class, 'process'])->name('import.process');
     Route::resource('churches', ChurchController::class);
-    Route::post('/churches/{church}/visits', [ChurchVisitController::class, 'store'])->name('church-visits.store');
     Route::resource('people', PersonController::class);
     Route::resource('recruiting-activities', RecruitingActivityController::class);
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');

@@ -34,7 +34,7 @@
                                 <td class="px-4 py-4 text-slate-600">
                                     @if ($activity->church)
                                         <p>{{ $activity->church->name }}</p>
-                                        <p class="mt-1 text-xs text-slate-500">{{ collect([$activity->church->pastor ? 'Pastor '.$activity->church->pastor : null, collect([$activity->church->city, $activity->church->state])->filter()->join(', ')])->filter()->join(' · ') }}</p>
+                                        <p class="mt-1 text-xs text-slate-500">{{ collect([$activity->church->pastor ? 'Pastor '.$activity->church->pastor : null, collect([$activity->church->address_city, $activity->church->address_state])->filter()->join(', ')])->filter()->join(' · ') }}</p>
                                     @else
                                         Unassigned
                                     @endif

@@ -129,9 +129,8 @@ class Person extends Model
         'last_name',
         'email',
         'phone',
+        'recruited_church_id',
         'home_church_id',
-        'current_church_id',
-        'primary_ministry_church_id',
         'gender',
         'birthday',
         'address_street',
@@ -156,7 +155,6 @@ class Person extends Model
         'nationality',
         'notes',
         'has_providence_profile',
-        'has_ministry_profile',
         'ministry_role',
         'interest_level',
         'last_activity_date',
@@ -169,25 +167,19 @@ class Person extends Model
             'last_activity_date' => 'date',
             'mailing_list' => 'boolean',
             'has_providence_profile' => 'boolean',
-            'has_ministry_profile' => 'boolean',
             'unsubscribe' => 'array',
             'majors_of_interest' => 'array',
         ];
     }
 
+    public function recruitedChurch(): BelongsTo
+    {
+        return $this->belongsTo(Church::class, 'recruited_church_id');
+    }
+
     public function homeChurch(): BelongsTo
     {
         return $this->belongsTo(Church::class, 'home_church_id');
-    }
-
-    public function currentChurch(): BelongsTo
-    {
-        return $this->belongsTo(Church::class, 'current_church_id');
-    }
-
-    public function primaryMinistryChurch(): BelongsTo
-    {
-        return $this->belongsTo(Church::class, 'primary_ministry_church_id');
     }
 
     public function spouse(): BelongsTo

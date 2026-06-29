@@ -67,11 +67,11 @@
                                     <p class="mt-2 text-slate-700">{{ $person->phone }}</p>
                                 </div>
                             @endif
-                            @if ($person->currentChurch)
+                            @if ($person->homeChurch)
                                 <div>
-                                    <p class="crm-muted">Current Church</p>
-                                    <p class="mt-2 text-slate-700"><a href="{{ route('churches.show', $person->currentChurch) }}" class="font-semibold text-sky-700">{{ $person->currentChurch->name }}</a></p>
-                                    <p class="mt-1 text-xs text-slate-500">{{ collect([$person->currentChurch->pastor ? 'Pastor '.$person->currentChurch->pastor : null, collect([$person->currentChurch->city, $person->currentChurch->state])->filter()->join(', ')])->filter()->join(' · ') }}</p>
+                                    <p class="crm-muted">Home Church</p>
+                                    <p class="mt-2 text-slate-700"><a href="{{ route('churches.show', $person->homeChurch) }}" class="font-semibold text-sky-700">{{ $person->homeChurch->name }}</a></p>
+                                    <p class="mt-1 text-xs text-slate-500">{{ collect([$person->homeChurch->pastor ? 'Pastor '.$person->homeChurch->pastor : null, collect([$person->homeChurch->address_city, $person->homeChurch->address_state])->filter()->join(', ')])->filter()->join(' · ') }}</p>
                                 </div>
                             @endif
                             @if ($person->ministry_role_label)
@@ -120,11 +120,11 @@
                             <p class="mt-2 text-lg font-semibold text-slate-950">{{ str($person->relationship_status)->replace('_', ' ')->title() }}</p>
                         </div>
                     @endif
-                    @if ($person->homeChurch)
+                    @if ($person->recruitedChurch)
                         <div>
                             <p class="crm-muted">Recruited Church</p>
-                            <p class="mt-2 text-slate-700"><a href="{{ route('churches.show', $person->homeChurch) }}" class="font-semibold text-sky-700">{{ $person->homeChurch->name }}</a></p>
-                            <p class="mt-1 text-xs text-slate-500">{{ collect([$person->homeChurch->pastor ? 'Pastor '.$person->homeChurch->pastor : null, collect([$person->homeChurch->city, $person->homeChurch->state])->filter()->join(', ')])->filter()->join(' · ') }}</p>
+                            <p class="mt-2 text-slate-700"><a href="{{ route('churches.show', $person->recruitedChurch) }}" class="font-semibold text-sky-700">{{ $person->recruitedChurch->name }}</a></p>
+                            <p class="mt-1 text-xs text-slate-500">{{ collect([$person->recruitedChurch->pastor ? 'Pastor '.$person->recruitedChurch->pastor : null, collect([$person->recruitedChurch->address_city, $person->recruitedChurch->address_state])->filter()->join(', ')])->filter()->join(' · ') }}</p>
                         </div>
                     @endif
 

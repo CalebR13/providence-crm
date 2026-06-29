@@ -14,7 +14,7 @@
         'id' => (string) $church->id,
         'name' => $church->name,
         'pastor' => $church->pastor,
-        'location' => collect([$church->city, $church->state])->filter()->join(', '),
+        'location' => collect([$church->address_city, $church->address_state])->filter()->join(', '),
     ])->values();
 @endphp
 

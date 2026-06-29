@@ -13,26 +13,20 @@ class Church extends Model
     protected $fillable = [
         'name',
         'pastor',
-        'city',
-        'state',
+        'address_street',
+        'address_city',
+        'address_state',
+        'address_zip',
         'phone',
         'email',
         'website',
-        'christian_school',
-        'po_box',
-        'pipedrive_id',
-        'latest_soul_winning_rating',
-        'latest_recommend_returning',
-        'total_visits',
-        'notes',
+        'has_christian_school',
     ];
 
     protected function casts(): array
     {
         return [
-            'latest_soul_winning_rating' => 'integer',
-            'latest_recommend_returning' => 'integer',
-            'total_visits' => 'integer',
+            'has_christian_school' => 'boolean',
         ];
     }
 
@@ -41,23 +35,13 @@ class Church extends Model
         return $this->hasMany(Person::class, 'home_church_id');
     }
 
-    public function currentPeople(): HasMany
+    public function recruitedPeople(): HasMany
     {
-        return $this->hasMany(Person::class, 'current_church_id');
-    }
-
-    public function ministryPeople(): HasMany
-    {
-        return $this->hasMany(Person::class, 'primary_ministry_church_id');
+        return $this->hasMany(Person::class, 'recruited_church_id');
     }
 
     public function recruitingActivities(): HasMany
     {
         return $this->hasMany(RecruitingActivity::class);
-    }
-
-    public function churchVisits(): HasMany
-    {
-        return $this->hasMany(ChurchVisit::class);
     }
 }

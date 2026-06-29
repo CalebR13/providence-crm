@@ -10,14 +10,14 @@
     $fieldId = str_replace(['[', ']', '.'], ['_', '', '_'], $name);
     $selectedPerson = $people->firstWhere('id', (int) $selected);
     $personOptions = $people->map(function ($person) {
-        $church = $person->currentChurch ?? $person->homeChurch;
+        $church = $person->homeChurch ?? $person->recruitedChurch;
 
         return [
             'id' => (string) $person->id,
             'name' => trim($person->first_name.' '.$person->last_name),
             'church_name' => $church?->name,
             'pastor' => $church?->pastor,
-            'location' => $church ? collect([$church->city, $church->state])->filter()->join(', ') : null,
+            'location' => $church ? collect([$church->address_city, $church->address_state])->filter()->join(', ') : null,
         ];
     })->values();
 @endphp

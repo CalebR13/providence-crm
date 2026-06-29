@@ -67,11 +67,11 @@
                     </select>
                 </div>
                 <div>
-                    <x-input-label for="home_church_id" :value="'Home church'" />
-                    <select id="home_church_id" name="home_church_id" class="crm-select">
-                        <option value="">All home churches</option>
+                    <x-input-label for="recruited_church_id" :value="'Recruited church'" />
+                    <select id="recruited_church_id" name="recruited_church_id" class="crm-select">
+                        <option value="">All recruited churches</option>
                         @foreach ($churches as $church)
-                            <option value="{{ $church->id }}" @selected($filters['home_church_id'] === (string) $church->id)>{{ $church->name }}</option>
+                            <option value="{{ $church->id }}" @selected($filters['recruited_church_id'] === (string) $church->id)>{{ $church->name }}</option>
                         @endforeach
                     </select>
                 </div>
@@ -113,7 +113,7 @@
                         <tr>
                             <th class="px-4 py-3 font-semibold">Name</th>
                             <th class="px-4 py-3 font-semibold">Stage</th>
-                            <th class="px-4 py-3 font-semibold">Home Church</th>
+                            <th class="px-4 py-3 font-semibold">Recruited Church</th>
                             <th class="px-4 py-3 font-semibold">HS Grad Year</th>
                             <th class="px-4 py-3 font-semibold">Origin</th>
                             <th class="px-4 py-3 font-semibold">Majors</th>
@@ -126,9 +126,9 @@
                                 <td class="px-4 py-4 font-medium text-slate-950">{{ $person->full_name }}</td>
                                 <td class="px-4 py-4 text-slate-600">{{ $person->interest_level ?: 'N/A' }}</td>
                                 <td class="px-4 py-4 text-slate-600">
-                                    @if ($person->homeChurch)
-                                        <p>{{ $person->homeChurch->name }}</p>
-                                        <p class="mt-1 text-xs text-slate-500">{{ collect([$person->homeChurch->pastor ? 'Pastor '.$person->homeChurch->pastor : null, collect([$person->homeChurch->city, $person->homeChurch->state])->filter()->join(', ')])->filter()->join(' · ') }}</p>
+                                    @if ($person->recruitedChurch)
+                                        <p>{{ $person->recruitedChurch->name }}</p>
+                                        <p class="mt-1 text-xs text-slate-500">{{ collect([$person->recruitedChurch->pastor ? 'Pastor '.$person->recruitedChurch->pastor : null, collect([$person->recruitedChurch->address_city, $person->recruitedChurch->address_state])->filter()->join(', ')])->filter()->join(' · ') }}</p>
                                     @else
                                         Unassigned
                                     @endif

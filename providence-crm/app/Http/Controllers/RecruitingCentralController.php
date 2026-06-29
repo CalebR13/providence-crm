@@ -24,20 +24,20 @@ class RecruitingCentralController extends Controller
         $filters = [
             'search' => trim((string) $request->string('search')),
             'interest_level' => $request->string('interest_level')->toString(),
-            'home_church_id' => $request->string('home_church_id')->toString(),
+            'recruited_church_id' => $request->string('recruited_church_id')->toString(),
             'hs_grad_year' => $request->string('hs_grad_year')->toString(),
             'origin' => $request->string('origin')->toString(),
             'major' => $request->string('major')->toString(),
         ];
 
         $people = $this->applyFilters((clone $baseQuery), $filters)
-            ->with(['homeChurch', 'personRoles'])
+            ->with(['recruitedChurch', 'personRoles'])
             ->latest()
             ->paginate(20)
             ->withQueryString();
 
         $churches = Church::query()
-            ->whereIn('id', Person::query()->whereHas('personRoles', fn (Builder $query) => $query->where('role', 'Prospect'))->whereNotNull('home_church_id')->pluck('home_church_id')->unique())
+            ->whereIn('id', Person::query()->whereHas('personRoles', fn (Builder $query) => $query->where('role', 'Prospect'))->whereNotNull('recruited_church_id')->pluck('recruited_church_id')->unique())
             ->orderBy('name')
             ->get(['id', 'name']);
 
@@ -84,7 +84,7 @@ class RecruitingCentralController extends Controller
                 });
             })
             ->when($filters['interest_level'] !== '', fn (Builder $query) => $query->where('interest_level', $filters['interest_level']))
-            ->when($filters['home_church_id'] !== '', fn (Builder $query) => $query->where('home_church_id', $filters['home_church_id']))
+            ->when($filters['recruited_church_id'] !== '', fn (Builder $query) => $query->where('recruited_church_id', $filters['recruited_church_id']))
             ->when($filters['hs_grad_year'] !== '', fn (Builder $query) => $query->where('hs_grad_year', $filters['hs_grad_year']))
             ->when($filters['origin'] !== '', fn (Builder $query) => $query->where('origin', $filters['origin']))
             ->when($filters['major'] !== '', fn (Builder $query) => $query->whereJsonContains('majors_of_interest', $filters['major']));

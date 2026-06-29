@@ -121,22 +121,21 @@ class PipedriveMigrateCommand extends Command
                 return [
                     'name' => $this->stringValue($organization['name'] ?? null) ?? 'Unnamed Organization',
                     'pastor' => $this->stringValue($this->resolveFieldValue($organization, $fieldMap, ['Pastor'])),
-                    'city' => $this->stringValue($this->resolveFieldValue($organization, $fieldMap, ['City'])) ?? $this->stringValue($organization['address_locality'] ?? null),
-                    'state' => $this->truncate($this->stringValue($this->resolveFieldValue($organization, $fieldMap, ['State'])) ?? $this->stringValue($organization['address_admin_area_level_1'] ?? null), 2),
+                    'address_city' => $this->stringValue($this->resolveFieldValue($organization, $fieldMap, ['City'])) ?? $this->stringValue($organization['address_locality'] ?? null),
+                    'address_state' => $this->truncate($this->stringValue($this->resolveFieldValue($organization, $fieldMap, ['State'])) ?? $this->stringValue($organization['address_admin_area_level_1'] ?? null), 2),
+                    'address_street' => $this->stringValue($organization['address_street_number'] ?? null),
+                    'address_zip' => $this->stringValue($organization['address_postal_code'] ?? null),
                     'phone' => $this->extractContactValue($organization['phone'] ?? null),
                     'email' => $this->extractContactValue($organization['email'] ?? null),
                     'website' => $this->stringValue($this->resolveFieldValue($organization, $fieldMap, ['Website'])) ?? $this->stringValue($organization['website'] ?? null),
-                    'christian_school' => $this->stringValue($this->resolveFieldValue($organization, $fieldMap, ['Christian School'])),
-                    'po_box' => $this->stringValue($this->resolveFieldValue($organization, $fieldMap, ['PO Box', 'P.O. Box'])),
-                    'pipedrive_id' => $organization['id'],
-                    'notes' => $this->stringValue($this->resolveFieldValue($organization, $fieldMap, ['Notes'])),
+                    'has_christian_school' => $this->booleanValue($this->resolveFieldValue($organization, $fieldMap, ['Christian School'])),
                     'created_at' => $timestamp,
                     'updated_at' => $timestamp,
                 ];
             })->all();
 
             if (! $this->isDryRun()) {
-                Church::upsert($payload, ['pipedrive_id'], ['name', 'pastor', 'city', 'state', 'phone', 'email', 'website', 'christian_school', 'po_box', 'notes', 'updated_at']);
+                Church::upsert($payload, ['name'], ['pastor', 'address_street', 'address_city', 'address_state', 'address_zip', 'phone', 'email', 'website', 'has_christian_school', 'updated_at']);
             }
 
             $this->line("Organizations page {$page}: ".count($payload).' mapped');
