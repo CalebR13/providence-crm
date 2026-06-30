@@ -2,7 +2,7 @@
     <x-slot name="header">
         <div class="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
             <div>
-                <h2 class="text-3xl font-semibold text-white">{{ $church->name }}</h2>
+                <h2 class="text-3xl font-semibold text-white">{{ $church->display_name }}</h2>
                 <p class="mt-2 text-sm text-slate-300">{{ collect([$church->address_city, $church->address_state])->filter()->join(', ') ?: 'Church record' }}</p>
             </div>
             <div class="flex gap-3">

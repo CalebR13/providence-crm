@@ -84,8 +84,8 @@ class GlobalSearch
             'name' => $fullName,
             'email' => $person->email,
             'phone' => $person->phone,
-            'recruited church' => $person->recruitedChurch?->name,
-            'home church' => $person->homeChurch?->name,
+            'recruited church' => $person->recruitedChurch?->display_name,
+            'home church' => $person->homeChurch?->display_name,
         ]);
 
         if (! $match) {
@@ -94,8 +94,8 @@ class GlobalSearch
 
         $subtitleParts = collect([
             collect($person->roles)->join(', ') ?: null,
-            $person->homeChurch?->name,
-            $person->recruitedChurch?->name,
+            $person->homeChurch?->display_name,
+            $person->recruitedChurch?->display_name,
             $person->email,
         ])->filter()->values();
 
@@ -139,8 +139,8 @@ class GlobalSearch
             'type' => 'church',
             'id' => $church->id,
             'url' => route('churches.show', $church),
-            'title' => $church->name,
-            'title_html' => $this->highlight($church->name, $query),
+            'title' => $church->display_name,
+            'title_html' => $this->highlight($church->display_name, $query),
             'subtitle' => $subtitleParts->join(' · '),
             'subtitle_html' => $this->highlight($subtitleParts->join(' · '), $query),
             'match_context' => 'Matched on '.$match['field'],

@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
@@ -21,6 +22,7 @@ class Church extends Model
         'email',
         'website',
         'has_christian_school',
+        'pipedrive_id',
     ];
 
     protected function casts(): array
@@ -43,5 +45,16 @@ class Church extends Model
     public function recruitingActivities(): HasMany
     {
         return $this->hasMany(RecruitingActivity::class);
+    }
+
+    protected function displayName(): Attribute
+    {
+        return Attribute::make(
+            get: function () {
+                $location = collect([$this->address_city, $this->address_state])->filter()->join(', ');
+
+                return $location ? "{$this->name} ({$location})" : $this->name;
+            },
+        );
     }
 }

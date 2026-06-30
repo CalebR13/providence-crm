@@ -12,7 +12,7 @@
     $selectedChurch = $churches->firstWhere('id', (int) $selected);
     $churchOptions = $churches->map(fn ($church) => [
         'id' => (string) $church->id,
-        'name' => $church->name,
+        'name' => $church->display_name,
         'pastor' => $church->pastor,
         'location' => collect([$church->address_city, $church->address_state])->filter()->join(', '),
     ])->values();
@@ -22,7 +22,7 @@
     x-data="{
         open: false,
         selected: @js((string) ($selected ?? '')),
-        query: @js($selectedChurch?->name ?? ''),
+        query: @js($selectedChurch?->display_name ?? ''),
         churches: @js($churchOptions),
         get selectedChurch() {
             return this.churches.find((church) => church.id === this.selected) ?? null;

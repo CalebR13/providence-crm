@@ -95,7 +95,6 @@ class PipedriveMigrateCommand extends Command
 
     protected function migrateOrganizations(array $fieldMap): void
     {
-        $existingChurches = Church::pluck('id', 'pipedrive_id');
         $start = 0;
         $limit = 500;
         $page = 1;
@@ -112,30 +111,44 @@ class PipedriveMigrateCommand extends Command
                 break;
             }
 
-            $timestamp = now();
+            $payload = [];
 
-            $payload = $records->map(function (array $organization) use ($fieldMap, $timestamp, $existingChurches) {
-                $exists = $existingChurches->has($organization['id']);
-                $this->bumpSummary('Churches', $exists ? 'update' : 'create');
+            foreach ($records as $organization) {
+                $pipedriveId = (int) $organization['id'];
+                $parsedName = $this->parseChurchName($this->stringValue($organization['name'] ?? null) ?? 'Unnamed Organization');
+                $addressCity = $parsedName['city']
+                    ?? $this->stringValue($this->resolveFieldValue($organization, $fieldMap, ['City']))
+                    ?? $this->stringValue($organization['address_locality'] ?? null);
+                $addressState = $parsedName['state']
+                    ?? $this->truncate($this->stringValue($this->resolveFieldValue($organization, $fieldMap, ['State'])) ?? $this->stringValue($organization['address_admin_area_level_1'] ?? null), 2);
+                $existing = Church::query()
+                    ->where('pipedrive_id', $pipedriveId)
+                    ->first()
+                    ?? $this->findChurchBySignature($parsedName['name'], $addressCity, $addressState);
 
-                return [
-                    'name' => $this->stringValue($organization['name'] ?? null) ?? 'Unnamed Organization',
+                $this->bumpSummary('Churches', $existing ? 'update' : 'create');
+
+                $attributes = [
+                    'name' => $parsedName['name'],
                     'pastor' => $this->stringValue($this->resolveFieldValue($organization, $fieldMap, ['Pastor'])),
-                    'address_city' => $this->stringValue($this->resolveFieldValue($organization, $fieldMap, ['City'])) ?? $this->stringValue($organization['address_locality'] ?? null),
-                    'address_state' => $this->truncate($this->stringValue($this->resolveFieldValue($organization, $fieldMap, ['State'])) ?? $this->stringValue($organization['address_admin_area_level_1'] ?? null), 2),
+                    'address_city' => $addressCity,
+                    'address_state' => $addressState,
                     'address_street' => $this->stringValue($organization['address_street_number'] ?? null),
                     'address_zip' => $this->stringValue($organization['address_postal_code'] ?? null),
                     'phone' => $this->extractContactValue($organization['phone'] ?? null),
                     'email' => $this->extractContactValue($organization['email'] ?? null),
                     'website' => $this->stringValue($this->resolveFieldValue($organization, $fieldMap, ['Website'])) ?? $this->stringValue($organization['website'] ?? null),
                     'has_christian_school' => $this->booleanValue($this->resolveFieldValue($organization, $fieldMap, ['Christian School'])),
-                    'created_at' => $timestamp,
-                    'updated_at' => $timestamp,
+                    'pipedrive_id' => $pipedriveId,
                 ];
-            })->all();
 
-            if (! $this->isDryRun()) {
-                Church::upsert($payload, ['name'], ['pastor', 'address_street', 'address_city', 'address_state', 'address_zip', 'phone', 'email', 'website', 'has_christian_school', 'updated_at']);
+                $payload[] = $attributes;
+
+                if (! $this->isDryRun()) {
+                    $existing
+                        ? $existing->update($attributes)
+                        : Church::create($attributes);
+                }
             }
 
             $this->line("Organizations page {$page}: ".count($payload).' mapped');
@@ -178,10 +191,20 @@ class PipedriveMigrateCommand extends Command
                 $leadType = $this->stringValue($this->resolveFieldValue($person, $fieldMap, ['PBC: Lead Type', 'Lead Type']));
                 $classification = $this->classifyPerson($rawTitle, $studentStatus);
                 $interestLevel = $this->mapLeadTypeToInterestLevel($leadType);
+                if ($interestLevel && $classification['relationship_status'] === 'never_attended') {
+                    $classification['relationship_status'] = 'prospect';
+                    $classification['roles'] = $classification['roles'] === ['Member']
+                        ? ['Prospect']
+                        : array_values(array_unique(array_merge($classification['roles'], ['Prospect'])));
+                }
                 $nameParts = $this->splitName($person);
                 $spouseRaw = $this->resolveFieldValue($person, $fieldMap, ['Spouse', 'Spouse Name']);
-                $spouseName = $this->stringValue($this->resolveFieldValue($person, $fieldMap, ['Spouse Name'])) ?? $this->stringValue($spouseRaw);
+                $spouseName = $this->stringValue($this->resolveFieldValue($person, $fieldMap, ['Spouse Name']))
+                    ?? ($this->linkedEntityId($spouseRaw) ? null : $this->stringValue($spouseRaw));
                 $existing = $existingPeople->get($person['id']);
+                $churchId = $existingChurches[$this->linkedEntityId($person['org_id'] ?? null)] ?? null;
+                $hasProvidenceProfile = $classification['relationship_status'] !== 'never_attended';
+                $isRecruitingProfile = in_array($classification['relationship_status'], ['prospect', 'applicant', 'did_not_attend'], true);
 
                 $this->bumpSummary('People', $existing ? 'update' : 'create');
 
@@ -190,7 +213,8 @@ class PipedriveMigrateCommand extends Command
                     'last_name' => $nameParts['last_name'],
                     'email' => $this->extractContactValue($person['email'] ?? null),
                     'phone' => $this->extractContactValue($person['phone'] ?? null),
-                    'home_church_id' => $existingChurches[$this->linkedEntityId($person['org_id'] ?? null)] ?? null,
+                    'home_church_id' => $churchId,
+                    'recruited_church_id' => $isRecruitingProfile ? $churchId : null,
                     'gender' => $this->stringValue($this->resolveFieldValue($person, $fieldMap, ['Gender'])),
                     'birthday' => $this->dateValue($this->resolveFieldValue($person, $fieldMap, ['Birthday'])),
                     'maiden_name' => $this->stringValue($this->resolveFieldValue($person, $fieldMap, ['Maiden Name'])),
@@ -198,6 +222,7 @@ class PipedriveMigrateCommand extends Command
                     'spouse_id' => null,
                     'hs_grad_year' => $this->yearValue($this->resolveFieldValue($person, $fieldMap, ['HS Grad Year', 'High School Grad Year'])),
                     'pbc_grad_year' => $this->yearValue($this->resolveFieldValue($person, $fieldMap, ['PBC Grad Year'])),
+                    'has_providence_profile' => $hasProvidenceProfile,
                     'relationship_status' => $classification['relationship_status'],
                     'completion_status' => $classification['completion_status'],
                     'mailing_list' => $this->booleanValue($this->resolveFieldValue($person, $fieldMap, ['Mailing List'])),
@@ -206,6 +231,7 @@ class PipedriveMigrateCommand extends Command
                     'nationality' => $this->stringValue($this->resolveFieldValue($person, $fieldMap, ['Nationality'])),
                     'notes' => $this->stringValue($this->resolveFieldValue($person, $fieldMap, ['Notes'])),
                     'interest_level' => $interestLevel,
+                    'last_activity_date' => $interestLevel ? now()->toDateString() : null,
                     'created_at' => $timestamp,
                     'updated_at' => $timestamp,
                 ]);
@@ -230,7 +256,7 @@ class PipedriveMigrateCommand extends Command
             }
 
             if (! $this->isDryRun()) {
-                Person::upsert($payload, ['pipedrive_id'], ['first_name', 'last_name', 'email', 'phone', 'home_church_id', 'gender', 'birthday', 'maiden_name', 'spouse_name_unlisted', 'spouse_id', 'hs_grad_year', 'pbc_grad_year', 'relationship_status', 'completion_status', 'mailing_list', 'unsubscribe', 'nationality', 'notes', 'interest_level', 'updated_at']);
+                Person::upsert($payload, ['pipedrive_id'], ['first_name', 'last_name', 'email', 'phone', 'home_church_id', 'recruited_church_id', 'gender', 'birthday', 'maiden_name', 'spouse_name_unlisted', 'spouse_id', 'hs_grad_year', 'pbc_grad_year', 'has_providence_profile', 'relationship_status', 'completion_status', 'mailing_list', 'unsubscribe', 'nationality', 'notes', 'interest_level', 'last_activity_date', 'updated_at']);
 
                 $peopleByPipedrive = Person::whereIn('pipedrive_id', array_keys($rolesToSync))->get()->keyBy('pipedrive_id');
 
@@ -280,8 +306,8 @@ class PipedriveMigrateCommand extends Command
                 $spouseId = $peopleByPipedrive[(int) $rawValue] ?? -1;
             }
 
-            if (($spouseId === null || $spouseId === -1) && $pendingSpouse['spouse_name']) {
-                $spouseId = $peopleByName[$pendingSpouse['spouse_name']] ?? -1;
+            if (($spouseId === null || $spouseId === -1) && $pendingSpouse['spouse_name_unlisted']) {
+                $spouseId = $peopleByName[$pendingSpouse['spouse_name_unlisted']] ?? -1;
             }
 
             if (! $spouseId || $spouseId === -1 || $spouseId === $personId || $currentSpouseId === $spouseId) {
@@ -327,7 +353,7 @@ class PipedriveMigrateCommand extends Command
         }
 
         if ($roles === []) {
-            $roles = $studentStatus ? ['Prospect'] : ['Key Contact'];
+            $roles = $studentStatus ? ['Prospect'] : ['Member'];
             $relationshipStatus = $studentStatus ? 'prospect' : 'never_attended';
         }
 
@@ -341,14 +367,31 @@ class PipedriveMigrateCommand extends Command
     protected function mapTitle(string $title, ?string $studentStatus): ?array
     {
         return match ($this->normalize($title)) {
-            'pastor', 'pastoremeritus', 'spanishpastor' => ['roles' => ['Pastor'], 'relationship_status' => 'never_attended', 'completion_status' => null],
-            'associatepastor', 'youthdirector' => ['roles' => ['Associate Pastor'], 'relationship_status' => 'never_attended', 'completion_status' => null],
+            'pastor' => ['roles' => ['Pastor'], 'relationship_status' => 'never_attended', 'completion_status' => null],
+            'pastoremeritus' => ['roles' => ['Pastor Emeritus'], 'relationship_status' => 'never_attended', 'completion_status' => null],
+            'spanishpastor' => ['roles' => ['Spanish Pastor'], 'relationship_status' => 'never_attended', 'completion_status' => null],
+            'associatepastor' => ['roles' => ['Associate Pastor'], 'relationship_status' => 'never_attended', 'completion_status' => null],
+            'youthdirector' => ['roles' => ['Youth Director'], 'relationship_status' => 'never_attended', 'completion_status' => null],
             'evangelist' => ['roles' => ['Evangelist'], 'relationship_status' => 'never_attended', 'completion_status' => null],
             'missionary' => ['roles' => ['Missionary'], 'relationship_status' => 'never_attended', 'completion_status' => null],
-            'pastorswife', 'associatepastorswife', 'missionaryswife', 'evangelistswife', 'youthdirectorswife' => ['roles' => ['Spouse'], 'relationship_status' => 'never_attended', 'completion_status' => null],
-            'director', 'president', 'presidentemeritus', 'principal', 'owner' => ['roles' => ['Leadership'], 'relationship_status' => 'never_attended', 'completion_status' => null],
-            'secretary', 'staff', 'teacher' => ['roles' => ['Staff'], 'relationship_status' => 'never_attended', 'completion_status' => null],
-            'circuitjudge' => ['roles' => ['Key Contact'], 'relationship_status' => 'never_attended', 'completion_status' => null],
+            'pastorswife' => ['roles' => ["Pastor's Wife"], 'relationship_status' => 'never_attended', 'completion_status' => null],
+            'associatepastorswife' => ['roles' => ["Associate Pastor's Wife"], 'relationship_status' => 'never_attended', 'completion_status' => null],
+            'missionaryswife' => ['roles' => ["Missionary's Wife"], 'relationship_status' => 'never_attended', 'completion_status' => null],
+            'evangelistswife' => ['roles' => ["Evangelist's Wife"], 'relationship_status' => 'never_attended', 'completion_status' => null],
+            'youthdirectorswife' => ['roles' => ["Youth Director's Wife"], 'relationship_status' => 'never_attended', 'completion_status' => null],
+            'director' => ['roles' => ['Director'], 'relationship_status' => 'never_attended', 'completion_status' => null],
+            'president' => ['roles' => ['President'], 'relationship_status' => 'never_attended', 'completion_status' => null],
+            'presidentemeritus' => ['roles' => ['President Emeritus'], 'relationship_status' => 'never_attended', 'completion_status' => null],
+            'principal' => ['roles' => ['Principal'], 'relationship_status' => 'never_attended', 'completion_status' => null],
+            'owner' => ['roles' => ['Owner'], 'relationship_status' => 'never_attended', 'completion_status' => null],
+            'secretary' => ['roles' => ['Secretary'], 'relationship_status' => 'never_attended', 'completion_status' => null],
+            'staff' => ['roles' => ['Staff'], 'relationship_status' => 'never_attended', 'completion_status' => null],
+            'teacher' => ['roles' => ['Teacher'], 'relationship_status' => 'never_attended', 'completion_status' => null],
+            'circuitjudge' => ['roles' => ['Circuit Judge'], 'relationship_status' => 'never_attended', 'completion_status' => null],
+            'student' => ['roles' => ['Student'], 'relationship_status' => 'current_student', 'completion_status' => null],
+            'alumni' => ['roles' => ['Alumni'], 'relationship_status' => 'alumni', 'completion_status' => 'graduated'],
+            'prospect' => ['roles' => ['Prospect'], 'relationship_status' => 'prospect', 'completion_status' => null],
+            'formerstudent' => ['roles' => ['Former Student'], 'relationship_status' => 'former_student', 'completion_status' => 'withdrew'],
             'member' => $this->mapStudentStatus($studentStatus),
             default => null,
         };
@@ -357,6 +400,10 @@ class PipedriveMigrateCommand extends Command
     protected function mapStudentStatus(?string $studentStatus): array
     {
         $normalizedStatus = $this->normalize((string) $studentStatus);
+
+        if ($normalizedStatus === '') {
+            return ['roles' => ['Member'], 'relationship_status' => 'never_attended', 'completion_status' => null];
+        }
 
         return match ($normalizedStatus) {
             'active' => ['roles' => ['Student'], 'relationship_status' => 'current_student', 'completion_status' => null],
@@ -416,6 +463,46 @@ class PipedriveMigrateCommand extends Command
         }
 
         return $payload;
+    }
+
+    protected function parseChurchName(string $name): array
+    {
+        $name = trim($name);
+
+        if (preg_match('/^(.*?)\s*\(([^()]+),\s*([A-Za-z]{2})\)$/', $name, $matches)) {
+            return [
+                'name' => trim($matches[1]) ?: $name,
+                'city' => trim($matches[2]) ?: null,
+                'state' => strtoupper($matches[3]),
+            ];
+        }
+
+        return [
+            'name' => $name,
+            'city' => null,
+            'state' => null,
+        ];
+    }
+
+    protected function findChurchBySignature(string $name, ?string $city, ?string $state): ?Church
+    {
+        if (! $city || ! $state) {
+            return null;
+        }
+
+        return Church::query()
+            ->whereNull('pipedrive_id')
+            ->get()
+            ->first(fn (Church $church) => $this->churchSignature($church->name, $church->address_city, $church->address_state) === $this->churchSignature($name, $city, $state));
+    }
+
+    protected function churchSignature(?string $name, ?string $city, ?string $state): string
+    {
+        return implode('|', [
+            $this->normalize((string) $name),
+            $this->normalize((string) $city),
+            strtoupper((string) $state),
+        ]);
     }
 
     protected function fetchFieldMap(string $endpoint): array

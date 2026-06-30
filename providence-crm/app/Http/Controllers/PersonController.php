@@ -37,7 +37,7 @@ class PersonController extends Controller
                 ->paginate(12)
                 ->withQueryString(),
             'filters' => $filters,
-            'churches' => Church::query()->orderBy('name')->get(['id', 'name']),
+            'churches' => Church::query()->orderBy('name')->get(['id', 'name', 'address_city', 'address_state']),
             'relationshipStatuses' => collect(Person::RELATIONSHIP_STATUSES)
                 ->reject(fn (string $status) => $status === 'never_attended')
                 ->values()

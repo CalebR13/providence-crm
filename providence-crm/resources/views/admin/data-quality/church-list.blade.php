@@ -25,7 +25,7 @@
                     <tbody class="divide-y divide-slate-200 bg-white">
                         @forelse ($churches as $church)
                             <tr>
-                                <td class="px-4 py-4 font-medium text-slate-950">{{ $church->name }}</td>
+                                <td class="px-4 py-4 font-medium text-slate-950">{{ $church->display_name }}</td>
                                 <td class="px-4 py-4 text-slate-600">{{ $church->pastor ?: 'N/A' }}</td>
                                 <td class="px-4 py-4 text-slate-600">{{ collect([$church->address_city, $church->address_state])->filter()->join(', ') ?: 'N/A' }}</td>
                                 <td class="px-4 py-4 text-slate-600">{{ $church->home_people_count }}</td>

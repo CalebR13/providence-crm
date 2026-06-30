@@ -67,7 +67,7 @@
                     <select id="home_church_id" name="home_church_id" class="crm-select">
                         <option value="">All home churches</option>
                         @foreach ($churches as $church)
-                            <option value="{{ $church->id }}" @selected($filters['home_church_id'] === (string) $church->id)>{{ $church->name }}</option>
+                            <option value="{{ $church->id }}" @selected($filters['home_church_id'] === (string) $church->id)>{{ $church->display_name }}</option>
                         @endforeach
                     </select>
                 </div>
@@ -76,7 +76,7 @@
                     <select id="recruited_church_id" name="recruited_church_id" class="crm-select">
                         <option value="">All recruited churches</option>
                         @foreach ($churches as $church)
-                            <option value="{{ $church->id }}" @selected($filters['recruited_church_id'] === (string) $church->id)>{{ $church->name }}</option>
+                            <option value="{{ $church->id }}" @selected($filters['recruited_church_id'] === (string) $church->id)>{{ $church->display_name }}</option>
                         @endforeach
                     </select>
                 </div>
@@ -136,8 +136,8 @@
                     $filters['relationship_status'] !== '' ? 'Status: '.str($filters['relationship_status'])->replace('_', ' ')->title() : null,
                     $filters['interest_level'] !== '' ? 'Interest: '.$filters['interest_level'] : null,
                     $filters['ministry_role'] !== '' ? 'Ministry role: '.($ministryRoleOptions[$filters['ministry_role']] ?? $filters['ministry_role']) : null,
-                    $filters['home_church_id'] !== '' ? 'Home Church: '.optional($churches->firstWhere('id', (int) $filters['home_church_id']))->name : null,
-                    $filters['recruited_church_id'] !== '' ? 'Recruited Church: '.optional($churches->firstWhere('id', (int) $filters['recruited_church_id']))->name : null,
+                    $filters['home_church_id'] !== '' ? 'Home Church: '.optional($churches->firstWhere('id', (int) $filters['home_church_id']))->display_name : null,
+                    $filters['recruited_church_id'] !== '' ? 'Recruited Church: '.optional($churches->firstWhere('id', (int) $filters['recruited_church_id']))->display_name : null,
                     $filters['hs_grad_year'] !== '' ? 'HS Grad Year: '.$filters['hs_grad_year'] : null,
                     $filters['pbc_grad_year'] !== '' ? 'PBC Grad Year: '.$filters['pbc_grad_year'] : null,
                     $filters['origin'] !== '' ? 'Origin: '.str($filters['origin'])->replace('_', ' ')->title() : null,
@@ -196,7 +196,7 @@
                                 <td class="px-4 py-4 text-slate-600">{{ $person->has_providence_profile && $person->relationship_status !== 'never_attended' ? str($person->relationship_status)->replace('_', ' ')->title() : 'N/A' }}</td>
                                 <td class="px-4 py-4 text-slate-600">
                                     @if ($person->homeChurch)
-                                        <p>{{ $person->homeChurch->name }}</p>
+                                        <p>{{ $person->homeChurch->display_name }}</p>
                                         <p class="mt-1 text-xs text-slate-500">{{ collect([$person->homeChurch->pastor ? 'Pastor '.$person->homeChurch->pastor : null, collect([$person->homeChurch->address_city, $person->homeChurch->address_state])->filter()->join(', ')])->filter()->join(' · ') }}</p>
                                     @else
                                         Unassigned
@@ -204,7 +204,7 @@
                                 </td>
                                 <td class="px-4 py-4 text-slate-600">
                                     @if ($person->recruitedChurch)
-                                        <p>{{ $person->recruitedChurch->name }}</p>
+                                        <p>{{ $person->recruitedChurch->display_name }}</p>
                                         <p class="mt-1 text-xs text-slate-500">{{ collect([$person->recruitedChurch->pastor ? 'Pastor '.$person->recruitedChurch->pastor : null, collect([$person->recruitedChurch->address_city, $person->recruitedChurch->address_state])->filter()->join(', ')])->filter()->join(' · ') }}</p>
                                     @else
                                         Unassigned

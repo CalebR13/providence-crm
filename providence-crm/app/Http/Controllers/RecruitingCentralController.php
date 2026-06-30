@@ -39,7 +39,7 @@ class RecruitingCentralController extends Controller
         $churches = Church::query()
             ->whereIn('id', Person::query()->whereHas('personRoles', fn (Builder $query) => $query->where('role', 'Prospect'))->whereNotNull('recruited_church_id')->pluck('recruited_church_id')->unique())
             ->orderBy('name')
-            ->get(['id', 'name']);
+            ->get(['id', 'name', 'address_city', 'address_state']);
 
         $hsGradYears = Person::query()
             ->whereHas('personRoles', fn (Builder $query) => $query->where('role', 'Prospect'))

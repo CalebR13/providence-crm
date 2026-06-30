@@ -23,7 +23,7 @@
             <div class="grid gap-6 md:grid-cols-2 xl:grid-cols-4">
                 <div>
                     <p class="crm-muted">Church connection</p>
-                    <p class="mt-2 text-lg font-semibold text-slate-950">{{ $activity->church?->name ?? 'Unassigned' }}</p>
+                    <p class="mt-2 text-lg font-semibold text-slate-950">{{ $activity->church?->display_name ?? 'Unassigned' }}</p>
                     @if ($activity->church)
                         <p class="mt-1 text-xs text-slate-500">{{ collect([$activity->church->pastor ? 'Pastor '.$activity->church->pastor : null, collect([$activity->church->address_city, $activity->church->address_state])->filter()->join(', ')])->filter()->join(' · ') }}</p>
                     @endif

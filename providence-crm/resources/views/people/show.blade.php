@@ -70,7 +70,7 @@
                             @if ($person->homeChurch)
                                 <div>
                                     <p class="crm-muted">Home Church</p>
-                                    <p class="mt-2 text-slate-700"><a href="{{ route('churches.show', $person->homeChurch) }}" class="font-semibold text-sky-700">{{ $person->homeChurch->name }}</a></p>
+                                    <p class="mt-2 text-slate-700"><a href="{{ route('churches.show', $person->homeChurch) }}" class="font-semibold text-sky-700">{{ $person->homeChurch->display_name }}</a></p>
                                     <p class="mt-1 text-xs text-slate-500">{{ collect([$person->homeChurch->pastor ? 'Pastor '.$person->homeChurch->pastor : null, collect([$person->homeChurch->address_city, $person->homeChurch->address_state])->filter()->join(', ')])->filter()->join(' · ') }}</p>
                                 </div>
                             @endif
@@ -123,7 +123,7 @@
                     @if ($person->recruitedChurch)
                         <div>
                             <p class="crm-muted">Recruited Church</p>
-                            <p class="mt-2 text-slate-700"><a href="{{ route('churches.show', $person->recruitedChurch) }}" class="font-semibold text-sky-700">{{ $person->recruitedChurch->name }}</a></p>
+                            <p class="mt-2 text-slate-700"><a href="{{ route('churches.show', $person->recruitedChurch) }}" class="font-semibold text-sky-700">{{ $person->recruitedChurch->display_name }}</a></p>
                             <p class="mt-1 text-xs text-slate-500">{{ collect([$person->recruitedChurch->pastor ? 'Pastor '.$person->recruitedChurch->pastor : null, collect([$person->recruitedChurch->address_city, $person->recruitedChurch->address_state])->filter()->join(', ')])->filter()->join(' · ') }}</p>
                         </div>
                     @endif

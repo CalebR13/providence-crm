@@ -15,7 +15,7 @@
         return [
             'id' => (string) $person->id,
             'name' => trim($person->first_name.' '.$person->last_name),
-            'church_name' => $church?->name,
+            'church_name' => $church?->display_name,
             'pastor' => $church?->pastor,
             'location' => $church ? collect([$church->address_city, $church->address_state])->filter()->join(', ') : null,
         ];

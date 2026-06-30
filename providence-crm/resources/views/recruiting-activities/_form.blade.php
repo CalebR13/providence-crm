@@ -29,7 +29,7 @@
         <select id="church_id" name="church_id" class="crm-select">
             <option value="">No church selected</option>
             @foreach ($churches as $church)
-                <option value="{{ $church->id }}" @selected((string) old('church_id', $activity->church_id) === (string) $church->id)>{{ $church->name }}</option>
+                <option value="{{ $church->id }}" @selected((string) old('church_id', $activity->church_id) === (string) $church->id)>{{ $church->display_name }}</option>
             @endforeach
         </select>
         <x-input-error :messages="$errors->get('church_id')" class="mt-2" />
