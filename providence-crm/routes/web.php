@@ -23,6 +23,8 @@ Route::middleware('auth')->group(function () {
     Route::get('/import', [ImportController::class, 'index'])->name('import.index');
     Route::post('/import/preview', [ImportController::class, 'preview'])->name('import.preview');
     Route::post('/import/process', [ImportController::class, 'process'])->name('import.process');
+    Route::post('/import/pipedrive/dry-run', [ImportController::class, 'pipedriveDryRun'])->name('import.pipedrive.dry-run');
+    Route::post('/import/pipedrive/process', [ImportController::class, 'pipedriveProcess'])->name('import.pipedrive.process');
     Route::resource('churches', ChurchController::class);
     Route::resource('people', PersonController::class);
     Route::resource('recruiting-activities', RecruitingActivityController::class);

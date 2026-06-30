@@ -7,6 +7,7 @@ use App\Models\Person;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
@@ -20,6 +21,7 @@ class ImportController extends Controller
             'preview' => session('import.preview'),
             'result' => session('import.result'),
             'majors' => Person::MAJORS_OF_INTEREST,
+            'pipedriveConfigured' => filled(config('services.pipedrive.api_key')),
         ]);
     }
 
@@ -53,6 +55,52 @@ class ImportController extends Controller
 
         session()->forget('import.preview');
         session(['import.result' => $result]);
+
+        return redirect()->route('import.index');
+    }
+
+    public function pipedriveDryRun(): RedirectResponse
+    {
+        return $this->runPipedriveImport(true);
+    }
+
+    public function pipedriveProcess(): RedirectResponse
+    {
+        return $this->runPipedriveImport(false);
+    }
+
+    protected function runPipedriveImport(bool $dryRun): RedirectResponse
+    {
+        $apiKey = (string) config('services.pipedrive.api_key');
+
+        session()->forget(['import.preview', 'import.result']);
+
+        if ($apiKey === '') {
+            session(['import.result' => [
+                'tab' => 'pipedrive',
+                'mode' => $dryRun ? 'dry-run' : 'import',
+                'status' => 'error',
+                'output' => 'PIPEDRIVE_API_KEY is not configured. Add it to your environment before running the Pipedrive import.',
+            ]]);
+
+            return redirect()->route('import.index');
+        }
+
+        $arguments = ['--api-key' => $apiKey];
+
+        if ($dryRun) {
+            $arguments['--dry-run'] = true;
+        }
+
+        $exitCode = Artisan::call('pipedrive:migrate', $arguments);
+
+        session(['import.result' => [
+            'tab' => 'pipedrive',
+            'mode' => $dryRun ? 'dry-run' : 'import',
+            'status' => $exitCode === 0 ? 'success' : 'error',
+            'exit_code' => $exitCode,
+            'output' => Artisan::output(),
+        ]]);
 
         return redirect()->route('import.index');
     }
