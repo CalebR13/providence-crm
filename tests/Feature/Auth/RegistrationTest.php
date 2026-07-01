@@ -5,7 +5,9 @@ namespace Tests\Feature\Auth;
 use App\Models\User;
 use App\Models\UserInvitation;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Spatie\Permission\Exceptions\RoleDoesNotExist;
 use Spatie\Permission\Models\Role;
+use Spatie\Permission\PermissionRegistrar;
 use Tests\TestCase;
 
 class RegistrationTest extends TestCase
@@ -21,7 +23,7 @@ class RegistrationTest extends TestCase
 
     public function test_new_users_can_accept_invitations(): void
     {
-        Role::create(['name' => 'user']);
+        Role::findOrCreate('user');
 
         $token = UserInvitation::generateToken();
         UserInvitation::create([
@@ -43,6 +45,36 @@ class RegistrationTest extends TestCase
         $response->assertRedirect(route('dashboard', absolute: false));
         $this->assertAuthenticatedAs(User::where('email', 'test@example.com')->first());
         $this->assertTrue(User::where('email', 'test@example.com')->first()->hasRole('user'));
+    }
+
+    public function test_failed_invitation_role_assignment_does_not_create_partial_user(): void
+    {
+        Role::where('name', 'user')->delete();
+        app(PermissionRegistrar::class)->forgetCachedPermissions();
+
+        $token = UserInvitation::generateToken();
+        UserInvitation::create([
+            'name' => 'Test User',
+            'email' => 'test@example.com',
+            'token_hash' => UserInvitation::hashToken($token),
+            'roles' => ['user'],
+            'invited_by' => User::factory()->create()->id,
+            'expires_at' => now()->addDay(),
+        ]);
+
+        try {
+            $this->post(route('invitations.store', $token), [
+                'name' => 'Test User',
+                'password' => 'password',
+                'password_confirmation' => 'password',
+            ]);
+
+            $this->fail('Missing invitation role did not throw an exception.');
+        } catch (RoleDoesNotExist) {
+            $this->assertDatabaseMissing('users', [
+                'email' => 'test@example.com',
+            ]);
+        }
     }
 
     public function test_expired_invitations_cannot_be_accepted(): void

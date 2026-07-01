@@ -28,8 +28,8 @@ class UserManagementTest extends TestCase
 
     public function test_system_admin_can_generate_invitation_link(): void
     {
-        Role::create(['name' => 'system_admin']);
-        Role::create(['name' => 'user']);
+        Role::findOrCreate('system_admin');
+        Role::findOrCreate('user');
 
         $admin = User::factory()->create();
         $admin->assignRole('system_admin');
@@ -50,8 +50,8 @@ class UserManagementTest extends TestCase
 
     public function test_system_admin_can_update_multiple_user_roles(): void
     {
-        Role::create(['name' => 'system_admin']);
-        Role::create(['name' => 'user']);
+        Role::findOrCreate('system_admin');
+        Role::findOrCreate('user');
 
         $admin = User::factory()->create();
         $admin->assignRole('system_admin');
@@ -74,7 +74,7 @@ class UserManagementTest extends TestCase
 
     public function test_system_admin_can_revoke_pending_invitation(): void
     {
-        Role::create(['name' => 'system_admin']);
+        Role::findOrCreate('system_admin');
 
         $admin = User::factory()->create();
         $admin->assignRole('system_admin');
@@ -97,7 +97,7 @@ class UserManagementTest extends TestCase
 
     public function test_open_invitations_show_acceptance_link(): void
     {
-        Role::create(['name' => 'system_admin']);
+        Role::findOrCreate('system_admin');
 
         $admin = User::factory()->create();
         $admin->assignRole('system_admin');
@@ -120,7 +120,7 @@ class UserManagementTest extends TestCase
 
     public function test_system_admin_can_disable_and_enable_user(): void
     {
-        Role::create(['name' => 'system_admin']);
+        Role::findOrCreate('system_admin');
 
         $admin = User::factory()->create();
         $admin->assignRole('system_admin');
@@ -156,7 +156,7 @@ class UserManagementTest extends TestCase
 
     public function test_system_admin_can_delete_another_user(): void
     {
-        Role::create(['name' => 'system_admin']);
+        Role::findOrCreate('system_admin');
 
         $admin = User::factory()->create();
         $admin->assignRole('system_admin');
@@ -173,7 +173,7 @@ class UserManagementTest extends TestCase
 
     public function test_user_cannot_delete_own_account_from_user_management(): void
     {
-        Role::create(['name' => 'system_admin']);
+        Role::findOrCreate('system_admin');
 
         $admin = User::factory()->create();
         $admin->assignRole('system_admin');

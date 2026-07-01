@@ -9,6 +9,7 @@ use Illuminate\Auth\Events\Registered;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rules;
 use Illuminate\View\View;
@@ -38,15 +39,19 @@ class InvitationController extends Controller
             'password' => ['required', 'confirmed', Rules\Password::defaults()],
         ]);
 
-        $user = User::create([
-            'name' => $validated['name'],
-            'email' => $invitation->email,
-            'password' => Hash::make($validated['password']),
-        ]);
+        $user = DB::transaction(function () use ($invitation, $validated): User {
+            $user = User::create([
+                'name' => $validated['name'],
+                'email' => $invitation->email,
+                'password' => Hash::make($validated['password']),
+            ]);
 
-        $user->syncRoles($invitation->roles ?? []);
+            $user->syncRoles($invitation->roles ?? []);
 
-        $invitation->forceFill(['accepted_at' => now()])->save();
+            $invitation->forceFill(['accepted_at' => now()])->save();
+
+            return $user;
+        });
 
         event(new Registered($user));
 

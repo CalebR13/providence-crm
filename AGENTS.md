@@ -1,5 +1,9 @@
 # Agent Notes
 
+## Commands
+
+Use `ddev` for PHP and npm commands, e.g. `ddev php`, `ddev composer`, `ddev artisan`, and `ddev npm`.
+
 ## Icons
 
 Use Lucide icons for new UI icons. This matches the icon family used by `../volunteers.nwbbc.com/mobile-app`, which uses `@lucide/vue`.
