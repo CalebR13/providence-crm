@@ -2,261 +2,374 @@
     <x-slot name="header">
         <div class="flex items-center justify-between gap-4">
             <div>
-                <h2 class="text-3xl font-semibold text-white">People</h2>
-                <p class="mt-2 text-sm text-slate-300">Track all contacts in one directory, then narrow down the exact group you need for follow-up and communication.</p>
+                <h2 class="text-xl font-semibold text-white">People</h2>
+                <p class="mt-1 text-xs text-slate-300">Dense contact directory for filtering, scanning, and follow-up.</p>
             </div>
             <a href="{{ route('people.create') }}" class="crm-button-primary">Add person</a>
         </div>
     </x-slot>
 
-    <div class="crm-shell space-y-8">
-        <section class="crm-panel p-6 sm:p-8">
-            <x-flash-message />
+    @php
+        $activeFilters = collect([
+            $filters['search'] !== '' ? 'Search: '.$filters['search'] : null,
+            $filters['has_providence_profile'] === 'yes' ? 'Providence contacts' : null,
+            $filters['has_providence_profile'] === 'no' ? 'Non-Providence contacts' : null,
+            $filters['relationship_status'] !== '' ? 'Status: '.str($filters['relationship_status'])->replace('_', ' ')->title() : null,
+            $filters['interest_level'] !== '' ? 'Interest: '.$filters['interest_level'] : null,
+            $filters['ministry_role'] !== '' ? 'Role: '.($ministryRoleOptions[$filters['ministry_role']] ?? $filters['ministry_role']) : null,
+            $filters['home_church_id'] !== '' ? 'Home: '.optional($churches->firstWhere('id', (int) $filters['home_church_id']))->display_name : null,
+            $filters['recruited_church_id'] !== '' ? 'Recruited: '.optional($churches->firstWhere('id', (int) $filters['recruited_church_id']))->display_name : null,
+            $filters['hs_grad_year'] !== '' ? 'HS: '.$filters['hs_grad_year'] : null,
+            $filters['pbc_grad_year'] !== '' ? 'PBC: '.$filters['pbc_grad_year'] : null,
+            $filters['origin'] !== '' ? 'Origin: '.str($filters['origin'])->replace('_', ' ')->title() : null,
+            $filters['has_email'] === 'yes' ? 'Has email' : null,
+            $filters['has_email'] === 'no' ? 'Missing email' : null,
+            $filters['has_phone'] === 'yes' ? 'Has phone' : null,
+            $filters['has_phone'] === 'no' ? 'Missing phone' : null,
+        ])->filter()->values();
+        $visibleColumnCount = count($selectedColumns) + 3;
+    @endphp
 
-            <div class="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
-                <div>
-                    <p class="text-sm font-semibold uppercase tracking-[0.2em] text-sky-600">Filters</p>
-                    <h3 class="mt-2 text-2xl font-semibold text-slate-950">People directory</h3>
-                    <p class="mt-2 text-sm text-slate-500">{{ $people->total() }} {{ \Illuminate\Support\Str::plural('result', $people->total()) }} found</p>
+    <div class="crm-shell crm-table-shell">
+        <x-flash-message />
+
+        <section
+            x-data='powerTable({ rowsId: "people-rows", initialNextUrl: @json($people->nextPageUrl()), resource: "people", createUrl: @json(route('people.create')) })'
+            @keydown.window="handleShortcut($event)"
+            :class="densityClass"
+            class="crm-panel-dense crm-table-panel"
+        >
+            <div class="crm-toolbar">
+                <div class="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+                    <div class="relative" @click.outside="viewsOpen = false">
+                        <button type="button" class="crm-toolbar-button min-w-52 justify-between" @click="viewsOpen = !viewsOpen">
+                            <span class="truncate">{{ $currentView?->name ?? 'All people' }}</span>
+                            <span class="text-slate-400">v</span>
+                        </button>
+
+                        <div x-show="viewsOpen" x-transition class="crm-popover w-80" style="display: none;">
+                            <div class="border-b border-slate-200 px-3 py-2 text-xs font-semibold uppercase tracking-[0.14em] text-slate-500">System views</div>
+                            <div class="py-1">
+                                @foreach ($systemViews as $view)
+                                    <a href="{{ $view['url'] }}" class="block px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">{{ $view['name'] }}</a>
+                                @endforeach
+                            </div>
+
+                            <div class="border-y border-slate-200 px-3 py-2 text-xs font-semibold uppercase tracking-[0.14em] text-slate-500">My views</div>
+                            <div class="max-h-56 overflow-y-auto py-1">
+                                @forelse ($savedViews->where('user_id', Auth::id()) as $view)
+                                    <a href="{{ route('saved-views.apply', $view) }}" class="flex items-center justify-between gap-3 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">
+                                        <span class="truncate">{{ $view->name }}</span>
+                                        @if ($view->is_default)
+                                            <span class="text-[10px] font-bold uppercase text-sky-700">Default</span>
+                                        @endif
+                                    </a>
+                                @empty
+                                    <p class="px-3 py-2 text-sm text-slate-500">No private views yet.</p>
+                                @endforelse
+                            </div>
+
+                            <div class="border-y border-slate-200 px-3 py-2 text-xs font-semibold uppercase tracking-[0.14em] text-slate-500">Shared views</div>
+                            <div class="max-h-40 overflow-y-auto py-1">
+                                @forelse ($savedViews->where('visibility', 'public') as $view)
+                                    <a href="{{ route('saved-views.apply', $view) }}" class="block px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">{{ $view->name }}</a>
+                                @empty
+                                    <p class="px-3 py-2 text-sm text-slate-500">No shared views yet.</p>
+                                @endforelse
+                            </div>
+
+                            <form method="POST" action="{{ route('saved-views.store') }}" class="space-y-2 border-t border-slate-200 p-3">
+                                @csrf
+                                <input type="hidden" name="resource" value="{{ $resource }}">
+                                @foreach ($filters as $key => $value)
+                                    <input type="hidden" name="filters[{{ $key }}]" value="{{ $value }}">
+                                @endforeach
+                                @foreach ($selectedColumns as $column)
+                                    <input type="hidden" name="columns[]" value="{{ $column }}">
+                                @endforeach
+                                <input type="hidden" name="sort[column]" value="{{ $sort['column'] }}">
+                                <input type="hidden" name="sort[direction]" value="{{ $sort['direction'] }}">
+                                <input type="hidden" name="per_page" value="{{ $perPage }}">
+                                <input name="name" class="crm-input-dense" placeholder="Save current view as...">
+                                <div class="flex items-center gap-2">
+                                    <select name="visibility" class="crm-select-dense">
+                                        <option value="private">Private</option>
+                                        <option value="public">Shared</option>
+                                    </select>
+                                    <button class="crm-button-primary shrink-0" type="submit">Save</button>
+                                </div>
+                                <label class="flex items-center gap-2 text-xs font-medium text-slate-600">
+                                    <input type="checkbox" name="is_default" value="1" class="rounded border-slate-300 text-sky-600 focus:ring-sky-500">
+                                    Make default
+                                </label>
+                            </form>
+
+                            @if ($currentView)
+                                <div class="grid grid-cols-2 gap-2 border-t border-slate-200 p-3">
+                                    @if ($currentView->isManageableBy(Auth::user()))
+                                        <form method="POST" action="{{ route('saved-views.update', $currentView) }}">
+                                            @csrf
+                                            @method('PATCH')
+                                            <input type="hidden" name="resource" value="{{ $resource }}">
+                                            <input type="hidden" name="name" value="{{ $currentView->name }}">
+                                            <input type="hidden" name="visibility" value="{{ $currentView->visibility }}">
+                                            @foreach ($filters as $key => $value)<input type="hidden" name="filters[{{ $key }}]" value="{{ $value }}">@endforeach
+                                            @foreach ($selectedColumns as $column)<input type="hidden" name="columns[]" value="{{ $column }}">@endforeach
+                                            <input type="hidden" name="sort[column]" value="{{ $sort['column'] }}"><input type="hidden" name="sort[direction]" value="{{ $sort['direction'] }}"><input type="hidden" name="per_page" value="{{ $perPage }}">
+                                            <button type="submit" class="crm-toolbar-button w-full justify-center">Update</button>
+                                        </form>
+                                    @endif
+                                    <form method="POST" action="{{ route('saved-views.default', $currentView) }}">@csrf<button type="submit" class="crm-toolbar-button w-full justify-center">Default</button></form>
+                                    <form method="POST" action="{{ route('saved-views.duplicate', $currentView) }}">@csrf<button type="submit" class="crm-toolbar-button w-full justify-center">Duplicate</button></form>
+                                    @if ($currentView->isManageableBy(Auth::user()))
+                                        <form method="POST" action="{{ route('saved-views.destroy', $currentView) }}" onsubmit="return confirm('Delete this saved view?')">@csrf @method('DELETE')<button type="submit" class="crm-toolbar-button w-full justify-center text-red-700">Delete</button></form>
+                                    @endif
+                                </div>
+                            @endif
+                        </div>
+                    </div>
+
+                    <form method="GET" action="{{ route('people.index') }}" class="relative min-w-64 flex-1 lg:max-w-md">
+                        @foreach ($filters as $key => $value)
+                            @if ($key !== 'search' && $value !== '')
+                                <input type="hidden" name="{{ $key }}" value="{{ $value }}">
+                            @endif
+                        @endforeach
+                        @foreach ($selectedColumns as $column)
+                            <input type="hidden" name="columns[]" value="{{ $column }}">
+                        @endforeach
+                        <input type="hidden" name="sort" value="{{ $sort['column'] }}">
+                        <input type="hidden" name="direction" value="{{ $sort['direction'] }}">
+                        <input type="hidden" name="per_page" value="{{ $perPage }}">
+                        <input x-ref="quickSearch" name="search" value="{{ $filters['search'] }}" class="crm-input-dense pl-9" placeholder="Search people...">
+                        <span class="pointer-events-none absolute inset-y-0 left-3 flex items-center text-slate-400">/</span>
+                    </form>
+
+                    <button type="button" class="crm-toolbar-button" :class="filtersOpen ? 'crm-toolbar-button-active' : ''" @click="filtersOpen = true">Filters <span class="text-xs text-slate-400">F</span></button>
+                    <button type="button" class="crm-toolbar-button" :class="columnsOpen ? 'crm-toolbar-button-active' : ''" @click="columnsOpen = !columnsOpen">Columns <span class="text-xs text-slate-400">C</span></button>
+                    <button type="button" class="crm-toolbar-button" @click="toggleDensity()" x-text="density === 'compact' ? 'Comfortable' : 'Compact'"></button>
                 </div>
-                <a href="{{ route('people.index', ['per_page' => $perPage]) }}" class="text-sm font-semibold text-sky-700">Clear filters</a>
+
+                <div class="flex flex-wrap items-center gap-2 text-sm text-slate-500">
+                    <span>{{ $people->total() }} people</span>
+                    <form method="GET" action="{{ route('people.index') }}" class="flex items-center gap-2">
+                        @foreach ($filters as $key => $value)
+                            @if ($value !== '')
+                                <input type="hidden" name="{{ $key }}" value="{{ $value }}">
+                            @endif
+                        @endforeach
+                        @foreach ($selectedColumns as $column)
+                            <input type="hidden" name="columns[]" value="{{ $column }}">
+                        @endforeach
+                        <input type="hidden" name="sort" value="{{ $sort['column'] }}">
+                        <input type="hidden" name="direction" value="{{ $sort['direction'] }}">
+                        <select name="per_page" class="crm-select-dense w-24" onchange="this.form.submit()">
+                            @foreach ($perPageOptions as $option)
+                                <option value="{{ $option }}" @selected($perPage === $option)>{{ $option }}</option>
+                            @endforeach
+                        </select>
+                    </form>
+                </div>
             </div>
 
-            <form method="GET" action="{{ route('people.index') }}" class="mt-6 grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-                <input type="hidden" name="per_page" value="{{ $perPage }}">
-                <div>
-                    <x-input-label for="search" :value="'Search'" />
-                    <input id="search" name="search" type="text" value="{{ $filters['search'] }}" class="crm-input" placeholder="Name, email, or phone">
-                </div>
-                <div>
-                    <x-input-label for="has_providence_profile" :value="'Providence Profile'" />
-                    <select id="has_providence_profile" name="has_providence_profile" class="crm-select">
-                        <option value="">All people</option>
-                        <option value="yes" @selected($filters['has_providence_profile'] === 'yes')>Providence contacts</option>
-                        <option value="no" @selected($filters['has_providence_profile'] === 'no')>Non-Providence contacts</option>
-                    </select>
-                </div>
-                <div>
-                    <x-input-label for="relationship_status" :value="'Providence status'" />
-                    <select id="relationship_status" name="relationship_status" class="crm-select">
-                        <option value="">All statuses</option>
-                        @foreach ($relationshipStatuses as $status)
-                            <option value="{{ $status }}" @selected($filters['relationship_status'] === $status)>{{ str($status)->replace('_', ' ')->title() }}</option>
-                        @endforeach
-                    </select>
-                </div>
-                <div>
-                    <x-input-label for="interest_level" :value="'Interest Level'" />
-                    <select id="interest_level" name="interest_level" class="crm-select">
-                        <option value="">All interest levels</option>
-                        @foreach ($interestLevels as $level)
-                            <option value="{{ $level }}" @selected($filters['interest_level'] === $level)>{{ $level }}</option>
-                        @endforeach
-                    </select>
-                </div>
-                <div>
-                    <x-input-label for="ministry_role" :value="'Ministry role'" />
-                    <select id="ministry_role" name="ministry_role" class="crm-select">
-                        <option value="">All ministry roles</option>
-                        @foreach ($ministryRoleOptions as $value => $label)
-                            <option value="{{ $value }}" @selected($filters['ministry_role'] === $value)>{{ $label }}</option>
-                        @endforeach
-                    </select>
-                </div>
-                <div>
-                    <x-input-label for="home_church_id" :value="'Home Church'" />
-                    <select id="home_church_id" name="home_church_id" class="crm-select">
-                        <option value="">All home churches</option>
-                        @foreach ($churches as $church)
-                            <option value="{{ $church->id }}" @selected($filters['home_church_id'] === (string) $church->id)>{{ $church->display_name }}</option>
-                        @endforeach
-                    </select>
-                </div>
-                <div>
-                    <x-input-label for="recruited_church_id" :value="'Recruited Church'" />
-                    <select id="recruited_church_id" name="recruited_church_id" class="crm-select">
-                        <option value="">All recruited churches</option>
-                        @foreach ($churches as $church)
-                            <option value="{{ $church->id }}" @selected($filters['recruited_church_id'] === (string) $church->id)>{{ $church->display_name }}</option>
-                        @endforeach
-                    </select>
-                </div>
-                <div>
-                    <x-input-label for="hs_grad_year" :value="'HS grad year'" />
-                    <select id="hs_grad_year" name="hs_grad_year" class="crm-select">
-                        <option value="">All years</option>
-                        @foreach ($hsGradYears as $year)
-                            <option value="{{ $year }}" @selected($filters['hs_grad_year'] === (string) $year)>{{ $year }}</option>
-                        @endforeach
-                    </select>
-                </div>
-                <div>
-                    <x-input-label for="pbc_grad_year" :value="'PBC grad year'" />
-                    <select id="pbc_grad_year" name="pbc_grad_year" class="crm-select">
-                        <option value="">All years</option>
-                        @foreach ($pbcGradYears as $year)
-                            <option value="{{ $year }}" @selected($filters['pbc_grad_year'] === (string) $year)>{{ $year }}</option>
-                        @endforeach
-                    </select>
-                </div>
-                <div>
-                    <x-input-label for="origin" :value="'Origin'" />
-                    <select id="origin" name="origin" class="crm-select">
-                        <option value="">All origins</option>
-                        @foreach ($origins as $origin)
-                            <option value="{{ $origin }}" @selected($filters['origin'] === $origin)>{{ str($origin)->replace('_', ' ')->title() }}</option>
-                        @endforeach
-                    </select>
-                </div>
-                <div>
-                    <x-input-label for="has_email" :value="'Email'" />
-                    <select id="has_email" name="has_email" class="crm-select">
-                        <option value="">All</option>
-                        <option value="yes" @selected($filters['has_email'] === 'yes')>Has email</option>
-                        <option value="no" @selected($filters['has_email'] === 'no')>Missing email</option>
-                    </select>
-                </div>
-                <div>
-                    <x-input-label for="has_phone" :value="'Phone'" />
-                    <select id="has_phone" name="has_phone" class="crm-select">
-                        <option value="">All</option>
-                        <option value="yes" @selected($filters['has_phone'] === 'yes')>Has phone</option>
-                        <option value="no" @selected($filters['has_phone'] === 'no')>Missing phone</option>
-                    </select>
-                </div>
-                <div class="flex items-end justify-end md:col-span-2 xl:col-span-4">
-                    <button type="submit" class="crm-button-primary">Apply filters</button>
-                </div>
-            </form>
-
-            @php
-                $activeFilters = collect([
-                    $filters['search'] !== '' ? 'Search: '.$filters['search'] : null,
-                    $filters['has_providence_profile'] === 'yes' ? 'Providence contacts' : null,
-                    $filters['has_providence_profile'] === 'no' ? 'Non-Providence contacts' : null,
-                    $filters['relationship_status'] !== '' ? 'Status: '.str($filters['relationship_status'])->replace('_', ' ')->title() : null,
-                    $filters['interest_level'] !== '' ? 'Interest: '.$filters['interest_level'] : null,
-                    $filters['ministry_role'] !== '' ? 'Ministry role: '.($ministryRoleOptions[$filters['ministry_role']] ?? $filters['ministry_role']) : null,
-                    $filters['home_church_id'] !== '' ? 'Home Church: '.optional($churches->firstWhere('id', (int) $filters['home_church_id']))->display_name : null,
-                    $filters['recruited_church_id'] !== '' ? 'Recruited Church: '.optional($churches->firstWhere('id', (int) $filters['recruited_church_id']))->display_name : null,
-                    $filters['hs_grad_year'] !== '' ? 'HS Grad Year: '.$filters['hs_grad_year'] : null,
-                    $filters['pbc_grad_year'] !== '' ? 'PBC Grad Year: '.$filters['pbc_grad_year'] : null,
-                    $filters['origin'] !== '' ? 'Origin: '.str($filters['origin'])->replace('_', ' ')->title() : null,
-                    $filters['has_email'] === 'yes' ? 'Has email' : null,
-                    $filters['has_email'] === 'no' ? 'Missing email' : null,
-                    $filters['has_phone'] === 'yes' ? 'Has phone' : null,
-                    $filters['has_phone'] === 'no' ? 'Missing phone' : null,
-                ])->filter()->values();
-            @endphp
-
             @if ($activeFilters->isNotEmpty())
-                <div class="mt-6 flex flex-wrap gap-2">
+                <div class="flex gap-2 overflow-x-auto border-b border-slate-200 bg-slate-50 px-3 py-2">
                     @foreach ($activeFilters as $filter)
-                        <span class="rounded-full bg-sky-50 px-3 py-1 text-xs font-semibold text-sky-700">{{ $filter }}</span>
+                        <span class="crm-chip shrink-0">{{ $filter }}</span>
                     @endforeach
+                    <a href="{{ route('people.index', ['per_page' => $perPage, 'columns' => $selectedColumns, 'sort' => $sort['column'], 'direction' => $sort['direction']]) }}" class="crm-chip shrink-0 hover:bg-white">Clear</a>
                 </div>
             @endif
 
-        </section>
+            <div x-show="selectedRows.length > 0" x-transition class="flex items-center justify-between gap-3 border-b border-sky-200 bg-sky-50 px-3 py-2 text-sm text-sky-900" style="display: none;">
+                <span><strong x-text="selectedRows.length"></strong> selected</span>
+                <div class="flex items-center gap-2">
+                    <button type="button" class="font-semibold" @click="copySelectedEmails()">Copy emails</button>
+                    <button type="button" class="font-semibold" @click="clearSelection()">Clear</button>
+                </div>
+            </div>
 
-        <div x-data='infiniteTable("people-rows", @json($people->nextPageUrl()))' class="crm-panel p-4 sm:p-5">
-            <div class="mb-3 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <p class="text-sm text-slate-500">{{ $people->total() }} {{ \Illuminate\Support\Str::plural('person', $people->total()) }}. More rows load automatically as you scroll.</p>
-
-                <form method="GET" action="{{ route('people.index') }}" class="flex items-center gap-2 text-sm text-slate-600">
-                    @foreach ($filters as $key => $value)
-                        @if ($value !== '')
-                            <input type="hidden" name="{{ $key }}" value="{{ $value }}">
-                        @endif
-                    @endforeach
-                    <label for="people_per_page" class="font-medium">Rows</label>
-                    <select id="people_per_page" name="per_page" class="rounded-xl border-slate-300 py-2 pl-3 pr-8 text-sm focus:border-sky-500 focus:ring-sky-500" onchange="this.form.submit()">
-                        @foreach ($perPageOptions as $option)
-                            <option value="{{ $option }}" @selected($perPage === $option)>{{ $option }}</option>
+            <div class="crm-table-region relative">
+                <div x-show="columnsOpen" x-transition @click.outside="columnsOpen = false" class="crm-popover right-3 top-2 w-72" style="display: none;">
+                    <form method="GET" action="{{ route('people.index') }}" class="p-3">
+                        @foreach ($filters as $key => $value)
+                            @if ($value !== '')
+                                <input type="hidden" name="{{ $key }}" value="{{ $value }}">
+                            @endif
                         @endforeach
-                    </select>
-                </form>
-            </div>
+                        <input type="hidden" name="sort" value="{{ $sort['column'] }}">
+                        <input type="hidden" name="direction" value="{{ $sort['direction'] }}">
+                        <input type="hidden" name="per_page" value="{{ $perPage }}">
+                        <div class="mb-2 text-xs font-semibold uppercase tracking-[0.14em] text-slate-500">Visible columns</div>
+                        <div class="max-h-80 space-y-1 overflow-y-auto">
+                            @foreach ($availableColumns as $key => $label)
+                                <label class="flex items-center gap-2 rounded-lg px-2 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50">
+                                    <input type="checkbox" name="columns[]" value="{{ $key }}" @checked(in_array($key, $selectedColumns, true)) class="rounded border-slate-300 text-sky-600 focus:ring-sky-500">
+                                    {{ $label }}
+                                </label>
+                            @endforeach
+                        </div>
+                        <button class="mt-3 w-full justify-center crm-button-primary" type="submit">Apply columns</button>
+                    </form>
+                </div>
 
-            <div class="overflow-x-auto rounded-2xl border border-slate-200">
-                <table class="min-w-full divide-y divide-slate-200 text-left text-sm">
-                    <thead class="bg-slate-50 text-slate-500">
-                        <tr>
-                            <th class="px-4 py-3 font-semibold">Name</th>
-                            <th class="px-4 py-3 font-semibold">Tags</th>
-                            <th class="px-4 py-3 font-semibold">Providence Status</th>
-                            <th class="px-4 py-3 font-semibold">Home Church</th>
-                            <th class="px-4 py-3 font-semibold">Recruited Church</th>
-                            <th class="px-4 py-3 font-semibold">Interest</th>
-                            <th class="px-4 py-3 font-semibold">Contact</th>
-                            <th class="px-4 py-3"></th>
-                        </tr>
-                    </thead>
-                    <tbody id="people-rows" class="divide-y divide-slate-200 bg-white">
-                        @forelse ($people as $person)
+                <div x-ref="scrollContainer" class="crm-table-wrap">
+                    <table class="crm-data-table w-full">
+                        <thead>
                             <tr>
-                                <td class="px-4 py-4 font-medium text-slate-950">
-                                    <div>{{ $person->full_name }}</div>
-                                    @if ($person->ministry_role_label)
-                                        <div class="mt-1 text-xs text-slate-500">{{ $person->ministry_role_label }}</div>
-                                    @endif
-                                </td>
-                                <td class="px-4 py-4 text-slate-600">
-                                    <div class="flex flex-wrap gap-2">
-                                        @if ($person->has_providence_profile)
-                                            <span class="rounded-full bg-sky-100 px-2.5 py-1 text-xs font-semibold text-sky-800">Providence</span>
+                                <th class="w-10"><input type="checkbox" @change="toggleVisibleRows($event)" class="rounded border-slate-300 text-sky-600 focus:ring-sky-500"></th>
+                                @foreach ($selectedColumns as $key)
+                                    @php
+                                        $label = $availableColumns[$key];
+                                        $isSorted = $sort['column'] === $key;
+                                        $nextDirection = $isSorted && $sort['direction'] === 'asc' ? 'desc' : 'asc';
+                                        $sortUrl = route('people.index', array_merge(request()->except('page'), ['sort' => $key, 'direction' => $nextDirection]));
+                                    @endphp
+                                    <th @class(['crm-sticky-col' => $key === 'name'])>
+                                        @if (array_key_exists($key, $sortableColumns))
+                                            <a href="{{ $sortUrl }}" class="inline-flex items-center gap-1 hover:text-slate-900">
+                                                {{ $label }}
+                                                @if ($isSorted)
+                                                    <span>{{ $sort['direction'] === 'asc' ? 'up' : 'down' }}</span>
+                                                @endif
+                                            </a>
+                                        @else
+                                            {{ $label }}
                                         @endif
-                                        @foreach (collect($person->roles)->take(3) as $role)
-                                            <span class="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700">{{ $role }}</span>
-                                        @endforeach
-                                    </div>
-                                </td>
-                                <td class="px-4 py-4 text-slate-600">{{ $person->has_providence_profile && $person->relationship_status !== 'never_attended' ? str($person->relationship_status)->replace('_', ' ')->title() : 'N/A' }}</td>
-                                <td class="px-4 py-4 text-slate-600">
-                                    @if ($person->homeChurch)
-                                        <p>{{ $person->homeChurch->display_name }}</p>
-                                        <p class="mt-1 text-xs text-slate-500">{{ collect([$person->homeChurch->pastor ? 'Pastor '.$person->homeChurch->pastor : null, collect([$person->homeChurch->address_city, $person->homeChurch->address_state])->filter()->join(', ')])->filter()->join(' · ') }}</p>
-                                    @else
-                                        Unassigned
-                                    @endif
-                                </td>
-                                <td class="px-4 py-4 text-slate-600">
-                                    @if ($person->recruitedChurch)
-                                        <p>{{ $person->recruitedChurch->display_name }}</p>
-                                        <p class="mt-1 text-xs text-slate-500">{{ collect([$person->recruitedChurch->pastor ? 'Pastor '.$person->recruitedChurch->pastor : null, collect([$person->recruitedChurch->address_city, $person->recruitedChurch->address_state])->filter()->join(', ')])->filter()->join(' · ') }}</p>
-                                    @else
-                                        Unassigned
-                                    @endif
-                                </td>
-                                <td class="px-4 py-4 text-slate-600">{{ $person->interest_level ?: 'N/A' }}</td>
-                                <td class="px-4 py-4 text-slate-600">
-                                    <p>{{ $person->email ?: 'No email' }}</p>
-                                    <p class="mt-1 text-xs text-slate-500">{{ $person->phone ?: 'No phone' }}</p>
-                                </td>
-                                <td class="px-4 py-4 text-right"><a href="{{ route('people.show', $person) }}" class="font-semibold text-sky-700">View</a></td>
+                                    </th>
+                                @endforeach
+                                <th class="crm-sticky-action w-28">Actions</th>
                             </tr>
-                        @empty
-                            <tr>
-                                <td colspan="8" class="px-4 py-6 text-center text-slate-500">No people match the current filters.</td>
-                            </tr>
-                        @endforelse
-                    </tbody>
-                </table>
+                        </thead>
+                        <tbody id="people-rows">
+                            @forelse ($people as $person)
+                                <tr class="hover:bg-sky-50/40" data-row-id="{{ $person->id }}" data-email="{{ $person->email }}" data-name="{{ $person->full_name }}" data-primary="{{ $person->interest_level ?: ($person->ministry_role_label ?: 'Person') }}" data-secondary="{{ $person->recruitedChurch?->display_name ?: $person->homeChurch?->display_name }}" data-phone="{{ $person->phone }}" data-url="{{ route('people.show', $person) }}">
+                                    <td><input type="checkbox" value="{{ $person->id }}" x-model="selectedRows" class="row-checkbox rounded border-slate-300 text-sky-600 focus:ring-sky-500"></td>
+                                    @foreach ($selectedColumns as $key)
+                                        @switch($key)
+                                            @case('name')
+                                                <td class="crm-sticky-col font-semibold text-slate-950"><a href="{{ route('people.show', $person) }}" class="hover:text-sky-700">{{ $person->full_name }}</a></td>
+                                                @break
+                                            @case('tags')
+                                                <td>
+                                                    <div class="flex gap-1">
+                                                        @if ($person->has_providence_profile)
+                                                            <span class="rounded bg-sky-100 px-1.5 py-0.5 text-[11px] font-semibold text-sky-800">Providence</span>
+                                                        @endif
+                                                        @foreach (collect($person->roles)->take(2) as $role)
+                                                            <span class="rounded bg-slate-100 px-1.5 py-0.5 text-[11px] font-semibold text-slate-700">{{ $role }}</span>
+                                                        @endforeach
+                                                    </div>
+                                                </td>
+                                                @break
+                                            @case('providence_status')
+                                                <td>{{ $person->has_providence_profile && $person->relationship_status !== 'never_attended' ? str($person->relationship_status)->replace('_', ' ')->title() : 'N/A' }}</td>
+                                                @break
+                                            @case('ministry_role')
+                                                <td>{{ $person->ministry_role_label ?: 'N/A' }}</td>
+                                                @break
+                                            @case('home_church')
+                                                <td title="{{ $person->homeChurch?->display_name }}">{{ str($person->homeChurch?->display_name ?? 'Unassigned')->limit(36) }}</td>
+                                                @break
+                                            @case('recruited_church')
+                                                <td title="{{ $person->recruitedChurch?->display_name }}">{{ str($person->recruitedChurch?->display_name ?? 'Unassigned')->limit(36) }}</td>
+                                                @break
+                                            @case('interest')
+                                                <td>{{ $person->interest_level ?: 'N/A' }}</td>
+                                                @break
+                                            @case('email')
+                                                <td>{{ $person->email ?: 'No email' }}</td>
+                                                @break
+                                            @case('phone')
+                                                <td>{{ $person->phone ?: 'No phone' }}</td>
+                                                @break
+                                            @case('hs_grad_year')
+                                                <td>{{ $person->hs_grad_year ?: 'N/A' }}</td>
+                                                @break
+                                            @case('pbc_grad_year')
+                                                <td>{{ $person->pbc_grad_year ?: 'N/A' }}</td>
+                                                @break
+                                            @case('origin')
+                                                <td>{{ $person->origin ? str($person->origin)->replace('_', ' ')->title() : 'N/A' }}</td>
+                                                @break
+                                            @case('updated_at')
+                                                <td>{{ $person->updated_at?->format('M j, Y') }}</td>
+                                                @break
+                                        @endswitch
+                                    @endforeach
+                                    <td class="crm-sticky-action">
+                                        <button type="button" class="font-semibold text-sky-700" @click="openPreview($el.closest('tr'))">Preview</button>
+                                        <a href="{{ route('people.show', $person) }}" class="ml-2 font-semibold text-slate-700">Open</a>
+                                    </td>
+                                </tr>
+                            @empty
+                                <tr><td colspan="{{ $visibleColumnCount }}" class="px-4 py-8 text-center text-sm text-slate-500">No people match the current filters.</td></tr>
+                            @endforelse
+                        </tbody>
+                    </table>
+
+                    <div id="people-rows-pagination" data-next-url="{{ $people->nextPageUrl() }}"></div>
+                    <div x-ref="sentinel" class="h-8"></div>
+                    <div x-show="loading" class="border-t border-slate-200 bg-slate-50 px-4 py-3 text-center text-sm font-medium text-slate-600" style="display: none;">Loading more people...</div>
+                    <div x-show="error" class="border-t border-red-200 bg-red-50 px-4 py-3 text-center text-sm font-medium text-red-700" style="display: none;">Could not load more people. <button type="button" @click="loadMore()" class="font-semibold underline">Retry</button></div>
+                </div>
             </div>
 
-            <div id="people-rows-pagination" data-next-url="{{ $people->nextPageUrl() }}"></div>
+            <div x-show="filtersOpen" x-transition.opacity class="fixed inset-0 z-40 bg-slate-950/30" style="display: none;" @click="filtersOpen = false"></div>
+            <aside x-show="filtersOpen" x-transition class="crm-drawer" style="display: none;">
+                <form method="GET" action="{{ route('people.index') }}" class="flex min-h-full flex-col">
+                    @foreach ($selectedColumns as $column)
+                        <input type="hidden" name="columns[]" value="{{ $column }}">
+                    @endforeach
+                    <input type="hidden" name="sort" value="{{ $sort['column'] }}">
+                    <input type="hidden" name="direction" value="{{ $sort['direction'] }}">
+                    <input type="hidden" name="per_page" value="{{ $perPage }}">
+                    <div class="flex items-center justify-between border-b border-slate-200 px-4 py-3">
+                        <div>
+                            <p class="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">Filters</p>
+                            <h3 class="text-lg font-semibold text-slate-950">People directory</h3>
+                        </div>
+                        <button type="button" class="crm-toolbar-button" @click="filtersOpen = false">Esc</button>
+                    </div>
 
-            <div x-ref="sentinel" class="h-8"></div>
+                    <div class="grid flex-1 gap-4 overflow-y-auto p-4 sm:grid-cols-2">
+                        <div class="sm:col-span-2"><x-input-label for="drawer_search" :value="'Search'" /><input id="drawer_search" name="search" value="{{ $filters['search'] }}" class="crm-input-dense mt-1" placeholder="Name, email, or phone"></div>
+                        <div><x-input-label for="has_providence_profile" :value="'Providence Profile'" /><select id="has_providence_profile" name="has_providence_profile" class="crm-select-dense mt-1"><option value="">All people</option><option value="yes" @selected($filters['has_providence_profile'] === 'yes')>Providence contacts</option><option value="no" @selected($filters['has_providence_profile'] === 'no')>Non-Providence contacts</option></select></div>
+                        <div><x-input-label for="relationship_status" :value="'Providence status'" /><select id="relationship_status" name="relationship_status" class="crm-select-dense mt-1"><option value="">All statuses</option>@foreach ($relationshipStatuses as $status)<option value="{{ $status }}" @selected($filters['relationship_status'] === $status)>{{ str($status)->replace('_', ' ')->title() }}</option>@endforeach</select></div>
+                        <div><x-input-label for="interest_level" :value="'Interest Level'" /><select id="interest_level" name="interest_level" class="crm-select-dense mt-1"><option value="">All interest levels</option>@foreach ($interestLevels as $level)<option value="{{ $level }}" @selected($filters['interest_level'] === $level)>{{ $level }}</option>@endforeach</select></div>
+                        <div><x-input-label for="ministry_role" :value="'Ministry role'" /><select id="ministry_role" name="ministry_role" class="crm-select-dense mt-1"><option value="">All ministry roles</option>@foreach ($ministryRoleOptions as $value => $label)<option value="{{ $value }}" @selected($filters['ministry_role'] === $value)>{{ $label }}</option>@endforeach</select></div>
+                        <div><x-input-label for="home_church_id" :value="'Home Church'" /><select id="home_church_id" name="home_church_id" class="crm-select-dense mt-1"><option value="">All home churches</option>@foreach ($churches as $church)<option value="{{ $church->id }}" @selected($filters['home_church_id'] === (string) $church->id)>{{ $church->display_name }}</option>@endforeach</select></div>
+                        <div><x-input-label for="recruited_church_id" :value="'Recruited Church'" /><select id="recruited_church_id" name="recruited_church_id" class="crm-select-dense mt-1"><option value="">All recruited churches</option>@foreach ($churches as $church)<option value="{{ $church->id }}" @selected($filters['recruited_church_id'] === (string) $church->id)>{{ $church->display_name }}</option>@endforeach</select></div>
+                        <div><x-input-label for="hs_grad_year" :value="'HS grad year'" /><select id="hs_grad_year" name="hs_grad_year" class="crm-select-dense mt-1"><option value="">All years</option>@foreach ($hsGradYears as $year)<option value="{{ $year }}" @selected($filters['hs_grad_year'] === (string) $year)>{{ $year }}</option>@endforeach</select></div>
+                        <div><x-input-label for="pbc_grad_year" :value="'PBC grad year'" /><select id="pbc_grad_year" name="pbc_grad_year" class="crm-select-dense mt-1"><option value="">All years</option>@foreach ($pbcGradYears as $year)<option value="{{ $year }}" @selected($filters['pbc_grad_year'] === (string) $year)>{{ $year }}</option>@endforeach</select></div>
+                        <div><x-input-label for="origin" :value="'Origin'" /><select id="origin" name="origin" class="crm-select-dense mt-1"><option value="">All origins</option>@foreach ($origins as $origin)<option value="{{ $origin }}" @selected($filters['origin'] === $origin)>{{ str($origin)->replace('_', ' ')->title() }}</option>@endforeach</select></div>
+                        <div><x-input-label for="has_email" :value="'Email'" /><select id="has_email" name="has_email" class="crm-select-dense mt-1"><option value="">All</option><option value="yes" @selected($filters['has_email'] === 'yes')>Has email</option><option value="no" @selected($filters['has_email'] === 'no')>Missing email</option></select></div>
+                        <div><x-input-label for="has_phone" :value="'Phone'" /><select id="has_phone" name="has_phone" class="crm-select-dense mt-1"><option value="">All</option><option value="yes" @selected($filters['has_phone'] === 'yes')>Has phone</option><option value="no" @selected($filters['has_phone'] === 'no')>Missing phone</option></select></div>
+                    </div>
 
-            <div x-show="loading" class="rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-center text-sm font-medium text-slate-600" style="display: none;">Loading more people...</div>
-            <div x-show="error" class="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-center text-sm font-medium text-red-700" style="display: none;">
-                Could not load more people.
-                <button type="button" @click="loadMore()" class="ml-2 font-semibold underline">Retry</button>
-            </div>
+                    <div class="flex items-center justify-between border-t border-slate-200 p-4">
+                        <a href="{{ route('people.index', ['per_page' => $perPage, 'columns' => $selectedColumns]) }}" class="text-sm font-semibold text-slate-600">Clear filters</a>
+                        <button class="crm-button-primary" type="submit">Apply filters</button>
+                    </div>
+                </form>
+            </aside>
 
-            <noscript>
-                <div class="mt-6">{{ $people->links() }}</div>
-            </noscript>
-        </div>
+            <aside x-show="previewOpen" x-transition class="crm-drawer max-w-md" style="display: none;">
+                <div class="flex items-center justify-between border-b border-slate-200 px-4 py-3">
+                    <div>
+                        <p class="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">Preview</p>
+                        <h3 class="text-lg font-semibold text-slate-950" x-text="preview.name"></h3>
+                    </div>
+                    <button type="button" class="crm-toolbar-button" @click="previewOpen = false">Esc</button>
+                </div>
+                <div class="space-y-4 p-4 text-sm text-slate-700">
+                    <div><p class="text-xs font-semibold uppercase text-slate-400">Status</p><p x-text="preview.primary || 'N/A'"></p></div>
+                    <div><p class="text-xs font-semibold uppercase text-slate-400">Church</p><p x-text="preview.secondary || 'Unassigned'"></p></div>
+                    <div><p class="text-xs font-semibold uppercase text-slate-400">Email</p><p x-text="preview.email || 'No email'"></p></div>
+                    <div><p class="text-xs font-semibold uppercase text-slate-400">Phone</p><p x-text="preview.phone || 'No phone'"></p></div>
+                    <a :href="preview.url" class="crm-button-primary">Open full record</a>
+                </div>
+            </aside>
+        </section>
     </div>
 </x-app-layout>

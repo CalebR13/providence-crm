@@ -12,7 +12,12 @@ class RecruitingCentralController extends Controller
 {
     public function __invoke(Request $request): View
     {
-        $perPage = $this->resolvePerPage($request);
+        $resource = 'recruiting';
+        $currentView = $this->resolveCurrentView($request, $resource);
+        $perPage = $this->resolvePerPage($request, $currentView);
+        $availableColumns = $this->recruitingColumns();
+        $defaultColumns = ['name', 'stage', 'recruited_church', 'hs_grad_year', 'origin', 'majors', 'email', 'phone'];
+        $sortableColumns = $this->recruitingSortableColumns();
 
         $baseQuery = Person::query()
             ->whereHas('personRoles', fn (Builder $query) => $query->where('role', 'Prospect'));
@@ -23,18 +28,19 @@ class RecruitingCentralController extends Controller
                 'count' => (clone $baseQuery)->where('interest_level', $level)->count(),
             ]);
 
-        $filters = [
-            'search' => trim((string) $request->string('search')),
-            'interest_level' => $request->string('interest_level')->toString(),
-            'recruited_church_id' => $request->string('recruited_church_id')->toString(),
-            'hs_grad_year' => $request->string('hs_grad_year')->toString(),
-            'origin' => $request->string('origin')->toString(),
-            'major' => $request->string('major')->toString(),
-        ];
+        $filters = $this->resolveFilters($request, [
+            'search' => '',
+            'interest_level' => '',
+            'recruited_church_id' => '',
+            'hs_grad_year' => '',
+            'origin' => '',
+            'major' => '',
+        ], $currentView);
+        $selectedColumns = $this->resolveColumns($request, $availableColumns, $defaultColumns, $currentView);
+        $sort = $this->resolveSort($request, $sortableColumns, 'created_at', 'desc', $currentView);
 
-        $people = $this->applyFilters((clone $baseQuery), $filters)
+        $people = $this->applySort($this->applyFilters((clone $baseQuery), $filters), $sort, $sortableColumns)
             ->with(['recruitedChurch', 'personRoles'])
-            ->latest()
             ->paginate($perPage)
             ->withQueryString();
 
@@ -56,6 +62,14 @@ class RecruitingCentralController extends Controller
             'filters' => $filters,
             'perPage' => $perPage,
             'perPageOptions' => [50, 100, 200],
+            'resource' => $resource,
+            'availableColumns' => $availableColumns,
+            'selectedColumns' => $selectedColumns,
+            'sortableColumns' => $sortableColumns,
+            'sort' => $sort,
+            'savedViews' => $this->savedViewsFor($request, $resource),
+            'currentView' => $currentView,
+            'systemViews' => $this->recruitingSystemViews(),
             'churches' => $churches,
             'hsGradYears' => $hsGradYears,
             'origins' => Person::ORIGINS,
@@ -74,11 +88,45 @@ class RecruitingCentralController extends Controller
         ]);
     }
 
-    protected function resolvePerPage(Request $request): int
+    protected function recruitingColumns(): array
     {
-        $perPage = $request->integer('per_page', 50);
+        return [
+            'name' => 'Name',
+            'stage' => 'Stage',
+            'recruited_church' => 'Recruited Church',
+            'hs_grad_year' => 'HS Grad',
+            'origin' => 'Origin',
+            'majors' => 'Majors',
+            'email' => 'Email',
+            'phone' => 'Phone',
+            'last_activity_date' => 'Last Activity',
+            'updated_at' => 'Updated',
+        ];
+    }
 
-        return in_array($perPage, [50, 100, 200], true) ? $perPage : 50;
+    protected function recruitingSortableColumns(): array
+    {
+        return [
+            'name' => fn (Builder $query, string $direction) => $query->orderBy('last_name', $direction)->orderBy('first_name', $direction),
+            'stage' => 'interest_level',
+            'hs_grad_year' => 'hs_grad_year',
+            'origin' => 'origin',
+            'email' => 'email',
+            'phone' => 'phone',
+            'last_activity_date' => 'last_activity_date',
+            'updated_at' => 'updated_at',
+            'created_at' => 'created_at',
+        ];
+    }
+
+    protected function recruitingSystemViews(): array
+    {
+        return [
+            ['name' => 'All prospects', 'url' => route('recruiting.index', ['per_page' => 50])],
+            ['name' => 'Aware', 'url' => route('recruiting.index', ['interest_level' => 'Aware', 'per_page' => 50])],
+            ['name' => 'Engaged', 'url' => route('recruiting.index', ['interest_level' => 'Engaged', 'per_page' => 50])],
+            ['name' => 'Committed', 'url' => route('recruiting.index', ['interest_level' => 'Committed', 'per_page' => 50])],
+        ];
     }
 
     protected function applyFilters(Builder $query, array $filters): Builder

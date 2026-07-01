@@ -1,11 +1,36 @@
-<!DOCTYPE html>
-<html lang="{{ str_replace('_', '-', app()->getLocale()) }}">
+@php
+    $crmShellUserKey = auth()->id() ?? 'guest';
+    $crmShellStorageKey = 'crmSidebarCollapsed:'.$crmShellUserKey;
+    $crmShellCookieName = 'crm_sidebar_collapsed_'.$crmShellUserKey;
+    $crmSidebarInitiallyCollapsed = request()->cookie($crmShellCookieName) === 'collapsed';
+@endphp<!DOCTYPE html>
+<html lang="{{ str_replace('_', '-', app()->getLocale()) }}" data-crm-sidebar-collapsed="{{ $crmSidebarInitiallyCollapsed ? 'true' : 'false' }}">
     <head>
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1">
         <meta name="csrf-token" content="{{ csrf_token() }}">
 
         <title>{{ config('app.name', 'Providence CRM') }}</title>
+
+        <script>
+            (() => {
+                const storageKey = @js($crmShellStorageKey);
+                const root = document.documentElement;
+                let preference = null;
+
+                try {
+                    preference = window.localStorage.getItem(storageKey);
+                } catch {
+                    preference = null;
+                }
+
+                if (preference !== 'collapsed' && preference !== 'expanded') {
+                    preference = root.dataset.crmSidebarCollapsed === 'true' ? 'collapsed' : 'expanded';
+                }
+
+                root.dataset.crmSidebarCollapsed = preference === 'collapsed' ? 'true' : 'false';
+            })();
+        </script>
 
         <!-- Fonts -->
         <link rel="preconnect" href="https://fonts.bunny.net">
@@ -16,20 +41,23 @@
     </head>
     <body x-data class="bg-slate-950 font-sans text-slate-100 antialiased">
         <div
-            class="min-h-screen bg-[radial-gradient(circle_at_top,_rgba(56,189,248,0.14),_transparent_32%),linear-gradient(180deg,_#020617_0%,_#111827_48%,_#f8fafc_48%,_#f8fafc_100%)] transition-[padding] duration-300"
-            :class="$store.shell.sidebarCollapsed ? 'lg:pl-24' : 'lg:pl-72'"
+            data-crm-main
+            data-sidebar-cookie-name="{{ $crmShellCookieName }}"
+            data-sidebar-storage-key="{{ $crmShellStorageKey }}"
+            class="min-h-screen bg-[radial-gradient(circle_at_top,_rgba(56,189,248,0.14),_transparent_32%),linear-gradient(180deg,_#020617_0%,_#111827_48%,_#f8fafc_48%,_#f8fafc_100%)] {{ $crmSidebarInitiallyCollapsed ? 'lg:pl-16' : 'lg:pl-56' }}"
+            :class="$store.shell.sidebarCollapsed ? 'lg:!pl-16' : 'lg:!pl-56'"
         >
             @include('layouts.navigation')
 
             <div class="sticky top-0 z-40 hidden border-b border-white/10 bg-slate-950/70 backdrop-blur-xl lg:block">
-                <div class="mx-auto flex max-w-[1600px] items-center justify-between gap-6 px-6 py-4 xl:px-8">
-                    <div class="w-48"></div>
+                <div class="mx-auto flex max-w-[1920px] items-center justify-between gap-4 px-4 py-2 xl:px-5">
+                    <div class="w-32"></div>
 
                     <div class="min-w-0 flex-1">
                         <div
                             x-data="globalSearch('{{ route('search.suggestions') }}', '{{ route('search.index') }}')"
                             @click.outside="close()"
-                            class="relative mx-auto max-w-4xl"
+                            class="relative mx-auto max-w-3xl"
                         >
                             <form @submit.prevent="submit()" class="relative">
                                 <span class="pointer-events-none absolute inset-y-0 left-5 flex items-center text-slate-400">
@@ -46,7 +74,7 @@
                                 @keydown.escape.prevent="close()"
                                     type="search"
                                     placeholder="Search people and churches"
-                                    class="h-14 w-full rounded-full border border-sky-500/60 bg-slate-950/85 pl-14 pr-14 text-base text-slate-100 shadow-lg shadow-slate-950/20 placeholder:text-slate-400 focus:border-sky-400 focus:outline-none focus:ring-2 focus:ring-sky-500/40"
+                                    class="h-11 w-full rounded-xl border border-sky-500/60 bg-slate-950/85 pl-12 pr-12 text-sm text-slate-100 shadow-lg shadow-slate-950/20 placeholder:text-slate-400 focus:border-sky-400 focus:outline-none focus:ring-2 focus:ring-sky-500/40"
                                 >
                                 <button
                                     x-show="query"
@@ -107,10 +135,10 @@
                         </div>
                     </div>
 
-                    <div class="flex w-48 justify-end">
+                    <div class="flex w-32 justify-end">
                         <x-dropdown align="right" width="48">
                             <x-slot name="trigger">
-                                <button class="inline-flex items-center rounded-full border border-white/10 bg-white/5 px-4 py-2 text-sm font-medium leading-4 text-slate-200 transition hover:bg-white/10 hover:text-white focus:outline-none">
+                                    <button class="inline-flex items-center rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-xs font-medium leading-4 text-slate-200 transition hover:bg-white/10 hover:text-white focus:outline-none">
                                     <div>{{ Auth::user()->name }}</div>
                                     <div class="ms-1">
                                         <svg class="h-4 w-4 fill-current" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20">
@@ -134,7 +162,7 @@
 
             @isset($header)
                 <header class="border-b border-white/10 bg-slate-950/40 backdrop-blur">
-                    <div class="mx-auto max-w-[1600px] px-4 py-6 sm:px-6 lg:px-8 xl:px-10">
+                    <div class="mx-auto max-w-[1920px] px-3 py-3 sm:px-4 lg:px-5">
                         {{ $header }}
                     </div>
                 </header>

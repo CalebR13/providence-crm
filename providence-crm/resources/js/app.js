@@ -5,11 +5,61 @@ import Alpine from 'alpinejs';
 window.Alpine = Alpine;
 
 Alpine.store('shell', {
-    sidebarCollapsed: JSON.parse(window.localStorage.getItem('sidebarCollapsed') ?? 'false'),
+    sidebarCollapsed: document.documentElement.dataset.crmSidebarCollapsed === 'true',
+
+    init() {
+        this.sidebarCollapsed = this.readSidebarPreference();
+        this.applySidebarPreference(this.sidebarCollapsed);
+        this.writeSidebarPreference(this.sidebarCollapsed);
+    },
+
+    shellElement() {
+        return document.querySelector('[data-sidebar-storage-key][data-sidebar-cookie-name]');
+    },
+
+    readSidebarPreference() {
+        const storageKey = this.shellElement()?.dataset.sidebarStorageKey;
+
+        if (storageKey) {
+            try {
+                const value = window.localStorage.getItem(storageKey);
+
+                if (value === 'collapsed' || value === 'expanded') {
+                    return value === 'collapsed';
+                }
+            } catch {
+                // Fall back to the server-rendered cookie state below.
+            }
+        }
+
+        return document.documentElement.dataset.crmSidebarCollapsed === 'true';
+    },
+
+    applySidebarPreference(value) {
+        document.documentElement.dataset.crmSidebarCollapsed = value ? 'true' : 'false';
+    },
+
+    writeSidebarPreference(value) {
+        const shell = this.shellElement();
+        const preference = value ? 'collapsed' : 'expanded';
+
+        if (shell?.dataset.sidebarStorageKey) {
+            try {
+                window.localStorage.setItem(shell.dataset.sidebarStorageKey, preference);
+            } catch {
+                // Browsers can disable localStorage; the cookie still prevents layout jank.
+            }
+        }
+
+        if (shell?.dataset.sidebarCookieName) {
+            document.cookie = `${encodeURIComponent(shell.dataset.sidebarCookieName)}=${preference}; Max-Age=31536000; Path=/; SameSite=Lax`;
+        }
+    },
 
     toggleSidebar() {
         this.sidebarCollapsed = !this.sidebarCollapsed;
-        window.localStorage.setItem('sidebarCollapsed', JSON.stringify(this.sidebarCollapsed));
+        this.applySidebarPreference(this.sidebarCollapsed);
+        this.writeSidebarPreference(this.sidebarCollapsed);
     },
 });
 
@@ -162,7 +212,7 @@ Alpine.data('infiniteTable', (rowsId, initialNextUrl = '') => ({
                 if (entries.some((entry) => entry.isIntersecting)) {
                     this.loadMore();
                 }
-            }, { rootMargin: '700px 0px' });
+            }, { root: this.$refs.scrollContainer ?? null, rootMargin: '700px 0px' });
 
             this.observer.observe(this.$refs.sentinel);
         });
@@ -213,6 +263,196 @@ Alpine.data('infiniteTable', (rowsId, initialNextUrl = '') => ({
         } finally {
             this.loading = false;
         }
+    },
+}));
+
+Alpine.data('powerTable', ({ rowsId, initialNextUrl = '', resource = 'table', createUrl = '' }) => ({
+    rowsId,
+    resource,
+    createUrl,
+    nextUrl: initialNextUrl,
+    loading: false,
+    error: false,
+    observer: null,
+    filtersOpen: false,
+    columnsOpen: false,
+    viewsOpen: false,
+    previewOpen: false,
+    selectedRows: [],
+    preview: {},
+    density: window.localStorage.getItem(`crm:${resource}:density`) ?? 'compact',
+
+    get densityClass() {
+        return this.density === 'compact' ? 'crm-density-compact' : '';
+    },
+
+    init() {
+        this.$nextTick(() => {
+            if (!this.$refs.sentinel) {
+                return;
+            }
+
+            this.observer = new IntersectionObserver((entries) => {
+                if (entries.some((entry) => entry.isIntersecting)) {
+                    this.loadMore();
+                }
+            }, { root: this.$refs.scrollContainer ?? null, rootMargin: '700px 0px' });
+
+            this.observer.observe(this.$refs.sentinel);
+        });
+    },
+
+    async loadMore() {
+        if (this.loading || !this.nextUrl) {
+            return;
+        }
+
+        this.loading = true;
+        this.error = false;
+
+        try {
+            const response = await fetch(this.nextUrl, {
+                headers: {
+                    'Accept': 'text/html',
+                    'X-Requested-With': 'XMLHttpRequest',
+                },
+            });
+
+            if (!response.ok) {
+                throw new Error('Next page request failed');
+            }
+
+            const page = new DOMParser().parseFromString(await response.text(), 'text/html');
+            const currentRows = document.getElementById(this.rowsId);
+            const incomingRows = page.getElementById(this.rowsId);
+
+            if (!currentRows || !incomingRows) {
+                throw new Error('Next page rows were not found');
+            }
+
+            Array.from(incomingRows.children).forEach((row) => {
+                const importedRow = document.importNode(row, true);
+                currentRows.appendChild(importedRow);
+                Alpine.initTree(importedRow);
+            });
+
+            const pagination = page.getElementById(`${this.rowsId}-pagination`);
+            this.nextUrl = pagination?.dataset.nextUrl ?? '';
+
+            if (!this.nextUrl) {
+                this.observer?.disconnect();
+            }
+        } catch {
+            this.error = true;
+        } finally {
+            this.loading = false;
+        }
+    },
+
+    handleShortcut(event) {
+        const target = event.target;
+        const isTyping = ['INPUT', 'TEXTAREA', 'SELECT'].includes(target?.tagName) || target?.isContentEditable;
+
+        if (event.key === 'Escape') {
+            this.closePanels();
+            return;
+        }
+
+        if (isTyping || event.metaKey || event.ctrlKey || event.altKey) {
+            return;
+        }
+
+        if (event.key === '/') {
+            event.preventDefault();
+            this.$refs.quickSearch?.focus();
+        }
+
+        if (event.key.toLowerCase() === 'f') {
+            event.preventDefault();
+            this.filtersOpen = true;
+        }
+
+        if (event.key.toLowerCase() === 'v') {
+            event.preventDefault();
+            this.viewsOpen = !this.viewsOpen;
+            this.columnsOpen = false;
+        }
+
+        if (event.key.toLowerCase() === 'c') {
+            event.preventDefault();
+            this.columnsOpen = !this.columnsOpen;
+            this.viewsOpen = false;
+        }
+
+        if (event.key.toLowerCase() === 'n' && this.createUrl) {
+            event.preventDefault();
+            window.location.href = this.createUrl;
+        }
+    },
+
+    closePanels() {
+        this.filtersOpen = false;
+        this.columnsOpen = false;
+        this.viewsOpen = false;
+        this.previewOpen = false;
+    },
+
+    toggleDensity() {
+        this.density = this.density === 'compact' ? 'comfortable' : 'compact';
+        window.localStorage.setItem(`crm:${this.resource}:density`, this.density);
+    },
+
+    toggleVisibleRows(event) {
+        const checked = event.target.checked;
+        const checkboxes = Array.from(this.$root.querySelectorAll(`#${this.rowsId} .row-checkbox`));
+        const visibleIds = checkboxes.map((checkbox) => checkbox.value);
+
+        if (checked) {
+            this.selectedRows = Array.from(new Set([...this.selectedRows, ...visibleIds]));
+            return;
+        }
+
+        this.selectedRows = this.selectedRows.filter((id) => !visibleIds.includes(id));
+    },
+
+    clearSelection() {
+        this.selectedRows = [];
+    },
+
+    copySelectedEmails() {
+        const rows = Array.from(this.$root.querySelectorAll('[data-row-id]'));
+        const emails = this.selectedRows
+            .map((id) => rows.find((row) => row.dataset.rowId === id)?.dataset.email)
+            .filter(Boolean);
+
+        if (emails.length === 0) {
+            return;
+        }
+
+        navigator.clipboard?.writeText(emails.join(', '));
+    },
+
+    openPreview(row) {
+        if (!row) {
+            return;
+        }
+
+        this.preview = {
+            id: row.dataset.rowId,
+            name: row.dataset.name,
+            primary: row.dataset.primary,
+            secondary: row.dataset.secondary,
+            email: row.dataset.email,
+            phone: row.dataset.phone,
+            url: row.dataset.url,
+        };
+        this.previewOpen = true;
+
+        const key = `crm:${this.resource}:recentlyViewed`;
+        const recent = JSON.parse(window.localStorage.getItem(key) ?? '[]')
+            .filter((id) => id !== this.preview.id);
+        recent.unshift(this.preview.id);
+        window.localStorage.setItem(key, JSON.stringify(recent.slice(0, 20)));
     },
 }));
 

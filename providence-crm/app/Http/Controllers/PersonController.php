@@ -14,33 +14,47 @@ class PersonController extends Controller
 {
     public function index(Request $request): View
     {
-        $perPage = $this->resolvePerPage($request);
+        $resource = 'people';
+        $currentView = $this->resolveCurrentView($request, $resource);
+        $perPage = $this->resolvePerPage($request, $currentView);
+        $availableColumns = $this->peopleColumns();
+        $defaultColumns = ['name', 'tags', 'providence_status', 'home_church', 'recruited_church', 'interest', 'email', 'phone'];
+        $sortableColumns = $this->peopleSortableColumns();
 
-        $filters = [
-            'search' => trim((string) $request->string('search')),
-            'has_providence_profile' => $request->string('has_providence_profile')->toString(),
-            'relationship_status' => $request->string('relationship_status')->toString(),
-            'interest_level' => $request->string('interest_level')->toString(),
-            'ministry_role' => $request->string('ministry_role')->toString(),
-            'home_church_id' => $request->string('home_church_id')->toString(),
-            'recruited_church_id' => $request->string('recruited_church_id')->toString(),
-            'hs_grad_year' => $request->string('hs_grad_year')->toString(),
-            'pbc_grad_year' => $request->string('pbc_grad_year')->toString(),
-            'origin' => $request->string('origin')->toString(),
-            'has_email' => $request->string('has_email')->toString(),
-            'has_phone' => $request->string('has_phone')->toString(),
-        ];
+        $filters = $this->resolveFilters($request, [
+            'search' => '',
+            'has_providence_profile' => '',
+            'relationship_status' => '',
+            'interest_level' => '',
+            'ministry_role' => '',
+            'home_church_id' => '',
+            'recruited_church_id' => '',
+            'hs_grad_year' => '',
+            'pbc_grad_year' => '',
+            'origin' => '',
+            'has_email' => '',
+            'has_phone' => '',
+        ], $currentView);
+        $selectedColumns = $this->resolveColumns($request, $availableColumns, $defaultColumns, $currentView);
+        $sort = $this->resolveSort($request, $sortableColumns, 'created_at', 'desc', $currentView);
 
         $query = Person::query()->with(['homeChurch', 'recruitedChurch', 'personRoles']);
 
         return view('people.index', [
-            'people' => $this->applyIndexFilters($query, $filters)
-                ->latest()
+            'people' => $this->applySort($this->applyIndexFilters($query, $filters), $sort, $sortableColumns)
                 ->paginate($perPage)
                 ->withQueryString(),
             'filters' => $filters,
             'perPage' => $perPage,
             'perPageOptions' => [50, 100, 200],
+            'resource' => $resource,
+            'availableColumns' => $availableColumns,
+            'selectedColumns' => $selectedColumns,
+            'sortableColumns' => $sortableColumns,
+            'sort' => $sort,
+            'savedViews' => $this->savedViewsFor($request, $resource),
+            'currentView' => $currentView,
+            'systemViews' => $this->peopleSystemViews(),
             'churches' => Church::query()->orderBy('name')->get(['id', 'name', 'address_city', 'address_state']),
             'relationshipStatuses' => collect(Person::RELATIONSHIP_STATUSES)
                 ->reject(fn (string $status) => $status === 'never_attended')
@@ -62,11 +76,51 @@ class PersonController extends Controller
         ]);
     }
 
-    protected function resolvePerPage(Request $request): int
+    protected function peopleColumns(): array
     {
-        $perPage = $request->integer('per_page', 50);
+        return [
+            'name' => 'Name',
+            'tags' => 'Tags',
+            'providence_status' => 'Providence Status',
+            'ministry_role' => 'Ministry Role',
+            'home_church' => 'Home Church',
+            'recruited_church' => 'Recruited Church',
+            'interest' => 'Interest',
+            'email' => 'Email',
+            'phone' => 'Phone',
+            'hs_grad_year' => 'HS Grad',
+            'pbc_grad_year' => 'PBC Grad',
+            'origin' => 'Origin',
+            'updated_at' => 'Updated',
+        ];
+    }
 
-        return in_array($perPage, [50, 100, 200], true) ? $perPage : 50;
+    protected function peopleSortableColumns(): array
+    {
+        return [
+            'name' => fn (Builder $query, string $direction) => $query->orderBy('last_name', $direction)->orderBy('first_name', $direction),
+            'providence_status' => 'relationship_status',
+            'ministry_role' => 'ministry_role',
+            'interest' => 'interest_level',
+            'email' => 'email',
+            'phone' => 'phone',
+            'hs_grad_year' => 'hs_grad_year',
+            'pbc_grad_year' => 'pbc_grad_year',
+            'origin' => 'origin',
+            'updated_at' => 'updated_at',
+            'created_at' => 'created_at',
+        ];
+    }
+
+    protected function peopleSystemViews(): array
+    {
+        return [
+            ['name' => 'All people', 'url' => route('people.index', ['per_page' => 50])],
+            ['name' => 'Prospects', 'url' => route('people.index', ['relationship_status' => 'prospect', 'per_page' => 50])],
+            ['name' => 'Providence contacts', 'url' => route('people.index', ['has_providence_profile' => 'yes', 'per_page' => 50])],
+            ['name' => 'Missing email', 'url' => route('people.index', ['has_email' => 'no', 'per_page' => 50])],
+            ['name' => 'Missing phone', 'url' => route('people.index', ['has_phone' => 'no', 'per_page' => 50])],
+        ];
     }
 
     public function create(): View

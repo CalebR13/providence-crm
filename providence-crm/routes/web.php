@@ -9,6 +9,7 @@ use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\RecruitingCentralController;
 use App\Http\Controllers\RecruitingActivityController;
 use App\Http\Controllers\SearchController;
+use App\Http\Controllers\SavedViewController;
 use Illuminate\Support\Facades\Route;
 
 Route::redirect('/', '/dashboard');
@@ -28,6 +29,10 @@ Route::middleware('auth')->group(function () {
     Route::resource('churches', ChurchController::class);
     Route::resource('people', PersonController::class);
     Route::resource('recruiting-activities', RecruitingActivityController::class);
+    Route::get('/saved-views/{savedView}/apply', [SavedViewController::class, 'apply'])->name('saved-views.apply');
+    Route::post('/saved-views/{savedView}/duplicate', [SavedViewController::class, 'duplicate'])->name('saved-views.duplicate');
+    Route::post('/saved-views/{savedView}/default', [SavedViewController::class, 'setDefault'])->name('saved-views.default');
+    Route::resource('saved-views', SavedViewController::class)->only(['store', 'update', 'destroy']);
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
     Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');

@@ -12,27 +12,41 @@ class ChurchController extends Controller
 {
     public function index(Request $request): View
     {
-        $perPage = $this->resolvePerPage($request);
+        $resource = 'churches';
+        $currentView = $this->resolveCurrentView($request, $resource);
+        $perPage = $this->resolvePerPage($request, $currentView);
+        $availableColumns = $this->churchColumns();
+        $defaultColumns = ['name', 'pastor', 'location', 'email', 'phone', 'christian_school', 'home_people_count'];
+        $sortableColumns = $this->churchSortableColumns();
 
-        $filters = [
-            'search' => trim((string) $request->string('search')),
-            'state' => $request->string('state')->toString(),
-            'city' => $request->string('city')->toString(),
-            'has_christian_school' => $request->string('has_christian_school')->toString(),
-            'has_pastor' => $request->string('has_pastor')->toString(),
-            'has_people' => $request->string('has_people')->toString(),
-        ];
+        $filters = $this->resolveFilters($request, [
+            'search' => '',
+            'state' => '',
+            'city' => '',
+            'has_christian_school' => '',
+            'has_pastor' => '',
+            'has_people' => '',
+        ], $currentView);
+        $selectedColumns = $this->resolveColumns($request, $availableColumns, $defaultColumns, $currentView);
+        $sort = $this->resolveSort($request, $sortableColumns, 'created_at', 'desc', $currentView);
 
         $query = Church::query()->withCount('homePeople');
 
         return view('churches.index', [
-            'churches' => $this->applyIndexFilters($query, $filters)
-                ->latest()
+            'churches' => $this->applySort($this->applyIndexFilters($query, $filters), $sort, $sortableColumns)
                 ->paginate($perPage)
                 ->withQueryString(),
             'filters' => $filters,
             'perPage' => $perPage,
             'perPageOptions' => [50, 100, 200],
+            'resource' => $resource,
+            'availableColumns' => $availableColumns,
+            'selectedColumns' => $selectedColumns,
+            'sortableColumns' => $sortableColumns,
+            'sort' => $sort,
+            'savedViews' => $this->savedViewsFor($request, $resource),
+            'currentView' => $currentView,
+            'systemViews' => $this->churchSystemViews(),
             'states' => Church::query()
                 ->whereNotNull('address_state')
                 ->where('address_state', '!=', '')
@@ -48,11 +62,43 @@ class ChurchController extends Controller
         ]);
     }
 
-    protected function resolvePerPage(Request $request): int
+    protected function churchColumns(): array
     {
-        $perPage = $request->integer('per_page', 50);
+        return [
+            'name' => 'Name',
+            'pastor' => 'Pastor',
+            'location' => 'Location',
+            'email' => 'Email',
+            'phone' => 'Phone',
+            'christian_school' => 'Christian School',
+            'home_people_count' => 'Home People',
+            'updated_at' => 'Updated',
+        ];
+    }
 
-        return in_array($perPage, [50, 100, 200], true) ? $perPage : 50;
+    protected function churchSortableColumns(): array
+    {
+        return [
+            'name' => 'name',
+            'pastor' => 'pastor',
+            'location' => ['address_state', 'address_city', 'name'],
+            'email' => 'email',
+            'phone' => 'phone',
+            'christian_school' => 'has_christian_school',
+            'home_people_count' => 'home_people_count',
+            'updated_at' => 'updated_at',
+            'created_at' => 'created_at',
+        ];
+    }
+
+    protected function churchSystemViews(): array
+    {
+        return [
+            ['name' => 'All churches', 'url' => route('churches.index', ['per_page' => 50])],
+            ['name' => 'Missing pastor', 'url' => route('churches.index', ['has_pastor' => 'no', 'per_page' => 50])],
+            ['name' => 'With Christian school', 'url' => route('churches.index', ['has_christian_school' => 'yes', 'per_page' => 50])],
+            ['name' => 'No linked people', 'url' => route('churches.index', ['has_people' => 'no', 'per_page' => 50])],
+        ];
     }
 
     public function create(): View
