@@ -98,9 +98,20 @@ class PipedriveArchiveCommand extends Command
 
         $this->info('Archiving Pipedrive top-level endpoints...');
 
+        $progress = $this->output->createProgressBar(count($this->topLevelEndpoints));
+        $progress->setFormat('%current%/%max% [%bar%] %percent:3s%% %message%');
+        $progress->setMessage('starting');
+        $progress->start();
+
         foreach ($this->topLevelEndpoints as $archiveName => $endpoint) {
-            $this->archiveEndpoint($apiKey, $outputPath, $archiveName, $endpoint);
+            $progress->setMessage($archiveName);
+            $count = $this->archiveEndpoint($apiKey, $outputPath, $archiveName, $endpoint, reportLine: false);
+            $progress->setMessage($archiveName.': '.$count.' archived');
+            $progress->advance();
         }
+
+        $progress->finish();
+        $this->newLine();
 
         if ($this->shouldIncludeRelated()) {
             $this->archiveRelatedEndpoints($apiKey, $outputPath);
@@ -127,7 +138,7 @@ class PipedriveArchiveCommand extends Command
         return self::SUCCESS;
     }
 
-    protected function archiveEndpoint(string $apiKey, string $outputPath, string $archiveName, string $endpoint, array $params = [], ?array $parent = null, bool $append = false): void
+    protected function archiveEndpoint(string $apiKey, string $outputPath, string $archiveName, string $endpoint, array $params = [], ?array $parent = null, bool $append = false, bool $reportLine = true): int
     {
         $relativePath = $archiveName.'.jsonl';
         $absolutePath = $outputPath.'/'.$relativePath;
@@ -136,7 +147,7 @@ class PipedriveArchiveCommand extends Command
         if (! $handle) {
             $this->recordFailure($endpoint, $params, 'Unable to open archive file: '.$relativePath, $parent);
 
-            return;
+            return 0;
         }
 
         $count = 0;
@@ -197,8 +208,12 @@ class PipedriveArchiveCommand extends Command
                 'count' => $count,
             ];
 
-            $this->line($archiveName.': '.$count.' archived');
+            if ($reportLine) {
+                $this->line($archiveName.': '.$count.' archived');
+            }
         }
+
+        return $count;
     }
 
     protected function archiveRelatedEndpoints(string $apiKey, string $outputPath): void
@@ -246,6 +261,7 @@ class PipedriveArchiveCommand extends Command
 
             if (! $fileId) {
                 $skipped++;
+
                 continue;
             }
 
@@ -268,6 +284,7 @@ class PipedriveArchiveCommand extends Command
                     @unlink($absolutePath);
                     $this->recordFailure('files/'.$fileId.'/download', [], 'HTTP '.$response->status(), ['file_id' => $fileId]);
                     $skipped++;
+
                     continue;
                 }
 

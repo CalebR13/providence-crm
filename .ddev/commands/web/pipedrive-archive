@@ -1,9 +1,23 @@
 #!/usr/bin/env bash
 
-## Description: Archive raw Pipedrive data into Laravel storage
-## Usage: pipedrive-archive [artisan options]
+## Description: Archive Pipedrive top-level data plus targeted changelogs and deal participants
+## Usage: pipedrive-archive
 ## Example: "ddev pipedrive-archive"
 
 set -euo pipefail
 
-php artisan pipedrive:archive "$@"
+if [[ $# -gt 0 ]]; then
+    printf "This command does not accept arguments. It always creates a fresh archive folder.\n" >&2
+    exit 1
+fi
+
+ARCHIVE_PATH="storage/app/private/pipedrive-archives/$(date +%Y-%m-%d-%H%M%S)"
+
+printf "Creating Pipedrive archive at %s\n" "$ARCHIVE_PATH"
+printf "Archiving top-level Pipedrive data...\n"
+php artisan pipedrive:archive --output="$ARCHIVE_PATH" --skip-file-downloads --skip-related
+
+printf "Archiving targeted changelogs and deal participants...\n"
+php artisan pipedrive:archive:targeted-related "$ARCHIVE_PATH" --include-changelog --include-deal-participants --yes
+
+printf "Pipedrive archive complete: %s\n" "$ARCHIVE_PATH"
