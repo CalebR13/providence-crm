@@ -43,6 +43,7 @@ class ChurchController extends Controller
             'perPage' => $perPage,
             'perPageOptions' => [50, 100, 200],
             'perPageCookieName' => $this->tablePerPageCookieName($request),
+            'preferenceCookieScope' => $this->tablePreferenceCookieScope($request),
             'resource' => $resource,
             'availableColumns' => $availableColumns,
             'selectedColumns' => $selectedColumns,

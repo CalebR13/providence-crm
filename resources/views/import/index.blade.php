@@ -116,8 +116,10 @@
                             </thead>
                             <tbody class="divide-y divide-slate-200 bg-white">
                                 @foreach ($pipedriveRuns as $run)
-                                    <tr>
-                                        <td class="px-4 py-4 text-slate-700">#{{ $run->id }}</td>
+                                    <tr class="hover:bg-slate-50">
+                                        <td class="px-4 py-4 font-semibold text-slate-950">
+                                            <a href="{{ route('import.index') }}" hx-get="{{ route('import.pipedrive.runs.drawer', $run) }}" hx-target="#record-drawer" hx-swap="innerHTML" class="hover:text-sky-700">#{{ $run->id }}</a>
+                                        </td>
                                         <td class="px-4 py-4 text-slate-700">{{ str($run->mode)->replace('-', ' ')->title() }}</td>
                                         <td class="px-4 py-4 text-slate-700">{{ str($run->source)->title() }}</td>
                                         <td class="px-4 py-4">
@@ -133,51 +135,15 @@
                                         <td class="px-4 py-4 text-slate-700">{{ $run->started_at?->format('M j, g:i A') ?? 'Queued' }}</td>
                                         <td class="px-4 py-4 text-slate-700">{{ $run->finished_at?->format('M j, g:i A') ?? 'Not finished' }}</td>
                                         <td class="px-4 py-4 text-slate-700">
+                                            <div class="flex flex-wrap items-center gap-2">
+                                                <a href="{{ route('import.index') }}" hx-get="{{ route('import.pipedrive.runs.drawer', $run) }}" hx-target="#record-drawer" hx-swap="innerHTML" class="crm-button-secondary">View details</a>
                                             @if (in_array($run->status, ['queued', 'running'], true))
                                                 <form method="POST" action="{{ route('import.pipedrive.runs.cancel', $run) }}" onsubmit="return confirm('Cancel Pipedrive run #{{ $run->id }}? A running import will stop at the next safe checkpoint.');">
                                                     @csrf
                                                     <button type="submit" class="crm-button-secondary border-rose-200 text-rose-700 hover:bg-rose-50">Cancel</button>
                                                 </form>
-                                            @else
-                                                <span class="text-slate-400">—</span>
                                             @endif
-                                        </td>
-                                    </tr>
-                                    <tr>
-                                        <td colspan="7" class="bg-slate-50 px-4 py-4">
-                                            @if ($run->archive_path)
-                                                <p class="mb-2 text-xs text-slate-500">Archive: <span class="font-mono">{{ $run->archive_path }}</span></p>
-                                            @endif
-                                            @php
-                                                $progressPercentage = $run->progressPercentage();
-                                            @endphp
-                                            @if ($run->progress_message)
-                                                <div class="mb-3 rounded-xl border border-slate-200 bg-white p-3">
-                                                    <div class="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
-                                                        <p class="text-sm font-semibold text-slate-900">{{ $run->progress_message }}</p>
-                                                        <p class="text-xs font-medium uppercase tracking-[0.14em] text-slate-500">{{ str($run->progress_step ?? 'progress')->replace('-', ' ')->title() }}</p>
-                                                    </div>
-                                                    <div class="mt-3">
-                                                        <div class="h-2 overflow-hidden rounded-full bg-slate-200">
-                                                            <div class="h-full rounded-full bg-sky-500 transition-all" style="width: {{ $progressPercentage ?? ($run->status === 'completed' ? 100 : 12) }}%"></div>
-                                                        </div>
-                                                        <div class="mt-2 flex items-center justify-between text-xs text-slate-500">
-                                                            <span>
-                                                                @if ($run->progress_total)
-                                                                    {{ number_format($run->progress_current) }} / {{ number_format($run->progress_total) }}
-                                                                @else
-                                                                    {{ number_format($run->progress_current) }} processed
-                                                                @endif
-                                                            </span>
-                                                            <span>{{ $progressPercentage !== null ? $progressPercentage.'%' : 'Working' }}</span>
-                                                        </div>
-                                                    </div>
-                                                </div>
-                                            @endif
-                                            @if ($run->error)
-                                                <p class="mb-2 rounded-xl bg-rose-50 p-3 text-sm text-rose-800">{{ $run->error }}</p>
-                                            @endif
-                                            <pre class="max-h-72 overflow-auto rounded-2xl bg-slate-950 p-4 text-xs leading-5 text-slate-100">{{ $run->output ?: 'No output yet.' }}</pre>
+                                            </div>
                                         </td>
                                     </tr>
                                 @endforeach

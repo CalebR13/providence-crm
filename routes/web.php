@@ -19,6 +19,7 @@ Route::middleware(['auth', 'active_user'])->group(function () {
     Route::get('/dashboard', DashboardController::class)->name('dashboard');
     Route::get('/search', [SearchController::class, 'index'])->name('search.index');
     Route::get('/search/suggestions', [SearchController::class, 'suggestions'])->name('search.suggestions');
+    Route::get('/search/churches', [SearchController::class, 'churches'])->name('search.churches');
     Route::get('/recruiting', RecruitingCentralController::class)->name('recruiting.index');
     Route::middleware('role:system_admin')->group(function () {
         Route::get('/admin/users', [AdminUserController::class, 'index'])->name('admin.users.index');
@@ -34,6 +35,7 @@ Route::middleware(['auth', 'active_user'])->group(function () {
         Route::post('/import/process', [ImportController::class, 'process'])->name('import.process');
         Route::post('/import/pipedrive/dry-run', [ImportController::class, 'pipedriveDryRun'])->name('import.pipedrive.dry-run');
         Route::post('/import/pipedrive/process', [ImportController::class, 'pipedriveProcess'])->name('import.pipedrive.process');
+        Route::get('/import/pipedrive/runs/{importRun}/drawer', [ImportController::class, 'pipedriveRunDrawer'])->name('import.pipedrive.runs.drawer');
         Route::post('/import/pipedrive/runs/{importRun}/cancel', [ImportController::class, 'cancelPipedriveRun'])->name('import.pipedrive.runs.cancel');
     });
     Route::get('/churches/{church}/drawer', [ChurchController::class, 'drawer'])->name('churches.drawer');

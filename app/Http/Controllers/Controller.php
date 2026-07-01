@@ -107,24 +107,44 @@ abstract class Controller
     {
         $perPage = $request->has('per_page')
             ? $request->integer('per_page', 50)
-            : (int) $request->cookie($this->tablePerPageCookieName($request), 50);
+            : (int) $this->tablePreferenceCookieValue($request, $this->tablePerPageCookieName($request), '50');
 
         return in_array($perPage, [50, 100, 200], true) ? $perPage : 50;
     }
 
+    protected function tablePreferenceCookieScope(Request $request): string
+    {
+        return (string) ($request->user()->id ?? 'guest');
+    }
+
+    protected function tablePreferenceCookieValue(Request $request, string $cookieName, string $default): string
+    {
+        $value = $request->cookie($cookieName);
+
+        if (! is_string($value)) {
+            return $default;
+        }
+
+        [$scope, $preference] = array_pad(explode(':', $value, 2), 2, null);
+
+        return $scope === $this->tablePreferenceCookieScope($request) && is_string($preference)
+            ? $preference
+            : $default;
+    }
+
     protected function tablePerPageCookieName(Request $request): string
     {
-        return 'crm_table_per_page_'.($request->user()->id ?? 'guest');
+        return 'crm_table_per_page';
     }
 
     protected function tableDensityCookieName(Request $request, string $resource): string
     {
-        return 'crm_table_density_'.($request->user()->id ?? 'guest');
+        return 'crm_table_density';
     }
 
     protected function resolveTableDensity(Request $request, string $resource): string
     {
-        $density = $request->cookie($this->tableDensityCookieName($request, $resource));
+        $density = $this->tablePreferenceCookieValue($request, $this->tableDensityCookieName($request, $resource), 'compact');
 
         return in_array($density, ['compact', 'comfortable'], true) ? $density : 'compact';
     }

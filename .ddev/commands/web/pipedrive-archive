@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+
+## Description: Archive raw Pipedrive data into Laravel storage
+## Usage: pipedrive-archive [artisan options]
+## Example: "ddev pipedrive-archive"
+
+set -euo pipefail
+
+php artisan pipedrive:archive "$@"

@@ -36,7 +36,7 @@
         <x-flash-message />
 
         <section
-            x-data='powerTable({ rowsId: "recruiting-rows", initialNextUrl: @json($people->nextPageUrl()), resource: "recruiting", createUrl: @json(route('people.create')), initialDensity: @json($density), densityCookieName: @json($densityCookieName), perPageCookieName: @json($perPageCookieName) })'
+            x-data='powerTable({ rowsId: "recruiting-rows", initialNextUrl: @json($people->nextPageUrl()), resource: "recruiting", createUrl: @json(route('people.create')), initialDensity: @json($density), densityCookieName: @json($densityCookieName), perPageCookieName: @json($perPageCookieName), preferenceCookieScope: @json($preferenceCookieScope) })'
             @keydown.window="handleShortcut($event)"
             data-density="{{ $density }}"
             :data-density="density"

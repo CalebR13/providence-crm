@@ -259,6 +259,70 @@ Alpine.data('personProfiles', (initialHasProvidenceProfile = false, initialProvi
     },
 }));
 
+Alpine.data('churchFilterSelect', ({ name, searchUrl, selectedId = '', selectedLabel = '', emptyLabel = 'All churches' }) => ({
+    name,
+    searchUrl,
+    emptyLabel,
+    selectedId: selectedId ? String(selectedId) : '',
+    selectedLabel: selectedLabel ?? '',
+    query: selectedLabel ?? '',
+    options: [],
+    open: false,
+    loading: false,
+
+    async fetchOptions() {
+        const trimmedQuery = this.query.trim();
+
+        if (trimmedQuery.length > 0 && trimmedQuery.length < 2) {
+            this.options = [];
+            return;
+        }
+
+        const searchParams = new URLSearchParams();
+
+        if (trimmedQuery.length >= 2) {
+            searchParams.set('q', trimmedQuery);
+        }
+
+        this.loading = true;
+
+        try {
+            const response = await fetch(`${this.searchUrl}?${searchParams.toString()}`, {
+                headers: {
+                    'Accept': 'application/json',
+                    'X-Requested-With': 'XMLHttpRequest',
+                },
+            });
+
+            if (!response.ok) {
+                throw new Error('Church search failed');
+            }
+
+            const payload = await response.json();
+            this.options = payload.results ?? [];
+        } catch {
+            this.options = [];
+        } finally {
+            this.loading = false;
+        }
+    },
+
+    selectChurch(church) {
+        this.selectedId = church.id;
+        this.selectedLabel = church.name;
+        this.query = church.name;
+        this.open = false;
+    },
+
+    clearSelection() {
+        this.selectedId = '';
+        this.selectedLabel = '';
+        this.query = '';
+        this.options = [];
+        this.open = false;
+    },
+}));
+
 Alpine.data('infiniteTable', (rowsId, initialNextUrl = '') => ({
     rowsId,
     nextUrl: initialNextUrl,
@@ -331,7 +395,7 @@ Alpine.data('infiniteTable', (rowsId, initialNextUrl = '') => ({
     },
 }));
 
-Alpine.data('powerTable', ({ rowsId, initialNextUrl = '', resource = 'table', createUrl = '', initialDensity = 'compact', densityCookieName = '', perPageCookieName = '' }) => ({
+Alpine.data('powerTable', ({ rowsId, initialNextUrl = '', resource = 'table', createUrl = '', initialDensity = 'compact', densityCookieName = '', perPageCookieName = '', preferenceCookieScope = 'guest' }) => ({
     rowsId,
     resource,
     createUrl,
@@ -347,6 +411,7 @@ Alpine.data('powerTable', ({ rowsId, initialNextUrl = '', resource = 'table', cr
     density: initialDensity === 'comfortable' ? 'comfortable' : 'compact',
     densityCookieName,
     perPageCookieName,
+    preferenceCookieScope,
 
     init() {
         this.$nextTick(() => {
@@ -474,7 +539,7 @@ Alpine.data('powerTable', ({ rowsId, initialNextUrl = '', resource = 'table', cr
         }
 
         if (this.densityCookieName) {
-            document.cookie = `${encodeURIComponent(this.densityCookieName)}=${this.density}; Max-Age=31536000; Path=/; SameSite=Lax`;
+            document.cookie = `${encodeURIComponent(this.densityCookieName)}=${encodeURIComponent(`${this.preferenceCookieScope}:${this.density}`)}; Max-Age=31536000; Path=/; SameSite=Lax`;
         }
     },
 
@@ -482,7 +547,7 @@ Alpine.data('powerTable', ({ rowsId, initialNextUrl = '', resource = 'table', cr
         const form = event.target.form;
 
         if (this.perPageCookieName) {
-            document.cookie = `${encodeURIComponent(this.perPageCookieName)}=${event.target.value}; Max-Age=31536000; Path=/; SameSite=Lax`;
+            document.cookie = `${encodeURIComponent(this.perPageCookieName)}=${encodeURIComponent(`${this.preferenceCookieScope}:${event.target.value}`)}; Max-Age=31536000; Path=/; SameSite=Lax`;
         }
 
         if (form?.requestSubmit) {

@@ -67,6 +67,52 @@ class ImportTest extends TestCase
             ->assertDontSee(route('import.pipedrive.runs.cancel', $completedRun), false);
     }
 
+    public function test_import_page_collapses_pipedrive_run_details(): void
+    {
+        config(['services.pipedrive.api_key' => 'test-key']);
+
+        $run = ImportRun::create([
+            'type' => 'pipedrive',
+            'mode' => 'import',
+            'source' => 'api',
+            'status' => 'canceled',
+            'progress_message' => 'Canceled manually.',
+            'output' => 'Inline log should be hidden.',
+        ]);
+
+        $this->actingAs($this->systemAdmin())
+            ->get('/import')
+            ->assertOk()
+            ->assertSee(route('import.pipedrive.runs.drawer', $run), false)
+            ->assertSee('View details')
+            ->assertDontSee('Inline log should be hidden.')
+            ->assertDontSee('Canceled manually.');
+    }
+
+    public function test_pipedrive_run_drawer_shows_progress_and_output(): void
+    {
+        $run = ImportRun::create([
+            'type' => 'pipedrive',
+            'mode' => 'import',
+            'source' => 'api',
+            'status' => 'canceled',
+            'progress_step' => 'metadata',
+            'progress_current' => 1,
+            'progress_total' => 2,
+            'progress_message' => 'Canceled manually.',
+            'output' => 'Drawer log should be visible.',
+            'error' => 'Canceled manually.',
+        ]);
+
+        $this->actingAs($this->systemAdmin())
+            ->get(route('import.pipedrive.runs.drawer', $run))
+            ->assertOk()
+            ->assertSee('Run #'.$run->id)
+            ->assertSee('Canceled manually.')
+            ->assertSee('Drawer log should be visible.')
+            ->assertSee('1 / 2');
+    }
+
     public function test_cancel_pipedrive_run_marks_it_canceled_and_deletes_matching_queued_job(): void
     {
         $run = ImportRun::create([

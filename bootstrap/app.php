@@ -19,6 +19,11 @@ return Application::configure(basePath: dirname(__DIR__))
         __DIR__.'/../app/Console/Commands',
     ])
     ->withMiddleware(function (Middleware $middleware): void {
+        $middleware->encryptCookies(except: [
+            'crm_table_density',
+            'crm_table_per_page',
+        ]);
+
         $middleware->alias([
             'active_user' => EnsureUserIsActive::class,
             'permission' => PermissionMiddleware::class,

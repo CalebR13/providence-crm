@@ -78,6 +78,15 @@ class ImportController extends Controller
         return $this->queuePipedriveImport(false, $request);
     }
 
+    public function pipedriveRunDrawer(ImportRun $importRun): View
+    {
+        abort_unless($importRun->type === 'pipedrive', 404);
+
+        return view('import._pipedrive-run-drawer', [
+            'run' => $importRun,
+        ]);
+    }
+
     public function cancelPipedriveRun(ImportRun $importRun): RedirectResponse
     {
         abort_unless($importRun->type === 'pipedrive', 404);

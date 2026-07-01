@@ -41,7 +41,12 @@ class PersonController extends Controller
         $selectedColumns = $this->resolveColumns($request, $availableColumns, $defaultColumns, $currentView);
         $sort = $this->resolveSort($request, $sortableColumns, 'created_at', 'desc', $currentView);
 
-        $query = Person::query()->with(['homeChurch', 'recruitedChurch', 'personRoles']);
+        $query = Person::query()->with([
+            'homeChurch:id,name,address_city,address_state',
+            'recruitedChurch:id,name,address_city,address_state',
+            'personRoles:id,person_id,role',
+        ]);
+        $selectedChurches = $this->selectedFilterChurches($filters);
 
         return view('people.index', [
             'people' => $this->applySort($this->applyIndexFilters($query, $filters), $sort, $sortableColumns)
@@ -51,6 +56,7 @@ class PersonController extends Controller
             'perPage' => $perPage,
             'perPageOptions' => [50, 100, 200],
             'perPageCookieName' => $this->tablePerPageCookieName($request),
+            'preferenceCookieScope' => $this->tablePreferenceCookieScope($request),
             'resource' => $resource,
             'availableColumns' => $availableColumns,
             'selectedColumns' => $selectedColumns,
@@ -61,7 +67,8 @@ class PersonController extends Controller
             'savedViews' => $this->savedViewsFor($request, $resource),
             'currentView' => $currentView,
             'systemViews' => $this->peopleSystemViews(),
-            'churches' => Church::query()->orderBy('name')->get(['id', 'name', 'address_city', 'address_state']),
+            'selectedChurches' => $selectedChurches,
+            'churchSearchUrl' => route('search.churches'),
             'relationshipStatuses' => collect(Person::RELATIONSHIP_STATUSES)
                 ->reject(fn (string $status) => $status === 'never_attended')
                 ->values()
@@ -80,6 +87,24 @@ class PersonController extends Controller
                 ->orderBy('pbc_grad_year')
                 ->pluck('pbc_grad_year'),
         ]);
+    }
+
+    protected function selectedFilterChurches(array $filters)
+    {
+        $ids = collect([$filters['home_church_id'], $filters['recruited_church_id']])
+            ->map(fn (mixed $id) => (int) $id)
+            ->filter()
+            ->unique()
+            ->values();
+
+        if ($ids->isEmpty()) {
+            return collect();
+        }
+
+        return Church::query()
+            ->whereKey($ids)
+            ->get(['id', 'name', 'address_city', 'address_state'])
+            ->keyBy('id');
     }
 
     protected function peopleColumns(): array
