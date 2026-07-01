@@ -8,6 +8,9 @@ use App\Models\RecruitingActivity;
 use App\Models\User;
 use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
+use Spatie\Permission\Models\Permission;
+use Spatie\Permission\Models\Role;
+use Spatie\Permission\PermissionRegistrar;
 
 class DatabaseSeeder extends Seeder
 {
@@ -17,10 +20,27 @@ class DatabaseSeeder extends Seeder
     {
         $timestamp = now();
 
-        User::factory()->create([
+        app(PermissionRegistrar::class)->forgetCachedPermissions();
+
+        $permissions = collect([
+            'access admin',
+            'manage users',
+            'import data',
+            'view data quality',
+        ])->mapWithKeys(fn (string $permission) => [
+            $permission => Permission::firstOrCreate(['name' => $permission, 'guard_name' => 'web']),
+        ]);
+
+        $systemAdminRole = Role::firstOrCreate(['name' => 'system_admin', 'guard_name' => 'web']);
+        $systemAdminRole->syncPermissions($permissions->values());
+        Role::firstOrCreate(['name' => 'user', 'guard_name' => 'web']);
+
+        $admin = User::factory()->create([
             'name' => 'Providence Admin',
             'email' => 'admin@example.com',
         ]);
+
+        $admin->assignRole($systemAdminRole);
 
         $churches = collect([
             [

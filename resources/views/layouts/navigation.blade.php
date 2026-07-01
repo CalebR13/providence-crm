@@ -73,9 +73,16 @@
             </div>
         </div>
 
-        <div class="mt-6">
-            <p data-crm-sidebar-expanded x-show="!$store.shell.sidebarCollapsed" class="px-3 text-xs font-semibold uppercase tracking-[0.3em] text-slate-500">Admin</p>
-            <div class="mt-2 space-y-1">
+        @role('system_admin')
+            <div class="mt-6">
+                <p data-crm-sidebar-expanded x-show="!$store.shell.sidebarCollapsed" class="px-3 text-xs font-semibold uppercase tracking-[0.3em] text-slate-500">Admin</p>
+                <div class="mt-2 space-y-1">
+                    <a href="{{ route('admin.users.index') }}" data-crm-sidebar-link class="crm-sidebar-link {{ request()->routeIs('admin.users.*') ? 'crm-sidebar-link-active' : '' }}" :class="$store.shell.sidebarCollapsed ? '!justify-center !px-0' : ''" :title="$store.shell.sidebarCollapsed ? 'Users' : ''">
+                        <span class="crm-sidebar-icon">
+                            <x-lucide-users class="h-4 w-4" />
+                        </span>
+                        <span data-crm-sidebar-expanded x-show="!$store.shell.sidebarCollapsed">Users</span>
+                    </a>
                 <a href="{{ route('import.index') }}" data-crm-sidebar-link class="crm-sidebar-link {{ request()->routeIs('import.*') ? 'crm-sidebar-link-active' : '' }}" :class="$store.shell.sidebarCollapsed ? '!justify-center !px-0' : ''" :title="$store.shell.sidebarCollapsed ? 'Import' : ''">
                     <span class="crm-sidebar-icon">
                         <svg class="h-4 w-4" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -92,8 +99,9 @@
                     </span>
                     <span data-crm-sidebar-expanded x-show="!$store.shell.sidebarCollapsed">Data Quality</span>
                 </a>
+                </div>
             </div>
-        </div>
+        @endrole
 
         <div data-crm-sidebar-account class="mt-auto rounded-xl border border-white/10 bg-gradient-to-br from-white/[0.07] to-white/[0.02] p-3 shadow-2xl shadow-slate-950/20" :class="$store.shell.sidebarCollapsed ? '!px-1.5 !py-2' : '!p-3'">
             <p class="text-xs font-semibold uppercase tracking-[0.25em] text-slate-500">Signed In</p>
@@ -140,8 +148,11 @@
                 <x-responsive-nav-link :href="route('people.index')" :active="request()->routeIs('people.*')">{{ __('People') }}</x-responsive-nav-link>
                 <x-responsive-nav-link :href="route('churches.index')" :active="request()->routeIs('churches.*')">{{ __('Churches') }}</x-responsive-nav-link>
                 <x-responsive-nav-link :href="route('recruiting-activities.index')" :active="request()->routeIs('recruiting-activities.*')">{{ __('Activities') }}</x-responsive-nav-link>
-                <x-responsive-nav-link :href="route('import.index')" :active="request()->routeIs('import.*')">{{ __('Import') }}</x-responsive-nav-link>
-                <x-responsive-nav-link :href="route('admin.data-quality.index')" :active="request()->routeIs('admin.data-quality.*')">{{ __('Data Quality') }}</x-responsive-nav-link>
+                @role('system_admin')
+                    <x-responsive-nav-link :href="route('admin.users.index')" :active="request()->routeIs('admin.users.*')">{{ __('Users') }}</x-responsive-nav-link>
+                    <x-responsive-nav-link :href="route('import.index')" :active="request()->routeIs('import.*')">{{ __('Import') }}</x-responsive-nav-link>
+                    <x-responsive-nav-link :href="route('admin.data-quality.index')" :active="request()->routeIs('admin.data-quality.*')">{{ __('Data Quality') }}</x-responsive-nav-link>
+                @endrole
             </div>
 
             <div class="border-t border-white/10 px-4 py-4">

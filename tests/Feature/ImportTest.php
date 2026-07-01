@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
+use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
 class ImportTest extends TestCase
@@ -15,7 +16,7 @@ class ImportTest extends TestCase
     {
         config(['services.pipedrive.api_key' => 'test-key']);
 
-        $this->actingAs(User::factory()->create())
+        $this->actingAs($this->systemAdmin())
             ->get('/import')
             ->assertOk()
             ->assertSee('Pipedrive Import')
@@ -28,7 +29,7 @@ class ImportTest extends TestCase
     {
         config(['services.pipedrive.api_key' => null]);
 
-        $this->actingAs(User::factory()->create())
+        $this->actingAs($this->systemAdmin())
             ->get('/import')
             ->assertOk()
             ->assertSee('Missing API Key')
@@ -47,7 +48,7 @@ class ImportTest extends TestCase
             ],
         ]);
 
-        $response = $this->actingAs(User::factory()->create())
+        $response = $this->actingAs($this->systemAdmin())
             ->post(route('import.pipedrive.dry-run'));
 
         $response->assertRedirect(route('import.index'));
@@ -72,7 +73,7 @@ class ImportTest extends TestCase
             ],
         ]);
 
-        $response = $this->actingAs(User::factory()->create())
+        $response = $this->actingAs($this->systemAdmin())
             ->post(route('import.pipedrive.process'));
 
         $response->assertRedirect(route('import.index'));
@@ -99,7 +100,7 @@ class ImportTest extends TestCase
     {
         config(['services.pipedrive.api_key' => null]);
 
-        $response = $this->actingAs(User::factory()->create())
+        $response = $this->actingAs($this->systemAdmin())
             ->post(route('import.pipedrive.dry-run'));
 
         $response->assertRedirect(route('import.index'));
@@ -116,6 +117,16 @@ class ImportTest extends TestCase
             'https://api.pipedrive.com/v1/organizations*' => Http::response($this->pipedrivePage($payload['organizations'] ?? [])),
             'https://api.pipedrive.com/v1/persons*' => Http::response($this->pipedrivePage($payload['persons'] ?? [])),
         ]);
+    }
+
+    protected function systemAdmin(): User
+    {
+        Role::findOrCreate('system_admin');
+
+        $user = User::factory()->create();
+        $user->assignRole('system_admin');
+
+        return $user;
     }
 
     protected function pipedrivePage(array $data): array

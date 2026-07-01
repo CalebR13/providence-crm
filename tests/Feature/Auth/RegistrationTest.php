@@ -2,30 +2,62 @@
 
 namespace Tests\Feature\Auth;
 
+use App\Models\User;
+use App\Models\UserInvitation;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
 class RegistrationTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_registration_screen_can_be_rendered(): void
+    public function test_registration_screen_is_not_available(): void
     {
         $response = $this->get('/register');
 
-        $response->assertStatus(200);
+        $response->assertStatus(404);
     }
 
-    public function test_new_users_can_register(): void
+    public function test_new_users_can_accept_invitations(): void
     {
-        $response = $this->post('/register', [
+        Role::create(['name' => 'user']);
+
+        $token = UserInvitation::generateToken();
+        UserInvitation::create([
             'name' => 'Test User',
             'email' => 'test@example.com',
+            'token_hash' => UserInvitation::hashToken($token),
+            'roles' => ['user'],
+            'invited_by' => User::factory()->create()->id,
+            'expires_at' => now()->addDay(),
+        ]);
+
+        $response = $this->post(route('invitations.store', $token), [
+            'name' => 'Test User',
             'password' => 'password',
             'password_confirmation' => 'password',
         ]);
 
         $this->assertAuthenticated();
         $response->assertRedirect(route('dashboard', absolute: false));
+        $this->assertAuthenticatedAs(User::where('email', 'test@example.com')->first());
+        $this->assertTrue(User::where('email', 'test@example.com')->first()->hasRole('user'));
+    }
+
+    public function test_expired_invitations_cannot_be_accepted(): void
+    {
+        $token = UserInvitation::generateToken();
+        UserInvitation::create([
+            'email' => 'test@example.com',
+            'token_hash' => UserInvitation::hashToken($token),
+            'roles' => ['user'],
+            'invited_by' => User::factory()->create()->id,
+            'expires_at' => now()->subDay(),
+        ]);
+
+        $response = $this->get(route('invitations.accept', $token));
+
+        $response->assertStatus(404);
     }
 }
