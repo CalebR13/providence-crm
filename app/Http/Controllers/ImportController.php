@@ -2,15 +2,18 @@
 
 namespace App\Http\Controllers;
 
+use App\Jobs\RunPipedriveImport;
 use App\Models\Church;
+use App\Models\ImportRun;
 use App\Models\Person;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
-use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
+use ZipArchive;
 
 class ImportController extends Controller
 {
@@ -22,6 +25,11 @@ class ImportController extends Controller
             'result' => session('import.result'),
             'majors' => Person::MAJORS_OF_INTEREST,
             'pipedriveConfigured' => filled(config('services.pipedrive.api_key')),
+            'pipedriveRuns' => ImportRun::query()
+                ->where('type', 'pipedrive')
+                ->latest()
+                ->limit(10)
+                ->get(),
         ]);
     }
 
@@ -59,23 +67,40 @@ class ImportController extends Controller
         return redirect()->route('import.index');
     }
 
-    public function pipedriveDryRun(): RedirectResponse
+    public function pipedriveDryRun(Request $request): RedirectResponse
     {
-        return $this->runPipedriveImport(true);
+        return $this->queuePipedriveImport(true, $request);
     }
 
-    public function pipedriveProcess(): RedirectResponse
+    public function pipedriveProcess(Request $request): RedirectResponse
     {
-        return $this->runPipedriveImport(false);
+        return $this->queuePipedriveImport(false, $request);
     }
 
-    protected function runPipedriveImport(bool $dryRun): RedirectResponse
+    protected function queuePipedriveImport(bool $dryRun, ?Request $request = null): RedirectResponse
     {
         $apiKey = (string) config('services.pipedrive.api_key');
+        $archivePath = null;
+        $source = $request?->hasFile('archive_zip') ? 'archive' : 'api';
 
         session()->forget(['import.preview', 'import.result']);
 
-        if ($apiKey === '') {
+        if ($source === 'archive') {
+            try {
+                $archivePath = $this->storeUploadedPipedriveArchive($request);
+            } catch (\Throwable $exception) {
+                session(['import.result' => [
+                    'tab' => 'pipedrive',
+                    'mode' => $dryRun ? 'dry-run' : 'import',
+                    'status' => 'error',
+                    'output' => $exception->getMessage(),
+                ]]);
+
+                return redirect()->route('import.index');
+            }
+        }
+
+        if ($source === 'api' && $apiKey === '') {
             session(['import.result' => [
                 'tab' => 'pipedrive',
                 'mode' => $dryRun ? 'dry-run' : 'import',
@@ -86,23 +111,128 @@ class ImportController extends Controller
             return redirect()->route('import.index');
         }
 
-        $arguments = ['--api-key' => $apiKey];
+        $run = ImportRun::create([
+            'type' => 'pipedrive',
+            'mode' => $dryRun ? 'dry-run' : 'import',
+            'source' => $source,
+            'status' => 'queued',
+            'progress_step' => 'queued',
+            'progress_current' => 0,
+            'progress_total' => null,
+            'progress_message' => 'Waiting for queue worker.',
+            'archive_path' => $source === 'archive' ? $archivePath : null,
+            'started_by' => auth()->id(),
+            'output' => 'Queued Pipedrive '.($dryRun ? 'dry run' : 'import').' from '.$source.'.',
+        ]);
 
-        if ($dryRun) {
-            $arguments['--dry-run'] = true;
-        }
-
-        $exitCode = Artisan::call('pipedrive:migrate', $arguments);
+        RunPipedriveImport::dispatch($run->id);
 
         session(['import.result' => [
             'tab' => 'pipedrive',
             'mode' => $dryRun ? 'dry-run' : 'import',
-            'status' => $exitCode === 0 ? 'success' : 'error',
-            'exit_code' => $exitCode,
-            'output' => Artisan::output(),
+            'status' => 'queued',
+            'output' => 'Pipedrive '.($dryRun ? 'dry run' : 'import').' queued as run #'.$run->id.'. Refresh this page to follow progress.',
         ]]);
 
         return redirect()->route('import.index');
+    }
+
+    protected function storeUploadedPipedriveArchive(Request $request): string
+    {
+        $validated = $request->validate([
+            'archive_zip' => ['required', 'file', 'mimes:zip', 'max:512000'],
+        ]);
+
+        if (! class_exists(ZipArchive::class)) {
+            throw new \RuntimeException('ZIP uploads require the PHP zip extension on the server.');
+        }
+
+        $uploadRoot = storage_path('app/private/pipedrive-import-uploads/'.now()->format('YmdHis').'-'.Str::random(8));
+        $zipPath = $uploadRoot.'/archive.zip';
+        $extractPath = $uploadRoot.'/archive';
+
+        File::ensureDirectoryExists($uploadRoot);
+        File::ensureDirectoryExists($extractPath);
+
+        $validated['archive_zip']->move($uploadRoot, 'archive.zip');
+
+        $zip = new ZipArchive;
+        $opened = $zip->open($zipPath);
+
+        if ($opened !== true) {
+            File::deleteDirectory($uploadRoot);
+
+            throw new \RuntimeException('Unable to open uploaded ZIP archive.');
+        }
+
+        try {
+            for ($index = 0; $index < $zip->numFiles; $index++) {
+                $name = $zip->getNameIndex($index);
+
+                if (! $name || str_ends_with($name, '/')) {
+                    continue;
+                }
+
+                $relativePath = str_replace('\\', '/', $name);
+
+                if (str_starts_with($relativePath, '/') || str_contains($relativePath, '../') || str_contains($relativePath, '..\\')) {
+                    continue;
+                }
+
+                $targetPath = $extractPath.'/'.$relativePath;
+                File::ensureDirectoryExists(dirname($targetPath));
+
+                $stream = $zip->getStream($name);
+
+                if (! $stream) {
+                    continue;
+                }
+
+                file_put_contents($targetPath, stream_get_contents($stream));
+                fclose($stream);
+            }
+        } finally {
+            $zip->close();
+        }
+
+        $archivePath = $this->findPipedriveArchiveRoot($extractPath);
+
+        if ($archivePath === null) {
+            File::deleteDirectory($uploadRoot);
+
+            throw new \RuntimeException('Uploaded ZIP does not contain the required Pipedrive archive files: metadata/organizationFields.jsonl, metadata/personFields.jsonl, records/organizations.jsonl, and records/persons.jsonl.');
+        }
+
+        return $archivePath;
+    }
+
+    protected function findPipedriveArchiveRoot(string $extractPath): ?string
+    {
+        $candidates = array_merge([$extractPath], File::directories($extractPath));
+
+        foreach ($candidates as $candidate) {
+            if ($this->hasRequiredPipedriveArchiveFiles($candidate)) {
+                return $candidate;
+            }
+        }
+
+        return null;
+    }
+
+    protected function hasRequiredPipedriveArchiveFiles(string $path): bool
+    {
+        foreach ([
+            'metadata/organizationFields.jsonl',
+            'metadata/personFields.jsonl',
+            'records/organizations.jsonl',
+            'records/persons.jsonl',
+        ] as $relativePath) {
+            if (! is_file($path.'/'.$relativePath)) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     protected function buildInterestCardPreview(array $rows): array
@@ -161,10 +291,11 @@ class ImportController extends Controller
         foreach ($preview['rows'] as $previewRow) {
             $row = $previewRow['row'];
             $church = $this->resolveChurch($previewRow['church']);
-            $person = $previewRow['existing_person_id'] ? Person::find($previewRow['existing_person_id']) : new Person();
+            $person = $previewRow['existing_person_id'] ? Person::find($previewRow['existing_person_id']) : new Person;
 
             if (! $church) {
                 $skipped++;
+
                 continue;
             }
 

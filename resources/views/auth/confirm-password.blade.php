@@ -10,7 +10,7 @@
         <div>
             <x-input-label class="text-slate-200" for="password" :value="__('Password')" />
 
-            <x-text-input id="password" class="block mt-1 w-full border-white/10 bg-slate-950/60 text-slate-100"
+            <x-text-input id="password" class="block mt-1 w-full border-white/10 bg-slate-950/60 !text-slate-100"
                             type="password"
                             name="password"
                             required autocomplete="current-password" />
@@ -19,7 +19,7 @@
         </div>
 
         <div class="flex justify-end mt-4">
-            <x-primary-button class="bg-sky-500 hover:bg-sky-400 focus:bg-sky-400 active:bg-sky-600">
+            <x-primary-button class="bg-cyan-600 hover:bg-cyan-500 focus:bg-cyan-500 active:bg-cyan-700">
                 {{ __('Confirm') }}
             </x-primary-button>
         </div>

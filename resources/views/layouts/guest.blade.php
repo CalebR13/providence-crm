@@ -5,7 +5,7 @@
         <meta name="viewport" content="width=device-width, initial-scale=1">
         <meta name="csrf-token" content="{{ csrf_token() }}">
 
-        <title>{{ config('app.name', 'Providence CRM') }}</title>
+        <title>{{ config('app.name', 'NW Connect') }}</title>
 
         <!-- Fonts -->
         <link rel="preconnect" href="https://fonts.bunny.net">
@@ -14,17 +14,19 @@
         <!-- Scripts -->
         @vite(['resources/css/app.css', 'resources/js/app.js'])
     </head>
-    <body class="font-sans text-slate-100 antialiased">
-        <div class="flex min-h-screen flex-col items-center justify-center bg-[radial-gradient(circle_at_top,_rgba(56,189,248,0.16),_transparent_30%),linear-gradient(180deg,_#020617_0%,_#111827_100%)] px-6 py-10">
-            <div class="text-center">
-                <a href="/">
-                    <x-application-logo class="mx-auto h-16 w-auto" />
-                </a>
-                <p class="mt-4 text-sm uppercase tracking-[0.35em] text-sky-200/80">Recruiting and relationship management</p>
-            </div>
+    <body class="bg-slate-100 font-sans text-slate-100 antialiased">
+        <div class="min-h-screen bg-[radial-gradient(circle_at_50%_-10%,_rgba(34,211,238,0.24),_transparent_34rem),radial-gradient(circle_at_90%_12%,_rgba(99,102,241,0.14),_transparent_26rem),linear-gradient(180deg,_#eef6f8_0%,_#f8fafc_100%)] px-4 py-8 sm:px-6 lg:px-8">
+            <div class="mx-auto flex min-h-[calc(100vh-4rem)] w-full max-w-lg flex-col items-center justify-center gap-8 py-10 sm:min-h-[calc(100vh-5rem)]">
+                <div class="text-center">
+                    <a href="/" class="inline-flex rounded-3xl border border-white/10 bg-slate-900/95 px-5 py-4 shadow-xl shadow-slate-950/20">
+                        <x-application-logo class="justify-center" />
+                    </a>
+                    <p class="mt-5 text-xs font-semibold uppercase leading-6 tracking-[0.28em] text-slate-500 sm:tracking-[0.35em]">Recruiting and relationship management</p>
+                </div>
 
-            <div class="mt-8 w-full overflow-hidden rounded-2xl border border-white/10 bg-slate-900/80 px-6 py-6 shadow-2xl shadow-slate-950/40 backdrop-blur sm:max-w-md">
-                {{ $slot }}
+                <div class="w-full overflow-hidden rounded-3xl border border-white/20 bg-slate-900/90 p-6 shadow-2xl shadow-slate-950/20 backdrop-blur sm:p-8">
+                    {{ $slot }}
+                </div>
             </div>
         </div>
     </body>

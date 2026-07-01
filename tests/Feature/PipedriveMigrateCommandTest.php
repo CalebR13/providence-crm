@@ -3,8 +3,10 @@
 namespace Tests\Feature;
 
 use App\Models\Church;
+use App\Models\ImportRun;
 use App\Models\Person;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
@@ -109,6 +111,72 @@ class PipedriveMigrateCommandTest extends TestCase
         $this->assertSame(['Student'], $sarah->personRoles->pluck('role')->all());
     }
 
+    public function test_import_can_read_from_pipedrive_archive_jsonl_files(): void
+    {
+        $archivePath = storage_path('framework/testing/pipedrive-migrate-archive');
+        File::deleteDirectory($archivePath);
+        File::ensureDirectoryExists($archivePath.'/metadata');
+        File::ensureDirectoryExists($archivePath.'/records');
+
+        $this->writeJsonLines($archivePath.'/metadata/organizationFields.jsonl', []);
+        $this->writeJsonLines($archivePath.'/metadata/personFields.jsonl', []);
+        $this->writeJsonLines($archivePath.'/records/organizations.jsonl', [
+            ['id' => 101, 'name' => 'Archive Baptist Church (Knoxville, TN)'],
+        ]);
+        $this->writeJsonLines($archivePath.'/records/persons.jsonl', [
+            ['id' => 201, 'name' => 'Archive Prospect', 'org_id' => 101, 'PBC: Lead Type' => 'A'],
+        ]);
+
+        $this->artisan('pipedrive:migrate', ['--archive' => $archivePath])
+            ->assertSuccessful();
+
+        $this->assertDatabaseHas('churches', [
+            'pipedrive_id' => 101,
+            'name' => 'Archive Baptist Church',
+            'address_city' => 'Knoxville',
+            'address_state' => 'TN',
+        ]);
+        $this->assertDatabaseHas('people', [
+            'pipedrive_id' => 201,
+            'first_name' => 'Archive',
+            'last_name' => 'Prospect',
+            'relationship_status' => 'prospect',
+        ]);
+
+        File::deleteDirectory($archivePath);
+    }
+
+    public function test_import_updates_progress_on_import_run(): void
+    {
+        $this->fakePipedrive([
+            'organizations' => [
+                ['id' => 101, 'name' => 'Progress Baptist Church (Knoxville, TN)'],
+            ],
+            'persons' => [
+                ['id' => 201, 'name' => 'Progress Prospect', 'org_id' => 101, 'PBC: Lead Type' => 'A'],
+            ],
+        ]);
+
+        $run = ImportRun::create([
+            'type' => 'pipedrive',
+            'mode' => 'import',
+            'source' => 'api',
+            'status' => 'running',
+        ]);
+
+        $this->artisan('pipedrive:migrate', ['--api-key' => 'test-key', '--import-run-id' => $run->id])
+            ->assertSuccessful();
+
+        $run->refresh();
+
+        $this->assertSame('complete', $run->progress_step);
+        $this->assertSame(1, $run->progress_current);
+        $this->assertSame(1, $run->progress_total);
+        $this->assertSame('Pipedrive import complete.', $run->progress_message);
+        $this->assertStringContainsString('Processed 1 people.', $run->output);
+        $this->assertSame(100, $run->progressPercentage());
+    }
+
     protected function fakePipedrive(array $payload): void
     {
         Http::fake([
@@ -130,5 +198,10 @@ class PipedriveMigrateCommandTest extends TestCase
                 ],
             ],
         ];
+    }
+
+    protected function writeJsonLines(string $path, array $rows): void
+    {
+        File::put($path, collect($rows)->map(fn (array $row) => json_encode($row))->implode("\n")."\n");
     }
 }

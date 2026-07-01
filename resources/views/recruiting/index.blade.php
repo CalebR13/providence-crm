@@ -2,7 +2,7 @@
     <x-slot name="header">
         <div class="flex items-center justify-between gap-4">
             <div>
-                <h2 class="text-xl font-semibold text-white">Recruiting Central</h2>
+                <h2 class="text-xl font-semibold text-white">Recruiting</h2>
                 <p class="mt-1 text-xs text-slate-300">Prospect pipeline workspace optimized for scanning and follow-up.</p>
             </div>
             <div class="flex gap-2"><a href="{{ route('people.create') }}" class="crm-button-primary">Add person</a><a href="{{ route('people.index') }}" class="crm-button-secondary bg-white/10 text-white hover:bg-white/15">Full directory</a></div>

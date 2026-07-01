@@ -1,16 +1,24 @@
 <nav x-data="{ open: false }" class="relative z-50">
     <aside
         data-crm-sidebar
-        class="fixed inset-y-0 left-0 hidden flex-col border-r border-white/10 bg-slate-950/95 py-4 backdrop-blur-xl lg:flex {{ $crmSidebarInitiallyCollapsed ? 'w-16 px-2' : 'w-56 px-3' }}"
+        class="fixed inset-y-0 left-0 hidden flex-col border-r border-white/10 bg-slate-900/95 py-4 shadow-2xl shadow-slate-950/20 backdrop-blur-xl lg:flex {{ $crmSidebarInitiallyCollapsed ? 'w-16 px-2' : 'w-56 px-3' }}"
         :class="$store.shell.sidebarCollapsed ? '!w-16 !px-2' : '!w-56 !px-3'"
     >
-        <div class="flex items-center justify-between" :class="$store.shell.sidebarCollapsed ? 'justify-center' : 'justify-between'">
-            <a href="{{ route('dashboard') }}" class="block overflow-hidden">
+        <div class="flex items-center justify-between gap-2" :class="$store.shell.sidebarCollapsed ? 'justify-center' : 'justify-between'">
+            <a href="{{ route('dashboard') }}" class="min-w-0">
                 <div data-crm-sidebar-expanded x-show="!$store.shell.sidebarCollapsed">
-                    <x-application-logo class="block h-10 w-auto" />
+                    <div class="flex min-w-0 items-center gap-2.5 text-white">
+                        <div class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-cyan-300 via-sky-400 to-indigo-500 text-[12px] font-black tracking-tight text-slate-950 shadow-lg shadow-cyan-950/20 ring-1 ring-white/20">
+                            NW
+                        </div>
+                        <div class="min-w-0">
+                            <div class="truncate text-base font-semibold leading-tight tracking-tight text-white">NW Connect</div>
+                            <div class="truncate text-[10px] font-semibold uppercase tracking-[0.18em] text-cyan-100/65">People + Churches</div>
+                        </div>
+                    </div>
                 </div>
-                <div data-crm-sidebar-collapsed="flex" x-show="$store.shell.sidebarCollapsed" class="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-sky-400 via-cyan-300 to-emerald-300 text-sm font-bold text-slate-950 shadow-lg shadow-sky-500/20" style="display: none;">
-                    P
+                <div data-crm-sidebar-collapsed="flex" x-show="$store.shell.sidebarCollapsed" class="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-cyan-300 via-sky-400 to-indigo-500 text-[12px] font-black tracking-tight text-slate-950 shadow-lg shadow-cyan-950/20 ring-1 ring-white/20" style="display: none;">
+                    NW
                 </div>
             </a>
 
@@ -38,13 +46,13 @@
                     </span>
                     <span data-crm-sidebar-expanded x-show="!$store.shell.sidebarCollapsed">Dashboard</span>
                 </a>
-                <a href="{{ route('recruiting.index') }}" data-crm-sidebar-link class="crm-sidebar-link {{ request()->routeIs('recruiting.*') ? 'crm-sidebar-link-active' : '' }}" :class="$store.shell.sidebarCollapsed ? '!justify-center !px-0' : ''" :title="$store.shell.sidebarCollapsed ? 'Recruiting Central' : ''">
+                <a href="{{ route('recruiting.index') }}" data-crm-sidebar-link class="crm-sidebar-link {{ request()->routeIs('recruiting.*') ? 'crm-sidebar-link-active' : '' }}" :class="$store.shell.sidebarCollapsed ? '!justify-center !px-0' : ''" :title="$store.shell.sidebarCollapsed ? 'Recruiting' : ''">
                     <span class="crm-sidebar-icon">
                         <svg class="h-4 w-4" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M4 19V5m0 14 4-4m-4 4-4-4m16 4V9m0 10 4-4m-4 4-4-4M9 9h6" />
                         </svg>
                     </span>
-                    <span data-crm-sidebar-expanded x-show="!$store.shell.sidebarCollapsed">Recruiting Central</span>
+                    <span data-crm-sidebar-expanded x-show="!$store.shell.sidebarCollapsed">Recruiting</span>
                 </a>
                 <a href="{{ route('people.index') }}" data-crm-sidebar-link class="crm-sidebar-link {{ request()->routeIs('people.*') ? 'crm-sidebar-link-active' : '' }}" :class="$store.shell.sidebarCollapsed ? '!justify-center !px-0' : ''" :title="$store.shell.sidebarCollapsed ? 'People' : ''">
                     <span class="crm-sidebar-icon">
@@ -127,7 +135,7 @@
         </div>
     </aside>
 
-    <div class="border-b border-white/10 bg-slate-950/80 backdrop-blur-xl lg:hidden">
+    <div class="border-b border-white/10 bg-slate-900/95 backdrop-blur-xl lg:hidden">
         <div class="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6">
             <a href="{{ route('dashboard') }}">
                 <x-application-logo class="block h-10 w-auto" />
@@ -144,7 +152,7 @@
         <div :class="{'block': open, 'hidden': ! open}" class="hidden border-t border-white/10">
             <div class="space-y-1 px-4 py-4">
                 <x-responsive-nav-link :href="route('dashboard')" :active="request()->routeIs('dashboard')">{{ __('Dashboard') }}</x-responsive-nav-link>
-                <x-responsive-nav-link :href="route('recruiting.index')" :active="request()->routeIs('recruiting.*')">{{ __('Recruiting Central') }}</x-responsive-nav-link>
+                <x-responsive-nav-link :href="route('recruiting.index')" :active="request()->routeIs('recruiting.*')">{{ __('Recruiting') }}</x-responsive-nav-link>
                 <x-responsive-nav-link :href="route('people.index')" :active="request()->routeIs('people.*')">{{ __('People') }}</x-responsive-nav-link>
                 <x-responsive-nav-link :href="route('churches.index')" :active="request()->routeIs('churches.*')">{{ __('Churches') }}</x-responsive-nav-link>
                 <x-responsive-nav-link :href="route('recruiting-activities.index')" :active="request()->routeIs('recruiting-activities.*')">{{ __('Activities') }}</x-responsive-nav-link>

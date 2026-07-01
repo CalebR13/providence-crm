@@ -3,12 +3,14 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Str;
 
-#[Fillable(['email', 'name', 'token_hash', 'roles', 'invited_by', 'accepted_at', 'expires_at'])]
+#[Fillable(['email', 'name', 'token', 'token_hash', 'roles', 'invited_by', 'accepted_at', 'expires_at'])]
+#[Hidden(['token', 'token_hash'])]
 class UserInvitation extends Model
 {
     use HasFactory;

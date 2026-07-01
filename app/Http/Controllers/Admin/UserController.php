@@ -15,14 +15,29 @@ class UserController extends Controller
 {
     public function index(): View
     {
+        $pendingInvitations = UserInvitation::query()
+            ->with('invitedBy')
+            ->whereNull('accepted_at')
+            ->latest()
+            ->get();
+
+        $pendingInvitations->each(function (UserInvitation $invitation): void {
+            if ($invitation->token !== null) {
+                return;
+            }
+
+            $token = UserInvitation::generateToken();
+
+            $invitation->forceFill([
+                'token' => $token,
+                'token_hash' => UserInvitation::hashToken($token),
+            ])->save();
+        });
+
         return view('admin.users.index', [
             'users' => User::query()->with('roles')->orderBy('name')->get(),
-            'pendingInvitations' => UserInvitation::query()
-                ->with('invitedBy')
-                ->whereNull('accepted_at')
-                ->latest()
-                ->get(),
-            'roles' => Role::query()->orderBy('name')->pluck('name'),
+            'pendingInvitations' => $pendingInvitations,
+            'roles' => Role::query()->where('name', '!=', 'user')->orderBy('name')->pluck('name'),
         ]);
     }
 
@@ -33,9 +48,11 @@ class UserController extends Controller
         $validated = $request->validate([
             'name' => ['nullable', 'string', 'max:255'],
             'email' => ['required', 'string', 'lowercase', 'email', 'max:255', 'unique:'.User::class],
-            'roles' => ['required', 'array', 'min:1'],
+            'roles' => ['nullable', 'array'],
             'roles.*' => ['required', 'string', Rule::in($roleNames)],
         ]);
+
+        $roles = $this->withBaseUserRole($validated['roles'] ?? []);
 
         $token = UserInvitation::generateToken();
 
@@ -47,8 +64,9 @@ class UserController extends Controller
         UserInvitation::create([
             'name' => $validated['name'] ?? null,
             'email' => $validated['email'],
+            'token' => $token,
             'token_hash' => UserInvitation::hashToken($token),
-            'roles' => array_values(array_unique($validated['roles'])),
+            'roles' => $roles,
             'invited_by' => $request->user()->id,
             'expires_at' => now()->addDays(14),
         ]);
@@ -61,17 +79,52 @@ class UserController extends Controller
         $roleNames = Role::query()->pluck('name')->all();
 
         $validated = $request->validate([
-            'roles' => ['required', 'array', 'min:1'],
+            'roles' => ['nullable', 'array'],
             'roles.*' => ['required', 'string', Rule::in($roleNames)],
         ]);
 
-        if ($request->user()->is($user) && ! in_array('system_admin', $validated['roles'], true)) {
+        $roles = $this->withBaseUserRole($validated['roles'] ?? []);
+
+        if ($request->user()->is($user) && ! in_array('system_admin', $roles, true)) {
             return back()->withErrors(['roles' => 'You cannot remove your own system admin role.']);
         }
 
-        $user->syncRoles($validated['roles']);
+        $user->syncRoles($roles);
 
         return back()->with('status', 'User roles updated.');
+    }
+
+    public function updateStatus(Request $request, User $user): RedirectResponse
+    {
+        if ($request->user()->is($user)) {
+            return back()->withErrors(['user' => 'You cannot disable your own account.']);
+        }
+
+        $validated = $request->validate([
+            'disabled' => ['required', 'boolean'],
+        ]);
+
+        $user->forceFill([
+            'disabled_at' => $validated['disabled'] ? now() : null,
+        ])->save();
+
+        return back()->with('status', $user->isDisabled() ? 'User disabled.' : 'User enabled.');
+    }
+
+    public function destroy(Request $request, User $user): RedirectResponse
+    {
+        if ($request->user()->is($user)) {
+            return back()->withErrors(['user' => 'You cannot delete your own account.']);
+        }
+
+        $user->delete();
+
+        return back()->with('status', 'User deleted.');
+    }
+
+    protected function withBaseUserRole(array $roles): array
+    {
+        return array_values(array_unique(['user', ...$roles]));
     }
 
     public function destroyInvitation(UserInvitation $invitation): RedirectResponse

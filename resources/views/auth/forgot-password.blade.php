@@ -11,12 +11,12 @@
 
         <div>
             <x-input-label class="text-slate-200" for="email" :value="__('Email')" />
-            <x-text-input id="email" class="block mt-1 w-full border-white/10 bg-slate-950/60 text-slate-100" type="email" name="email" :value="old('email')" required autofocus />
+            <x-text-input id="email" class="block mt-1 w-full border-white/10 bg-slate-950/60 !text-slate-100" type="email" name="email" :value="old('email')" required autofocus />
             <x-input-error :messages="$errors->get('email')" class="mt-2" />
         </div>
 
         <div class="flex items-center justify-end mt-4">
-            <x-primary-button class="bg-sky-500 hover:bg-sky-400 focus:bg-sky-400 active:bg-sky-600">
+            <x-primary-button class="bg-cyan-600 hover:bg-cyan-500 focus:bg-cyan-500 active:bg-cyan-700">
                 {{ __('Email Password Reset Link') }}
             </x-primary-button>
         </div>

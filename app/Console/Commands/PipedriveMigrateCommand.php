@@ -3,15 +3,15 @@
 namespace App\Console\Commands;
 
 use App\Models\Church;
+use App\Models\ImportRun;
 use App\Models\Person;
 use Illuminate\Console\Command;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 
 class PipedriveMigrateCommand extends Command
 {
-    protected $signature = 'pipedrive:migrate {--api-key=} {--dry-run}';
+    protected $signature = 'pipedrive:migrate {--api-key=} {--dry-run} {--archive=} {--import-run-id=}';
 
     protected $description = 'Migrate organizations and people from Pipedrive using PBC Lead Type for recruiting status';
 
@@ -42,33 +42,50 @@ class PipedriveMigrateCommand extends Command
         'lead_types' => [],
     ];
 
+    protected ?ImportRun $importRun = null;
+
+    protected array $archiveRecords = [];
+
     public function handle(): int
     {
         $apiKey = (string) $this->option('api-key');
+        $archivePath = $this->archivePath();
 
-        if ($apiKey === '') {
+        $this->importRun = $this->option('import-run-id')
+            ? ImportRun::find((int) $this->option('import-run-id'))
+            : null;
+
+        if ($archivePath === null && $apiKey === '') {
             $this->error('The --api-key option is required.');
 
             return self::FAILURE;
         }
 
-        $this->windowStartedAt = microtime(true);
-
-        if ($this->isDryRun()) {
-            $this->warn('Dry run mode enabled. No database changes will be written.');
+        if ($archivePath !== null) {
+            $this->loadArchive($archivePath);
         }
 
-        $this->info('Loading Pipedrive field definitions...');
+        $this->windowStartedAt = microtime(true);
+        $this->reportProgress('starting', 0, null, 'Starting Pipedrive '.($this->isDryRun() ? 'dry run' : 'import').'.');
+
+        if ($this->isDryRun()) {
+            $this->warnAndReport('Dry run mode enabled. No database changes will be written.');
+        }
+
+        $this->infoAndReport('Loading Pipedrive field definitions from '.($archivePath ? 'archive' : 'API').'...');
+        $this->reportProgress('metadata', 0, 2, 'Loading Pipedrive field definitions.');
 
         $organizationFields = $this->fetchFieldMap('organizationFields');
+        $this->reportProgress('metadata', 1, 2, 'Loaded organization field definitions.');
         $personFields = $this->fetchFieldMap('personFields');
+        $this->reportProgress('metadata', 2, 2, 'Loaded person field definitions.');
 
-        $importedPeople = $this->migrateOrganizations($organizationFields);
+        $this->migrateOrganizations($organizationFields);
         $importedPeople = $this->migratePeople($personFields);
         $this->resolveSpouses($importedPeople['pending_spouses'], $importedPeople['imported_people']);
 
         $this->newLine();
-        $this->info($this->isDryRun() ? 'Dry-run summary' : 'Migration summary');
+        $this->infoAndReport($this->isDryRun() ? 'Dry-run summary' : 'Migration summary');
         $this->table(
             ['Type', $this->isDryRun() ? 'Would Create' : 'Create', $this->isDryRun() ? 'Would Update' : 'Update'],
             collect($this->summary)->map(fn (array $counts, string $type) => [
@@ -79,7 +96,7 @@ class PipedriveMigrateCommand extends Command
         );
 
         $this->newLine();
-        $this->info('Lead Type Mapping Summary');
+        $this->infoAndReport('Lead Type Mapping Summary');
         $this->table(
             ['Recruiting Status', 'Mapped Count'],
             collect($this->leadTypeSummary)->map(fn (int $count, string $status) => [
@@ -90,6 +107,8 @@ class PipedriveMigrateCommand extends Command
 
         $this->renderFallbacks();
 
+        $this->updateImportRunSummary();
+
         return self::SUCCESS;
     }
 
@@ -98,16 +117,22 @@ class PipedriveMigrateCommand extends Command
         $start = 0;
         $limit = 500;
         $page = 1;
+        $processed = 0;
+        $total = $this->archiveEndpointTotal('organizations');
+
+        $this->reportProgress('organizations', 0, $total, 'Loading organizations from Pipedrive.');
 
         do {
             $response = $this->request('organizations', [
                 'start' => $start,
                 'limit' => $limit,
             ]);
+            $total ??= $this->paginationTotal($response);
 
             $records = collect($response['data'] ?? []);
 
             if ($records->isEmpty()) {
+                $this->reportProgress('organizations', $processed, $total, 'No more organizations to import.');
                 break;
             }
 
@@ -151,7 +176,9 @@ class PipedriveMigrateCommand extends Command
                 }
             }
 
-            $this->line("Organizations page {$page}: ".count($payload).' mapped');
+            $this->lineAndReport("Organizations page {$page}: ".count($payload).' mapped');
+            $processed += count($payload);
+            $this->reportProgress('organizations', $processed, $total, $this->progressMessage('organizations', $processed, $total));
 
             $pagination = data_get($response, 'additional_data.pagination', []);
             $start = $pagination['next_start'] ?? null;
@@ -166,18 +193,24 @@ class PipedriveMigrateCommand extends Command
         $start = 0;
         $limit = 500;
         $page = 1;
+        $processed = 0;
+        $total = $this->archiveEndpointTotal('persons');
         $pendingSpouses = [];
         $importedPeople = [];
+
+        $this->reportProgress('people', 0, $total, 'Loading people from Pipedrive.');
 
         do {
             $response = $this->request('persons', [
                 'start' => $start,
                 'limit' => $limit,
             ]);
+            $total ??= $this->paginationTotal($response);
 
             $records = collect($response['data'] ?? []);
 
             if ($records->isEmpty()) {
+                $this->reportProgress('people', $processed, $total, 'No more people to import.');
                 break;
             }
 
@@ -269,7 +302,9 @@ class PipedriveMigrateCommand extends Command
                 }
             }
 
-            $this->line("People page {$page}: ".count($payload).' mapped');
+            $this->lineAndReport("People page {$page}: ".count($payload).' mapped');
+            $processed += count($payload);
+            $this->reportProgress('people', $processed, $total, $this->progressMessage('people', $processed, $total));
 
             $pagination = data_get($response, 'additional_data.pagination', []);
             $start = $pagination['next_start'] ?? null;
@@ -286,6 +321,10 @@ class PipedriveMigrateCommand extends Command
     {
         $peopleByPipedrive = Person::whereNotNull('pipedrive_id')->pluck('id', 'pipedrive_id');
         $peopleByName = Person::all()->mapWithKeys(fn (Person $person) => [$person->full_name => $person->id])->all();
+        $processed = 0;
+        $total = count($pendingSpouses);
+
+        $this->reportProgress('spouses', 0, $total, 'Resolving spouse links.');
 
         foreach ($importedPeople as $pipedriveId => $person) {
             $peopleByName[$person['full_name']] = $peopleByName[$person['full_name']] ?? null;
@@ -293,6 +332,7 @@ class PipedriveMigrateCommand extends Command
         }
 
         foreach ($pendingSpouses as $pendingSpouse) {
+            $processed++;
             $personId = $peopleByPipedrive[$pendingSpouse['person_pipedrive_id']] ?? -1;
             $currentSpouseId = $personId && $personId !== -1 ? Person::query()->whereKey($personId)->value('spouse_id') : null;
             $spouseId = null;
@@ -319,7 +359,13 @@ class PipedriveMigrateCommand extends Command
             if (! $this->isDryRun() && $personId !== -1) {
                 Person::whereKey($personId)->update(['spouse_id' => $spouseId]);
             }
+
+            if ($processed === $total || $processed % 500 === 0) {
+                $this->reportProgress('spouses', $processed, $total, $this->progressMessage('spouse links', $processed, $total));
+            }
         }
+
+        $this->reportProgress('spouses', $processed, $total, $this->progressMessage('spouse links', $processed, $total));
     }
 
     protected function classifyPerson(?string $rawTitle, ?string $studentStatus): array
@@ -341,6 +387,7 @@ class PipedriveMigrateCommand extends Command
 
             if (! $mapped) {
                 $this->recordFallback('titles', $titlePart);
+
                 continue;
             }
 
@@ -549,13 +596,17 @@ class PipedriveMigrateCommand extends Command
             $start = $pagination['next_start'] ?? null;
         } while (($pagination['more_items_in_collection'] ?? false) && $start !== null);
 
-        $this->line(ucfirst($label).': '.count($all).' loaded');
+        $this->lineAndReport(ucfirst($label).': '.count($all).' loaded');
 
         return $all;
     }
 
     protected function request(string $endpoint, array $params = []): array
     {
+        if ($this->archiveRecords !== []) {
+            return $this->archiveResponse($endpoint, $params);
+        }
+
         $this->throttle();
 
         $response = Http::baseUrl($this->baseUrl)
@@ -791,7 +842,7 @@ class PipedriveMigrateCommand extends Command
             }
 
             $this->newLine();
-            $this->warn($label);
+            $this->warnAndReport($label);
             $this->table(
                 ['Value', 'Count'],
                 collect($this->fallbacks[$bucket])
@@ -806,5 +857,147 @@ class PipedriveMigrateCommand extends Command
     protected function isDryRun(): bool
     {
         return (bool) $this->option('dry-run');
+    }
+
+    protected function archivePath(): ?string
+    {
+        $archive = trim((string) $this->option('archive'));
+
+        if ($archive === '') {
+            return null;
+        }
+
+        return str_starts_with($archive, '/') ? $archive : base_path($archive);
+    }
+
+    protected function loadArchive(string $archivePath): void
+    {
+        if (! is_dir($archivePath)) {
+            throw new \InvalidArgumentException('Archive directory not found: '.$archivePath);
+        }
+
+        $this->archiveRecords = [
+            'organizationFields' => $this->readArchiveJsonLines($archivePath.'/metadata/organizationFields.jsonl'),
+            'personFields' => $this->readArchiveJsonLines($archivePath.'/metadata/personFields.jsonl'),
+            'organizations' => $this->readArchiveJsonLines($archivePath.'/records/organizations.jsonl'),
+            'persons' => $this->readArchiveJsonLines($archivePath.'/records/persons.jsonl'),
+        ];
+
+        $this->lineAndReport('Archive loaded: '.count($this->archiveRecords['organizations']).' organizations, '.count($this->archiveRecords['persons']).' people.');
+    }
+
+    protected function archiveResponse(string $endpoint, array $params): array
+    {
+        $rows = $this->archiveRecords[$endpoint] ?? [];
+        $start = (int) ($params['start'] ?? 0);
+        $limit = (int) ($params['limit'] ?? 500);
+        $pageRows = array_slice($rows, $start, $limit);
+        $nextStart = $start + $limit;
+
+        return [
+            'data' => $pageRows,
+            'additional_data' => [
+                'pagination' => [
+                    'more_items_in_collection' => $nextStart < count($rows),
+                    'next_start' => $nextStart < count($rows) ? $nextStart : null,
+                ],
+            ],
+        ];
+    }
+
+    protected function readArchiveJsonLines(string $path): array
+    {
+        if (! is_file($path)) {
+            throw new \InvalidArgumentException('Archive file not found: '.$path);
+        }
+
+        $rows = [];
+        $handle = fopen($path, 'rb');
+
+        if (! $handle) {
+            throw new \RuntimeException('Unable to open archive file: '.$path);
+        }
+
+        while (($line = fgets($handle)) !== false) {
+            $line = trim($line);
+
+            if ($line === '') {
+                continue;
+            }
+
+            $decoded = json_decode($line, true);
+
+            if (is_array($decoded)) {
+                $rows[] = $decoded;
+            }
+        }
+
+        fclose($handle);
+
+        return $rows;
+    }
+
+    protected function infoAndReport(string $message): void
+    {
+        $this->info($message);
+        $this->importRun?->appendOutput($message);
+    }
+
+    protected function lineAndReport(string $message): void
+    {
+        $this->line($message);
+        $this->importRun?->appendOutput($message);
+    }
+
+    protected function warnAndReport(string $message): void
+    {
+        $this->warn($message);
+        $this->importRun?->appendOutput($message);
+    }
+
+    protected function updateImportRunSummary(): void
+    {
+        $this->importRun?->forceFill([
+            'summary' => [
+                'records' => $this->summary,
+                'lead_types' => $this->leadTypeSummary,
+                'fallbacks' => $this->fallbacks,
+            ],
+        ])->save();
+
+        $this->reportProgress('complete', 1, 1, 'Pipedrive '.($this->isDryRun() ? 'dry run' : 'import').' complete.');
+    }
+
+    protected function reportProgress(string $step, int $current, ?int $total, string $message): void
+    {
+        if (! $this->importRun) {
+            return;
+        }
+
+        $this->importRun->updateProgress($step, $current, $total, $message);
+        $this->importRun->appendOutput($message);
+    }
+
+    protected function archiveEndpointTotal(string $endpoint): ?int
+    {
+        return $this->archiveRecords !== [] && isset($this->archiveRecords[$endpoint])
+            ? count($this->archiveRecords[$endpoint])
+            : null;
+    }
+
+    protected function paginationTotal(array $response): ?int
+    {
+        $total = data_get($response, 'additional_data.pagination.total');
+
+        return is_numeric($total) ? (int) $total : null;
+    }
+
+    protected function progressMessage(string $label, int $current, ?int $total): string
+    {
+        if ($total !== null) {
+            return 'Processed '.number_format($current).' of '.number_format($total).' '.$label.'.';
+        }
+
+        return 'Processed '.number_format($current).' '.$label.'.';
     }
 }

@@ -72,6 +72,30 @@ const createGlobalSearch = (suggestionsUrl, resultsUrl) => ({
     resultsOpen: false,
 
     init() {
+        this.$nextTick(() => {
+            const input = this.$refs.searchInput;
+
+            if (!input) {
+                return;
+            }
+
+            window.addEventListener('keydown', (event) => {
+                const isSearchShortcut = (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k';
+
+                if (!isSearchShortcut || !this.isVisible(input) || this.isTypingTarget(event.target, input)) {
+                    return;
+                }
+
+                event.preventDefault();
+                input.focus();
+                input.select();
+
+                if (this.query.trim().length >= 2) {
+                    this.resultsOpen = true;
+                }
+            });
+        });
+
         this.$watch('query', (value) => {
             window.clearTimeout(this.debounceTimer);
 
@@ -87,6 +111,18 @@ const createGlobalSearch = (suggestionsUrl, resultsUrl) => ({
             this.resultsOpen = true;
             this.debounceTimer = window.setTimeout(() => this.fetchResults(), 180);
         });
+    },
+
+    isVisible(element) {
+        return Boolean(element.offsetWidth || element.offsetHeight || element.getClientRects().length);
+    },
+
+    isTypingTarget(target, searchInput) {
+        if (target === searchInput || !(target instanceof HTMLElement)) {
+            return false;
+        }
+
+        return Boolean(target.closest('input, textarea, select, [contenteditable="true"]'));
     },
 
     async fetchResults() {

@@ -1,24 +1,24 @@
 <x-guest-layout>
-    <div class="mb-6">
-        <h1 class="text-2xl font-semibold text-white">Sign in to Providence CRM</h1>
-        <p class="mt-2 text-sm text-slate-400">Access recruiting activity, church relationships, and prospect pipeline data.</p>
+    <div class="mb-7">
+        <h1 class="text-2xl font-semibold tracking-tight text-white">Sign in to NW Connect</h1>
+        <p class="mt-2 max-w-sm text-sm leading-6 text-slate-400">Access recruiting activity, church relationships, and prospect pipeline data.</p>
     </div>
 
-    <x-auth-session-status class="mb-4" :status="session('status')" />
+    <x-auth-session-status class="mb-5" :status="session('status')" />
 
-    <form method="POST" action="{{ route('login') }}">
+    <form method="POST" action="{{ route('login') }}" class="space-y-5">
         @csrf
 
         <div>
-            <x-input-label class="text-slate-200" for="email" :value="__('Email')" />
-            <x-text-input id="email" class="block mt-1 w-full border-white/10 bg-slate-950/60 text-slate-100" type="email" name="email" :value="old('email')" required autofocus autocomplete="username" />
+            <x-input-label class="text-sm font-semibold text-slate-200" for="email" :value="__('Email')" />
+            <x-text-input id="email" class="mt-2 block h-12 w-full rounded-xl border-white/10 bg-slate-950/60 px-4 !text-slate-100 shadow-inner shadow-slate-950/20 transition focus:border-cyan-300 focus:ring-cyan-300" type="email" name="email" :value="old('email')" required autofocus autocomplete="username" />
             <x-input-error :messages="$errors->get('email')" class="mt-2" />
         </div>
 
-        <div class="mt-4">
-            <x-input-label class="text-slate-200" for="password" :value="__('Password')" />
+        <div>
+            <x-input-label class="text-sm font-semibold text-slate-200" for="password" :value="__('Password')" />
 
-            <x-text-input id="password" class="block mt-1 w-full border-white/10 bg-slate-950/60 text-slate-100"
+            <x-text-input id="password" class="mt-2 block h-12 w-full rounded-xl border-white/10 bg-slate-950/60 px-4 !text-slate-100 shadow-inner shadow-slate-950/20 transition focus:border-cyan-300 focus:ring-cyan-300"
                             type="password"
                             name="password"
                             required autocomplete="current-password" />
@@ -26,21 +26,21 @@
             <x-input-error :messages="$errors->get('password')" class="mt-2" />
         </div>
 
-        <div class="block mt-4">
-            <label for="remember_me" class="inline-flex items-center">
-                <input id="remember_me" type="checkbox" class="rounded border-white/10 bg-slate-950 text-sky-500 shadow-sm focus:ring-sky-500" name="remember">
-                <span class="ms-2 text-sm text-slate-400">{{ __('Remember me') }}</span>
+        <div>
+            <label for="remember_me" class="inline-flex items-center gap-3">
+                <input id="remember_me" type="checkbox" class="rounded border-white/10 bg-slate-950 text-cyan-500 shadow-sm focus:ring-cyan-500 focus:ring-offset-slate-900" name="remember">
+                <span class="text-sm text-slate-400">{{ __('Remember me') }}</span>
             </label>
         </div>
 
-        <div class="flex items-center justify-end mt-4">
+        <div class="flex flex-col-reverse gap-4 border-t border-white/10 pt-5 sm:flex-row sm:items-center sm:justify-between">
             @if (Route::has('password.request'))
-                <a class="rounded-md text-sm text-slate-400 underline hover:text-white focus:outline-none focus:ring-2 focus:ring-sky-500 focus:ring-offset-2 focus:ring-offset-slate-900" href="{{ route('password.request') }}">
+                <a class="rounded-md text-center text-sm font-medium text-slate-400 underline decoration-slate-600 underline-offset-4 transition hover:text-white hover:decoration-cyan-300 focus:outline-none focus:ring-2 focus:ring-cyan-500 focus:ring-offset-2 focus:ring-offset-slate-900 sm:text-left" href="{{ route('password.request') }}">
                     {{ __('Forgot your password?') }}
                 </a>
             @endif
 
-            <x-primary-button class="ms-3 bg-sky-500 hover:bg-sky-400 focus:bg-sky-400 active:bg-sky-600">
+            <x-primary-button class="justify-center rounded-xl bg-cyan-600 px-5 py-3 text-xs shadow-lg shadow-cyan-950/30 transition hover:bg-cyan-500 focus:bg-cyan-500 active:bg-cyan-700 sm:min-w-28">
                 {{ __('Log in') }}
             </x-primary-button>
         </div>

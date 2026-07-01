@@ -8,15 +8,15 @@
     }
 
     .crm-panel {
-        @apply rounded-2xl border border-slate-200 bg-white/95 shadow-sm shadow-slate-950/5 backdrop-blur;
+        @apply rounded-2xl border border-slate-200/80 bg-white/90 shadow-sm shadow-slate-950/5 backdrop-blur;
     }
 
     .crm-panel-dense {
-        @apply rounded-xl border border-slate-200 bg-white shadow-sm shadow-slate-950/5;
+        @apply rounded-xl border border-slate-200/80 bg-white/95 shadow-sm shadow-slate-950/5;
     }
 
     .crm-toolbar {
-        @apply flex flex-col gap-2 border-b border-slate-200 bg-white px-3 py-2 lg:flex-row lg:items-center lg:justify-between;
+        @apply flex flex-col gap-2 border-b border-slate-200/80 bg-white/95 px-3 py-2 lg:flex-row lg:items-center lg:justify-between;
     }
 
     .crm-toolbar-button {
@@ -28,11 +28,11 @@
     }
 
     .crm-table-wrap {
-        @apply max-h-[calc(100vh-15rem)] overflow-auto;
+        @apply max-h-[calc(100vh-12rem)] overflow-auto;
     }
 
     .crm-table-shell {
-        @apply box-border flex h-[calc(100vh-12.5rem)] min-h-0 flex-col overflow-hidden;
+        @apply box-border flex h-[calc(100vh-9.25rem)] min-h-[34rem] flex-col overflow-hidden;
     }
 
     .crm-table-panel {
@@ -48,11 +48,11 @@
     }
 
     .crm-data-table {
-        @apply min-w-max divide-y divide-slate-200 text-left text-xs;
+        @apply min-w-max divide-y divide-slate-200 text-left text-sm;
     }
 
     .crm-data-table thead {
-        @apply sticky top-0 z-20 bg-slate-100 text-[11px] uppercase tracking-[0.08em] text-slate-500;
+        @apply sticky top-0 z-20 bg-slate-100 text-xs uppercase tracking-[0.08em] text-slate-500;
     }
 
     .crm-data-table th {
@@ -68,11 +68,11 @@
     }
 
     .crm-density-compact .crm-data-table th {
-        @apply px-2 py-1.5;
+        @apply px-2.5 py-1.5;
     }
 
     .crm-density-compact .crm-data-table td {
-        @apply px-2 py-1.5;
+        @apply px-2.5 py-1.5;
     }
 
     .crm-sticky-col {
@@ -110,7 +110,7 @@
     }
 
     .crm-button-primary {
-        @apply inline-flex h-9 items-center rounded-lg bg-slate-950 px-3 text-sm font-semibold text-white transition hover:bg-sky-600;
+        @apply inline-flex h-9 items-center rounded-lg bg-cyan-700 px-3 text-sm font-semibold text-white shadow-sm shadow-cyan-950/10 transition hover:bg-cyan-600;
     }
 
     .crm-button-secondary {
@@ -133,7 +133,7 @@
     }
 
     .crm-sidebar-link-active {
-        @apply bg-sky-500/15 text-white ring-1 ring-sky-400/30 shadow-lg shadow-slate-950/10;
+        @apply bg-cyan-400/15 text-white ring-1 ring-cyan-300/30 shadow-lg shadow-slate-950/10;
     }
 
     .crm-sidebar-icon {
@@ -145,7 +145,7 @@
     }
 
     .crm-sidebar-link-active .crm-sidebar-icon {
-        @apply border-sky-400/30 bg-sky-400/15 text-sky-200;
+        @apply border-cyan-300/30 bg-cyan-300/15 text-cyan-100;
     }
 }
 
