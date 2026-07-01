@@ -55,61 +55,71 @@ class PipedriveMigrateCommand extends Command
             ? ImportRun::find((int) $this->option('import-run-id'))
             : null;
 
-        if ($archivePath === null && $apiKey === '') {
-            $this->error('The --api-key option is required.');
+        try {
+            $this->abortIfCanceled();
+
+            if ($archivePath === null && $apiKey === '') {
+                $this->error('The --api-key option is required.');
+
+                return self::FAILURE;
+            }
+
+            if ($archivePath !== null) {
+                $this->loadArchive($archivePath);
+            }
+
+            $this->windowStartedAt = microtime(true);
+            $this->reportProgress('starting', 0, null, 'Starting Pipedrive '.($this->isDryRun() ? 'dry run' : 'import').'.');
+
+            if ($this->isDryRun()) {
+                $this->warnAndReport('Dry run mode enabled. No database changes will be written.');
+            }
+
+            $this->infoAndReport('Loading Pipedrive field definitions from '.($archivePath ? 'archive' : 'API').'...');
+            $this->reportProgress('metadata', 0, 2, 'Loading Pipedrive field definitions.');
+
+            $organizationFields = $this->fetchFieldMap('organizationFields');
+            $this->reportProgress('metadata', 1, 2, 'Loaded organization field definitions.');
+            $personFields = $this->fetchFieldMap('personFields');
+            $this->reportProgress('metadata', 2, 2, 'Loaded person field definitions.');
+
+            $this->migrateOrganizations($organizationFields);
+            $importedPeople = $this->migratePeople($personFields);
+            $this->resolveSpouses($importedPeople['pending_spouses'], $importedPeople['imported_people']);
+
+            $this->abortIfCanceled();
+
+            $this->newLine();
+            $this->infoAndReport($this->isDryRun() ? 'Dry-run summary' : 'Migration summary');
+            $this->table(
+                ['Type', $this->isDryRun() ? 'Would Create' : 'Create', $this->isDryRun() ? 'Would Update' : 'Update'],
+                collect($this->summary)->map(fn (array $counts, string $type) => [
+                    $type,
+                    $counts['create'],
+                    $counts['update'],
+                ])->values()->all()
+            );
+
+            $this->newLine();
+            $this->infoAndReport('Lead Type Mapping Summary');
+            $this->table(
+                ['Recruiting Status', 'Mapped Count'],
+                collect($this->leadTypeSummary)->map(fn (int $count, string $status) => [
+                    $status,
+                    $count,
+                ])->values()->all()
+            );
+
+            $this->renderFallbacks();
+
+            $this->updateImportRunSummary();
+
+            return self::SUCCESS;
+        } catch (PipedriveImportCanceled) {
+            $this->warnAndReport('Pipedrive '.($this->isDryRun() ? 'dry run' : 'import').' canceled.');
 
             return self::FAILURE;
         }
-
-        if ($archivePath !== null) {
-            $this->loadArchive($archivePath);
-        }
-
-        $this->windowStartedAt = microtime(true);
-        $this->reportProgress('starting', 0, null, 'Starting Pipedrive '.($this->isDryRun() ? 'dry run' : 'import').'.');
-
-        if ($this->isDryRun()) {
-            $this->warnAndReport('Dry run mode enabled. No database changes will be written.');
-        }
-
-        $this->infoAndReport('Loading Pipedrive field definitions from '.($archivePath ? 'archive' : 'API').'...');
-        $this->reportProgress('metadata', 0, 2, 'Loading Pipedrive field definitions.');
-
-        $organizationFields = $this->fetchFieldMap('organizationFields');
-        $this->reportProgress('metadata', 1, 2, 'Loaded organization field definitions.');
-        $personFields = $this->fetchFieldMap('personFields');
-        $this->reportProgress('metadata', 2, 2, 'Loaded person field definitions.');
-
-        $this->migrateOrganizations($organizationFields);
-        $importedPeople = $this->migratePeople($personFields);
-        $this->resolveSpouses($importedPeople['pending_spouses'], $importedPeople['imported_people']);
-
-        $this->newLine();
-        $this->infoAndReport($this->isDryRun() ? 'Dry-run summary' : 'Migration summary');
-        $this->table(
-            ['Type', $this->isDryRun() ? 'Would Create' : 'Create', $this->isDryRun() ? 'Would Update' : 'Update'],
-            collect($this->summary)->map(fn (array $counts, string $type) => [
-                $type,
-                $counts['create'],
-                $counts['update'],
-            ])->values()->all()
-        );
-
-        $this->newLine();
-        $this->infoAndReport('Lead Type Mapping Summary');
-        $this->table(
-            ['Recruiting Status', 'Mapped Count'],
-            collect($this->leadTypeSummary)->map(fn (int $count, string $status) => [
-                $status,
-                $count,
-            ])->values()->all()
-        );
-
-        $this->renderFallbacks();
-
-        $this->updateImportRunSummary();
-
-        return self::SUCCESS;
     }
 
     protected function migrateOrganizations(array $fieldMap): void
@@ -123,6 +133,8 @@ class PipedriveMigrateCommand extends Command
         $this->reportProgress('organizations', 0, $total, 'Loading organizations from Pipedrive.');
 
         do {
+            $this->abortIfCanceled();
+
             $response = $this->request('organizations', [
                 'start' => $start,
                 'limit' => $limit,
@@ -139,6 +151,8 @@ class PipedriveMigrateCommand extends Command
             $payload = [];
 
             foreach ($records as $organization) {
+                $this->abortIfCanceled();
+
                 $pipedriveId = (int) $organization['id'];
                 $parsedName = $this->parseChurchName($this->stringValue($organization['name'] ?? null) ?? 'Unnamed Organization');
                 $addressCity = $parsedName['city']
@@ -201,6 +215,8 @@ class PipedriveMigrateCommand extends Command
         $this->reportProgress('people', 0, $total, 'Loading people from Pipedrive.');
 
         do {
+            $this->abortIfCanceled();
+
             $response = $this->request('persons', [
                 'start' => $start,
                 'limit' => $limit,
@@ -219,6 +235,8 @@ class PipedriveMigrateCommand extends Command
             $rolesToSync = [];
 
             foreach ($records as $person) {
+                $this->abortIfCanceled();
+
                 $rawTitle = $this->stringValue($this->resolveFieldValue($person, $fieldMap, ['Title']));
                 $studentStatus = $this->stringValue($this->resolveFieldValue($person, $fieldMap, ['PBC Student Status']));
                 $leadType = $this->stringValue($this->resolveFieldValue($person, $fieldMap, ['PBC: Lead Type', 'Lead Type']));
@@ -585,6 +603,8 @@ class PipedriveMigrateCommand extends Command
         $all = [];
 
         do {
+            $this->abortIfCanceled();
+
             $response = $this->request($endpoint, array_merge($params, ['start' => $start, 'limit' => $limit]));
             $rows = $response['data'] ?? [];
 
@@ -603,6 +623,8 @@ class PipedriveMigrateCommand extends Command
 
     protected function request(string $endpoint, array $params = []): array
     {
+        $this->abortIfCanceled();
+
         if ($this->archiveRecords !== []) {
             return $this->archiveResponse($endpoint, $params);
         }
@@ -974,8 +996,17 @@ class PipedriveMigrateCommand extends Command
             return;
         }
 
+        $this->abortIfCanceled();
+
         $this->importRun->updateProgress($step, $current, $total, $message);
         $this->importRun->appendOutput($message);
+    }
+
+    protected function abortIfCanceled(): void
+    {
+        if ($this->importRun?->refresh()->status === 'canceled') {
+            throw new PipedriveImportCanceled;
+        }
     }
 
     protected function archiveEndpointTotal(string $endpoint): ?int
@@ -1001,3 +1032,5 @@ class PipedriveMigrateCommand extends Command
         return 'Processed '.number_format($current).' '.$label.'.';
     }
 }
+
+class PipedriveImportCanceled extends \RuntimeException {}

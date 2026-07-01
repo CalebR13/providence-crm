@@ -7,6 +7,7 @@ use App\Models\ImportRun;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
@@ -40,6 +41,106 @@ class ImportTest extends TestCase
             ->assertOk()
             ->assertSee('Missing API Key')
             ->assertSee('PIPEDRIVE_API_KEY is not configured');
+    }
+
+    public function test_import_page_shows_cancel_button_for_active_pipedrive_runs(): void
+    {
+        config(['services.pipedrive.api_key' => 'test-key']);
+
+        $activeRun = ImportRun::create([
+            'type' => 'pipedrive',
+            'mode' => 'import',
+            'source' => 'api',
+            'status' => 'running',
+        ]);
+        $completedRun = ImportRun::create([
+            'type' => 'pipedrive',
+            'mode' => 'dry-run',
+            'source' => 'api',
+            'status' => 'completed',
+        ]);
+
+        $this->actingAs($this->systemAdmin())
+            ->get('/import')
+            ->assertOk()
+            ->assertSee(route('import.pipedrive.runs.cancel', $activeRun), false)
+            ->assertDontSee(route('import.pipedrive.runs.cancel', $completedRun), false);
+    }
+
+    public function test_cancel_pipedrive_run_marks_it_canceled_and_deletes_matching_queued_job(): void
+    {
+        $run = ImportRun::create([
+            'type' => 'pipedrive',
+            'mode' => 'import',
+            'source' => 'api',
+            'status' => 'queued',
+        ]);
+        DB::table('jobs')->insert([
+            'queue' => 'default',
+            'payload' => 'RunPipedriveImport importRunId";i:'.$run->id.';',
+            'attempts' => 0,
+            'reserved_at' => null,
+            'available_at' => now()->timestamp,
+            'created_at' => now()->timestamp,
+        ]);
+
+        $response = $this->actingAs($this->systemAdmin())
+            ->post(route('import.pipedrive.runs.cancel', $run));
+
+        $response->assertRedirect(route('import.index'));
+        $response->assertSessionHas('import.result', fn (array $result) => $result['tab'] === 'pipedrive'
+            && $result['status'] === 'canceled'
+            && str_contains($result['output'], 'was canceled'));
+
+        $this->assertDatabaseHas('import_runs', [
+            'id' => $run->id,
+            'status' => 'canceled',
+            'exit_code' => 130,
+            'error' => 'Canceled manually.',
+            'progress_message' => 'Canceled manually.',
+        ]);
+        $this->assertDatabaseMissing('jobs', [
+            'payload' => 'RunPipedriveImport importRunId";i:'.$run->id.';',
+        ]);
+    }
+
+    public function test_cancel_pipedrive_run_rejects_finished_runs(): void
+    {
+        $run = ImportRun::create([
+            'type' => 'pipedrive',
+            'mode' => 'import',
+            'source' => 'api',
+            'status' => 'completed',
+        ]);
+
+        $this->actingAs($this->systemAdmin())
+            ->post(route('import.pipedrive.runs.cancel', $run))
+            ->assertRedirect(route('import.index'))
+            ->assertSessionHas('import.result', fn (array $result) => $result['status'] === 'error'
+                && str_contains($result['output'], 'already Completed'));
+
+        $this->assertDatabaseHas('import_runs', [
+            'id' => $run->id,
+            'status' => 'completed',
+        ]);
+    }
+
+    public function test_canceled_pipedrive_job_does_not_start_import(): void
+    {
+        $run = ImportRun::create([
+            'type' => 'pipedrive',
+            'mode' => 'import',
+            'source' => 'api',
+            'status' => 'canceled',
+        ]);
+
+        (new RunPipedriveImport($run->id))->handle();
+
+        $this->assertDatabaseHas('import_runs', [
+            'id' => $run->id,
+            'status' => 'canceled',
+            'started_at' => null,
+        ]);
     }
 
     public function test_pipedrive_dry_run_uses_configured_key_without_writing_records(): void

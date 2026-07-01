@@ -34,9 +34,10 @@
         <x-flash-message />
 
         <section
-            x-data='powerTable({ rowsId: "people-rows", initialNextUrl: @json($people->nextPageUrl()), resource: "people", createUrl: @json(route('people.create')), initialDensity: @json($density), densityCookieName: @json($densityCookieName) })'
+            x-data='powerTable({ rowsId: "people-rows", initialNextUrl: @json($people->nextPageUrl()), resource: "people", createUrl: @json(route('people.create')), initialDensity: @json($density), densityCookieName: @json($densityCookieName), perPageCookieName: @json($perPageCookieName) })'
             @keydown.window="handleShortcut($event)"
-            :class="densityClass"
+            data-density="{{ $density }}"
+            :data-density="density"
             class="crm-panel-dense crm-table-panel"
         >
             <div class="crm-toolbar">
@@ -181,7 +182,7 @@
                                     <input type="hidden" name="sort" value="{{ $sort['column'] }}">
                                     <input type="hidden" name="direction" value="{{ $sort['direction'] }}">
                                     <label class="block text-xs font-semibold uppercase tracking-[0.14em] text-slate-500" for="people-per-page">Rows per page</label>
-                                    <select id="people-per-page" name="per_page" class="crm-select-dense" @change="$event.target.form.requestSubmit ? $event.target.form.requestSubmit() : $event.target.form.submit()">
+                                    <select id="people-per-page" name="per_page" class="crm-select-dense" @change="setPerPage($event)">
                                         @foreach ($perPageOptions as $option)
                                             <option value="{{ $option }}" @selected($perPage === $option)>{{ $option }}</option>
                                         @endforeach

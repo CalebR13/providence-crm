@@ -75,13 +75,15 @@
                     'border-emerald-200 bg-emerald-50 text-emerald-900' => ($result['status'] ?? null) === 'success' && ($result['mode'] ?? null) === 'import',
                     'border-sky-200 bg-sky-50 text-sky-900' => ($result['status'] ?? null) === 'success' && ($result['mode'] ?? null) === 'dry-run',
                     'border-amber-200 bg-amber-50 text-amber-900' => ($result['status'] ?? null) === 'queued',
-                    'border-rose-200 bg-rose-50 text-rose-900' => ($result['status'] ?? null) === 'error',
+                    'border-rose-200 bg-rose-50 text-rose-900' => in_array(($result['status'] ?? null), ['error', 'canceled'], true),
                 ])>
                     <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                         <div>
                             <p class="font-semibold">
                                 @if (($result['status'] ?? null) === 'queued')
                                     {{ ($result['mode'] ?? null) === 'dry-run' ? 'Pipedrive dry run queued' : 'Pipedrive import queued' }}
+                                @elseif (($result['status'] ?? null) === 'canceled')
+                                    {{ ($result['mode'] ?? null) === 'dry-run' ? 'Pipedrive dry run canceled' : 'Pipedrive import canceled' }}
                                 @else
                                     {{ ($result['mode'] ?? null) === 'dry-run' ? 'Pipedrive dry run complete' : 'Pipedrive import complete' }}
                                 @endif
@@ -109,6 +111,7 @@
                                     <th class="px-4 py-3 font-semibold">Status</th>
                                     <th class="px-4 py-3 font-semibold">Started</th>
                                     <th class="px-4 py-3 font-semibold">Finished</th>
+                                    <th class="px-4 py-3 font-semibold">Actions</th>
                                 </tr>
                             </thead>
                             <tbody class="divide-y divide-slate-200 bg-white">
@@ -124,14 +127,24 @@
                                                 'bg-sky-100 text-sky-700' => $run->status === 'running',
                                                 'bg-emerald-100 text-emerald-700' => $run->status === 'completed',
                                                 'bg-rose-100 text-rose-700' => $run->status === 'failed',
-                                                'bg-slate-100 text-slate-700' => ! in_array($run->status, ['queued', 'running', 'completed', 'failed'], true),
+                                                'bg-slate-100 text-slate-700' => $run->status === 'canceled' || ! in_array($run->status, ['queued', 'running', 'completed', 'failed', 'canceled'], true),
                                             ])>{{ str($run->status)->title() }}</span>
                                         </td>
                                         <td class="px-4 py-4 text-slate-700">{{ $run->started_at?->format('M j, g:i A') ?? 'Queued' }}</td>
                                         <td class="px-4 py-4 text-slate-700">{{ $run->finished_at?->format('M j, g:i A') ?? 'Not finished' }}</td>
+                                        <td class="px-4 py-4 text-slate-700">
+                                            @if (in_array($run->status, ['queued', 'running'], true))
+                                                <form method="POST" action="{{ route('import.pipedrive.runs.cancel', $run) }}" onsubmit="return confirm('Cancel Pipedrive run #{{ $run->id }}? A running import will stop at the next safe checkpoint.');">
+                                                    @csrf
+                                                    <button type="submit" class="crm-button-secondary border-rose-200 text-rose-700 hover:bg-rose-50">Cancel</button>
+                                                </form>
+                                            @else
+                                                <span class="text-slate-400">—</span>
+                                            @endif
+                                        </td>
                                     </tr>
                                     <tr>
-                                        <td colspan="6" class="bg-slate-50 px-4 py-4">
+                                        <td colspan="7" class="bg-slate-50 px-4 py-4">
                                             @if ($run->archive_path)
                                                 <p class="mb-2 text-xs text-slate-500">Archive: <span class="font-mono">{{ $run->archive_path }}</span></p>
                                             @endif

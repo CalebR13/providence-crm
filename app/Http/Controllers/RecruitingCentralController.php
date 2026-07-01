@@ -62,6 +62,7 @@ class RecruitingCentralController extends Controller
             'filters' => $filters,
             'perPage' => $perPage,
             'perPageOptions' => [50, 100, 200],
+            'perPageCookieName' => $this->tablePerPageCookieName($request),
             'resource' => $resource,
             'availableColumns' => $availableColumns,
             'selectedColumns' => $selectedColumns,
@@ -124,10 +125,10 @@ class RecruitingCentralController extends Controller
     protected function recruitingSystemViews(): array
     {
         return [
-            ['name' => 'All prospects', 'url' => route('recruiting.index', ['per_page' => 50])],
-            ['name' => 'Aware', 'url' => route('recruiting.index', ['interest_level' => 'Aware', 'per_page' => 50])],
-            ['name' => 'Engaged', 'url' => route('recruiting.index', ['interest_level' => 'Engaged', 'per_page' => 50])],
-            ['name' => 'Committed', 'url' => route('recruiting.index', ['interest_level' => 'Committed', 'per_page' => 50])],
+            ['name' => 'All prospects', 'url' => route('recruiting.index')],
+            ['name' => 'Aware', 'url' => route('recruiting.index', ['interest_level' => 'Aware'])],
+            ['name' => 'Engaged', 'url' => route('recruiting.index', ['interest_level' => 'Engaged'])],
+            ['name' => 'Committed', 'url' => route('recruiting.index', ['interest_level' => 'Committed'])],
         ];
     }
 

@@ -34,6 +34,7 @@ Route::middleware(['auth', 'active_user'])->group(function () {
         Route::post('/import/process', [ImportController::class, 'process'])->name('import.process');
         Route::post('/import/pipedrive/dry-run', [ImportController::class, 'pipedriveDryRun'])->name('import.pipedrive.dry-run');
         Route::post('/import/pipedrive/process', [ImportController::class, 'pipedriveProcess'])->name('import.pipedrive.process');
+        Route::post('/import/pipedrive/runs/{importRun}/cancel', [ImportController::class, 'cancelPipedriveRun'])->name('import.pipedrive.runs.cancel');
     });
     Route::get('/churches/{church}/drawer', [ChurchController::class, 'drawer'])->name('churches.drawer');
     Route::get('/churches/{church}/drawer/edit', [ChurchController::class, 'drawerEdit'])->name('churches.drawer.edit');

@@ -28,9 +28,10 @@
         <x-flash-message />
 
         <section
-            x-data='powerTable({ rowsId: "church-rows", initialNextUrl: @json($churches->nextPageUrl()), resource: "churches", createUrl: @json(route('churches.create')), initialDensity: @json($density), densityCookieName: @json($densityCookieName) })'
+            x-data='powerTable({ rowsId: "church-rows", initialNextUrl: @json($churches->nextPageUrl()), resource: "churches", createUrl: @json(route('churches.create')), initialDensity: @json($density), densityCookieName: @json($densityCookieName), perPageCookieName: @json($perPageCookieName) })'
             @keydown.window="handleShortcut($event)"
-            :class="densityClass"
+            data-density="{{ $density }}"
+            :data-density="density"
             class="crm-panel-dense crm-table-panel"
         >
             <div class="crm-toolbar">
@@ -121,7 +122,7 @@
                                     @foreach ($selectedColumns as $column)<input type="hidden" name="columns[]" value="{{ $column }}">@endforeach
                                     <input type="hidden" name="sort" value="{{ $sort['column'] }}"><input type="hidden" name="direction" value="{{ $sort['direction'] }}">
                                     <label class="block text-xs font-semibold uppercase tracking-[0.14em] text-slate-500" for="churches-per-page">Rows per page</label>
-                                    <select id="churches-per-page" name="per_page" class="crm-select-dense" @change="$event.target.form.requestSubmit ? $event.target.form.requestSubmit() : $event.target.form.submit()">@foreach ($perPageOptions as $option)<option value="{{ $option }}" @selected($perPage === $option)>{{ $option }}</option>@endforeach</select>
+                                    <select id="churches-per-page" name="per_page" class="crm-select-dense" @change="setPerPage($event)">@foreach ($perPageOptions as $option)<option value="{{ $option }}" @selected($perPage === $option)>{{ $option }}</option>@endforeach</select>
                                 </form>
                             </div>
                         </div>

@@ -177,6 +177,26 @@ class PipedriveMigrateCommandTest extends TestCase
         $this->assertSame(100, $run->progressPercentage());
     }
 
+    public function test_canceled_import_run_stops_before_migration(): void
+    {
+        $run = ImportRun::create([
+            'type' => 'pipedrive',
+            'mode' => 'import',
+            'source' => 'api',
+            'status' => 'canceled',
+        ]);
+
+        $this->artisan('pipedrive:migrate', ['--api-key' => 'test-key', '--import-run-id' => $run->id])
+            ->assertFailed();
+
+        $run->refresh();
+
+        $this->assertSame('canceled', $run->status);
+        $this->assertStringContainsString('Pipedrive import canceled.', $run->output);
+        $this->assertDatabaseCount('churches', 0);
+        $this->assertDatabaseCount('people', 0);
+    }
+
     protected function fakePipedrive(array $payload): void
     {
         Http::fake([

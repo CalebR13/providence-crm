@@ -331,7 +331,7 @@ Alpine.data('infiniteTable', (rowsId, initialNextUrl = '') => ({
     },
 }));
 
-Alpine.data('powerTable', ({ rowsId, initialNextUrl = '', resource = 'table', createUrl = '', initialDensity = 'compact', densityCookieName = '' }) => ({
+Alpine.data('powerTable', ({ rowsId, initialNextUrl = '', resource = 'table', createUrl = '', initialDensity = 'compact', densityCookieName = '', perPageCookieName = '' }) => ({
     rowsId,
     resource,
     createUrl,
@@ -346,10 +346,7 @@ Alpine.data('powerTable', ({ rowsId, initialNextUrl = '', resource = 'table', cr
     selectedRows: [],
     density: initialDensity === 'comfortable' ? 'comfortable' : 'compact',
     densityCookieName,
-
-    get densityClass() {
-        return this.density === 'compact' ? 'crm-density-compact' : '';
-    },
+    perPageCookieName,
 
     init() {
         this.$nextTick(() => {
@@ -471,7 +468,7 @@ Alpine.data('powerTable', ({ rowsId, initialNextUrl = '', resource = 'table', cr
         this.density = density === 'comfortable' ? 'comfortable' : 'compact';
 
         try {
-            window.localStorage.setItem(`crm:${this.resource}:density`, this.density);
+            window.localStorage.setItem('crm:table:density', this.density);
         } catch {
             // The cookie is the source for server-rendered table density.
         }
@@ -479,6 +476,21 @@ Alpine.data('powerTable', ({ rowsId, initialNextUrl = '', resource = 'table', cr
         if (this.densityCookieName) {
             document.cookie = `${encodeURIComponent(this.densityCookieName)}=${this.density}; Max-Age=31536000; Path=/; SameSite=Lax`;
         }
+    },
+
+    setPerPage(event) {
+        const form = event.target.form;
+
+        if (this.perPageCookieName) {
+            document.cookie = `${encodeURIComponent(this.perPageCookieName)}=${event.target.value}; Max-Age=31536000; Path=/; SameSite=Lax`;
+        }
+
+        if (form?.requestSubmit) {
+            form.requestSubmit();
+            return;
+        }
+
+        form?.submit();
     },
 
     toggleVisibleRows(event) {

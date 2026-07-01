@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Support\ViewErrorBag;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
@@ -41,6 +42,7 @@ class ChurchController extends Controller
             'filters' => $filters,
             'perPage' => $perPage,
             'perPageOptions' => [50, 100, 200],
+            'perPageCookieName' => $this->tablePerPageCookieName($request),
             'resource' => $resource,
             'availableColumns' => $availableColumns,
             'selectedColumns' => $selectedColumns,
@@ -98,10 +100,10 @@ class ChurchController extends Controller
     protected function churchSystemViews(): array
     {
         return [
-            ['name' => 'All churches', 'url' => route('churches.index', ['per_page' => 50])],
-            ['name' => 'Missing pastor', 'url' => route('churches.index', ['has_pastor' => 'no', 'per_page' => 50])],
-            ['name' => 'With Christian school', 'url' => route('churches.index', ['has_christian_school' => 'yes', 'per_page' => 50])],
-            ['name' => 'No linked people', 'url' => route('churches.index', ['has_people' => 'no', 'per_page' => 50])],
+            ['name' => 'All churches', 'url' => route('churches.index')],
+            ['name' => 'Missing pastor', 'url' => route('churches.index', ['has_pastor' => 'no'])],
+            ['name' => 'With Christian school', 'url' => route('churches.index', ['has_christian_school' => 'yes'])],
+            ['name' => 'No linked people', 'url' => route('churches.index', ['has_people' => 'no'])],
         ];
     }
 
@@ -158,7 +160,8 @@ class ChurchController extends Controller
 
                 return response(view('churches._drawer-edit', [
                     'church' => $church,
-                ])->withErrors($exception->validator), 422);
+                    'errors' => (new ViewErrorBag)->put('default', $exception->validator->errors()),
+                ]), 422);
             }
 
             throw $exception;

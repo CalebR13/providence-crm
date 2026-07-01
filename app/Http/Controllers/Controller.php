@@ -107,14 +107,19 @@ abstract class Controller
     {
         $perPage = $request->has('per_page')
             ? $request->integer('per_page', 50)
-            : ($view?->per_page ?? 50);
+            : (int) $request->cookie($this->tablePerPageCookieName($request), 50);
 
         return in_array($perPage, [50, 100, 200], true) ? $perPage : 50;
     }
 
+    protected function tablePerPageCookieName(Request $request): string
+    {
+        return 'crm_table_per_page_'.($request->user()->id ?? 'guest');
+    }
+
     protected function tableDensityCookieName(Request $request, string $resource): string
     {
-        return 'crm_'.$resource.'_density_'.($request->user()->id ?? 'guest');
+        return 'crm_table_density_'.($request->user()->id ?? 'guest');
     }
 
     protected function resolveTableDensity(Request $request, string $resource): string

@@ -128,7 +128,6 @@ class SavedViewController extends Controller
         $sort = $savedView->sort ?? [];
 
         $query['view'] = $savedView->id;
-        $query['per_page'] = $savedView->per_page;
 
         if (! empty($savedView->columns)) {
             $query['columns'] = $savedView->columns;

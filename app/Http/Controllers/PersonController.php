@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Support\ViewErrorBag;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
@@ -49,6 +50,7 @@ class PersonController extends Controller
             'filters' => $filters,
             'perPage' => $perPage,
             'perPageOptions' => [50, 100, 200],
+            'perPageCookieName' => $this->tablePerPageCookieName($request),
             'resource' => $resource,
             'availableColumns' => $availableColumns,
             'selectedColumns' => $selectedColumns,
@@ -119,11 +121,11 @@ class PersonController extends Controller
     protected function peopleSystemViews(): array
     {
         return [
-            ['name' => 'All people', 'url' => route('people.index', ['per_page' => 50])],
-            ['name' => 'Prospects', 'url' => route('people.index', ['relationship_status' => 'prospect', 'per_page' => 50])],
-            ['name' => 'Providence contacts', 'url' => route('people.index', ['has_providence_profile' => 'yes', 'per_page' => 50])],
-            ['name' => 'Missing email', 'url' => route('people.index', ['has_email' => 'no', 'per_page' => 50])],
-            ['name' => 'Missing phone', 'url' => route('people.index', ['has_phone' => 'no', 'per_page' => 50])],
+            ['name' => 'All people', 'url' => route('people.index')],
+            ['name' => 'Prospects', 'url' => route('people.index', ['relationship_status' => 'prospect'])],
+            ['name' => 'Providence contacts', 'url' => route('people.index', ['has_providence_profile' => 'yes'])],
+            ['name' => 'Missing email', 'url' => route('people.index', ['has_email' => 'no'])],
+            ['name' => 'Missing phone', 'url' => route('people.index', ['has_phone' => 'no'])],
         ];
     }
 
@@ -201,7 +203,9 @@ class PersonController extends Controller
             if ($this->isHtmx($request)) {
                 $request->flash();
 
-                return response(view('people._drawer-edit', $this->drawerEditData($person))->withErrors($exception->validator), 422);
+                return response(view('people._drawer-edit', array_merge($this->drawerEditData($person), [
+                    'errors' => (new ViewErrorBag)->put('default', $exception->validator->errors()),
+                ])), 422);
             }
 
             throw $exception;

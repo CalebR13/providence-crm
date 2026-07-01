@@ -9,6 +9,7 @@ use App\Models\Person;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
@@ -75,6 +76,45 @@ class ImportController extends Controller
     public function pipedriveProcess(Request $request): RedirectResponse
     {
         return $this->queuePipedriveImport(false, $request);
+    }
+
+    public function cancelPipedriveRun(ImportRun $importRun): RedirectResponse
+    {
+        abort_unless($importRun->type === 'pipedrive', 404);
+
+        if (! in_array($importRun->status, ['queued', 'running'], true)) {
+            session(['import.result' => [
+                'tab' => 'pipedrive',
+                'mode' => $importRun->mode,
+                'status' => 'error',
+                'output' => 'Pipedrive run #'.$importRun->id.' is already '.str($importRun->status)->title().'.',
+            ]]);
+
+            return redirect()->route('import.index');
+        }
+
+        DB::table('jobs')
+            ->where('payload', 'like', '%RunPipedriveImport%')
+            ->where('payload', 'like', '%importRunId";i:'.$importRun->id.';%')
+            ->delete();
+
+        $importRun->forceFill([
+            'status' => 'canceled',
+            'finished_at' => now(),
+            'exit_code' => 130,
+            'error' => 'Canceled manually.',
+            'progress_message' => 'Canceled manually.',
+        ])->save();
+        $importRun->appendOutput('Canceled manually.');
+
+        session(['import.result' => [
+            'tab' => 'pipedrive',
+            'mode' => $importRun->mode,
+            'status' => 'canceled',
+            'output' => 'Pipedrive run #'.$importRun->id.' was canceled.',
+        ]]);
+
+        return redirect()->route('import.index');
     }
 
     protected function queuePipedriveImport(bool $dryRun, ?Request $request = null): RedirectResponse

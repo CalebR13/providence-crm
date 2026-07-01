@@ -67,11 +67,11 @@
         @apply divide-y divide-slate-100 bg-white;
     }
 
-    .crm-density-compact .crm-data-table th {
+    .crm-table-panel[data-density="compact"] .crm-data-table th {
         @apply px-2.5 py-1.5;
     }
 
-    .crm-density-compact .crm-data-table td {
+    .crm-table-panel[data-density="compact"] .crm-data-table td {
         @apply px-2.5 py-1.5;
     }
 

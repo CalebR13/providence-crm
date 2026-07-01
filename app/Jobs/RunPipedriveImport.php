@@ -21,6 +21,10 @@ class RunPipedriveImport implements ShouldQueue
     {
         $run = ImportRun::findOrFail($this->importRunId);
 
+        if ($run->status === 'canceled') {
+            return;
+        }
+
         $run->forceFill([
             'status' => 'running',
             'started_at' => now(),
@@ -44,6 +48,16 @@ class RunPipedriveImport implements ShouldQueue
 
         try {
             $exitCode = Artisan::call('pipedrive:migrate', $arguments);
+
+            if ($run->refresh()->status === 'canceled') {
+                $run->forceFill([
+                    'finished_at' => $run->finished_at ?? now(),
+                    'exit_code' => 130,
+                    'output' => trim(($run->output ? $run->output."\n" : '').Artisan::output()),
+                ])->save();
+
+                return;
+            }
 
             $run->refresh()->forceFill([
                 'status' => $exitCode === 0 ? 'completed' : 'failed',
