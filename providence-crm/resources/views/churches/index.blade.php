@@ -19,10 +19,11 @@
                     <h3 class="mt-2 text-2xl font-semibold text-slate-950">Church directory</h3>
                     <p class="mt-2 text-sm text-slate-500">{{ $churches->total() }} {{ \Illuminate\Support\Str::plural('result', $churches->total()) }} found</p>
                 </div>
-                <a href="{{ route('churches.index') }}" class="text-sm font-semibold text-sky-700">Clear filters</a>
+                <a href="{{ route('churches.index', ['per_page' => $perPage]) }}" class="text-sm font-semibold text-sky-700">Clear filters</a>
             </div>
 
             <form method="GET" action="{{ route('churches.index') }}" class="mt-6 grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+                <input type="hidden" name="per_page" value="{{ $perPage }}">
                 <div>
                     <x-input-label for="search" :value="'Search'" />
                     <input id="search" name="search" type="text" value="{{ $filters['search'] }}" class="crm-input" placeholder="Name, pastor, city, state, email, or phone">
@@ -97,9 +98,26 @@
             @endif
         </section>
 
-        <div class="crm-panel p-6 sm:p-8">
+        <div x-data='infiniteTable("church-rows", @json($churches->nextPageUrl()))' class="crm-panel p-4 sm:p-5">
+            <div class="mb-3 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <p class="text-sm text-slate-500">{{ $churches->total() }} {{ \Illuminate\Support\Str::plural('church', $churches->total()) }}. More rows load automatically as you scroll.</p>
 
-            <div class="overflow-hidden rounded-2xl border border-slate-200">
+                <form method="GET" action="{{ route('churches.index') }}" class="flex items-center gap-2 text-sm text-slate-600">
+                    @foreach ($filters as $key => $value)
+                        @if ($value !== '')
+                            <input type="hidden" name="{{ $key }}" value="{{ $value }}">
+                        @endif
+                    @endforeach
+                    <label for="churches_per_page" class="font-medium">Rows</label>
+                    <select id="churches_per_page" name="per_page" class="rounded-xl border-slate-300 py-2 pl-3 pr-8 text-sm focus:border-sky-500 focus:ring-sky-500" onchange="this.form.submit()">
+                        @foreach ($perPageOptions as $option)
+                            <option value="{{ $option }}" @selected($perPage === $option)>{{ $option }}</option>
+                        @endforeach
+                    </select>
+                </form>
+            </div>
+
+            <div class="overflow-x-auto rounded-2xl border border-slate-200">
                 <table class="min-w-full divide-y divide-slate-200 text-left text-sm">
                     <thead class="bg-slate-50 text-slate-500">
                         <tr>
@@ -112,7 +130,7 @@
                             <th class="px-4 py-3"></th>
                         </tr>
                     </thead>
-                    <tbody class="divide-y divide-slate-200 bg-white">
+                    <tbody id="church-rows" class="divide-y divide-slate-200 bg-white">
                         @forelse ($churches as $church)
                             <tr>
                                 <td class="px-4 py-4 font-medium text-slate-950">{{ $church->display_name }}</td>
@@ -132,7 +150,19 @@
                 </table>
             </div>
 
-            <div class="mt-6">{{ $churches->links() }}</div>
+            <div id="church-rows-pagination" data-next-url="{{ $churches->nextPageUrl() }}"></div>
+
+            <div x-ref="sentinel" class="h-8"></div>
+
+            <div x-show="loading" class="rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-center text-sm font-medium text-slate-600" style="display: none;">Loading more churches...</div>
+            <div x-show="error" class="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-center text-sm font-medium text-red-700" style="display: none;">
+                Could not load more churches.
+                <button type="button" @click="loadMore()" class="ml-2 font-semibold underline">Retry</button>
+            </div>
+
+            <noscript>
+                <div class="mt-6">{{ $churches->links() }}</div>
+            </noscript>
         </div>
     </div>
 </x-app-layout>

@@ -25,7 +25,7 @@
             </div>
         </div>
 
-        <section class="crm-panel p-6 sm:p-8">
+        <section x-data='infiniteTable("recruiting-rows", @json($people->nextPageUrl()))' class="crm-panel p-6 sm:p-8">
             <div class="flex items-center justify-between">
                 <div>
                     <p class="text-sm font-semibold uppercase tracking-[0.2em] text-sky-600">Pipeline</p>
@@ -49,10 +49,11 @@
                     <p class="text-sm font-semibold uppercase tracking-[0.2em] text-sky-600">Filters</p>
                     <h3 class="mt-2 text-2xl font-semibold text-slate-950">Prospect list</h3>
                 </div>
-                <a href="{{ route('recruiting.index') }}" class="text-sm font-semibold text-sky-700">Clear filters</a>
+                <a href="{{ route('recruiting.index', ['per_page' => $perPage]) }}" class="text-sm font-semibold text-sky-700">Clear filters</a>
             </div>
 
             <form method="GET" action="{{ route('recruiting.index') }}" class="mt-6 grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+                <input type="hidden" name="per_page" value="{{ $perPage }}">
                 <div>
                     <x-input-label for="search" :value="'Search'" />
                     <input id="search" name="search" type="text" value="{{ $filters['search'] }}" class="crm-input" placeholder="Name, email, or phone">
@@ -107,7 +108,25 @@
                 </div>
             </form>
 
-            <div class="mt-8 overflow-hidden rounded-2xl border border-slate-200">
+            <div class="mt-8 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <p class="text-sm text-slate-500">{{ $people->total() }} {{ \Illuminate\Support\Str::plural('prospect', $people->total()) }}. More rows load automatically as you scroll.</p>
+
+                <form method="GET" action="{{ route('recruiting.index') }}" class="flex items-center gap-2 text-sm text-slate-600">
+                    @foreach ($filters as $key => $value)
+                        @if ($value !== '')
+                            <input type="hidden" name="{{ $key }}" value="{{ $value }}">
+                        @endif
+                    @endforeach
+                    <label for="recruiting_per_page" class="font-medium">Rows</label>
+                    <select id="recruiting_per_page" name="per_page" class="rounded-xl border-slate-300 py-2 pl-3 pr-8 text-sm focus:border-sky-500 focus:ring-sky-500" onchange="this.form.submit()">
+                        @foreach ($perPageOptions as $option)
+                            <option value="{{ $option }}" @selected($perPage === $option)>{{ $option }}</option>
+                        @endforeach
+                    </select>
+                </form>
+            </div>
+
+            <div class="mt-3 overflow-x-auto rounded-2xl border border-slate-200">
                 <table class="min-w-full divide-y divide-slate-200 text-left text-sm">
                     <thead class="bg-slate-50 text-slate-500">
                         <tr>
@@ -120,7 +139,7 @@
                             <th class="px-4 py-3"></th>
                         </tr>
                     </thead>
-                    <tbody class="divide-y divide-slate-200 bg-white">
+                    <tbody id="recruiting-rows" class="divide-y divide-slate-200 bg-white">
                         @forelse ($people as $person)
                             <tr>
                                 <td class="px-4 py-4 font-medium text-slate-950">{{ $person->full_name }}</td>
@@ -147,7 +166,19 @@
                 </table>
             </div>
 
-            <div class="mt-6">{{ $people->links() }}</div>
+            <div id="recruiting-rows-pagination" data-next-url="{{ $people->nextPageUrl() }}"></div>
+
+            <div x-ref="sentinel" class="h-8"></div>
+
+            <div x-show="loading" class="rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-center text-sm font-medium text-slate-600" style="display: none;">Loading more prospects...</div>
+            <div x-show="error" class="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-center text-sm font-medium text-red-700" style="display: none;">
+                Could not load more prospects.
+                <button type="button" @click="loadMore()" class="ml-2 font-semibold underline">Retry</button>
+            </div>
+
+            <noscript>
+                <div class="mt-6">{{ $people->links() }}</div>
+            </noscript>
         </section>
     </div>
 </x-app-layout>

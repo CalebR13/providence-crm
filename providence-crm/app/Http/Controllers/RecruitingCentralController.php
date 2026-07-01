@@ -12,6 +12,8 @@ class RecruitingCentralController extends Controller
 {
     public function __invoke(Request $request): View
     {
+        $perPage = $this->resolvePerPage($request);
+
         $baseQuery = Person::query()
             ->whereHas('personRoles', fn (Builder $query) => $query->where('role', 'Prospect'));
 
@@ -33,7 +35,7 @@ class RecruitingCentralController extends Controller
         $people = $this->applyFilters((clone $baseQuery), $filters)
             ->with(['recruitedChurch', 'personRoles'])
             ->latest()
-            ->paginate(20)
+            ->paginate($perPage)
             ->withQueryString();
 
         $churches = Church::query()
@@ -52,6 +54,8 @@ class RecruitingCentralController extends Controller
             'pipeline' => $pipeline,
             'people' => $people,
             'filters' => $filters,
+            'perPage' => $perPage,
+            'perPageOptions' => [50, 100, 200],
             'churches' => $churches,
             'hsGradYears' => $hsGradYears,
             'origins' => Person::ORIGINS,
@@ -68,6 +72,13 @@ class RecruitingCentralController extends Controller
                     ->count(),
             ],
         ]);
+    }
+
+    protected function resolvePerPage(Request $request): int
+    {
+        $perPage = $request->integer('per_page', 50);
+
+        return in_array($perPage, [50, 100, 200], true) ? $perPage : 50;
     }
 
     protected function applyFilters(Builder $query, array $filters): Builder

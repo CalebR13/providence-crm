@@ -10,15 +10,17 @@ use Illuminate\View\View;
 
 class ChurchController extends Controller
 {
-    public function index(): View
+    public function index(Request $request): View
     {
+        $perPage = $this->resolvePerPage($request);
+
         $filters = [
-            'search' => trim((string) request()->string('search')),
-            'state' => request()->string('state')->toString(),
-            'city' => request()->string('city')->toString(),
-            'has_christian_school' => request()->string('has_christian_school')->toString(),
-            'has_pastor' => request()->string('has_pastor')->toString(),
-            'has_people' => request()->string('has_people')->toString(),
+            'search' => trim((string) $request->string('search')),
+            'state' => $request->string('state')->toString(),
+            'city' => $request->string('city')->toString(),
+            'has_christian_school' => $request->string('has_christian_school')->toString(),
+            'has_pastor' => $request->string('has_pastor')->toString(),
+            'has_people' => $request->string('has_people')->toString(),
         ];
 
         $query = Church::query()->withCount('homePeople');
@@ -26,9 +28,11 @@ class ChurchController extends Controller
         return view('churches.index', [
             'churches' => $this->applyIndexFilters($query, $filters)
                 ->latest()
-                ->paginate(10)
+                ->paginate($perPage)
                 ->withQueryString(),
             'filters' => $filters,
+            'perPage' => $perPage,
+            'perPageOptions' => [50, 100, 200],
             'states' => Church::query()
                 ->whereNotNull('address_state')
                 ->where('address_state', '!=', '')
@@ -42,6 +46,13 @@ class ChurchController extends Controller
                 ->orderBy('address_city')
                 ->pluck('address_city'),
         ]);
+    }
+
+    protected function resolvePerPage(Request $request): int
+    {
+        $perPage = $request->integer('per_page', 50);
+
+        return in_array($perPage, [50, 100, 200], true) ? $perPage : 50;
     }
 
     public function create(): View

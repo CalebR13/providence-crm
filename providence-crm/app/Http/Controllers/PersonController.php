@@ -12,21 +12,23 @@ use Illuminate\View\View;
 
 class PersonController extends Controller
 {
-    public function index(): View
+    public function index(Request $request): View
     {
+        $perPage = $this->resolvePerPage($request);
+
         $filters = [
-            'search' => trim((string) request()->string('search')),
-            'has_providence_profile' => request()->string('has_providence_profile')->toString(),
-            'relationship_status' => request()->string('relationship_status')->toString(),
-            'interest_level' => request()->string('interest_level')->toString(),
-            'ministry_role' => request()->string('ministry_role')->toString(),
-            'home_church_id' => request()->string('home_church_id')->toString(),
-            'recruited_church_id' => request()->string('recruited_church_id')->toString(),
-            'hs_grad_year' => request()->string('hs_grad_year')->toString(),
-            'pbc_grad_year' => request()->string('pbc_grad_year')->toString(),
-            'origin' => request()->string('origin')->toString(),
-            'has_email' => request()->string('has_email')->toString(),
-            'has_phone' => request()->string('has_phone')->toString(),
+            'search' => trim((string) $request->string('search')),
+            'has_providence_profile' => $request->string('has_providence_profile')->toString(),
+            'relationship_status' => $request->string('relationship_status')->toString(),
+            'interest_level' => $request->string('interest_level')->toString(),
+            'ministry_role' => $request->string('ministry_role')->toString(),
+            'home_church_id' => $request->string('home_church_id')->toString(),
+            'recruited_church_id' => $request->string('recruited_church_id')->toString(),
+            'hs_grad_year' => $request->string('hs_grad_year')->toString(),
+            'pbc_grad_year' => $request->string('pbc_grad_year')->toString(),
+            'origin' => $request->string('origin')->toString(),
+            'has_email' => $request->string('has_email')->toString(),
+            'has_phone' => $request->string('has_phone')->toString(),
         ];
 
         $query = Person::query()->with(['homeChurch', 'recruitedChurch', 'personRoles']);
@@ -34,9 +36,11 @@ class PersonController extends Controller
         return view('people.index', [
             'people' => $this->applyIndexFilters($query, $filters)
                 ->latest()
-                ->paginate(12)
+                ->paginate($perPage)
                 ->withQueryString(),
             'filters' => $filters,
+            'perPage' => $perPage,
+            'perPageOptions' => [50, 100, 200],
             'churches' => Church::query()->orderBy('name')->get(['id', 'name', 'address_city', 'address_state']),
             'relationshipStatuses' => collect(Person::RELATIONSHIP_STATUSES)
                 ->reject(fn (string $status) => $status === 'never_attended')
@@ -56,6 +60,13 @@ class PersonController extends Controller
                 ->orderBy('pbc_grad_year')
                 ->pluck('pbc_grad_year'),
         ]);
+    }
+
+    protected function resolvePerPage(Request $request): int
+    {
+        $perPage = $request->integer('per_page', 50);
+
+        return in_array($perPage, [50, 100, 200], true) ? $perPage : 50;
     }
 
     public function create(): View

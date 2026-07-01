@@ -145,4 +145,75 @@ Alpine.data('personProfiles', (initialHasProvidenceProfile = false, initialProvi
     },
 }));
 
+Alpine.data('infiniteTable', (rowsId, initialNextUrl = '') => ({
+    rowsId,
+    nextUrl: initialNextUrl,
+    loading: false,
+    error: false,
+    observer: null,
+
+    init() {
+        this.$nextTick(() => {
+            if (!this.$refs.sentinel) {
+                return;
+            }
+
+            this.observer = new IntersectionObserver((entries) => {
+                if (entries.some((entry) => entry.isIntersecting)) {
+                    this.loadMore();
+                }
+            }, { rootMargin: '700px 0px' });
+
+            this.observer.observe(this.$refs.sentinel);
+        });
+    },
+
+    async loadMore() {
+        if (this.loading || !this.nextUrl) {
+            return;
+        }
+
+        this.loading = true;
+        this.error = false;
+
+        try {
+            const response = await fetch(this.nextUrl, {
+                headers: {
+                    'Accept': 'text/html',
+                    'X-Requested-With': 'XMLHttpRequest',
+                },
+            });
+
+            if (!response.ok) {
+                throw new Error('Next page request failed');
+            }
+
+            const page = new DOMParser().parseFromString(await response.text(), 'text/html');
+            const currentRows = document.getElementById(this.rowsId);
+            const incomingRows = page.getElementById(this.rowsId);
+
+            if (!currentRows || !incomingRows) {
+                throw new Error('Next page rows were not found');
+            }
+
+            Array.from(incomingRows.children).forEach((row) => {
+                const importedRow = document.importNode(row, true);
+                currentRows.appendChild(importedRow);
+                Alpine.initTree(importedRow);
+            });
+
+            const pagination = page.getElementById(`${this.rowsId}-pagination`);
+            this.nextUrl = pagination?.dataset.nextUrl ?? '';
+
+            if (!this.nextUrl) {
+                this.observer?.disconnect();
+            }
+        } catch {
+            this.error = true;
+        } finally {
+            this.loading = false;
+        }
+    },
+}));
+
 Alpine.start();
