@@ -28,10 +28,10 @@
         <x-flash-message />
 
         <section
-            x-data='powerTable({ rowsId: "church-rows", initialNextUrl: @json($churches->nextPageUrl()), resource: "churches", createUrl: @json(route('churches.create')) })'
+            x-data='powerTable({ rowsId: "church-rows", initialNextUrl: @json($churches->nextPageUrl()), resource: "churches", createUrl: @json(route('churches.create')), initialDensity: @json($density), densityCookieName: @json($densityCookieName) })'
             @keydown.window="handleShortcut($event)"
             :class="densityClass"
-            class="crm-panel-dense crm-table-panel"
+            @class(['crm-panel-dense crm-table-panel', 'crm-density-compact' => $density === 'compact'])
         >
             <div class="crm-toolbar">
                 <div class="flex min-w-0 flex-1 flex-wrap items-center gap-2">
@@ -96,21 +96,36 @@
 
                     <button type="button" class="crm-toolbar-button" :class="filtersOpen ? 'crm-toolbar-button-active' : ''" @click="filtersOpen = true">Filters <span class="text-xs text-slate-400">F</span></button>
                     <button type="button" class="crm-toolbar-button" :class="columnsOpen ? 'crm-toolbar-button-active' : ''" @click="columnsOpen = !columnsOpen">Columns <span class="text-xs text-slate-400">C</span></button>
-                    <button type="button" class="crm-toolbar-button" @click="toggleDensity()" x-text="density === 'compact' ? 'Comfortable' : 'Compact'"></button>
                 </div>
 
                 <div class="flex flex-wrap items-center gap-2 text-sm text-slate-500">
                     <span>{{ $churches->total() }} churches</span>
-                    <form method="GET" action="{{ route('churches.index') }}" class="flex items-center gap-2">
-                        @foreach ($filters as $key => $value)
-                            @if ($value !== '')
-                                <input type="hidden" name="{{ $key }}" value="{{ $value }}">
-                            @endif
-                        @endforeach
-                        @foreach ($selectedColumns as $column)<input type="hidden" name="columns[]" value="{{ $column }}">@endforeach
-                        <input type="hidden" name="sort" value="{{ $sort['column'] }}"><input type="hidden" name="direction" value="{{ $sort['direction'] }}">
-                        <select name="per_page" class="crm-select-dense w-24" onchange="this.form.submit()">@foreach ($perPageOptions as $option)<option value="{{ $option }}" @selected($perPage === $option)>{{ $option }}</option>@endforeach</select>
-                    </form>
+                    <div class="relative" @click.outside="settingsOpen = false">
+                        <button type="button" class="crm-toolbar-button px-2" :class="settingsOpen ? 'crm-toolbar-button-active' : ''" @click="settingsOpen = !settingsOpen; viewsOpen = false; columnsOpen = false" aria-label="Table settings" :aria-expanded="settingsOpen.toString()">
+                            <svg class="h-4 w-4" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.38a2 2 0 0 0-.73-2.73l-.15-.09a2 2 0 0 1-1-1.74v-.51a2 2 0 0 1 1-1.72l.15-.1a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" /><circle cx="12" cy="12" r="3" /></svg>
+                        </button>
+
+                        <div x-show="settingsOpen" x-transition class="crm-popover right-0 w-64 p-3 text-left" style="display: none;">
+                            <div class="space-y-3">
+                                <div>
+                                    <p class="mb-2 text-xs font-semibold uppercase tracking-[0.14em] text-slate-500">Density</p>
+                                    <div class="grid grid-cols-2 gap-2"><button type="button" class="crm-toolbar-button justify-center" :class="density === 'compact' ? 'crm-toolbar-button-active' : ''" @click="setDensity('compact')">Compact</button><button type="button" class="crm-toolbar-button justify-center" :class="density === 'comfortable' ? 'crm-toolbar-button-active' : ''" @click="setDensity('comfortable')">Comfortable</button></div>
+                                </div>
+
+                                <form method="GET" action="{{ route('churches.index') }}" class="space-y-2">
+                                    @foreach ($filters as $key => $value)
+                                        @if ($value !== '')
+                                            <input type="hidden" name="{{ $key }}" value="{{ $value }}">
+                                        @endif
+                                    @endforeach
+                                    @foreach ($selectedColumns as $column)<input type="hidden" name="columns[]" value="{{ $column }}">@endforeach
+                                    <input type="hidden" name="sort" value="{{ $sort['column'] }}"><input type="hidden" name="direction" value="{{ $sort['direction'] }}">
+                                    <label class="block text-xs font-semibold uppercase tracking-[0.14em] text-slate-500" for="churches-per-page">Rows per page</label>
+                                    <select id="churches-per-page" name="per_page" class="crm-select-dense" onchange="this.form.submit()">@foreach ($perPageOptions as $option)<option value="{{ $option }}" @selected($perPage === $option)>{{ $option }}</option>@endforeach</select>
+                                </form>
+                            </div>
+                        </div>
+                    </div>
                 </div>
             </div>
 
@@ -137,7 +152,32 @@
 
                 <div x-ref="scrollContainer" class="crm-table-wrap">
                     <table class="crm-data-table w-full">
-                        <thead><tr><th class="w-10"><input type="checkbox" @change="toggleVisibleRows($event)" class="rounded border-slate-300 text-sky-600 focus:ring-sky-500"></th>@foreach ($selectedColumns as $key)@php $label = $availableColumns[$key]; $isSorted = $sort['column'] === $key; $nextDirection = $isSorted && $sort['direction'] === 'asc' ? 'desc' : 'asc'; $sortUrl = route('churches.index', array_merge(request()->except('page'), ['sort' => $key, 'direction' => $nextDirection])); @endphp<th @class(['crm-sticky-col' => $key === 'name'])>@if (array_key_exists($key, $sortableColumns))<a href="{{ $sortUrl }}" class="inline-flex items-center gap-1 hover:text-slate-900">{{ $label }}@if ($isSorted)<span>{{ $sort['direction'] === 'asc' ? 'up' : 'down' }}</span>@endif</a>@else{{ $label }}@endif</th>@endforeach<th class="crm-sticky-action w-28">Actions</th></tr></thead>
+                        <thead>
+                            <tr>
+                                <th class="w-10"><input type="checkbox" @change="toggleVisibleRows($event)" class="rounded border-slate-300 text-sky-600 focus:ring-sky-500"></th>
+                                @foreach ($selectedColumns as $key)
+                                    @php
+                                        $label = $availableColumns[$key];
+                                        $isSorted = $sort['column'] === $key;
+                                        $nextDirection = $isSorted && $sort['direction'] === 'asc' ? 'desc' : 'asc';
+                                        $sortUrl = route('churches.index', array_merge(request()->except('page'), ['sort' => $key, 'direction' => $nextDirection]));
+                                    @endphp
+                                    <th @class(['crm-sticky-col' => $key === 'name'])>
+                                        @if (array_key_exists($key, $sortableColumns))
+                                            <a href="{{ $sortUrl }}" class="inline-flex items-center gap-1 hover:text-slate-900">
+                                                {{ $label }}
+                                                @if ($isSorted)
+                                                    <x-sort-direction-icon :direction="$sort['direction']" />
+                                                @endif
+                                            </a>
+                                        @else
+                                            {{ $label }}
+                                        @endif
+                                    </th>
+                                @endforeach
+                                <th class="crm-sticky-action w-28">Actions</th>
+                            </tr>
+                        </thead>
                         <tbody id="church-rows">
                             @forelse ($churches as $church)
                                 <tr class="hover:bg-sky-50/40" data-row-id="{{ $church->id }}" data-email="{{ $church->email }}" data-name="{{ $church->display_name }}" data-primary="{{ $church->pastor ?: 'No pastor' }}" data-secondary="{{ collect([$church->address_city, $church->address_state])->filter()->join(', ') }}" data-phone="{{ $church->phone }}" data-url="{{ route('churches.show', $church) }}">

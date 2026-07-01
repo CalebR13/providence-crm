@@ -266,7 +266,7 @@ Alpine.data('infiniteTable', (rowsId, initialNextUrl = '') => ({
     },
 }));
 
-Alpine.data('powerTable', ({ rowsId, initialNextUrl = '', resource = 'table', createUrl = '' }) => ({
+Alpine.data('powerTable', ({ rowsId, initialNextUrl = '', resource = 'table', createUrl = '', initialDensity = 'compact', densityCookieName = '' }) => ({
     rowsId,
     resource,
     createUrl,
@@ -277,10 +277,12 @@ Alpine.data('powerTable', ({ rowsId, initialNextUrl = '', resource = 'table', cr
     filtersOpen: false,
     columnsOpen: false,
     viewsOpen: false,
+    settingsOpen: false,
     previewOpen: false,
     selectedRows: [],
     preview: {},
-    density: window.localStorage.getItem(`crm:${resource}:density`) ?? 'compact',
+    density: initialDensity === 'comfortable' ? 'comfortable' : 'compact',
+    densityCookieName,
 
     get densityClass() {
         return this.density === 'compact' ? 'crm-density-compact' : '';
@@ -394,12 +396,26 @@ Alpine.data('powerTable', ({ rowsId, initialNextUrl = '', resource = 'table', cr
         this.filtersOpen = false;
         this.columnsOpen = false;
         this.viewsOpen = false;
+        this.settingsOpen = false;
         this.previewOpen = false;
     },
 
     toggleDensity() {
-        this.density = this.density === 'compact' ? 'comfortable' : 'compact';
-        window.localStorage.setItem(`crm:${this.resource}:density`, this.density);
+        this.setDensity(this.density === 'compact' ? 'comfortable' : 'compact');
+    },
+
+    setDensity(density) {
+        this.density = density === 'comfortable' ? 'comfortable' : 'compact';
+
+        try {
+            window.localStorage.setItem(`crm:${this.resource}:density`, this.density);
+        } catch {
+            // The cookie is the source for server-rendered table density.
+        }
+
+        if (this.densityCookieName) {
+            document.cookie = `${encodeURIComponent(this.densityCookieName)}=${this.density}; Max-Age=31536000; Path=/; SameSite=Lax`;
+        }
     },
 
     toggleVisibleRows(event) {

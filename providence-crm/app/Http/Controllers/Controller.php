@@ -111,4 +111,16 @@ abstract class Controller
 
         return in_array($perPage, [50, 100, 200], true) ? $perPage : 50;
     }
+
+    protected function tableDensityCookieName(Request $request, string $resource): string
+    {
+        return 'crm_'.$resource.'_density_'.($request->user()->id ?? 'guest');
+    }
+
+    protected function resolveTableDensity(Request $request, string $resource): string
+    {
+        $density = $request->cookie($this->tableDensityCookieName($request, $resource));
+
+        return in_array($density, ['compact', 'comfortable'], true) ? $density : 'compact';
+    }
 }

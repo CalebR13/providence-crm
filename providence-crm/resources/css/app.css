@@ -32,7 +32,7 @@
     }
 
     .crm-table-shell {
-        @apply box-border flex h-[calc(100vh-8rem)] min-h-0 flex-col overflow-hidden;
+        @apply box-border flex h-[calc(100vh-12.5rem)] min-h-0 flex-col overflow-hidden;
     }
 
     .crm-table-panel {

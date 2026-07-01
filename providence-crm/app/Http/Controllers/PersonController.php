@@ -52,6 +52,8 @@ class PersonController extends Controller
             'selectedColumns' => $selectedColumns,
             'sortableColumns' => $sortableColumns,
             'sort' => $sort,
+            'density' => $this->resolveTableDensity($request, $resource),
+            'densityCookieName' => $this->tableDensityCookieName($request, $resource),
             'savedViews' => $this->savedViewsFor($request, $resource),
             'currentView' => $currentView,
             'systemViews' => $this->peopleSystemViews(),
