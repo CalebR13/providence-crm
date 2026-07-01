@@ -1,0 +1,154 @@
+#!/usr/bin/env bash
+
+## Description: Validate locally, create a release tag, and push main for Ploi deployment
+## Usage: deploy [major|minor|patch] [--skip-build]
+## Example: "ddev deploy", "ddev deploy minor", "ddev deploy --skip-build"
+
+set -euo pipefail
+
+BUMP_TYPE="patch"
+SKIP_BUILD=false
+
+usage() {
+    cat >&2 <<'EOF'
+Usage: ddev deploy [major|minor|patch] [options]
+
+Version bump arguments:
+  major                 Create next major release from latest vX.Y.Z tag
+  minor                 Create next minor release from latest vX.Y.Z tag
+  patch                 Create next patch release from latest vX.Y.Z tag (default)
+
+Build options:
+  --skip-build          Skip local production build check
+
+Examples:
+  ddev deploy           Patch release; push main for Ploi
+  ddev deploy minor     Minor release; push main for Ploi
+  ddev deploy major     Major release; push main for Ploi
+  ddev deploy --skip-build
+EOF
+}
+
+for arg in "$@"; do
+    case "$arg" in
+        major|minor|patch)
+            BUMP_TYPE="$arg"
+            ;;
+        --skip-build)
+            SKIP_BUILD=true
+            ;;
+        -h|--help)
+            usage
+            exit 0
+            ;;
+        *)
+            printf "Unknown option: %s\n" "$arg" >&2
+            usage
+            exit 1
+            ;;
+    esac
+done
+
+APP_ROOT="${DDEV_APPROOT:-$(pwd)}"
+cd "$APP_ROOT"
+
+CURRENT_BRANCH="$(git branch --show-current)"
+
+printf "Starting deploy checks...\n"
+
+if [[ "$CURRENT_BRANCH" != "main" ]]; then
+    printf "ERROR: current branch is '%s'; expected 'main'.\n" "$CURRENT_BRANCH" >&2
+    printf "   Switch to main first: git checkout main\n" >&2
+    exit 1
+fi
+
+if [[ -n "$(git status --porcelain)" ]]; then
+    printf "ERROR: you have uncommitted changes.\n" >&2
+    printf "   Commit or stash changes, then run ddev deploy again.\n" >&2
+    exit 1
+fi
+
+printf "Pulling latest main from origin...\n"
+git pull --ff-only origin main
+git fetch --tags origin
+
+CURRENT_TAG="v0.0.0"
+CURRENT_VERSION="0.0.0"
+MAJOR=0
+MINOR=0
+PATCH=0
+
+while IFS= read -r TAG; do
+    TAG_VERSION="${TAG#v}"
+
+    if [[ "$TAG_VERSION" =~ ^([0-9]+)\.([0-9]+)\.([0-9]+)$ ]]; then
+        TAG_MAJOR="${BASH_REMATCH[1]}"
+        TAG_MINOR="${BASH_REMATCH[2]}"
+        TAG_PATCH="${BASH_REMATCH[3]}"
+
+        if (( TAG_MAJOR > MAJOR || (TAG_MAJOR == MAJOR && TAG_MINOR > MINOR) || (TAG_MAJOR == MAJOR && TAG_MINOR == MINOR && TAG_PATCH > PATCH) )); then
+            CURRENT_TAG="$TAG"
+            CURRENT_VERSION="$TAG_VERSION"
+            MAJOR="$TAG_MAJOR"
+            MINOR="$TAG_MINOR"
+            PATCH="$TAG_PATCH"
+        fi
+    fi
+done < <(git tag --list 'v*')
+
+case "$BUMP_TYPE" in
+    major)
+        NEW_VERSION="$((MAJOR + 1)).0.0"
+        ;;
+    minor)
+        NEW_VERSION="$MAJOR.$((MINOR + 1)).0"
+        ;;
+    patch)
+        NEW_VERSION="$MAJOR.$MINOR.$((PATCH + 1))"
+        ;;
+esac
+
+RELEASE_TAG="v$NEW_VERSION"
+
+printf "Current release tag: %s\n" "$CURRENT_TAG"
+printf "Current version: %s\n" "$CURRENT_VERSION"
+printf "Version bump: %s\n" "$BUMP_TYPE"
+printf "New version: %s\n" "$NEW_VERSION"
+
+if git rev-parse "$RELEASE_TAG" >/dev/null 2>&1; then
+    printf "ERROR: tag already exists locally: %s\n" "$RELEASE_TAG" >&2
+    exit 1
+fi
+
+if git ls-remote --exit-code --tags origin "$RELEASE_TAG" >/dev/null 2>&1; then
+    printf "ERROR: tag already exists on origin: %s\n" "$RELEASE_TAG" >&2
+    exit 1
+fi
+
+if [[ "$SKIP_BUILD" == "false" ]]; then
+    printf "Running local Laravel production build check in DDEV...\n"
+    ddev npm ci --include=dev --no-audit --no-fund
+    ddev npm run build
+
+    if [[ ! -f "$APP_ROOT/public/build/manifest.json" ]]; then
+        printf "ERROR: build completed but manifest is missing: public/build/manifest.json\n" >&2
+        exit 1
+    fi
+
+    printf "Laravel build check passed.\n"
+else
+    printf "Skipping local build check (--skip-build).\n"
+fi
+
+printf "Creating release tag %s...\n" "$RELEASE_TAG"
+git tag -a "$RELEASE_TAG" -m "Release v$NEW_VERSION"
+
+printf "Pushing main to origin (this triggers Ploi deploy)...\n"
+git push origin main
+
+printf "Pushing release tag %s to origin...\n" "$RELEASE_TAG"
+git push origin "$RELEASE_TAG"
+
+printf "Deploy command complete.\n"
+printf '%s\n' "- Ploi deploy should now run server-side build and release."
+printf '%s\n' "- Release tag pushed: $RELEASE_TAG"
