@@ -314,6 +314,14 @@ class PipedriveArchiveCommand extends Command
 
         if ($response->status() === 429) {
             $retryAfter = max(1, (int) $response->header('Retry-After', 10));
+
+            $this->newLine();
+            $this->warn(sprintf(
+                'Pipedrive rate limit hit while requesting %s; retrying in %s.',
+                $endpoint,
+                $this->durationForHumans($retryAfter),
+            ));
+
             sleep($retryAfter);
 
             return $this->request($apiKey, $endpoint, $params);
@@ -347,6 +355,28 @@ class PipedriveArchiveCommand extends Command
         usleep((int) max(0, (10 - $elapsed) * 1000000));
         $this->windowStartedAt = microtime(true);
         $this->requestsInWindow = 0;
+    }
+
+    protected function durationForHumans(int $seconds): string
+    {
+        $hours = intdiv($seconds, 3600);
+        $minutes = intdiv($seconds % 3600, 60);
+        $remainingSeconds = $seconds % 60;
+        $parts = [];
+
+        if ($hours > 0) {
+            $parts[] = $hours.'h';
+        }
+
+        if ($minutes > 0) {
+            $parts[] = $minutes.'m';
+        }
+
+        if ($remainingSeconds > 0 || $parts === []) {
+            $parts[] = $remainingSeconds.'s';
+        }
+
+        return implode(' ', $parts);
     }
 
     protected function archivePath(): string
