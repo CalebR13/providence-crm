@@ -1,8 +1,37 @@
 
 
 import Alpine from 'alpinejs';
+import htmx from 'htmx.org';
 
 window.Alpine = Alpine;
+window.htmx = htmx;
+
+document.body.addEventListener('htmx:configRequest', (event) => {
+    const token = document.querySelector('meta[name="csrf-token"]')?.content;
+
+    if (token) {
+        event.detail.headers['X-CSRF-TOKEN'] = token;
+    }
+});
+
+document.body.addEventListener('htmx:beforeSwap', (event) => {
+    if (event.detail.xhr.status === 422) {
+        event.detail.shouldSwap = true;
+        event.detail.isError = false;
+    }
+});
+
+document.body.addEventListener('htmx:afterSwap', (event) => {
+    if (event.detail.target?.id === 'record-drawer') {
+        Alpine.initTree(event.detail.target);
+    }
+});
+
+window.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') {
+        document.getElementById('record-drawer')?.replaceChildren();
+    }
+});
 
 Alpine.store('shell', {
     sidebarCollapsed: document.documentElement.dataset.crmSidebarCollapsed === 'true',
@@ -174,6 +203,10 @@ const createGlobalSearch = (suggestionsUrl, resultsUrl) => ({
             return;
         }
 
+        this.showAllResults();
+    },
+
+    showAllResults() {
         if (this.query.trim().length === 0) {
             return;
         }
@@ -209,12 +242,7 @@ Alpine.data('mobileGlobalSearch', (suggestionsUrl, resultsUrl) => ({
             return;
         }
 
-        if (this.query.trim().length === 0) {
-            return;
-        }
-
-        const searchParams = new URLSearchParams({ q: this.query.trim() });
-        window.location.href = `${resultsUrl}?${searchParams.toString()}`;
+        this.showAllResults();
     },
 }));
 
@@ -286,6 +314,7 @@ Alpine.data('infiniteTable', (rowsId, initialNextUrl = '') => ({
                 const importedRow = document.importNode(row, true);
                 currentRows.appendChild(importedRow);
                 Alpine.initTree(importedRow);
+                htmx.process(importedRow);
             });
 
             const pagination = page.getElementById(`${this.rowsId}-pagination`);
@@ -314,9 +343,7 @@ Alpine.data('powerTable', ({ rowsId, initialNextUrl = '', resource = 'table', cr
     columnsOpen: false,
     viewsOpen: false,
     settingsOpen: false,
-    previewOpen: false,
     selectedRows: [],
-    preview: {},
     density: initialDensity === 'comfortable' ? 'comfortable' : 'compact',
     densityCookieName,
 
@@ -372,6 +399,7 @@ Alpine.data('powerTable', ({ rowsId, initialNextUrl = '', resource = 'table', cr
                 const importedRow = document.importNode(row, true);
                 currentRows.appendChild(importedRow);
                 Alpine.initTree(importedRow);
+                htmx.process(importedRow);
             });
 
             const pagination = page.getElementById(`${this.rowsId}-pagination`);
@@ -433,7 +461,6 @@ Alpine.data('powerTable', ({ rowsId, initialNextUrl = '', resource = 'table', cr
         this.columnsOpen = false;
         this.viewsOpen = false;
         this.settingsOpen = false;
-        this.previewOpen = false;
     },
 
     toggleDensity() {
@@ -484,28 +511,6 @@ Alpine.data('powerTable', ({ rowsId, initialNextUrl = '', resource = 'table', cr
         navigator.clipboard?.writeText(emails.join(', '));
     },
 
-    openPreview(row) {
-        if (!row) {
-            return;
-        }
-
-        this.preview = {
-            id: row.dataset.rowId,
-            name: row.dataset.name,
-            primary: row.dataset.primary,
-            secondary: row.dataset.secondary,
-            email: row.dataset.email,
-            phone: row.dataset.phone,
-            url: row.dataset.url,
-        };
-        this.previewOpen = true;
-
-        const key = `crm:${this.resource}:recentlyViewed`;
-        const recent = JSON.parse(window.localStorage.getItem(key) ?? '[]')
-            .filter((id) => id !== this.preview.id);
-        recent.unshift(this.preview.id);
-        window.localStorage.setItem(key, JSON.stringify(recent.slice(0, 20)));
-    },
 }));
 
 Alpine.start();

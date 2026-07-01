@@ -35,6 +35,10 @@ Route::middleware(['auth', 'active_user'])->group(function () {
         Route::post('/import/pipedrive/dry-run', [ImportController::class, 'pipedriveDryRun'])->name('import.pipedrive.dry-run');
         Route::post('/import/pipedrive/process', [ImportController::class, 'pipedriveProcess'])->name('import.pipedrive.process');
     });
+    Route::get('/churches/{church}/drawer', [ChurchController::class, 'drawer'])->name('churches.drawer');
+    Route::get('/churches/{church}/drawer/edit', [ChurchController::class, 'drawerEdit'])->name('churches.drawer.edit');
+    Route::get('/people/{person}/drawer', [PersonController::class, 'drawer'])->name('people.drawer');
+    Route::get('/people/{person}/drawer/edit', [PersonController::class, 'drawerEdit'])->name('people.drawer.edit');
     Route::resource('churches', ChurchController::class);
     Route::resource('people', PersonController::class);
     Route::resource('recruiting-activities', RecruitingActivityController::class);

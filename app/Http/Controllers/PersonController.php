@@ -7,7 +7,9 @@ use App\Models\Person;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 class PersonController extends Controller
@@ -160,6 +162,18 @@ class PersonController extends Controller
         ]);
     }
 
+    public function drawer(Person $person): View
+    {
+        return view('people._drawer', [
+            'person' => $this->loadPersonForDrawer($person),
+        ]);
+    }
+
+    public function drawerEdit(Person $person): View
+    {
+        return view('people._drawer-edit', $this->drawerEditData($person));
+    }
+
     public function edit(Person $person): View
     {
         return view('people.edit', [
@@ -179,12 +193,28 @@ class PersonController extends Controller
         ]);
     }
 
-    public function update(Request $request, Person $person): RedirectResponse
+    public function update(Request $request, Person $person): RedirectResponse|Response
     {
-        $attributes = $this->validatedData($request, $person);
+        try {
+            $attributes = $this->validatedData($request, $person);
+        } catch (ValidationException $exception) {
+            if ($this->isHtmx($request)) {
+                $request->flash();
+
+                return response(view('people._drawer-edit', $this->drawerEditData($person))->withErrors($exception->validator), 422);
+            }
+
+            throw $exception;
+        }
 
         $person->update($attributes);
         $person->syncRoles($person->fresh()->derivedRoles());
+
+        if ($this->isHtmx($request)) {
+            return response()->view('people._drawer', [
+                'person' => $this->loadPersonForDrawer($person->fresh()),
+            ]);
+        }
 
         return redirect()->route('people.show', $person)
             ->with('status', 'Person updated successfully.');
@@ -264,6 +294,35 @@ class PersonController extends Controller
         }
 
         return $validated;
+    }
+
+    protected function loadPersonForDrawer(Person $person): Person
+    {
+        return $person->load(['homeChurch', 'recruitedChurch', 'spouse', 'personRoles']);
+    }
+
+    protected function drawerEditData(Person $person): array
+    {
+        return [
+            'person' => $person->load('personRoles'),
+            'churches' => Church::orderBy('name')->get(),
+            'peopleOptions' => Person::query()
+                ->with(['homeChurch:id,name,pastor,address_city,address_state', 'recruitedChurch:id,name,pastor,address_city,address_state'])
+                ->whereKeyNot($person->id)
+                ->orderBy('first_name')
+                ->orderBy('last_name')
+                ->get(['id', 'first_name', 'last_name', 'home_church_id', 'recruited_church_id']),
+            'genders' => Person::GENDERS,
+            'relationshipStatuses' => Person::RELATIONSHIP_STATUSES,
+            'completionStatuses' => Person::COMPLETION_STATUSES,
+            'ministryRoleOptions' => Person::MINISTRY_ROLE_OPTIONS,
+            'interestLevels' => Person::INTEREST_LEVELS,
+        ];
+    }
+
+    protected function isHtmx(Request $request): bool
+    {
+        return $request->headers->get('HX-Request') === 'true';
     }
 
     protected function applyIndexFilters(Builder $query, array $filters): Builder

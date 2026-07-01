@@ -27,7 +27,7 @@
             $filters['has_phone'] === 'yes' ? 'Has phone' : null,
             $filters['has_phone'] === 'no' ? 'Missing phone' : null,
         ])->filter()->values();
-        $visibleColumnCount = count($selectedColumns) + 3;
+        $visibleColumnCount = count($selectedColumns) + 1;
     @endphp
 
     <div class="crm-shell crm-table-shell">
@@ -37,7 +37,7 @@
             x-data='powerTable({ rowsId: "people-rows", initialNextUrl: @json($people->nextPageUrl()), resource: "people", createUrl: @json(route('people.create')), initialDensity: @json($density), densityCookieName: @json($densityCookieName) })'
             @keydown.window="handleShortcut($event)"
             :class="densityClass"
-            @class(['crm-panel-dense crm-table-panel', 'crm-density-compact' => $density === 'compact'])
+            class="crm-panel-dense crm-table-panel"
         >
             <div class="crm-toolbar">
                 <div class="flex min-w-0 flex-1 flex-wrap items-center gap-2">
@@ -181,7 +181,7 @@
                                     <input type="hidden" name="sort" value="{{ $sort['column'] }}">
                                     <input type="hidden" name="direction" value="{{ $sort['direction'] }}">
                                     <label class="block text-xs font-semibold uppercase tracking-[0.14em] text-slate-500" for="people-per-page">Rows per page</label>
-                                    <select id="people-per-page" name="per_page" class="crm-select-dense" onchange="this.form.submit()">
+                                    <select id="people-per-page" name="per_page" class="crm-select-dense" @change="$event.target.form.requestSubmit ? $event.target.form.requestSubmit() : $event.target.form.submit()">
                                         @foreach ($perPageOptions as $option)
                                             <option value="{{ $option }}" @selected($perPage === $option)>{{ $option }}</option>
                                         @endforeach
@@ -259,7 +259,6 @@
                                         @endif
                                     </th>
                                 @endforeach
-                                <th class="crm-sticky-action w-28">Actions</th>
                             </tr>
                         </thead>
                         <tbody id="people-rows">
@@ -269,7 +268,7 @@
                                     @foreach ($selectedColumns as $key)
                                         @switch($key)
                                             @case('name')
-                                                <td class="crm-sticky-col font-semibold text-slate-950"><a href="{{ route('people.show', $person) }}" class="hover:text-sky-700">{{ $person->full_name }}</a></td>
+                                                <td class="crm-sticky-col font-semibold text-slate-950"><a href="{{ route('people.show', $person) }}" hx-get="{{ route('people.drawer', $person) }}" hx-target="#record-drawer" hx-swap="innerHTML" class="hover:text-sky-700">{{ $person->full_name }}</a></td>
                                                 @break
                                             @case('tags')
                                                 <td>
@@ -290,10 +289,22 @@
                                                 <td>{{ $person->ministry_role_label ?: 'N/A' }}</td>
                                                 @break
                                             @case('home_church')
-                                                <td title="{{ $person->homeChurch?->display_name }}">{{ str($person->homeChurch?->display_name ?? 'Unassigned')->limit(36) }}</td>
+                                                <td title="{{ $person->homeChurch?->display_name }}">
+                                                    @if ($person->homeChurch)
+                                                        <a href="{{ route('churches.show', $person->homeChurch) }}" hx-get="{{ route('churches.drawer', $person->homeChurch) }}" hx-target="#record-drawer" hx-swap="innerHTML" class="font-medium text-slate-700 hover:text-sky-700">{{ str($person->homeChurch->display_name)->limit(36) }}</a>
+                                                    @else
+                                                        Unassigned
+                                                    @endif
+                                                </td>
                                                 @break
                                             @case('recruited_church')
-                                                <td title="{{ $person->recruitedChurch?->display_name }}">{{ str($person->recruitedChurch?->display_name ?? 'Unassigned')->limit(36) }}</td>
+                                                <td title="{{ $person->recruitedChurch?->display_name }}">
+                                                    @if ($person->recruitedChurch)
+                                                        <a href="{{ route('churches.show', $person->recruitedChurch) }}" hx-get="{{ route('churches.drawer', $person->recruitedChurch) }}" hx-target="#record-drawer" hx-swap="innerHTML" class="font-medium text-slate-700 hover:text-sky-700">{{ str($person->recruitedChurch->display_name)->limit(36) }}</a>
+                                                    @else
+                                                        Unassigned
+                                                    @endif
+                                                </td>
                                                 @break
                                             @case('interest')
                                                 <td>{{ $person->interest_level ?: 'N/A' }}</td>
@@ -318,10 +329,6 @@
                                                 @break
                                         @endswitch
                                     @endforeach
-                                    <td class="crm-sticky-action">
-                                        <button type="button" class="font-semibold text-sky-700" @click="openPreview($el.closest('tr'))">Preview</button>
-                                        <a href="{{ route('people.show', $person) }}" class="ml-2 font-semibold text-slate-700">Open</a>
-                                    </td>
                                 </tr>
                             @empty
                                 <tr><td colspan="{{ $visibleColumnCount }}" class="px-4 py-8 text-center text-sm text-slate-500">No people match the current filters.</td></tr>
@@ -375,22 +382,6 @@
                 </form>
             </aside>
 
-            <aside x-show="previewOpen" x-transition class="crm-drawer max-w-md" style="display: none;">
-                <div class="flex items-center justify-between border-b border-slate-200 px-4 py-3">
-                    <div>
-                        <p class="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">Preview</p>
-                        <h3 class="text-lg font-semibold text-slate-950" x-text="preview.name"></h3>
-                    </div>
-                    <button type="button" class="crm-toolbar-button" @click="previewOpen = false">Esc</button>
-                </div>
-                <div class="space-y-4 p-4 text-sm text-slate-700">
-                    <div><p class="text-xs font-semibold uppercase text-slate-400">Status</p><p x-text="preview.primary || 'N/A'"></p></div>
-                    <div><p class="text-xs font-semibold uppercase text-slate-400">Church</p><p x-text="preview.secondary || 'Unassigned'"></p></div>
-                    <div><p class="text-xs font-semibold uppercase text-slate-400">Email</p><p x-text="preview.email || 'No email'"></p></div>
-                    <div><p class="text-xs font-semibold uppercase text-slate-400">Phone</p><p x-text="preview.phone || 'No phone'"></p></div>
-                    <a :href="preview.url" class="crm-button-primary">Open full record</a>
-                </div>
-            </aside>
         </section>
     </div>
 </x-app-layout>

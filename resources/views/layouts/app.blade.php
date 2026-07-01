@@ -137,7 +137,7 @@
                                 </div>
 
                                 <div class="border-t border-white/10 px-4 py-2 text-right">
-                                    <button @click="submit()" type="button" class="text-sm font-semibold text-sky-300 hover:text-white">See all results</button>
+                                    <button @click="showAllResults()" type="button" class="text-sm font-semibold text-sky-300 hover:text-white">See all results</button>
                                 </div>
                             </div>
                         </div>
@@ -179,6 +179,8 @@
             <main class="pb-28 lg:pb-0">
                 {{ $slot }}
             </main>
+
+            <div id="record-drawer"></div>
 
             <div
                 x-data="mobileGlobalSearch('{{ route('search.suggestions') }}', '{{ route('search.index') }}')"
@@ -281,7 +283,7 @@
                             </div>
 
                             <div class="mt-4 flex justify-end">
-                                <button @click="submit()" type="button" class="crm-button-primary">See all results</button>
+                                <button @click="showAllResults()" type="button" class="crm-button-primary">See all results</button>
                             </div>
                         </div>
                     </div>

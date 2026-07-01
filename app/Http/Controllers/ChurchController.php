@@ -6,6 +6,8 @@ use App\Models\Church;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 class ChurchController extends Controller
@@ -120,11 +122,21 @@ class ChurchController extends Controller
 
     public function show(Church $church): View
     {
-        $church->load([
-            'homePeople' => fn ($query) => $query->with('personRoles')->orderBy('last_name')->orderBy('first_name'),
-        ]);
-
         return view('churches.show', [
+            'church' => $this->loadChurchForDrawer($church),
+        ]);
+    }
+
+    public function drawer(Church $church): View
+    {
+        return view('churches._drawer', [
+            'church' => $this->loadChurchForDrawer($church),
+        ]);
+    }
+
+    public function drawerEdit(Church $church): View
+    {
+        return view('churches._drawer-edit', [
             'church' => $church,
         ]);
     }
@@ -136,9 +148,27 @@ class ChurchController extends Controller
         ]);
     }
 
-    public function update(Request $request, Church $church): RedirectResponse
+    public function update(Request $request, Church $church): RedirectResponse|Response
     {
-        $church->update($this->validatedData($request));
+        try {
+            $church->update($this->validatedData($request));
+        } catch (ValidationException $exception) {
+            if ($this->isHtmx($request)) {
+                $request->flash();
+
+                return response(view('churches._drawer-edit', [
+                    'church' => $church,
+                ])->withErrors($exception->validator), 422);
+            }
+
+            throw $exception;
+        }
+
+        if ($this->isHtmx($request)) {
+            return response()->view('churches._drawer', [
+                'church' => $this->loadChurchForDrawer($church->fresh()),
+            ]);
+        }
 
         return redirect()->route('churches.show', $church)
             ->with('status', 'Church updated successfully.');
@@ -170,6 +200,19 @@ class ChurchController extends Controller
         $validated['has_christian_school'] = (bool) ($validated['has_christian_school'] ?? false);
 
         return $validated;
+    }
+
+    protected function loadChurchForDrawer(Church $church): Church
+    {
+        return $church->load([
+            'homePeople' => fn ($query) => $query->with('personRoles')->orderBy('last_name')->orderBy('first_name'),
+            'recruitedPeople' => fn ($query) => $query->with('personRoles')->orderBy('last_name')->orderBy('first_name'),
+        ]);
+    }
+
+    protected function isHtmx(Request $request): bool
+    {
+        return $request->headers->get('HX-Request') === 'true';
     }
 
     protected function applyIndexFilters(Builder $query, array $filters): Builder
