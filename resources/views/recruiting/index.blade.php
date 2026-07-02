@@ -136,9 +136,9 @@
                 <div class="flex gap-2 overflow-x-auto border-b border-slate-200 bg-slate-50 px-3 py-2">@foreach ($activeFilters as $filter)<span class="crm-chip shrink-0">{{ $filter }}</span>@endforeach<a href="{{ route('recruiting.index', ['per_page' => $perPage, 'columns' => $selectedColumns, 'sort' => $sort['column'], 'direction' => $sort['direction']]) }}" class="crm-chip shrink-0 hover:bg-white">Clear</a></div>
             @endif
 
-            <div x-show="selectedRows.length > 0" x-transition class="flex items-center justify-between gap-3 border-b border-sky-200 bg-sky-50 px-3 py-2 text-sm text-sky-900" style="display: none;"><span><strong x-text="selectedRows.length"></strong> selected</span><div class="flex items-center gap-2"><button type="button" class="font-semibold" @click="copySelectedEmails()">Copy emails</button><button type="button" class="font-semibold" @click="clearSelection()">Clear</button></div></div>
-
             <div class="crm-table-region relative">
+                <div x-show="selectedRows.length > 0" x-transition.opacity class="absolute inset-x-3 bottom-3 z-30 flex items-center justify-between gap-3 rounded-xl border border-sky-200 bg-white/95 px-3 py-2 text-sm text-sky-900 shadow-lg shadow-slate-950/10 backdrop-blur sm:inset-x-auto sm:left-1/2 sm:-translate-x-1/2 sm:rounded-full" style="display: none;"><span class="whitespace-nowrap"><strong x-text="selectedRows.length"></strong> selected</span><div class="flex items-center gap-2 whitespace-nowrap"><button type="button" class="font-semibold hover:text-sky-700" @click="copySelectedEmails()">Copy emails</button><button type="button" class="font-semibold hover:text-sky-700" @click="clearSelection()">Clear</button></div></div>
+
                 <div x-show="columnsOpen" x-transition @click.outside="columnsOpen = false" class="crm-popover right-3 top-2 w-72" style="display: none;">
                     <form method="GET" action="{{ route('recruiting.index') }}" class="p-3">
                         @foreach ($filters as $key => $value)
@@ -153,7 +153,7 @@
                     </form>
                 </div>
 
-                <div x-ref="scrollContainer" class="crm-table-wrap">
+                <div x-ref="scrollContainer" class="crm-table-wrap" :class="selectedRows.length > 0 ? 'pb-16' : ''">
                     <table class="crm-data-table w-full">
                         <thead>
                             <tr>
