@@ -20,7 +20,24 @@ Route::middleware(['auth', 'active_user'])->group(function () {
     Route::get('/search', [SearchController::class, 'index'])->name('search.index');
     Route::get('/search/suggestions', [SearchController::class, 'suggestions'])->name('search.suggestions');
     Route::get('/search/churches', [SearchController::class, 'churches'])->name('search.churches');
-    Route::get('/recruiting', RecruitingCentralController::class)->name('recruiting.index');
+    Route::redirect('/recruiting', '/segments/recruiting');
+    Route::redirect('/segments', '/segments/recruiting')->name('segments.index');
+    Route::get('/segments/recruiting', RecruitingCentralController::class)->name('recruiting.index');
+    Route::view('/segments/academic', 'segments.placeholder', [
+        'segmentKey' => 'academic',
+        'segmentName' => 'Academic',
+        'segmentDescription' => 'Current students, alumni, former students, academic history, and completion status.',
+    ])->name('segments.academic.index');
+    Route::view('/segments/ministry', 'segments.placeholder', [
+        'segmentKey' => 'ministry',
+        'segmentName' => 'Ministry',
+        'segmentDescription' => 'Pastors, assistants, church workers, youth contacts, and ministry prospects.',
+    ])->name('segments.ministry.index');
+    Route::view('/segments/guest-speakers', 'segments.placeholder', [
+        'segmentKey' => 'guest-speakers',
+        'segmentName' => 'Guest Speakers',
+        'segmentDescription' => 'Potential speakers, prior events, declined events, preferences, and pairing notes.',
+    ])->name('segments.guest-speakers.index');
     Route::middleware('role:system_admin')->group(function () {
         Route::get('/admin/users', [AdminUserController::class, 'index'])->name('admin.users.index');
         Route::post('/admin/users/invitations', [AdminUserController::class, 'invite'])->name('admin.users.invitations.store');

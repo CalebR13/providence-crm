@@ -46,13 +46,11 @@
                     </span>
                     <span data-crm-sidebar-expanded x-show="!$store.shell.sidebarCollapsed">Dashboard</span>
                 </a>
-                <a href="{{ route('recruiting.index') }}" data-crm-sidebar-link class="crm-sidebar-link {{ request()->routeIs('recruiting.*') ? 'crm-sidebar-link-active' : '' }}" :class="$store.shell.sidebarCollapsed ? '!justify-center !px-0' : ''" :title="$store.shell.sidebarCollapsed ? 'Recruiting' : ''">
+                <a href="{{ route('recruiting.index') }}" data-crm-sidebar-link class="crm-sidebar-link {{ request()->routeIs('recruiting.*') || request()->routeIs('segments.*') ? 'crm-sidebar-link-active' : '' }}" :class="$store.shell.sidebarCollapsed ? '!justify-center !px-0' : ''" :title="$store.shell.sidebarCollapsed ? 'Segments' : ''">
                     <span class="crm-sidebar-icon">
-                        <svg class="h-4 w-4" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M4 19V5m0 14 4-4m-4 4-4-4m16 4V9m0 10 4-4m-4 4-4-4M9 9h6" />
-                        </svg>
+                        <x-lucide-layers class="h-4 w-4" />
                     </span>
-                    <span data-crm-sidebar-expanded x-show="!$store.shell.sidebarCollapsed">Recruiting</span>
+                    <span data-crm-sidebar-expanded x-show="!$store.shell.sidebarCollapsed">Segments</span>
                 </a>
                 <a href="{{ route('people.index') }}" data-crm-sidebar-link class="crm-sidebar-link {{ request()->routeIs('people.*') ? 'crm-sidebar-link-active' : '' }}" :class="$store.shell.sidebarCollapsed ? '!justify-center !px-0' : ''" :title="$store.shell.sidebarCollapsed ? 'People' : ''">
                     <span class="crm-sidebar-icon">
@@ -129,7 +127,7 @@
         <div :class="{'block': open, 'hidden': ! open}" class="hidden border-t border-white/10">
             <div class="space-y-1 px-4 py-4">
                 <x-responsive-nav-link :href="route('dashboard')" :active="request()->routeIs('dashboard')">{{ __('Dashboard') }}</x-responsive-nav-link>
-                <x-responsive-nav-link :href="route('recruiting.index')" :active="request()->routeIs('recruiting.*')">{{ __('Recruiting') }}</x-responsive-nav-link>
+                <x-responsive-nav-link :href="route('recruiting.index')" :active="request()->routeIs('recruiting.*') || request()->routeIs('segments.*')">{{ __('Segments') }}</x-responsive-nav-link>
                 <x-responsive-nav-link :href="route('people.index')" :active="request()->routeIs('people.*')">{{ __('People') }}</x-responsive-nav-link>
                 <x-responsive-nav-link :href="route('churches.index')" :active="request()->routeIs('churches.*')">{{ __('Churches') }}</x-responsive-nav-link>
                 <x-responsive-nav-link :href="route('recruiting-activities.index')" :active="request()->routeIs('recruiting-activities.*')">{{ __('Activities') }}</x-responsive-nav-link>

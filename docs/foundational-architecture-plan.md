@@ -37,7 +37,7 @@ Implemented migrations:
 
 Implemented models and relationships:
 
-- Profile models: `ProvidenceProfile`, `ProspectProfile`, `StudentProfile`, `MinistryProfile`, `GuestSpeakerProfile`
+- Profile models: `RecruitingProfile`, `AcademicProfile`, `MinistryProfile`, `GuestSpeakerProfile`
 - Household models: `Household`, `HouseholdMember`
 - Relationship and affiliation models: `PersonRelationship`, `ChurchAffiliation`
 - Timeline/source models: `Activity`, `ActivityTarget`, `Note`, `ExternalReference`, `Event`, `EventAttendance`
@@ -72,9 +72,8 @@ Recommended tables:
 
 | Table | Purpose |
 | --- | --- |
-| `providence_profiles` | General Providence identity/status for someone related to Providence/PBC |
-| `prospect_profiles` | Recruiting/prospect-specific fields |
-| `student_profiles` | Current student, alumni, former student, completion, and academic fields |
+| `recruiting_profiles` | Recruiting/prospect-specific fields |
+| `academic_profiles` | Current student, alumni, former student, completion, and academic fields |
 | `ministry_profiles` | Ministry-specific fields that are not church-role history |
 | `guest_speaker_profiles` | Speaker-specific fields such as bio, headshot, snacks, shirt size |
 
@@ -82,16 +81,15 @@ Initial field mapping:
 
 | Existing Field | Target |
 | --- | --- |
-| `people.has_providence_profile` | Existence of `providence_profiles` row |
-| `people.relationship_status` | Split between `providence_profiles.status` and/or `student_profiles.status` |
-| `people.interest_level` | `prospect_profiles.engagement_stage` |
-| `people.hs_grad_year` | `prospect_profiles.hs_grad_year` |
-| `people.majors_of_interest` | `prospect_profiles.majors_of_interest` initially JSON, later normalized if needed |
-| `people.origin` | `prospect_profiles.origin` |
-| `people.recruited_church_id` | `prospect_profiles.recruited_church_id` |
-| `people.pbc_grad_year` | `student_profiles.pbc_grad_year` |
-| `people.major_studied` | `student_profiles.major_studied` |
-| `people.completion_status` | `student_profiles.completion_status` |
+| `people.relationship_status` | Split between `recruiting_profiles` and `academic_profiles` |
+| `people.interest_level` | `recruiting_profiles.engagement_stage` |
+| `people.hs_grad_year` | `recruiting_profiles.hs_grad_year` |
+| `people.majors_of_interest` | `recruiting_profiles.majors_of_interest` initially JSON, later normalized if needed |
+| `people.origin` | `recruiting_profiles.origin` |
+| `people.recruited_church_id` | `recruiting_profiles.recruited_church_id` |
+| `people.pbc_grad_year` | `academic_profiles.pbc_grad_year` |
+| `people.major_studied` | `academic_profiles.major_studied` |
+| `people.completion_status` | `academic_profiles.completion_status` |
 | `people.ministry_role` | Prefer `church_affiliations.role`; copy into `ministry_profiles.primary_role` only if needed |
 
 Implementation notes:
@@ -119,10 +117,9 @@ Recommended status fields:
 
 | Field | Table | Examples |
 | --- | --- | --- |
-| `status` | `providence_profiles` | active, inactive, archived |
-| `engagement_stage` | `prospect_profiles` | aware, engaged, committed, not_interested, declined |
-| `student_status` | `student_profiles` | current_student, alumni, former_student |
-| `completion_status` | `student_profiles` | graduated, walked, withdrew, transferred, dismissed |
+| `engagement_stage` | `recruiting_profiles` | aware, engaged, committed, not_interested, declined |
+| `student_status` | `academic_profiles` | current_student, alumni, former_student |
+| `completion_status` | `academic_profiles` | graduated, walked, withdrew, transferred, dismissed |
 
 Validation checkpoint:
 
@@ -530,7 +527,7 @@ Tasks:
 | Person forms | Dual-write Providence/prospect/student fields into profile tables, then stop writing legacy columns once all readers are migrated |
 | Person show page | Read profile fields through relationships while preserving current display behavior |
 | People index filters | Query profile tables for Providence/prospect/student filters instead of legacy `people` fields |
-| Recruiting Central | Query `prospect_profiles` instead of `people.interest_level`, `people.hs_grad_year`, `people.origin`, and `people.majors_of_interest` |
+| Recruiting Central | Query `recruiting_profiles` instead of `people.interest_level`, `people.hs_grad_year`, `people.origin`, and `people.majors_of_interest` |
 | ImportController | Dual-write prospect profiles and external references during interest-card import |
 | Pipedrive import | Upsert people/churches/profiles/roles/external references while keeping legacy `pipedrive_id` compatibility during transition |
 | Spouse links | Write new spouse changes to `person_relationships` as the durable source while preserving `people.spouse_id` for old screens |
@@ -682,7 +679,7 @@ Resolved for Phase 1:
 
 - Spouse relationships are stored as one `person_relationships` row, with inverse lookup through `relatedRelationships`.
 - Household church/address does not replace person-level fields yet; legacy person fields remain during the transition.
-- `majors_of_interest` remains JSON in `prospect_profiles` initially.
+- `majors_of_interest` remains JSON in `recruiting_profiles` initially.
 - Visibility uses all three fields: `people.visibility`, `people.is_minor`, and `people.searchable`.
 
 Still open for future phases:

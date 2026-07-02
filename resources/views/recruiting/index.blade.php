@@ -2,8 +2,9 @@
     <x-slot name="header">
         <div class="flex items-center justify-between gap-4">
             <div>
-                <h2 class="text-xl font-semibold text-white">Recruiting</h2>
-                <p class="mt-1 text-xs text-slate-300">Prospect pipeline workspace optimized for scanning and follow-up.</p>
+                <p class="text-sm uppercase tracking-[0.3em] text-sky-200/80">Segments</p>
+                <h2 class="mt-2 text-3xl font-semibold text-white">Recruiting</h2>
+                <p class="mt-2 text-sm text-slate-300">Prospect pipeline workspace optimized for scanning and follow-up.</p>
             </div>
             <div class="flex gap-2"><a href="{{ route('people.create') }}" class="crm-button-primary">Add person</a><a href="{{ route('people.index') }}" class="crm-button-secondary bg-white/10 text-white hover:bg-white/15">Full directory</a></div>
         </div>
@@ -22,6 +23,8 @@
     @endphp
 
     <div class="crm-shell crm-table-shell space-y-3">
+        @include('segments._tabs')
+
         <div class="grid gap-2 md:grid-cols-2 xl:grid-cols-8">
             <div class="crm-panel-dense px-3 py-2 xl:col-span-1"><p class="text-xs font-semibold uppercase text-slate-500">Prospects</p><p class="text-2xl font-semibold text-slate-950">{{ $stats['recruiting_people'] }}</p></div>
             <div class="crm-panel-dense px-3 py-2 xl:col-span-1"><p class="text-xs font-semibold uppercase text-slate-500">Missing contact</p><p class="text-2xl font-semibold text-slate-950">{{ $stats['missing_contact'] }}</p></div>
