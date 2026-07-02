@@ -93,8 +93,10 @@ Route::middleware(['auth', 'active_user'])->group(function () {
     Route::post('/people/{person}/notes', [PersonNoteController::class, 'store'])->name('people.notes.store');
     Route::get('/activities/create/drawer', [RecruitingActivityController::class, 'drawerCreate'])->name('activities.drawer.create');
     Route::get('/events/create/drawer', [EventController::class, 'drawerCreate'])->name('events.drawer.create');
+    Route::get('/events/{event}/fields/{field}', [EventController::class, 'field'])->name('events.fields.show');
+    Route::get('/events/{event}/fields/{field}/edit', [EventController::class, 'editField'])->name('events.fields.edit');
     Route::resource('churches', ChurchController::class);
-    Route::resource('events', EventController::class)->except(['edit', 'update']);
+    Route::resource('events', EventController::class)->except(['edit']);
     Route::delete('/event-years/{eventYear}', [EventYearController::class, 'destroy'])->name('event-years.destroy');
     Route::post('/events/{event}/attendances', [EventAttendanceController::class, 'store'])->name('events.attendances.store');
     Route::delete('/event-attendances/{eventAttendance}', [EventAttendanceController::class, 'destroy'])->name('event-attendances.destroy');

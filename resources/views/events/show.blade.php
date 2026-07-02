@@ -29,30 +29,16 @@
                     <p class="crm-muted">Base Event</p>
                     <p class="mt-2 text-lg font-semibold text-slate-950">{{ $eventYear->event->name }}</p>
                 </div>
-                <div>
-                    <p class="crm-muted">Year</p>
-                    <p class="mt-2 text-lg font-semibold text-slate-950">{{ $eventYear->year }}</p>
-                </div>
-                <div>
-                    <p class="crm-muted">Status</p>
-                    <p class="mt-2 text-lg font-semibold text-slate-950">{{ str($eventYear->status)->replace('_', ' ')->title() }}</p>
-                </div>
+                @include('events._field', ['field' => 'name', 'label' => 'Display Name', 'eventYear' => $eventYear])
+                @include('events._field', ['field' => 'year', 'label' => 'Year', 'eventYear' => $eventYear])
+                @include('events._field', ['field' => 'status', 'label' => 'Status', 'eventYear' => $eventYear])
                 <div>
                     <p class="crm-muted">Audience</p>
                     <p class="mt-2 text-lg font-semibold text-slate-950">{{ $eventYear->event->target_audience ? str($eventYear->event->target_audience)->replace('_', ' ')->title() : 'N/A' }}</p>
                 </div>
-                <div>
-                    <p class="crm-muted">Starts</p>
-                    <p class="mt-2 text-lg font-semibold text-slate-950">{{ optional($eventYear->starts_at)->format('M j, Y g:i A') ?: 'N/A' }}</p>
-                </div>
-                <div>
-                    <p class="crm-muted">Ends</p>
-                    <p class="mt-2 text-lg font-semibold text-slate-950">{{ optional($eventYear->ends_at)->format('M j, Y g:i A') ?: 'N/A' }}</p>
-                </div>
-                <div>
-                    <p class="crm-muted">Location</p>
-                    <p class="mt-2 text-lg font-semibold text-slate-950">{{ $eventYear->location ?: $eventYear->event->default_location ?: 'N/A' }}</p>
-                </div>
+                @include('events._field', ['field' => 'starts_at', 'label' => 'Starts', 'eventYear' => $eventYear])
+                @include('events._field', ['field' => 'ends_at', 'label' => 'Ends', 'eventYear' => $eventYear])
+                @include('events._field', ['field' => 'location', 'label' => 'Location', 'eventYear' => $eventYear])
                 <div>
                     <p class="crm-muted">Attendance Records</p>
                     <p class="mt-2 text-lg font-semibold text-slate-950">{{ $eventYear->attendances->count() }}</p>

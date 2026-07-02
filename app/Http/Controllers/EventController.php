@@ -201,6 +201,56 @@ class EventController extends Controller
         ]);
     }
 
+    public function field(EventYear $event, string $field): View
+    {
+        $this->ensureEditableField($field);
+
+        return $this->fieldView($event->load('event'), $field);
+    }
+
+    public function editField(EventYear $event, string $field): View
+    {
+        $this->ensureEditableField($field);
+
+        return view('events._field-edit', [
+            'eventYear' => $event->load('event'),
+            'field' => $field,
+            'label' => $this->fieldLabels()[$field],
+            'statuses' => EventYear::STATUSES,
+        ]);
+    }
+
+    public function update(Request $request, EventYear $event): RedirectResponse|Response|View
+    {
+        $field = $request->input('field');
+        $this->ensureEditableField($field);
+
+        try {
+            $event->update($this->validatedFieldData($request, $event, $field));
+        } catch (ValidationException $exception) {
+            if ($this->isHtmx($request)) {
+                $request->flash();
+
+                return response(view('events._field-edit', [
+                    'eventYear' => $event->load('event'),
+                    'field' => $field,
+                    'label' => $this->fieldLabels()[$field],
+                    'statuses' => EventYear::STATUSES,
+                    'errors' => (new ViewErrorBag)->put('default', $exception->validator->errors()),
+                ]), 422);
+            }
+
+            throw $exception;
+        }
+
+        if ($this->isHtmx($request)) {
+            return $this->fieldView($event->refresh()->load('event'), $field);
+        }
+
+        return redirect()->route('events.show', $event)
+            ->with('status', 'Event occurrence updated successfully.');
+    }
+
     public function destroy(EventYear $event): RedirectResponse
     {
         if ($event->attendances()->exists()) {
@@ -230,6 +280,67 @@ class EventController extends Controller
         $validated['source'] ??= 'manual';
 
         return $validated;
+    }
+
+    protected function validatedFieldData(Request $request, EventYear $event, string $field): array
+    {
+        $startsAtRules = ['nullable', 'date'];
+        $endsAtRules = ['nullable', 'date'];
+
+        if ($event->ends_at) {
+            $startsAtRules[] = 'before_or_equal:'.$event->ends_at->toDateTimeString();
+        }
+
+        if ($request->filled('starts_at') || $event->starts_at) {
+            $endsAtRules[] = 'after_or_equal:'.($request->input('starts_at') ?: $event->starts_at->toDateTimeString());
+        }
+
+        $rules = [
+            'name' => ['nullable', 'string', 'max:255'],
+            'year' => [
+                'required',
+                'integer',
+                'min:1900',
+                'max:2100',
+                Rule::unique('event_years')
+                    ->where('event_id', $event->event_id)
+                    ->ignore($event->id),
+            ],
+            'status' => ['required', Rule::in(EventYear::STATUSES)],
+            'starts_at' => $startsAtRules,
+            'ends_at' => $endsAtRules,
+            'location' => ['nullable', 'string', 'max:255'],
+        ];
+
+        return $request->validate([
+            $field => array_values(array_filter($rules[$field])),
+        ]);
+    }
+
+    protected function fieldView(EventYear $eventYear, string $field): View
+    {
+        return view('events._field', [
+            'eventYear' => $eventYear,
+            'field' => $field,
+            'label' => $this->fieldLabels()[$field],
+        ]);
+    }
+
+    protected function ensureEditableField(?string $field): void
+    {
+        abort_unless(is_string($field) && array_key_exists($field, $this->fieldLabels()), 404);
+    }
+
+    protected function fieldLabels(): array
+    {
+        return [
+            'name' => 'Display Name',
+            'year' => 'Year',
+            'status' => 'Status',
+            'starts_at' => 'Starts',
+            'ends_at' => 'Ends',
+            'location' => 'Location',
+        ];
     }
 
     private function isHtmx(Request $request): bool

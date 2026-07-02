@@ -96,6 +96,75 @@ class EventManagementTest extends TestCase
             ->assertSee('Planned');
     }
 
+    public function test_event_show_marks_occurrence_fields_as_inline_editable(): void
+    {
+        $user = User::factory()->create();
+        $event = Event::create(['name' => 'Youth Conference', 'type' => 'conference']);
+        $eventYear = EventYear::create(['event_id' => $event->id, 'year' => 2026, 'status' => 'planned']);
+
+        $this->actingAs($user)
+            ->get(route('events.show', $eventYear))
+            ->assertOk()
+            ->assertSee(route('events.fields.edit', [$eventYear, 'year']), false)
+            ->assertSee(route('events.fields.edit', [$eventYear, 'status']), false)
+            ->assertSee('Click to edit');
+    }
+
+    public function test_htmx_event_field_edit_returns_single_field_form(): void
+    {
+        $user = User::factory()->create();
+        $event = Event::create(['name' => 'Youth Conference', 'type' => 'conference']);
+        $eventYear = EventYear::create(['event_id' => $event->id, 'year' => 2026, 'status' => 'planned']);
+
+        $this->actingAs($user)
+            ->withHeader('HX-Request', 'true')
+            ->get(route('events.fields.edit', [$eventYear, 'year']))
+            ->assertOk()
+            ->assertSee('id="event-field-year"', false)
+            ->assertSee('name="year"', false)
+            ->assertSee('Auto-saves as you edit.');
+    }
+
+    public function test_htmx_event_field_update_returns_refreshed_field(): void
+    {
+        $user = User::factory()->create();
+        $event = Event::create(['name' => 'Youth Conference', 'type' => 'conference']);
+        $eventYear = EventYear::create(['event_id' => $event->id, 'year' => 2026, 'status' => 'planned']);
+
+        $this->actingAs($user)
+            ->withHeader('HX-Request', 'true')
+            ->patch(route('events.update', $eventYear), [
+                'field' => 'status',
+                'status' => 'open',
+            ])
+            ->assertOk()
+            ->assertSee('id="event-field-status"', false)
+            ->assertSee('Open')
+            ->assertSee('Click to edit');
+
+        $this->assertSame('open', $eventYear->refresh()->status);
+    }
+
+    public function test_htmx_event_field_validation_stays_inline(): void
+    {
+        $user = User::factory()->create();
+        $event = Event::create(['name' => 'Youth Conference', 'type' => 'conference']);
+        $eventYear = EventYear::create(['event_id' => $event->id, 'year' => 2026, 'status' => 'planned']);
+
+        $this->actingAs($user)
+            ->withHeader('HX-Request', 'true')
+            ->patch(route('events.update', $eventYear), [
+                'field' => 'year',
+                'year' => 1800,
+            ])
+            ->assertUnprocessable()
+            ->assertSee('id="event-field-year"', false)
+            ->assertSee('name="year"', false)
+            ->assertSee('1900');
+
+        $this->assertSame(2026, $eventYear->refresh()->year);
+    }
+
     public function test_base_events_with_occurrences_cannot_be_deleted(): void
     {
         $admin = $this->systemAdmin();
