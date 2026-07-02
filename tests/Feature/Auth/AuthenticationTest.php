@@ -17,6 +17,22 @@ class AuthenticationTest extends TestCase
         $response->assertStatus(200);
     }
 
+    public function test_guests_are_redirected_to_login_from_protected_pages(): void
+    {
+        $response = $this->get('/dashboard');
+
+        $response->assertRedirect(route('login'));
+    }
+
+    public function test_htmx_guests_are_redirected_to_login_without_swapping_response(): void
+    {
+        $response = $this->withHeader('HX-Request', 'true')
+            ->get('/people/create/drawer');
+
+        $response->assertStatus(401);
+        $response->assertHeader('HX-Redirect', route('login'));
+    }
+
     public function test_users_can_authenticate_using_the_login_screen(): void
     {
         $user = User::factory()->create();

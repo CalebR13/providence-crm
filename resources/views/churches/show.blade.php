@@ -34,7 +34,7 @@
                 </div>
                 <div>
                     <p class="crm-muted">Phone</p>
-                    <p class="mt-2 text-lg font-semibold text-slate-950">{{ $church->phone ?: 'N/A' }}</p>
+                    <p class="mt-2 text-lg font-semibold text-slate-950">{{ $church->formatted_phone ?: 'N/A' }}</p>
                 </div>
                 <div>
                     <p class="crm-muted">Email</p>

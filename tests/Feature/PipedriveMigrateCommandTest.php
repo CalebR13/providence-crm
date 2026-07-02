@@ -43,7 +43,7 @@ class PipedriveMigrateCommandTest extends TestCase
 
         $this->fakePipedrive([
             'organizations' => [
-                ['id' => 101, 'name' => 'First Baptist Church (Chattanooga, TN)', 'Pastor' => 'Andrew Collins'],
+                ['id' => 101, 'name' => 'First Baptist Church (Chattanooga, TN)', 'Pastor' => 'Andrew Collins', 'phone' => [['value' => '(423) 555-0101']]],
                 ['id' => 102, 'name' => 'First Baptist Church (Birmingham, AL)', 'Pastor' => 'Caleb Morton'],
             ],
             'persons' => [
@@ -53,6 +53,7 @@ class PipedriveMigrateCommandTest extends TestCase
                     'last_name' => 'Prospect',
                     'org_id' => 101,
                     'email' => [['value' => 'john@example.com']],
+                    'phone' => [['value' => '+1 503 555 1212']],
                     'PBC: Lead Type' => 'A',
                     'HS Grad Year' => '2027',
                     'Spouse' => 202,
@@ -62,6 +63,7 @@ class PipedriveMigrateCommandTest extends TestCase
                     'first_name' => 'Mary',
                     'last_name' => 'Prospect',
                     'org_id' => 101,
+                    'phone' => [['value' => '+44 20 7946 0958']],
                     'PBC: Lead Type' => 'W',
                 ],
                 [
@@ -93,6 +95,7 @@ class PipedriveMigrateCommandTest extends TestCase
         $this->assertSame('First Baptist Church', $chattanooga->name);
         $this->assertSame('Chattanooga', $chattanooga->address_city);
         $this->assertSame('TN', $chattanooga->address_state);
+        $this->assertSame('4235550101', $chattanooga->phone);
         $this->assertSame('First Baptist Church (Chattanooga, TN)', $chattanooga->display_name);
 
         $this->assertSame('First Baptist Church', $birmingham->name);
@@ -105,6 +108,7 @@ class PipedriveMigrateCommandTest extends TestCase
         $peter = Person::with(['personRoles', 'ministryProfile', 'churchAffiliations'])->where('pipedrive_id', 204)->firstOrFail();
 
         $this->assertSame($chattanooga->id, $john->home_church_id);
+        $this->assertSame('5035551212', $john->phone);
         $this->assertSame($chattanooga->id, $john->recruited_church_id);
         $this->assertTrue($john->has_providence_profile);
         $this->assertSame('prospect', $john->relationship_status);
@@ -113,6 +117,7 @@ class PipedriveMigrateCommandTest extends TestCase
         $this->assertSame('201', $john->externalReferences->first()->external_id);
         $this->assertSame(['Prospect'], $john->personRoles->pluck('role')->all());
         $this->assertTrue($john->spouse->is($mary));
+        $this->assertSame('+442079460958', $mary->phone);
         $this->assertDatabaseHas('person_relationships', [
             'person_id' => min($john->id, $mary->id),
             'related_person_id' => max($john->id, $mary->id),

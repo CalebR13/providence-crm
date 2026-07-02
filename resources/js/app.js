@@ -107,6 +107,22 @@ document.body.addEventListener('htmx:configRequest', (event) => {
 });
 
 document.body.addEventListener('click', (event) => {
+    const option = event.target.closest('[data-search-select-option]');
+
+    if (option) {
+        const root = option.closest('[x-data]');
+        const field = root?.querySelector('input[type="hidden"]');
+        const input = root?.querySelector('[data-search-select-input]');
+
+        if (field && input) {
+            field.value = option.dataset.value ?? '';
+            input.value = option.dataset.label ?? '';
+            root?.dispatchEvent(new CustomEvent('search-select-selected', { bubbles: true }));
+        }
+
+        return;
+    }
+
     const link = event.target.closest('a[data-record-drawer-link]');
 
     if (!link) {
@@ -118,6 +134,7 @@ document.body.addEventListener('click', (event) => {
     }
 
     event.preventDefault();
+    link.dispatchEvent(new CustomEvent('close', { bubbles: true }));
     event.stopPropagation();
     window.crmDrawers?.openRecordDrawer(link.getAttribute('hx-get'), link.dataset.drawerKey, link.href);
 }, true);
@@ -364,6 +381,37 @@ Alpine.data('mobileGlobalSearch', (suggestionsUrl, resultsUrl) => ({
     },
 }));
 
+Alpine.data('phoneInput', (initialValue = '', initialInternational = false) => ({
+    phone: initialValue ?? '',
+    international: Boolean(initialInternational),
+
+    init() {
+        this.formatInput();
+    },
+
+    toggleMode() {
+        this.international = !this.international;
+        this.formatInput();
+    },
+
+    formatInput() {
+        if (this.international) {
+            this.phone = this.phone.replace(/[^\d+()\s.-]/g, '').replace(/(?!^)\+/g, '');
+            return;
+        }
+
+        const digits = this.phone.replace(/\D/g, '').slice(0, 10);
+
+        if (digits.length <= 3) {
+            this.phone = digits;
+        } else if (digits.length <= 6) {
+            this.phone = `${digits.slice(0, 3)}-${digits.slice(3)}`;
+        } else {
+            this.phone = `${digits.slice(0, 3)}-${digits.slice(3, 6)}-${digits.slice(6)}`;
+        }
+    },
+}));
+
 Alpine.data('personProfiles', (initialProfileEnabled = true, initialProfileStatus = '') => ({
     profileStatus: initialProfileStatus ?? '',
 
@@ -373,70 +421,6 @@ Alpine.data('personProfiles', (initialProfileEnabled = true, initialProfileStatu
 
     isAttendeeStatus() {
         return ['current_student', 'alumni', 'former_student'].includes(this.profileStatus);
-    },
-}));
-
-Alpine.data('churchFilterSelect', ({ name, searchUrl, selectedId = '', selectedLabel = '', emptyLabel = 'All churches' }) => ({
-    name,
-    searchUrl,
-    emptyLabel,
-    selectedId: selectedId ? String(selectedId) : '',
-    selectedLabel: selectedLabel ?? '',
-    query: selectedLabel ?? '',
-    options: [],
-    open: false,
-    loading: false,
-
-    async fetchOptions() {
-        const trimmedQuery = this.query.trim();
-
-        if (trimmedQuery.length > 0 && trimmedQuery.length < 2) {
-            this.options = [];
-            return;
-        }
-
-        const searchParams = new URLSearchParams();
-
-        if (trimmedQuery.length >= 2) {
-            searchParams.set('q', trimmedQuery);
-        }
-
-        this.loading = true;
-
-        try {
-            const response = await fetch(`${this.searchUrl}?${searchParams.toString()}`, {
-                headers: {
-                    'Accept': 'application/json',
-                    'X-Requested-With': 'XMLHttpRequest',
-                },
-            });
-
-            if (!response.ok) {
-                throw new Error('Church search failed');
-            }
-
-            const payload = await response.json();
-            this.options = payload.results ?? [];
-        } catch {
-            this.options = [];
-        } finally {
-            this.loading = false;
-        }
-    },
-
-    selectChurch(church) {
-        this.selectedId = church.id;
-        this.selectedLabel = church.name;
-        this.query = church.name;
-        this.open = false;
-    },
-
-    clearSelection() {
-        this.selectedId = '';
-        this.selectedLabel = '';
-        this.query = '';
-        this.options = [];
-        this.open = false;
     },
 }));
 

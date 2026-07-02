@@ -2,8 +2,9 @@
 
 namespace App\Models;
 
-use Illuminate\Database\Eloquent\Casts\Attribute;
+use App\Support\PhoneNumber;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -187,6 +188,16 @@ class Person extends Model
             'unsubscribe' => 'array',
             'majors_of_interest' => 'array',
         ];
+    }
+
+    public function setPhoneAttribute(?string $value): void
+    {
+        $this->attributes['phone'] = PhoneNumber::normalize($value, PhoneNumber::isInternational($value));
+    }
+
+    public function getFormattedPhoneAttribute(): ?string
+    {
+        return PhoneNumber::format($this->phone);
     }
 
     public function recruitedChurch(): BelongsTo

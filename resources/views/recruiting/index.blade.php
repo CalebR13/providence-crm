@@ -186,7 +186,7 @@
                         </thead>
                         <tbody id="recruiting-rows">
                             @forelse ($people as $person)
-                                <tr class="hover:bg-sky-50/40" data-row-id="{{ $person->id }}" data-email="{{ $person->email }}" data-name="{{ $person->full_name }}" data-primary="{{ $person->effectiveInterestLevel() ?: 'N/A' }}" data-secondary="{{ $person->recruitedChurch?->display_name ?: $person->recruitingProfile?->recruitedChurch?->display_name }}" data-phone="{{ $person->phone }}" data-url="{{ route('people.show', $person) }}">
+                                <tr class="hover:bg-sky-50/40" data-row-id="{{ $person->id }}" data-email="{{ $person->email }}" data-name="{{ $person->full_name }}" data-primary="{{ $person->effectiveInterestLevel() ?: 'N/A' }}" data-secondary="{{ $person->recruitedChurch?->display_name ?: $person->recruitingProfile?->recruitedChurch?->display_name }}" data-phone="{{ $person->formatted_phone }}" data-url="{{ route('people.show', $person) }}">
                                     <td><input type="checkbox" value="{{ $person->id }}" x-model="selectedRows" class="row-checkbox rounded border-slate-300 text-sky-600 focus:ring-sky-500"></td>
                                     @foreach ($selectedColumns as $key)
                                         @switch($key)
@@ -218,7 +218,7 @@
                                                 <td>{{ $person->email ?: 'No email' }}</td>
                                                 @break
                                             @case('phone')
-                                                <td>{{ $person->phone ?: 'No phone' }}</td>
+                                                <td>{{ $person->formatted_phone ?: 'No phone' }}</td>
                                                 @break
                                             @case('last_activity_date')
                                                 <td>{{ $person->last_activity_date?->format('M j, Y') ?: 'N/A' }}</td>

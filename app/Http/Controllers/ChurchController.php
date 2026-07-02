@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Church;
+use App\Support\PhoneNumber;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -121,7 +122,7 @@ class ChurchController extends Controller
     protected function createData(): array
     {
         return [
-            'church' => new Church(),
+            'church' => new Church,
         ];
     }
 
@@ -154,7 +155,9 @@ class ChurchController extends Controller
     public function show(Church $church): View
     {
         return view('churches.show', [
-            'church' => $this->loadChurchForDrawer($church),
+            'church' => $church->load([
+                'homePeople' => fn ($query) => $query->with('personRoles')->orderBy('last_name')->orderBy('first_name'),
+            ]),
         ]);
     }
 
@@ -223,7 +226,23 @@ class ChurchController extends Controller
             'address_city' => ['nullable', 'string', 'max:255'],
             'address_state' => ['nullable', 'string', 'size:2'],
             'address_zip' => ['nullable', 'string', 'max:20'],
-            'phone' => ['nullable', 'string', 'max:50'],
+            'phone' => [
+                'nullable',
+                'string',
+                'max:50',
+                function (string $attribute, mixed $value, \Closure $fail) use ($request) {
+                    $isInternational = $request->boolean('phone_international');
+
+                    if ($isInternational && ! PhoneNumber::isValidInternationalNumber($value)) {
+                        $fail('The phone number must include a valid country code and no more than 15 digits.');
+                    }
+
+                    if (! $isInternational && ! PhoneNumber::isValidUsNumber($value)) {
+                        $fail('The phone number must be a 10-digit US number.');
+                    }
+                },
+            ],
+            'phone_international' => ['nullable', 'boolean'],
             'email' => ['nullable', 'email', 'max:255'],
             'website' => ['nullable', 'url', 'max:255'],
             'has_christian_school' => ['nullable', 'boolean'],
@@ -231,15 +250,34 @@ class ChurchController extends Controller
 
         $validated['has_christian_school'] = (bool) ($validated['has_christian_school'] ?? false);
 
+        if (array_key_exists('phone', $validated)) {
+            $validated['phone'] = PhoneNumber::normalize($validated['phone'], (bool) ($validated['phone_international'] ?? false));
+        }
+
+        unset($validated['phone_international']);
+
         return $validated;
     }
 
     protected function loadChurchForDrawer(Church $church): Church
     {
-        return $church->load([
-            'homePeople' => fn ($query) => $query->with('personRoles')->orderBy('last_name')->orderBy('first_name'),
-            'recruitedPeople' => fn ($query) => $query->with('personRoles')->orderBy('last_name')->orderBy('first_name'),
-        ]);
+        $church->loadCount(['homePeople', 'recruitedPeople']);
+
+        $church->setRelation('homePeople', $church->homePeople()
+            ->with('personRoles')
+            ->orderBy('last_name')
+            ->orderBy('first_name')
+            ->limit(12)
+            ->get());
+
+        $church->setRelation('recruitedPeople', $church->recruitedPeople()
+            ->with(['personRoles', 'recruitingProfile'])
+            ->orderBy('last_name')
+            ->orderBy('first_name')
+            ->limit(12)
+            ->get());
+
+        return $church;
     }
 
     protected function isHtmx(Request $request): bool
@@ -252,8 +290,9 @@ class ChurchController extends Controller
         return $query
             ->when($filters['search'] !== '', function (Builder $query) use ($filters) {
                 $term = '%'.$filters['search'].'%';
+                $phoneTerm = PhoneNumber::normalizeUs($filters['search']);
 
-                $query->where(function (Builder $searchQuery) use ($term) {
+                $query->where(function (Builder $searchQuery) use ($term, $phoneTerm) {
                     $searchQuery
                         ->where('name', 'like', $term)
                         ->orWhere('pastor', 'like', $term)
@@ -261,6 +300,10 @@ class ChurchController extends Controller
                         ->orWhere('address_state', 'like', $term)
                         ->orWhere('email', 'like', $term)
                         ->orWhere('phone', 'like', $term);
+
+                    if ($phoneTerm) {
+                        $searchQuery->orWhere('phone', 'like', '%'.$phoneTerm.'%');
+                    }
                 });
             })
             ->when($filters['state'] !== '', fn (Builder $query) => $query->where('address_state', $filters['state']))

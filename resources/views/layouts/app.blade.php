@@ -60,129 +60,131 @@
                     <div class="w-44"></div>
 
                     <div class="min-w-0 flex-1">
-                        <div
-                            x-data="globalSearch('{{ route('search.suggestions') }}', '{{ route('search.index') }}')"
-                            @click.outside="close()"
-                            class="relative mx-auto max-w-3xl"
-                        >
-                            <form @submit.prevent="submit()" class="relative">
-                                <span class="pointer-events-none absolute inset-y-0 left-5 flex items-center text-slate-400">
-                                    <svg class="h-5 w-5" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="m21 21-4.35-4.35m1.85-5.15a7 7 0 1 1-14 0 7 7 0 0 1 14 0Z" />
-                                    </svg>
-                                </span>
-                                <input
-                                    x-ref="searchInput"
-                                    x-model="query"
-                                    @focus="if (query.trim().length >= 2) resultsOpen = true"
-                                    @keydown.arrow-down.prevent="moveNext()"
-                                    @keydown.arrow-up.prevent="movePrevious()"
-                                    @keydown.enter.prevent="submit()"
-                                    @keydown.escape.prevent="close()"
-                                    type="text"
-                                    placeholder="Search people and churches"
-                                    class="h-11 w-full rounded-xl border border-cyan-300/45 bg-slate-950/70 pl-12 pr-24 text-sm text-slate-100 shadow-lg shadow-slate-950/15 placeholder:text-slate-400 focus:border-cyan-300 focus:outline-none focus:ring-2 focus:ring-cyan-400/30"
-                                >
-                                <span
-                                    x-show="!query"
-                                    class="pointer-events-none absolute inset-y-0 right-4 flex items-center gap-1 text-[11px] font-semibold text-slate-400"
-                                >
-                                    <kbd class="rounded-md border border-white/10 bg-white/5 px-1.5 py-0.5 font-sans leading-none text-slate-300 shadow-sm">Ctrl</kbd>
-                                    <kbd class="rounded-md border border-white/10 bg-white/5 px-1.5 py-0.5 font-sans leading-none text-slate-300 shadow-sm">K</kbd>
-                                </span>
-                                <button
-                                    x-show="query"
-                                    x-transition.opacity
-                                    type="button"
-                                    @click="query = ''; results = []; activeIndex = -1; close()"
-                                    class="absolute inset-y-0 right-5 flex items-center text-slate-400 hover:text-white"
-                                >
-                                    <svg class="h-5 w-5" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M6 18 18 6M6 6l12 12" />
-                                    </svg>
-                                </button>
-                            </form>
-
+                        <div class="mx-auto flex max-w-3xl items-center gap-2">
                             <div
-                                x-show="resultsOpen"
-                                x-transition.opacity
-                                class="absolute left-0 right-0 top-full mt-2 overflow-hidden rounded-2xl border border-white/10 bg-slate-900/95 shadow-2xl shadow-slate-950/40 backdrop-blur"
-                                style="display: none;"
+                                x-data="globalSearch('{{ route('search.suggestions') }}', '{{ route('search.index') }}')"
+                                @click.outside="close()"
+                                class="relative min-w-0 flex-1"
                             >
-                                <div class="border-b border-white/10 px-4 py-2 text-xs font-semibold uppercase tracking-[0.14em] text-slate-300">
-                                    All search results
-                                </div>
+                                <form @submit.prevent="submit()" class="relative">
+                                    <span class="pointer-events-none absolute inset-y-0 left-5 flex items-center text-slate-400">
+                                        <svg class="h-5 w-5" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="m21 21-4.35-4.35m1.85-5.15a7 7 0 1 1-14 0 7 7 0 0 1 14 0Z" />
+                                        </svg>
+                                    </span>
+                                    <input
+                                        x-ref="searchInput"
+                                        x-model="query"
+                                        @focus="if (query.trim().length >= 2) resultsOpen = true"
+                                        @keydown.arrow-down.prevent="moveNext()"
+                                        @keydown.arrow-up.prevent="movePrevious()"
+                                        @keydown.enter.prevent="submit()"
+                                        @keydown.escape.prevent="close()"
+                                        type="text"
+                                        placeholder="Search people and churches"
+                                        class="h-11 w-full rounded-xl border border-cyan-300/45 bg-slate-950/70 pl-12 pr-24 text-sm text-slate-100 shadow-lg shadow-slate-950/15 placeholder:text-slate-400 focus:border-cyan-300 focus:outline-none focus:ring-2 focus:ring-cyan-400/30"
+                                    >
+                                    <span
+                                        x-show="!query"
+                                        class="pointer-events-none absolute inset-y-0 right-4 flex items-center gap-1 text-[11px] font-semibold text-slate-400"
+                                    >
+                                        <kbd class="rounded-md border border-white/10 bg-white/5 px-1.5 py-0.5 font-sans leading-none text-slate-300 shadow-sm">Ctrl</kbd>
+                                        <kbd class="rounded-md border border-white/10 bg-white/5 px-1.5 py-0.5 font-sans leading-none text-slate-300 shadow-sm">K</kbd>
+                                    </span>
+                                    <button
+                                        x-show="query"
+                                        x-transition.opacity
+                                        type="button"
+                                        @click="query = ''; results = []; activeIndex = -1; close()"
+                                        class="absolute inset-y-0 right-5 flex items-center text-slate-400 hover:text-white"
+                                    >
+                                        <svg class="h-5 w-5" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M6 18 18 6M6 6l12 12" />
+                                        </svg>
+                                    </button>
+                                </form>
 
-                                <template x-if="loading">
-                                    <div class="px-4 py-3 text-sm text-slate-400">Searching...</div>
-                                </template>
+                                <div
+                                    x-show="resultsOpen"
+                                    x-transition.opacity
+                                    class="absolute left-0 right-0 top-full mt-2 overflow-hidden rounded-2xl border border-white/10 bg-slate-900/95 shadow-2xl shadow-slate-950/40 backdrop-blur"
+                                    style="display: none;"
+                                >
+                                    <div class="border-b border-white/10 px-4 py-2 text-xs font-semibold uppercase tracking-[0.14em] text-slate-300">
+                                        All search results
+                                    </div>
 
-                                <template x-if="!loading && results.length === 0">
-                                    <div class="px-4 py-3 text-sm text-slate-400">No results found.</div>
-                                </template>
-
-                                <div x-show="!loading && results.length > 0" class="max-h-[24rem] overflow-y-auto">
-                                    <template x-for="(result, index) in results" :key="`${result.type}-${result.id}`">
-                                        <a
-                                            :href="result.url"
-                                            class="flex items-start gap-3 border-b border-white/5 px-4 py-2.5 transition last:border-b-0"
-                                            :class="activeIndex === index ? 'bg-white/10' : 'hover:bg-white/5'"
-                                            @mouseenter="activeIndex = index"
-                                        >
-                                            <div class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-cyan-400/15 text-[10px] font-bold text-cyan-100" x-text="result.icon"></div>
-                                            <div class="min-w-0 flex-1">
-                                                <div class="flex items-center gap-2">
-                                                    <p class="truncate text-sm font-semibold text-white" x-html="result.title_html"></p>
-                                                    <span class="rounded-full bg-white/10 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-slate-300" x-text="result.badge"></span>
-                                                </div>
-                                                <p class="mt-0.5 truncate text-xs text-slate-400" x-html="result.subtitle_html"></p>
-                                                <p class="mt-0.5 text-[10px] font-medium uppercase tracking-[0.14em] text-cyan-300" x-text="result.match_context"></p>
-                                            </div>
-                                        </a>
+                                    <template x-if="loading">
+                                        <div class="px-4 py-3 text-sm text-slate-400">Searching...</div>
                                     </template>
-                                </div>
 
-                                <div class="border-t border-white/10 px-4 py-2 text-right">
-                                    <button @click="showAllResults()" type="button" class="text-sm font-semibold text-sky-300 hover:text-white">See all results</button>
+                                    <template x-if="!loading && results.length === 0">
+                                        <div class="px-4 py-3 text-sm text-slate-400">No results found.</div>
+                                    </template>
+
+                                    <div x-show="!loading && results.length > 0" class="max-h-[24rem] overflow-y-auto">
+                                        <template x-for="(result, index) in results" :key="`${result.type}-${result.id}`">
+                                            <a
+                                                :href="result.url"
+                                                class="flex items-start gap-3 border-b border-white/5 px-4 py-2.5 transition last:border-b-0"
+                                                :class="activeIndex === index ? 'bg-white/10' : 'hover:bg-white/5'"
+                                                @mouseenter="activeIndex = index"
+                                            >
+                                                <div class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-cyan-400/15 text-[10px] font-bold text-cyan-100" x-text="result.icon"></div>
+                                                <div class="min-w-0 flex-1">
+                                                    <div class="flex items-center gap-2">
+                                                        <p class="truncate text-sm font-semibold text-white" x-html="result.title_html"></p>
+                                                        <span class="rounded-full bg-white/10 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-slate-300" x-text="result.badge"></span>
+                                                    </div>
+                                                    <p class="mt-0.5 truncate text-xs text-slate-400" x-html="result.subtitle_html"></p>
+                                                    <p class="mt-0.5 text-[10px] font-medium uppercase tracking-[0.14em] text-cyan-300" x-text="result.match_context"></p>
+                                                </div>
+                                            </a>
+                                        </template>
+                                    </div>
+
+                                    <div class="border-t border-white/10 px-4 py-2 text-right">
+                                        <button @click="showAllResults()" type="button" class="text-sm font-semibold text-sky-300 hover:text-white">See all results</button>
+                                    </div>
                                 </div>
                             </div>
+
+                            <x-dropdown align="right" width="w-56" contentClasses="overflow-hidden rounded-2xl border border-white/10 bg-slate-900/95 p-1 shadow-2xl shadow-slate-950/35 backdrop-blur-xl">
+                                <x-slot name="trigger">
+                                    <button type="button" :aria-label="open ? 'Close quick add' : 'Quick add'" :title="open ? 'Close quick add' : 'Quick add'" class="group relative inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-violet-300/35 bg-slate-950/70 text-violet-100 shadow-lg shadow-slate-950/20 ring-1 ring-white/10 transition hover:border-violet-300/70 hover:bg-violet-500/20 hover:text-white hover:shadow-violet-500/25 focus:outline-none focus:ring-2 focus:ring-violet-400/50">
+                                        <span class="absolute inset-1 rounded-full bg-violet-400/15 opacity-0 blur-sm transition group-hover:opacity-100"></span>
+                                        <x-lucide-plus x-show="!open" x-transition:enter="transition duration-150 ease-out" x-transition:enter-start="scale-75 rotate-90 opacity-0" x-transition:enter-end="scale-100 rotate-0 opacity-100" x-transition:leave="transition duration-100 ease-in" x-transition:leave-start="scale-100 rotate-0 opacity-100" x-transition:leave-end="scale-75 -rotate-90 opacity-0" class="relative h-5 w-5" />
+                                        <x-lucide-x x-cloak x-show="open" x-transition:enter="transition duration-150 ease-out" x-transition:enter-start="scale-75 -rotate-90 opacity-0" x-transition:enter-end="scale-100 rotate-0 opacity-100" x-transition:leave="transition duration-100 ease-in" x-transition:leave-start="scale-100 rotate-0 opacity-100" x-transition:leave-end="scale-75 rotate-90 opacity-0" class="absolute h-5 w-5" />
+                                    </button>
+                                </x-slot>
+
+                                <x-slot name="content">
+                                    <div class="p-1" @click.capture="open = false">
+                                        <a href="{{ route('people.create') }}" hx-get="{{ route('people.drawer.create') }}" hx-target="#record-drawer" hx-swap="innerHTML" data-record-drawer-link data-drawer-key="people.create" class="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-slate-200 transition hover:bg-white/10 hover:text-white focus:bg-white/10 focus:outline-none">
+                                            <span class="flex h-8 w-8 items-center justify-center rounded-lg bg-cyan-400/15 text-cyan-100">
+                                                <x-lucide-user-plus class="h-4 w-4" />
+                                            </span>
+                                            <span>Person</span>
+                                        </a>
+                                        <a href="{{ route('churches.create') }}" hx-get="{{ route('churches.drawer.create') }}" hx-target="#record-drawer" hx-swap="innerHTML" data-record-drawer-link data-drawer-key="churches.create" class="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-slate-200 transition hover:bg-white/10 hover:text-white focus:bg-white/10 focus:outline-none">
+                                            <span class="flex h-8 w-8 items-center justify-center rounded-lg bg-cyan-400/15 text-cyan-100">
+                                                <x-lucide-church class="h-4 w-4" />
+                                            </span>
+                                            <span>Church</span>
+                                        </a>
+                                        <a href="{{ route('recruiting-activities.create') }}" hx-get="{{ route('recruiting-activities.drawer.create') }}" hx-target="#record-drawer" hx-swap="innerHTML" data-record-drawer-link data-drawer-key="recruiting-activities.create" class="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-slate-200 transition hover:bg-white/10 hover:text-white focus:bg-white/10 focus:outline-none">
+                                            <span class="flex h-8 w-8 items-center justify-center rounded-lg bg-cyan-400/15 text-cyan-100">
+                                                <x-lucide-calendar-plus class="h-4 w-4" />
+                                            </span>
+                                            <span>Activity</span>
+                                        </a>
+                                    </div>
+                                </x-slot>
+                            </x-dropdown>
                         </div>
                     </div>
 
                     <div class="flex w-72 items-center justify-end gap-2">
-                        <x-dropdown align="right" width="w-56" contentClasses="overflow-hidden rounded-2xl border border-white/10 bg-slate-900/95 p-1 shadow-2xl shadow-slate-950/35 backdrop-blur-xl">
-                            <x-slot name="trigger">
-                                <button type="button" class="inline-flex h-9 items-center gap-1.5 rounded-xl bg-gradient-to-br from-cyan-300 via-sky-400 to-indigo-500 px-2.5 text-sm font-semibold text-slate-950 shadow-lg shadow-cyan-950/20 ring-1 ring-white/20 transition hover:brightness-105 focus:outline-none focus:ring-2 focus:ring-cyan-400/40">
-                                    <x-lucide-plus class="h-4 w-4" />
-                                    <span>New</span>
-                                    <x-lucide-chevron-down class="h-3.5 w-3.5 text-slate-800/70" />
-                                </button>
-                            </x-slot>
-
-                            <x-slot name="content">
-                                <div class="p-1">
-                                    <a href="{{ route('people.create') }}" hx-get="{{ route('people.drawer.create') }}" hx-target="#record-drawer" hx-swap="innerHTML" data-record-drawer-link data-drawer-key="people.create" class="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-slate-200 transition hover:bg-white/10 hover:text-white focus:bg-white/10 focus:outline-none">
-                                        <span class="flex h-8 w-8 items-center justify-center rounded-lg bg-cyan-400/15 text-cyan-100">
-                                            <x-lucide-user-plus class="h-4 w-4" />
-                                        </span>
-                                        <span>Person</span>
-                                    </a>
-                                    <a href="{{ route('churches.create') }}" hx-get="{{ route('churches.drawer.create') }}" hx-target="#record-drawer" hx-swap="innerHTML" data-record-drawer-link data-drawer-key="churches.create" class="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-slate-200 transition hover:bg-white/10 hover:text-white focus:bg-white/10 focus:outline-none">
-                                        <span class="flex h-8 w-8 items-center justify-center rounded-lg bg-cyan-400/15 text-cyan-100">
-                                            <x-lucide-church class="h-4 w-4" />
-                                        </span>
-                                        <span>Church</span>
-                                    </a>
-                                    <a href="{{ route('recruiting-activities.create') }}" hx-get="{{ route('recruiting-activities.drawer.create') }}" hx-target="#record-drawer" hx-swap="innerHTML" data-record-drawer-link data-drawer-key="recruiting-activities.create" class="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-slate-200 transition hover:bg-white/10 hover:text-white focus:bg-white/10 focus:outline-none">
-                                        <span class="flex h-8 w-8 items-center justify-center rounded-lg bg-cyan-400/15 text-cyan-100">
-                                            <x-lucide-calendar-plus class="h-4 w-4" />
-                                        </span>
-                                        <span>Activity</span>
-                                    </a>
-                                </div>
-                            </x-slot>
-                        </x-dropdown>
-
                         <x-dropdown align="right" width="w-72" contentClasses="overflow-hidden rounded-2xl border border-white/10 bg-slate-900/95 p-1 shadow-2xl shadow-slate-950/35 backdrop-blur-xl">
                             <x-slot name="trigger">
                                 <button type="button" class="group inline-flex max-w-full items-center gap-2 rounded-xl border border-white/10 bg-white/5 px-2.5 py-1.5 text-left text-sm font-medium text-slate-200 shadow-sm transition hover:border-cyan-300/30 hover:bg-white/10 hover:text-white focus:outline-none focus:ring-2 focus:ring-cyan-400/40">

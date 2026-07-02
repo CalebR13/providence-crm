@@ -64,7 +64,7 @@
                             @if ($person->phone)
                                 <div>
                                     <p class="crm-muted">Phone</p>
-                                    <p class="mt-2 text-slate-700">{{ $person->phone }}</p>
+                                    <p class="mt-2 text-slate-700">{{ $person->formatted_phone }}</p>
                                 </div>
                             @endif
                             @if ($person->homeChurch)

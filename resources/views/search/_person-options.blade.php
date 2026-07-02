@@ -1,0 +1,20 @@
+<button type="button" class="block w-full border-b border-slate-100 px-4 py-3 text-left hover:bg-slate-50" data-search-select-option data-value="" data-label="">
+    <p class="text-sm font-medium text-slate-700">{{ $emptyLabel }}</p>
+    <p class="mt-1 text-xs text-slate-500">Use this when no person record should be linked.</p>
+</button>
+
+@forelse ($people as $person)
+    @php
+        $church = $person->homeChurch ?? $person->recruitedChurch;
+        $location = $church ? collect([$church->address_city, $church->address_state])->filter()->join(', ') : '';
+        $subtitle = collect([$church?->display_name, $church?->pastor ? 'Pastor '.$church->pastor : null, $location])->filter()->join(' · ');
+    @endphp
+    <button type="button" class="block w-full px-4 py-3 text-left hover:bg-sky-50 {{ (string) $person->id === (string) $selected ? 'bg-sky-50 text-sky-700' : '' }}" data-search-select-option data-value="{{ $person->id }}" data-label="{{ $person->full_name }}">
+        <p class="text-sm font-medium {{ (string) $person->id === (string) $selected ? 'text-sky-700' : 'text-slate-700' }}">{{ $person->full_name }}</p>
+        @if ($subtitle !== '')
+            <p class="mt-1 text-xs {{ (string) $person->id === (string) $selected ? 'text-sky-600' : 'text-slate-500' }}">{{ $subtitle }}</p>
+        @endif
+    </button>
+@empty
+    <p class="px-4 py-3 text-sm text-slate-500">No people match this search.</p>
+@endforelse

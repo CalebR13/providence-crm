@@ -2,10 +2,11 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\Church;
 use App\Models\ActivityTarget;
+use App\Models\Church;
 use App\Models\EventAttendance;
 use App\Models\Person;
+use App\Support\PhoneNumber;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -74,7 +75,6 @@ class PersonController extends Controller
             'currentView' => $currentView,
             'systemViews' => $this->peopleSystemViews(),
             'selectedChurches' => $selectedChurches,
-            'churchSearchUrl' => route('search.churches'),
             'relationshipStatuses' => collect(Person::RELATIONSHIP_STATUSES)
                 ->reject(fn (string $status) => $status === 'never_attended')
                 ->values()
@@ -196,12 +196,7 @@ class PersonController extends Controller
     protected function createData(): array
     {
         return [
-            'person' => new Person(),
-            'churches' => Church::orderBy('name')->get(),
-            'peopleOptions' => Person::with(['homeChurch:id,name,pastor,address_city,address_state', 'recruitedChurch:id,name,pastor,address_city,address_state'])
-                ->orderBy('first_name')
-                ->orderBy('last_name')
-                ->get(['id', 'first_name', 'last_name', 'home_church_id', 'recruited_church_id']),
+            'person' => new Person,
             'genders' => Person::GENDERS,
             'relationshipStatuses' => Person::RELATIONSHIP_STATUSES,
             'completionStatuses' => Person::COMPLETION_STATUSES,
@@ -267,13 +262,6 @@ class PersonController extends Controller
     {
         return view('people.edit', [
             'person' => $person->load(['personRoles', 'recruitingProfile', 'academicProfile', 'ministryProfile', 'churchAffiliations']),
-            'churches' => Church::orderBy('name')->get(),
-            'peopleOptions' => Person::query()
-                ->with(['homeChurch:id,name,pastor,address_city,address_state', 'recruitedChurch:id,name,pastor,address_city,address_state'])
-                ->whereKeyNot($person->id)
-                ->orderBy('first_name')
-                ->orderBy('last_name')
-                ->get(['id', 'first_name', 'last_name', 'home_church_id', 'recruited_church_id']),
             'genders' => Person::GENDERS,
             'relationshipStatuses' => Person::RELATIONSHIP_STATUSES,
             'completionStatuses' => Person::COMPLETION_STATUSES,
@@ -327,7 +315,23 @@ class PersonController extends Controller
             'first_name' => ['required', 'string', 'max:255'],
             'last_name' => ['required', 'string', 'max:255'],
             'email' => ['nullable', 'email', 'max:255'],
-            'phone' => ['nullable', 'string', 'max:50'],
+            'phone' => [
+                'nullable',
+                'string',
+                'max:50',
+                function (string $attribute, mixed $value, \Closure $fail) use ($request) {
+                    $isInternational = $request->boolean('phone_international');
+
+                    if ($isInternational && ! PhoneNumber::isValidInternationalNumber($value)) {
+                        $fail('The phone number must include a valid country code and no more than 15 digits.');
+                    }
+
+                    if (! $isInternational && ! PhoneNumber::isValidUsNumber($value)) {
+                        $fail('The phone number must be a 10-digit US number.');
+                    }
+                },
+            ],
+            'phone_international' => ['nullable', 'boolean'],
             'recruited_church_id' => ['nullable', 'exists:churches,id'],
             'home_church_id' => ['nullable', 'exists:churches,id'],
             'gender' => ['nullable', Rule::in(Person::GENDERS)],
@@ -363,6 +367,12 @@ class PersonController extends Controller
                 $validated[$booleanField] = (bool) $validated[$booleanField];
             }
         }
+
+        if (array_key_exists('phone', $validated)) {
+            $validated['phone'] = PhoneNumber::normalize($validated['phone'], (bool) ($validated['phone_international'] ?? false));
+        }
+
+        unset($validated['phone_international']);
 
         $validated['relationship_status'] = $this->resolveRelationshipStatus($validated['relationship_status'] ?? null, $person?->relationship_status);
         $validated['has_providence_profile'] = $validated['relationship_status'] !== 'never_attended';
@@ -457,13 +467,6 @@ class PersonController extends Controller
     {
         return [
             'person' => $person->load(['personRoles', 'recruitingProfile', 'academicProfile', 'ministryProfile', 'churchAffiliations']),
-            'churches' => Church::orderBy('name')->get(),
-            'peopleOptions' => Person::query()
-                ->with(['homeChurch:id,name,pastor,address_city,address_state', 'recruitedChurch:id,name,pastor,address_city,address_state'])
-                ->whereKeyNot($person->id)
-                ->orderBy('first_name')
-                ->orderBy('last_name')
-                ->get(['id', 'first_name', 'last_name', 'home_church_id', 'recruited_church_id']),
             'genders' => Person::GENDERS,
             'relationshipStatuses' => Person::RELATIONSHIP_STATUSES,
             'completionStatuses' => Person::COMPLETION_STATUSES,
@@ -482,14 +485,19 @@ class PersonController extends Controller
         return $query
             ->when($filters['search'] !== '', function (Builder $query) use ($filters) {
                 $term = '%'.$filters['search'].'%';
+                $phoneTerm = PhoneNumber::normalizeUs($filters['search']);
 
-                $query->where(function (Builder $searchQuery) use ($term) {
+                $query->where(function (Builder $searchQuery) use ($term, $phoneTerm) {
                     $searchQuery
                         ->where('first_name', 'like', $term)
                         ->orWhere('last_name', 'like', $term)
                         ->orWhereRaw("CONCAT(first_name, ' ', last_name) LIKE ?", [$term])
                         ->orWhere('email', 'like', $term)
                         ->orWhere('phone', 'like', $term);
+
+                    if ($phoneTerm) {
+                        $searchQuery->orWhere('phone', 'like', '%'.$phoneTerm.'%');
+                    }
                 });
             })
             ->when($filters['relationship_status'] !== '', fn (Builder $query) => $this->applyProfileStatusFilter($query, $filters['relationship_status']))

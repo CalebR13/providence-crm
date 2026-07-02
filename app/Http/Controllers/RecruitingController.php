@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Church;
 use App\Models\Person;
+use App\Support\PhoneNumber;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -91,7 +92,6 @@ class RecruitingController extends Controller
     protected function filterOptions(): array
     {
         return [
-            'churchSearchUrl' => route('search.churches'),
             'hsGradYears' => Person::query()
                 ->join('recruiting_profiles', 'recruiting_profiles.person_id', '=', 'people.id')
                 ->whereNotNull('recruiting_profiles.hs_grad_year')
@@ -178,13 +178,19 @@ class RecruitingController extends Controller
     {
         return $query
             ->when($filters['search'] !== '', function (Builder $query) use ($filters) {
-                $query->where(function (Builder $searchQuery) use ($filters) {
-                    $term = '%'.$filters['search'].'%';
+                $term = '%'.$filters['search'].'%';
+                $phoneTerm = PhoneNumber::normalizeUs($filters['search']);
+
+                $query->where(function (Builder $searchQuery) use ($term, $phoneTerm) {
                     $searchQuery
                         ->where('first_name', 'like', $term)
                         ->orWhere('last_name', 'like', $term)
                         ->orWhere('email', 'like', $term)
                         ->orWhere('phone', 'like', $term);
+
+                    if ($phoneTerm) {
+                        $searchQuery->orWhere('phone', 'like', '%'.$phoneTerm.'%');
+                    }
                 });
             })
             ->when($filters['interest_level'] !== '', fn (Builder $query) => $query->whereHas('recruitingProfile', fn (Builder $profileQuery) => $profileQuery->where('engagement_stage', Person::stageFromInterestLevel($filters['interest_level']))))

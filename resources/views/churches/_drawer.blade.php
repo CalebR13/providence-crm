@@ -40,7 +40,7 @@
                 </div>
                 <div>
                     <p class="crm-muted">Phone</p>
-                    <p class="mt-1 font-semibold text-slate-950">{{ $church->phone ?: 'No phone' }}</p>
+                    <p class="mt-1 font-semibold text-slate-950">{{ $church->formatted_phone ?: 'No phone' }}</p>
                 </div>
                 <div class="sm:col-span-2">
                     <p class="crm-muted">Website</p>
@@ -65,7 +65,7 @@
                     <p class="text-xs font-semibold uppercase tracking-[0.16em] text-sky-600">Home Church People</p>
                     <p class="mt-1 text-xs text-slate-500">People whose home church is this church.</p>
                 </div>
-                <span class="crm-chip">{{ $church->homePeople->count() }}</span>
+                <span class="crm-chip">{{ $church->home_people_count }}</span>
             </div>
             <div class="mt-4 divide-y divide-slate-100">
                 @forelse ($church->homePeople->take(12) as $person)
@@ -79,8 +79,8 @@
                     <p class="text-sm text-slate-500">No people currently linked to this church.</p>
                 @endforelse
             </div>
-            @if ($church->homePeople->count() > 12)
-                <p class="mt-3 text-xs font-semibold text-slate-500">{{ $church->homePeople->count() - 12 }} more on the full record.</p>
+            @if ($church->home_people_count > 12)
+                <p class="mt-3 text-xs font-semibold text-slate-500">{{ $church->home_people_count - 12 }} more on the full record.</p>
             @endif
         </section>
 
@@ -90,7 +90,7 @@
                     <p class="text-xs font-semibold uppercase tracking-[0.16em] text-sky-600">Recruited People</p>
                     <p class="mt-1 text-xs text-slate-500">Prospects or students recruited from this church.</p>
                 </div>
-                <span class="crm-chip">{{ $church->recruitedPeople->count() }}</span>
+                <span class="crm-chip">{{ $church->recruited_people_count }}</span>
             </div>
             <div class="mt-4 divide-y divide-slate-100">
                 @forelse ($church->recruitedPeople->take(12) as $person)
@@ -104,8 +104,8 @@
                     <p class="text-sm text-slate-500">No recruited people currently linked to this church.</p>
                 @endforelse
             </div>
-            @if ($church->recruitedPeople->count() > 12)
-                <p class="mt-3 text-xs font-semibold text-slate-500">{{ $church->recruitedPeople->count() - 12 }} more on the full record.</p>
+            @if ($church->recruited_people_count > 12)
+                <p class="mt-3 text-xs font-semibold text-slate-500">{{ $church->recruited_people_count - 12 }} more on the full record.</p>
             @endif
         </section>
     </div>

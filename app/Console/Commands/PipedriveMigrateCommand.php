@@ -6,6 +6,7 @@ use App\Models\Church;
 use App\Models\ExternalReference;
 use App\Models\ImportRun;
 use App\Models\Person;
+use App\Support\PhoneNumber;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
@@ -178,7 +179,7 @@ class PipedriveMigrateCommand extends Command
                     'address_state' => $addressState,
                     'address_street' => $this->stringValue($organization['address_street_number'] ?? null),
                     'address_zip' => $this->stringValue($organization['address_postal_code'] ?? null),
-                    'phone' => $this->extractContactValue($organization['phone'] ?? null),
+                    'phone' => PhoneNumber::normalizeForStorage($this->extractContactValue($organization['phone'] ?? null)),
                     'email' => $this->extractContactValue($organization['email'] ?? null),
                     'website' => $this->stringValue($this->resolveFieldValue($organization, $fieldMap, ['Website'])) ?? $this->stringValue($organization['website'] ?? null),
                     'has_christian_school' => $this->booleanValue($this->resolveFieldValue($organization, $fieldMap, ['Christian School'])),
@@ -600,6 +601,10 @@ class PipedriveMigrateCommand extends Command
 
     protected function preparePersonPayload(array $payload): array
     {
+        if (array_key_exists('phone', $payload)) {
+            $payload['phone'] = PhoneNumber::normalizeForStorage($payload['phone']);
+        }
+
         foreach (['unsubscribe'] as $jsonField) {
             if (is_array($payload[$jsonField] ?? null)) {
                 $payload[$jsonField] = json_encode($payload[$jsonField], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);

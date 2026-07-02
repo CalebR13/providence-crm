@@ -35,7 +35,7 @@
                 </div>
                 <div>
                     <p class="crm-muted">Phone</p>
-                    <p class="mt-1 font-semibold text-slate-950">{{ $person->phone ?: 'No phone' }}</p>
+                    <p class="mt-1 font-semibold text-slate-950">{{ $person->formatted_phone ?: 'No phone' }}</p>
                 </div>
                 <div>
                     <p class="crm-muted">Gender</p>

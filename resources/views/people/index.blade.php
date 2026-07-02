@@ -263,7 +263,7 @@
                         </thead>
                         <tbody id="people-rows">
                             @forelse ($people as $person)
-                                <tr class="hover:bg-sky-50/40" data-row-id="{{ $person->id }}" data-email="{{ $person->email }}" data-name="{{ $person->full_name }}" data-primary="{{ $person->effectiveInterestLevel() ?: ($person->ministry_role_label ?: 'Person') }}" data-secondary="{{ $person->recruitedChurch?->display_name ?: $person->homeChurch?->display_name }}" data-phone="{{ $person->phone }}" data-url="{{ route('people.show', $person) }}">
+                                <tr class="hover:bg-sky-50/40" data-row-id="{{ $person->id }}" data-email="{{ $person->email }}" data-name="{{ $person->full_name }}" data-primary="{{ $person->effectiveInterestLevel() ?: ($person->ministry_role_label ?: 'Person') }}" data-secondary="{{ $person->recruitedChurch?->display_name ?: $person->homeChurch?->display_name }}" data-phone="{{ $person->formatted_phone }}" data-url="{{ route('people.show', $person) }}">
                                     <td><input type="checkbox" value="{{ $person->id }}" x-model="selectedRows" class="row-checkbox rounded border-slate-300 text-sky-600 focus:ring-sky-500"></td>
                                     @foreach ($selectedColumns as $key)
                                         @switch($key)
@@ -307,7 +307,7 @@
                                                 <td>{{ $person->email ?: 'No email' }}</td>
                                                 @break
                                             @case('phone')
-                                                <td>{{ $person->phone ?: 'No phone' }}</td>
+                                                <td>{{ $person->formatted_phone ?: 'No phone' }}</td>
                                                 @break
                                             @case('hs_grad_year')
                                                 <td>{{ $person->effectiveHsGradYear() ?: 'N/A' }}</td>
@@ -360,44 +360,10 @@
                         <div><x-input-label for="interest_level" :value="'Interest Level'" /><select id="interest_level" name="interest_level" class="crm-select-dense mt-1"><option value="">All interest levels</option>@foreach ($interestLevels as $level)<option value="{{ $level }}" @selected($filters['interest_level'] === $level)>{{ $level }}</option>@endforeach</select></div>
                         <div><x-input-label for="ministry_role" :value="'Ministry role'" /><select id="ministry_role" name="ministry_role" class="crm-select-dense mt-1"><option value="">All ministry roles</option>@foreach ($ministryRoleOptions as $value => $label)<option value="{{ $value }}" @selected($filters['ministry_role'] === $value)>{{ $label }}</option>@endforeach</select></div>
                         <div>
-                            <x-input-label for="home_church_id_search" :value="'Home Church'" />
-                            <div class="mt-1" x-data="churchFilterSelect({ name: 'home_church_id', searchUrl: @js($churchSearchUrl), selectedId: @js($filters['home_church_id']), selectedLabel: @js(optional($selectedChurches->get((int) $filters['home_church_id']))->display_name), emptyLabel: 'All home churches' })">
-                                <input type="hidden" :name="name" x-model="selectedId">
-                                <div class="relative" @click.outside="open = false">
-                                    <input id="home_church_id_search" x-model="query" @focus="open = true; fetchOptions()" @input.debounce.180ms="selectedId = ''; selectedLabel = ''; open = true; fetchOptions()" class="crm-input-dense" placeholder="Search churches..." autocomplete="off">
-                                    <div x-show="open" x-transition class="absolute z-30 mt-2 max-h-72 w-full overflow-y-auto rounded-xl border border-slate-200 bg-white shadow-xl shadow-slate-950/10" style="display: none;">
-                                        <button type="button" @click="clearSelection()" class="block w-full border-b border-slate-100 px-3 py-2 text-left text-sm font-medium text-slate-700 hover:bg-slate-50" x-text="emptyLabel"></button>
-                                        <template x-for="church in options" :key="church.id">
-                                            <button type="button" @click="selectChurch(church)" class="block w-full px-3 py-2 text-left hover:bg-sky-50">
-                                                <span class="block text-sm font-medium text-slate-800" x-text="church.name"></span>
-                                                <span class="mt-0.5 block text-xs text-slate-500" x-text="church.subtitle"></span>
-                                            </button>
-                                        </template>
-                                        <p x-show="!loading && options.length === 0" class="px-3 py-2 text-sm text-slate-500">No churches match this search.</p>
-                                        <p x-show="loading" class="px-3 py-2 text-sm text-slate-500">Searching...</p>
-                                    </div>
-                                </div>
-                            </div>
+                            <x-church-search-select name="home_church_id" label="Home Church" :selected="$filters['home_church_id']" empty-option="All home churches" dense />
                         </div>
                         <div>
-                            <x-input-label for="recruited_church_id_search" :value="'Recruited Church'" />
-                            <div class="mt-1" x-data="churchFilterSelect({ name: 'recruited_church_id', searchUrl: @js($churchSearchUrl), selectedId: @js($filters['recruited_church_id']), selectedLabel: @js(optional($selectedChurches->get((int) $filters['recruited_church_id']))->display_name), emptyLabel: 'All recruited churches' })">
-                                <input type="hidden" :name="name" x-model="selectedId">
-                                <div class="relative" @click.outside="open = false">
-                                    <input id="recruited_church_id_search" x-model="query" @focus="open = true; fetchOptions()" @input.debounce.180ms="selectedId = ''; selectedLabel = ''; open = true; fetchOptions()" class="crm-input-dense" placeholder="Search churches..." autocomplete="off">
-                                    <div x-show="open" x-transition class="absolute z-30 mt-2 max-h-72 w-full overflow-y-auto rounded-xl border border-slate-200 bg-white shadow-xl shadow-slate-950/10" style="display: none;">
-                                        <button type="button" @click="clearSelection()" class="block w-full border-b border-slate-100 px-3 py-2 text-left text-sm font-medium text-slate-700 hover:bg-slate-50" x-text="emptyLabel"></button>
-                                        <template x-for="church in options" :key="church.id">
-                                            <button type="button" @click="selectChurch(church)" class="block w-full px-3 py-2 text-left hover:bg-sky-50">
-                                                <span class="block text-sm font-medium text-slate-800" x-text="church.name"></span>
-                                                <span class="mt-0.5 block text-xs text-slate-500" x-text="church.subtitle"></span>
-                                            </button>
-                                        </template>
-                                        <p x-show="!loading && options.length === 0" class="px-3 py-2 text-sm text-slate-500">No churches match this search.</p>
-                                        <p x-show="loading" class="px-3 py-2 text-sm text-slate-500">Searching...</p>
-                                    </div>
-                                </div>
-                            </div>
+                            <x-church-search-select name="recruited_church_id" label="Recruited Church" :selected="$filters['recruited_church_id']" empty-option="All recruited churches" dense />
                         </div>
                         <div><x-input-label for="hs_grad_year" :value="'HS grad year'" /><select id="hs_grad_year" name="hs_grad_year" class="crm-select-dense mt-1"><option value="">All years</option>@foreach ($hsGradYears as $year)<option value="{{ $year }}" @selected($filters['hs_grad_year'] === (string) $year)>{{ $year }}</option>@endforeach</select></div>
                         <div><x-input-label for="pbc_grad_year" :value="'PBC grad year'" /><select id="pbc_grad_year" name="pbc_grad_year" class="crm-select-dense mt-1"><option value="">All years</option>@foreach ($pbcGradYears as $year)<option value="{{ $year }}" @selected($filters['pbc_grad_year'] === (string) $year)>{{ $year }}</option>@endforeach</select></div>

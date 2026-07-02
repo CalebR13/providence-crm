@@ -4,8 +4,6 @@ namespace App\Http\Controllers;
 
 use App\Models\Event;
 use App\Models\EventAttendance;
-use App\Models\Church;
-use App\Models\Person;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -40,12 +38,6 @@ class EventController extends Controller
     {
         return view('events.show', [
             'event' => $event->load(['attendances.person', 'attendances.church']),
-            'churches' => Church::orderBy('name')->get(),
-            'people' => Person::query()
-                ->with(['homeChurch:id,name,pastor,address_city,address_state', 'recruitedChurch:id,name,pastor,address_city,address_state'])
-                ->orderBy('first_name')
-                ->orderBy('last_name')
-                ->get(['id', 'first_name', 'last_name', 'home_church_id', 'recruited_church_id']),
             'statuses' => EventAttendance::STATUSES,
             'roles' => EventAttendance::ROLES,
         ]);

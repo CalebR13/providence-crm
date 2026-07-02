@@ -1,113 +1,66 @@
 @props([
     'name',
     'label',
-    'churches',
     'selected' => null,
     'emptyOption' => 'No church selected',
     'createUrl' => null,
+    'searchUrl' => null,
+    'dense' => false,
 ])
 
 @php
     $fieldId = str_replace(['[', ']', '.'], ['_', '', '_'], $name);
-    $selectedChurch = $churches->firstWhere('id', (int) $selected);
-    $churchOptions = $churches->map(fn ($church) => [
-        'id' => (string) $church->id,
-        'name' => $church->display_name,
-        'pastor' => $church->pastor,
-        'location' => collect([$church->address_city, $church->address_state])->filter()->join(', '),
-    ])->values();
+    $valueId = $fieldId.'_value_'.substr(md5($name.uniqid('', true)), 0, 8);
+    $searchId = $fieldId.'_search_'.substr(md5($valueId), 0, 8);
+    $optionsId = $fieldId.'_options_'.substr(md5($searchId), 0, 8);
+    $selectedValue = (string) ($selected ?? '');
+    $selectedChurch = $selectedValue !== ''
+        ? App\Models\Church::query()->select(['id', 'name', 'pastor', 'address_city', 'address_state'])->find($selectedValue)
+        : null;
+    $searchUrl ??= route('search.churches.options');
+    $inputClass = $dense ? 'crm-input-dense' : 'crm-input';
 @endphp
 
-<div
-    x-data="{
-        open: false,
-        selected: @js((string) ($selected ?? '')),
-        query: @js($selectedChurch?->display_name ?? ''),
-        churches: @js($churchOptions),
-        get selectedChurch() {
-            return this.churches.find((church) => church.id === this.selected) ?? null;
-        },
-        get filteredChurches() {
-            const query = this.query.trim().toLowerCase();
-
-            if (query === '') {
-                return this.churches.slice(0, 10);
-            }
-
-            return this.churches
-                .filter((church) => {
-                    const haystack = [church.name, church.pastor, church.location]
-                        .filter(Boolean)
-                        .join(' ')
-                        .toLowerCase();
-
-                    return haystack.includes(query);
-                })
-                .slice(0, 10);
-        },
-        selectChurch(church) {
-            this.selected = church.id;
-            this.query = church.name;
-            this.open = false;
-        },
-        clearSelection() {
-            this.selected = '';
-            this.query = '';
-            this.open = false;
-        },
-        subtitle(church) {
-            return [church.pastor ? `Pastor ${church.pastor}` : null, church.location]
-                .filter(Boolean)
-                .join(' · ');
-        },
-    }"
-    class="relative"
->
-    <x-input-label :for="$fieldId" :value="$label" />
-    <input type="hidden" name="{{ $name }}" x-model="selected">
+<div class="relative" x-data="{ open: false }" @search-select-selected="open = false">
+    <x-input-label :for="$searchId" :value="$label" />
+    <input id="{{ $valueId }}" type="hidden" name="{{ $name }}" value="{{ $selectedValue }}">
     <div class="relative mt-2" @click.outside="open = false">
         <input
-            id="{{ $fieldId }}"
+            id="{{ $searchId }}"
             type="text"
-            x-model="query"
+            value="{{ $selectedChurch?->display_name ?? '' }}"
             @focus="open = true"
-            @input="selected = ''; open = true"
+            @input="document.getElementById('{{ $valueId }}').value = ''; open = true"
+            hx-get="{{ $searchUrl }}"
+            hx-trigger="focus, input changed delay:180ms"
+            hx-target="#{{ $optionsId }}"
+            hx-swap="innerHTML"
+            hx-vals='js:{q: this.value, selected: document.getElementById("{{ $valueId }}").value, empty_label: this.dataset.emptyLabel}'
             placeholder="Search churches..."
-            class="crm-input"
+            class="{{ $inputClass }}"
             autocomplete="off"
+            data-search-select-input
+            data-empty-label="{{ $emptyOption }}"
         >
 
-        <div x-show="open" x-transition class="absolute z-20 mt-2 w-full overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xl shadow-slate-950/10">
-            <button type="button" @click="clearSelection()" class="block w-full border-b border-slate-100 px-4 py-3 text-left hover:bg-slate-50">
-                <p class="text-sm font-medium text-slate-700">{{ $emptyOption }}</p>
-                <p class="mt-1 text-xs text-slate-500">Use this when a church is unknown or not applicable.</p>
-            </button>
-
-            <template x-if="filteredChurches.length > 0">
-                <div class="max-h-64 overflow-y-auto py-1">
-                    <template x-for="church in filteredChurches" :key="church.id">
-                        <button
-                            type="button"
-                            @click="selectChurch(church)"
-                            class="block w-full px-4 py-3 text-left hover:bg-sky-50"
-                            :class="selected === church.id ? 'bg-sky-50 text-sky-700' : ''"
-                        >
-                            <p class="text-sm font-medium" :class="selected === church.id ? 'text-sky-700' : 'text-slate-700'" x-text="church.name"></p>
-                            <p class="mt-1 text-xs" :class="selected === church.id ? 'text-sky-600' : 'text-slate-500'" x-text="subtitle(church)"></p>
-                        </button>
-                    </template>
-                </div>
-            </template>
-
-            <p x-show="filteredChurches.length === 0" class="px-4 py-3 text-sm text-slate-500">No churches match this search.</p>
-
-            @if ($createUrl)
-                <a href="{{ $createUrl }}" target="_blank" rel="noopener noreferrer" class="block border-t border-slate-100 px-4 py-3 text-sm font-semibold text-sky-700 hover:bg-sky-50">
-                    New Church
-                </a>
-            @endif
+        <div x-show="open" x-transition id="{{ $optionsId }}" class="absolute z-30 mt-2 max-h-72 w-full overflow-y-auto rounded-2xl border border-slate-200 bg-white shadow-xl shadow-slate-950/10" style="display: none;">
+            <div class="px-4 py-3 text-sm text-slate-500">Type to search churches.</div>
         </div>
     </div>
-    <p x-show="selectedChurch && subtitle(selectedChurch)" class="mt-2 text-xs text-slate-500" x-text="subtitle(selectedChurch)"></p>
+
+    @if ($selectedChurch)
+        @php
+            $location = collect([$selectedChurch->address_city, $selectedChurch->address_state])->filter()->join(', ');
+            $subtitle = collect([$selectedChurch->pastor ? 'Pastor '.$selectedChurch->pastor : null, $location])->filter()->join(' · ');
+        @endphp
+        @if ($subtitle !== '')
+            <p class="mt-2 text-xs text-slate-500">{{ $subtitle }}</p>
+        @endif
+    @endif
+
+    @if ($createUrl)
+        <a href="{{ $createUrl }}" target="_blank" rel="noopener noreferrer" class="mt-2 inline-block text-xs font-semibold text-sky-700 hover:text-sky-800">New Church</a>
+    @endif
+
     <x-input-error :messages="$errors->get($name)" class="mt-2" />
 </div>

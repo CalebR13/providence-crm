@@ -38,8 +38,7 @@
     </div>
 
     <div>
-        <x-input-label for="phone" :value="'Phone'" />
-        <input id="phone" name="phone" type="text" value="{{ old('phone', $church->phone) }}" class="crm-input">
+        <x-phone-input name="phone" id="phone" :value="$church->phone" />
         <x-input-error :messages="$errors->get('phone')" class="mt-2" />
     </div>
 

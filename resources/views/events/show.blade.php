@@ -106,8 +106,8 @@
                     <p class="mt-1 text-sm text-slate-600">Select a person, a church, or both.</p>
 
                     <div class="mt-5 space-y-5">
-                        <x-person-search-select name="person_id" label="Person" :people="$people" :selected="old('person_id')" empty-option="No person selected" />
-                        <x-church-search-select name="church_id" label="Church" :churches="$churches" :selected="old('church_id')" empty-option="No church selected" />
+                        <x-person-search-select name="person_id" label="Person" :selected="old('person_id')" empty-option="No person selected" />
+                        <x-church-search-select name="church_id" label="Church" :selected="old('church_id')" empty-option="No church selected" />
 
                         <div>
                             <x-input-label for="status" :value="'Status'" />

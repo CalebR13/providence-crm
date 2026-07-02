@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\Church;
 use App\Models\RecruitingActivity;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -35,7 +34,6 @@ class RecruitingActivityController extends Controller
     {
         return [
             'activity' => new RecruitingActivity(),
-            'churches' => Church::orderBy('name')->get(),
             'types' => RecruitingActivity::TYPES,
         ];
     }
@@ -76,7 +74,6 @@ class RecruitingActivityController extends Controller
     {
         return view('recruiting-activities.edit', [
             'activity' => $recruitingActivity,
-            'churches' => Church::orderBy('name')->get(),
             'types' => RecruitingActivity::TYPES,
         ]);
     }

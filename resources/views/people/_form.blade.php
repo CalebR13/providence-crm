@@ -61,8 +61,7 @@
             </div>
 
             <div>
-                <x-input-label for="phone" :value="'Phone'" />
-                <input id="phone" name="phone" type="text" value="{{ old('phone', $person->phone) }}" class="crm-input">
+                <x-phone-input name="phone" id="phone" :value="$person->phone" />
                 <x-input-error :messages="$errors->get('phone')" class="mt-2" />
             </div>
 
@@ -70,7 +69,6 @@
                 <x-church-search-select
                     name="home_church_id"
                     label="Home Church"
-                    :churches="$churches"
                     :selected="old('home_church_id', $person->home_church_id)"
                     empty-option="Unknown / No Church"
                     :create-url="route('churches.create')"
@@ -92,8 +90,8 @@
                 <x-person-search-select
                     name="spouse_id"
                     label="Spouse link"
-                    :people="$peopleOptions"
                     :selected="old('spouse_id', $person->spouse_id)"
+                    :exclude-id="$person->id"
                     empty-option="No linked spouse"
                 />
             </div>
@@ -160,7 +158,6 @@
                 <x-church-search-select
                     name="recruited_church_id"
                     label="Recruited Church"
-                    :churches="$churches"
                     :selected="old('recruited_church_id', $person->effectiveRecruitedChurchId())"
                     empty-option="No recruited church selected"
                 />

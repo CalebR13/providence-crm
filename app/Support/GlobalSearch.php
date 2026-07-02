@@ -26,10 +26,11 @@ class GlobalSearch
     protected function searchPeople(string $query, int $limit): Collection
     {
         $like = '%'.$query.'%';
+        $phoneLike = PhoneNumber::normalizeUs($query);
 
         return Person::query()
             ->with(['homeChurch', 'recruitedChurch', 'personRoles'])
-            ->where(function ($builder) use ($like) {
+            ->where(function ($builder) use ($like, $phoneLike) {
                 $builder
                     ->where('first_name', 'like', $like)
                     ->orWhere('last_name', 'like', $like)
@@ -42,6 +43,10 @@ class GlobalSearch
                     ->orWhereHas('recruitedChurch', function ($churchQuery) use ($like) {
                         $churchQuery->where('name', 'like', $like);
                     });
+
+                if ($phoneLike) {
+                    $builder->orWhere('phone', 'like', '%'.$phoneLike.'%');
+                }
             })
             ->limit(40)
             ->get()
@@ -55,9 +60,10 @@ class GlobalSearch
     protected function searchChurches(string $query, int $limit): Collection
     {
         $like = '%'.$query.'%';
+        $phoneLike = PhoneNumber::normalizeUs($query);
 
         return Church::query()
-            ->where(function ($builder) use ($like) {
+            ->where(function ($builder) use ($like, $phoneLike) {
                 $builder
                     ->where('name', 'like', $like)
                     ->orWhere('pastor', 'like', $like)
@@ -66,7 +72,12 @@ class GlobalSearch
                     ->orWhere('address_state', 'like', $like)
                     ->orWhere('address_zip', 'like', $like)
                     ->orWhere('email', 'like', $like)
+                    ->orWhere('phone', 'like', $like)
                     ->orWhere('website', 'like', $like);
+
+                if ($phoneLike) {
+                    $builder->orWhere('phone', 'like', '%'.$phoneLike.'%');
+                }
             })
             ->limit(40)
             ->get()
@@ -83,7 +94,7 @@ class GlobalSearch
         $match = $this->bestMatch($query, [
             'name' => $fullName,
             'email' => $person->email,
-            'phone' => $person->phone,
+            'phone' => $person->formatted_phone,
             'recruited church' => $person->recruitedChurch?->display_name,
             'home church' => $person->homeChurch?->display_name,
         ]);
@@ -121,6 +132,7 @@ class GlobalSearch
             'church name' => $church->name,
             'pastor' => $church->pastor,
             'email' => $church->email,
+            'phone' => $church->formatted_phone,
             'website' => $church->website,
             'location' => $location,
         ]);

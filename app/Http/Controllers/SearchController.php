@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Church;
+use App\Models\Person;
 use App\Support\GlobalSearch;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -25,25 +26,15 @@ class SearchController extends Controller
         ]);
     }
 
-    public function churches(Request $request): JsonResponse
+    public function churchOptions(Request $request): View
     {
         $query = trim((string) $request->query('q', ''));
-        $ids = collect((array) $request->query('ids', []))
-            ->map(fn (mixed $id) => (int) $id)
-            ->filter()
-            ->unique()
-            ->values();
+        $selected = (string) $request->query('selected', '');
 
         $churches = Church::query()
             ->select(['id', 'name', 'pastor', 'address_city', 'address_state'])
-            ->when($ids->isNotEmpty(), fn ($builder) => $builder->whereKey($ids))
-            ->when($ids->isEmpty(), function ($builder) use ($query) {
-                if (mb_strlen($query) < 2) {
-                    $builder->orderBy('name')->limit(10);
-
-                    return;
-                }
-
+            ->when(mb_strlen($query) < 2, fn ($builder) => $builder->orderBy('name')->limit(10))
+            ->when(mb_strlen($query) >= 2, function ($builder) use ($query) {
                 $like = '%'.$query.'%';
 
                 $builder
@@ -59,11 +50,46 @@ class SearchController extends Controller
             })
             ->get();
 
-        return response()->json([
-            'results' => $churches
-                ->map(fn (Church $church) => $this->mapChurchOption($church))
-                ->values()
-                ->all(),
+        return view('search._church-options', [
+            'churches' => $churches,
+            'selected' => $selected,
+            'emptyLabel' => (string) $request->query('empty_label', 'No church selected'),
+        ]);
+    }
+
+    public function personOptions(Request $request): View
+    {
+        $query = trim((string) $request->query('q', ''));
+        $selected = (string) $request->query('selected', '');
+        $excludeId = (int) $request->query('exclude_id', 0);
+
+        $people = Person::query()
+            ->select(['id', 'first_name', 'last_name', 'home_church_id', 'recruited_church_id'])
+            ->with(['homeChurch:id,name,pastor,address_city,address_state', 'recruitedChurch:id,name,pastor,address_city,address_state'])
+            ->when($excludeId > 0, fn ($builder) => $builder->whereKeyNot($excludeId))
+            ->when(mb_strlen($query) < 2, fn ($builder) => $builder->orderBy('first_name')->orderBy('last_name')->limit(10))
+            ->when(mb_strlen($query) >= 2, function ($builder) use ($query) {
+                $like = '%'.$query.'%';
+
+                $builder
+                    ->where(function ($search) use ($like) {
+                        $search
+                            ->where('first_name', 'like', $like)
+                            ->orWhere('last_name', 'like', $like)
+                            ->orWhereRaw("CONCAT(first_name, ' ', last_name) LIKE ?", [$like])
+                            ->orWhere('email', 'like', $like)
+                            ->orWhere('phone', 'like', $like);
+                    })
+                    ->orderBy('first_name')
+                    ->orderBy('last_name')
+                    ->limit(20);
+            })
+            ->get();
+
+        return view('search._person-options', [
+            'people' => $people,
+            'selected' => $selected,
+            'emptyLabel' => (string) $request->query('empty_label', 'No person selected'),
         ]);
     }
 
@@ -77,16 +103,4 @@ class SearchController extends Controller
         ]);
     }
 
-    protected function mapChurchOption(Church $church): array
-    {
-        $location = collect([$church->address_city, $church->address_state])->filter()->join(', ');
-
-        return [
-            'id' => (string) $church->id,
-            'name' => $church->display_name,
-            'pastor' => $church->pastor,
-            'location' => $location,
-            'subtitle' => collect([$church->pastor ? 'Pastor '.$church->pastor : null, $location])->filter()->join(' · '),
-        ];
-    }
 }

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\PhoneNumber;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -31,6 +32,16 @@ class Church extends Model
         return [
             'has_christian_school' => 'boolean',
         ];
+    }
+
+    public function setPhoneAttribute(?string $value): void
+    {
+        $this->attributes['phone'] = PhoneNumber::normalize($value, PhoneNumber::isInternational($value));
+    }
+
+    public function getFormattedPhoneAttribute(): ?string
+    {
+        return PhoneNumber::format($this->phone);
     }
 
     public function homePeople(): HasMany

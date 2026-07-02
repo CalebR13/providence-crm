@@ -22,7 +22,8 @@ Route::middleware(['auth', 'active_user'])->group(function () {
     Route::get('/dashboard', DashboardController::class)->name('dashboard');
     Route::get('/search', [SearchController::class, 'index'])->name('search.index');
     Route::get('/search/suggestions', [SearchController::class, 'suggestions'])->name('search.suggestions');
-    Route::get('/search/churches', [SearchController::class, 'churches'])->name('search.churches');
+    Route::get('/search/churches/options', [SearchController::class, 'churchOptions'])->name('search.churches.options');
+    Route::get('/search/people/options', [SearchController::class, 'personOptions'])->name('search.people.options');
     Route::redirect('/recruiting', '/segments/recruiting');
     Route::redirect('/segments', '/segments/recruiting')->name('segments.index');
     Route::get('/segments/recruiting', [RecruitingController::class, 'index'])->name('recruiting.index');

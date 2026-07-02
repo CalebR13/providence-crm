@@ -31,7 +31,7 @@
                                 <td class="px-4 py-4 font-medium text-slate-950">{{ $person->full_name }}</td>
                                 <td class="px-4 py-4 text-slate-600">{{ collect($person->roles)->join(', ') ?: 'None' }}</td>
                                 <td class="px-4 py-4 text-slate-600">{{ $person->email ?: 'N/A' }}</td>
-                                <td class="px-4 py-4 text-slate-600">{{ $person->phone ?: 'N/A' }}</td>
+                                <td class="px-4 py-4 text-slate-600">{{ $person->formatted_phone ?: 'N/A' }}</td>
                                 <td class="px-4 py-4 text-slate-600">
                                     @if ($person->recruitedChurch)
                                         <p>{{ $person->recruitedChurch->display_name }}</p>
