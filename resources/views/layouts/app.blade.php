@@ -3,6 +3,12 @@
     $crmShellStorageKey = 'crmSidebarCollapsed:'.$crmShellUserKey;
     $crmShellCookieName = 'crm_sidebar_collapsed_'.$crmShellUserKey;
     $crmSidebarInitiallyCollapsed = request()->cookie($crmShellCookieName) === 'collapsed';
+    $crmUser = auth()->user();
+    $crmUserInitials = collect(explode(' ', trim($crmUser?->name ?? '')))
+        ->filter()
+        ->take(2)
+        ->map(fn ($part) => mb_strtoupper(mb_substr($part, 0, 1)))
+        ->implode('') ?: 'NW';
 @endphp<!DOCTYPE html>
 <html lang="{{ str_replace('_', '-', app()->getLocale()) }}" data-crm-sidebar-collapsed="{{ $crmSidebarInitiallyCollapsed ? 'true' : 'false' }}">
     <head>
@@ -51,7 +57,7 @@
 
             <div class="sticky top-0 z-40 hidden border-b border-white/60 bg-slate-900/90 shadow-sm shadow-slate-950/10 backdrop-blur-xl lg:block">
                 <div class="mx-auto flex max-w-[1920px] items-center justify-between gap-4 px-4 py-2 xl:px-5">
-                    <div class="w-32"></div>
+                    <div class="w-44"></div>
 
                     <div class="min-w-0 flex-1">
                         <div
@@ -143,24 +149,49 @@
                         </div>
                     </div>
 
-                    <div class="flex w-32 justify-end">
-                        <x-dropdown align="right" width="48">
+                    <div class="flex w-44 justify-end">
+                        <x-dropdown align="right" width="w-72" contentClasses="overflow-hidden rounded-2xl border border-white/10 bg-slate-900/95 p-1 shadow-2xl shadow-slate-950/35 backdrop-blur-xl">
                             <x-slot name="trigger">
-                                    <button class="inline-flex items-center rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-xs font-medium leading-4 text-slate-200 transition hover:bg-white/10 hover:text-white focus:outline-none">
-                                    <div>{{ Auth::user()->name }}</div>
-                                    <div class="ms-1">
-                                        <svg class="h-4 w-4 fill-current" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20">
-                                            <path fill-rule="evenodd" d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" clip-rule="evenodd" />
-                                        </svg>
+                                <button type="button" class="group inline-flex max-w-full items-center gap-2 rounded-xl border border-white/10 bg-white/5 px-2.5 py-1.5 text-left text-sm font-medium text-slate-200 shadow-sm transition hover:border-cyan-300/30 hover:bg-white/10 hover:text-white focus:outline-none focus:ring-2 focus:ring-cyan-400/40">
+                                    <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-cyan-300 via-sky-400 to-indigo-500 text-[11px] font-black tracking-tight text-slate-950 shadow-lg shadow-cyan-950/20 ring-1 ring-white/20">
+                                        {{ $crmUserInitials }}
+                                    </span>
+                                    <span class="min-w-0">
+                                        <span class="block truncate text-xs font-semibold leading-tight text-white">{{ $crmUser->name }}</span>
+                                        <span class="block truncate text-[11px] leading-tight text-slate-400 group-hover:text-slate-300">Account</span>
+                                    </span>
+                                    <div class="shrink-0 text-slate-400 transition group-hover:text-white">
+                                        <x-lucide-chevron-down class="h-4 w-4" />
                                     </div>
                                 </button>
                             </x-slot>
 
                             <x-slot name="content">
-                                <x-dropdown-link :href="route('profile.edit')">{{ __('Profile') }}</x-dropdown-link>
-                                <form method="POST" action="{{ route('logout') }}">
+                                <div class="border-b border-white/10 px-3 py-3">
+                                    <div class="flex items-center gap-3">
+                                        <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-cyan-300 via-sky-400 to-indigo-500 text-xs font-black tracking-tight text-slate-950 ring-1 ring-white/20">
+                                            {{ $crmUserInitials }}
+                                        </div>
+                                        <div class="min-w-0">
+                                            <p class="truncate text-sm font-semibold text-white">{{ $crmUser->name }}</p>
+                                            <p class="truncate text-xs text-slate-400">{{ $crmUser->email }}</p>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div class="p-1">
+                                    <a href="{{ route('profile.edit') }}" class="flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium text-slate-200 transition hover:bg-white/10 hover:text-white focus:bg-white/10 focus:outline-none">
+                                        <x-lucide-user class="h-4 w-4 text-slate-400" />
+                                        {{ __('Profile settings') }}
+                                    </a>
+                                </div>
+
+                                <form method="POST" action="{{ route('logout') }}" class="border-t border-white/10 p-1">
                                     @csrf
-                                    <x-dropdown-link :href="route('logout')" onclick="event.preventDefault(); this.closest('form').submit();">{{ __('Log Out') }}</x-dropdown-link>
+                                    <button type="submit" class="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-sm font-medium text-rose-100 transition hover:bg-rose-500/15 hover:text-white focus:bg-rose-500/15 focus:outline-none">
+                                        <x-lucide-log-out class="h-4 w-4 text-rose-300" />
+                                        {{ __('Log out') }}
+                                    </button>
                                 </form>
                             </x-slot>
                         </x-dropdown>

@@ -110,29 +110,6 @@
                 </div>
             </div>
         @endrole
-
-        <div data-crm-sidebar-account class="mt-auto rounded-xl border border-white/10 bg-gradient-to-br from-white/[0.07] to-white/[0.02] p-3 shadow-2xl shadow-slate-950/20" :class="$store.shell.sidebarCollapsed ? '!px-1.5 !py-2' : '!p-3'">
-            <p class="text-xs font-semibold uppercase tracking-[0.25em] text-slate-500">Signed In</p>
-            <p data-crm-sidebar-expanded x-show="!$store.shell.sidebarCollapsed" class="mt-3 text-sm font-semibold text-white">{{ Auth::user()->name }}</p>
-            <p data-crm-sidebar-expanded x-show="!$store.shell.sidebarCollapsed" class="mt-1 text-sm text-slate-400">{{ Auth::user()->email }}</p>
-            <div data-crm-sidebar-actions class="mt-3 flex gap-2" :class="$store.shell.sidebarCollapsed ? 'flex-col' : 'flex-row'">
-                <a href="{{ route('profile.edit') }}" data-crm-sidebar-account-button class="crm-button-secondary border-white/10 bg-white/5 px-3 py-2 text-white hover:bg-white/10" :class="$store.shell.sidebarCollapsed ? '!justify-center !px-0' : ''" :title="$store.shell.sidebarCollapsed ? 'Profile' : ''">
-                    <span data-crm-sidebar-expanded x-show="!$store.shell.sidebarCollapsed">Profile</span>
-                    <svg data-crm-sidebar-collapsed="block" x-show="$store.shell.sidebarCollapsed" class="h-4 w-4" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" style="display: none;">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M15.75 6.75a3.75 3.75 0 1 1-7.5 0 3.75 3.75 0 0 1 7.5 0ZM4.5 20.118a7.5 7.5 0 0 1 15 0A17.933 17.933 0 0 1 12 21.75a17.933 17.933 0 0 1-7.5-1.632Z" />
-                    </svg>
-                </a>
-                <form method="POST" action="{{ route('logout') }}">
-                    @csrf
-                    <button type="submit" data-crm-sidebar-account-button class="crm-button-secondary border-white/10 bg-white/5 px-3 py-2 text-white hover:bg-white/10" :class="$store.shell.sidebarCollapsed ? '!w-full !justify-center !px-0' : ''" :title="$store.shell.sidebarCollapsed ? 'Log Out' : ''">
-                        <span data-crm-sidebar-expanded x-show="!$store.shell.sidebarCollapsed">Log Out</span>
-                        <svg data-crm-sidebar-collapsed="block" x-show="$store.shell.sidebarCollapsed" class="h-4 w-4" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" style="display: none;">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M15.75 9V5.25A2.25 2.25 0 0 0 13.5 3h-6A2.25 2.25 0 0 0 5.25 5.25v13.5A2.25 2.25 0 0 0 7.5 21h6a2.25 2.25 0 0 0 2.25-2.25V15m-3 0 3-3m0 0 3 3m-3-3H9" />
-                        </svg>
-                    </button>
-                </form>
-            </div>
-        </div>
     </aside>
 
     <div class="border-b border-white/10 bg-slate-900/95 backdrop-blur-xl lg:hidden">
