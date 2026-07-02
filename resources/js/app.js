@@ -33,10 +33,15 @@ window.crmDrawers = {
         this.clearDrawerParam();
     },
 
-    setDrawerParam(drawerKey) {
+    setDrawerParam(drawerKey, replace = false) {
         const url = new URL(window.location.href);
         url.searchParams.set('drawer', drawerKey);
-        window.history.pushState({ crmDrawer: true }, '', url.toString());
+
+        if (replace) {
+            window.history.replaceState({ crmDrawer: true }, '', url.toString());
+        } else {
+            window.history.pushState({ crmDrawer: true }, '', url.toString());
+        }
     },
 
     clearDrawerParam() {
@@ -58,7 +63,29 @@ window.crmDrawers = {
             'recruiting-activities.create': target?.dataset.recruitingActivitiesCreateUrl,
         };
 
-        return urls[drawerKey] ?? '';
+        if (urls[drawerKey]) {
+            return urls[drawerKey];
+        }
+
+        const [resource, id] = (drawerKey ?? '').split(':');
+        const templates = {
+            people: target?.dataset.peopleDrawerUrlTemplate,
+            churches: target?.dataset.churchesDrawerUrlTemplate,
+        };
+
+        if (!id || !templates[resource]) {
+            return '';
+        }
+
+        return templates[resource].replace('__ID__', encodeURIComponent(id));
+    },
+
+    syncParamFromDrawer(target) {
+        const drawerKey = target?.querySelector('[data-drawer-key]')?.dataset.drawerKey;
+
+        if (drawerKey) {
+            this.setDrawerParam(drawerKey, true);
+        }
     },
 
     openFromCurrentUrl() {
@@ -105,10 +132,7 @@ document.body.addEventListener('htmx:beforeSwap', (event) => {
 document.body.addEventListener('htmx:afterSwap', (event) => {
     if (event.detail.target?.id === 'record-drawer') {
         Alpine.initTree(event.detail.target);
-
-        if (event.detail.xhr.status >= 200 && event.detail.xhr.status < 300 && event.detail.requestConfig?.verb !== 'get') {
-            window.crmDrawers?.clearDrawerParam();
-        }
+        window.crmDrawers?.syncParamFromDrawer(event.detail.target);
     }
 });
 

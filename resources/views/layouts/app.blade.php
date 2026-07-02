@@ -256,6 +256,8 @@
                 data-people-create-url="{{ route('people.drawer.create') }}"
                 data-churches-create-url="{{ route('churches.drawer.create') }}"
                 data-recruiting-activities-create-url="{{ route('recruiting-activities.drawer.create') }}"
+                data-people-drawer-url-template="{{ route('people.drawer', ['person' => '__ID__']) }}"
+                data-churches-drawer-url-template="{{ route('churches.drawer', ['church' => '__ID__']) }}"
             ></div>
 
             <div

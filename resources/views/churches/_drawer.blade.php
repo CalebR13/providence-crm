@@ -6,8 +6,8 @@
     $location = collect([$church->address_city, $church->address_state])->filter()->join(', ');
 @endphp
 
-<div class="fixed inset-0 z-50 bg-slate-950/30" onclick="document.getElementById('record-drawer').replaceChildren()"></div>
-<aside class="crm-drawer max-w-2xl">
+<div class="fixed inset-0 z-50 bg-slate-950/30" onclick="window.crmDrawers?.closeRecordDrawer()"></div>
+<aside class="crm-drawer max-w-2xl" data-drawer-key="churches:{{ $church->id }}">
     <div class="sticky top-0 z-10 border-b border-slate-200 bg-white/95 px-5 py-4 backdrop-blur">
         <div class="flex items-start justify-between gap-4">
             <div class="min-w-0">
@@ -15,7 +15,7 @@
                 <h3 class="truncate text-xl font-semibold text-slate-950">{{ $church->display_name }}</h3>
                 <p class="mt-1 text-sm text-slate-500">{{ $church->pastor ? 'Pastor '.$church->pastor : ($location ?: 'Church record') }}</p>
             </div>
-            <button type="button" class="crm-toolbar-button" onclick="document.getElementById('record-drawer').replaceChildren()">Esc</button>
+            <button type="button" class="crm-toolbar-button" onclick="window.crmDrawers?.closeRecordDrawer()">Esc</button>
         </div>
         <div class="mt-4 flex flex-wrap gap-2">
             <a href="{{ route('churches.edit', $church) }}" hx-get="{{ route('churches.drawer.edit', $church) }}" hx-target="#record-drawer" hx-swap="innerHTML" class="crm-button-primary">Edit</a>
@@ -71,7 +71,7 @@
                 @forelse ($church->homePeople->take(12) as $person)
                     <div class="flex items-center justify-between gap-4 py-2 first:pt-0 last:pb-0">
                         <div class="min-w-0">
-                            <a href="{{ route('people.show', $person) }}" hx-get="{{ route('people.drawer', $person) }}" hx-target="#record-drawer" hx-swap="innerHTML" class="truncate font-semibold text-sky-700">{{ $person->full_name }}</a>
+                            <a href="{{ route('people.show', $person) }}" hx-get="{{ route('people.drawer', $person) }}" hx-target="#record-drawer" hx-swap="innerHTML" data-record-drawer-link data-drawer-key="people:{{ $person->id }}" class="truncate font-semibold text-sky-700">{{ $person->full_name }}</a>
                             <p class="truncate text-xs text-slate-500">{{ collect($person->roles)->join(', ') ?: 'No roles assigned' }}</p>
                         </div>
                     </div>
@@ -96,7 +96,7 @@
                 @forelse ($church->recruitedPeople->take(12) as $person)
                     <div class="flex items-center justify-between gap-4 py-2 first:pt-0 last:pb-0">
                         <div class="min-w-0">
-                            <a href="{{ route('people.show', $person) }}" hx-get="{{ route('people.drawer', $person) }}" hx-target="#record-drawer" hx-swap="innerHTML" class="truncate font-semibold text-sky-700">{{ $person->full_name }}</a>
+                            <a href="{{ route('people.show', $person) }}" hx-get="{{ route('people.drawer', $person) }}" hx-target="#record-drawer" hx-swap="innerHTML" data-record-drawer-link data-drawer-key="people:{{ $person->id }}" class="truncate font-semibold text-sky-700">{{ $person->full_name }}</a>
                             <p class="truncate text-xs text-slate-500">{{ $person->interest_level ?: collect($person->roles)->join(', ') ?: 'No status' }}</p>
                         </div>
                     </div>

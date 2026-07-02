@@ -191,7 +191,7 @@
                                     @foreach ($selectedColumns as $key)
                                         @switch($key)
                                             @case('name')
-                                                <td class="crm-sticky-col font-semibold text-slate-950"><a href="{{ route('people.show', $person) }}" hx-get="{{ route('people.drawer', $person) }}" hx-target="#record-drawer" hx-swap="innerHTML" class="hover:text-sky-700">{{ $person->full_name }}</a></td>
+                                                <td class="crm-sticky-col font-semibold text-slate-950"><a href="{{ route('people.show', $person) }}" hx-get="{{ route('people.drawer', $person) }}" hx-target="#record-drawer" hx-swap="innerHTML" data-record-drawer-link data-drawer-key="people:{{ $person->id }}" class="hover:text-sky-700">{{ $person->full_name }}</a></td>
                                                 @break
                                             @case('stage')
                                                 <td>{{ $person->interest_level ?: App\Models\Person::interestLevelFromStage($person->recruitingProfile?->engagement_stage) ?: 'N/A' }}</td>
@@ -199,7 +199,7 @@
                                             @case('recruited_church')
                                                 <td title="{{ $person->recruitedChurch?->display_name ?: $person->recruitingProfile?->recruitedChurch?->display_name }}">
                                                     @if ($church = $person->recruitedChurch ?: $person->recruitingProfile?->recruitedChurch)
-                                                        <a href="{{ route('churches.show', $church) }}" hx-get="{{ route('churches.drawer', $church) }}" hx-target="#record-drawer" hx-swap="innerHTML" class="font-medium text-slate-700 hover:text-sky-700">{{ str($church->display_name)->limit(42) }}</a>
+                                                        <a href="{{ route('churches.show', $church) }}" hx-get="{{ route('churches.drawer', $church) }}" hx-target="#record-drawer" hx-swap="innerHTML" data-record-drawer-link data-drawer-key="churches:{{ $church->id }}" class="font-medium text-slate-700 hover:text-sky-700">{{ str($church->display_name)->limit(42) }}</a>
                                                     @else
                                                         Unassigned
                                                     @endif

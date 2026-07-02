@@ -6,8 +6,8 @@
     $initials = strtoupper(substr($person->first_name ?: 'P', 0, 1).substr($person->last_name ?: '', 0, 1));
 @endphp
 
-<div class="fixed inset-0 z-50 bg-slate-950/30" onclick="document.getElementById('record-drawer').replaceChildren()"></div>
-<aside class="crm-drawer max-w-2xl">
+<div class="fixed inset-0 z-50 bg-slate-950/30" onclick="window.crmDrawers?.closeRecordDrawer()"></div>
+<aside class="crm-drawer max-w-2xl" data-drawer-key="people:{{ $person->id }}">
     <div class="sticky top-0 z-10 border-b border-slate-200 bg-white/95 px-5 py-4 backdrop-blur">
         <div class="flex items-start justify-between gap-4">
             <div class="flex min-w-0 items-start gap-3">
@@ -18,7 +18,7 @@
                     <p class="mt-1 text-sm text-slate-500">{{ collect($person->roles)->join(', ') ?: ($person->ministry_role_label ?: 'No roles assigned') }}</p>
                 </div>
             </div>
-            <button type="button" class="crm-toolbar-button" onclick="document.getElementById('record-drawer').replaceChildren()">Esc</button>
+            <button type="button" class="crm-toolbar-button" onclick="window.crmDrawers?.closeRecordDrawer()">Esc</button>
         </div>
         <div class="mt-4 flex flex-wrap gap-2">
             <a href="{{ route('people.edit', $person) }}" hx-get="{{ route('people.drawer.edit', $person) }}" hx-target="#record-drawer" hx-swap="innerHTML" class="crm-button-primary">Edit</a>
@@ -54,7 +54,7 @@
                 <div>
                     <p class="crm-muted">Home Church</p>
                     @if ($person->homeChurch)
-                        <a href="{{ route('churches.show', $person->homeChurch) }}" hx-get="{{ route('churches.drawer', $person->homeChurch) }}" hx-target="#record-drawer" hx-swap="innerHTML" class="mt-1 block font-semibold text-sky-700">{{ $person->homeChurch->display_name }}</a>
+                        <a href="{{ route('churches.show', $person->homeChurch) }}" hx-get="{{ route('churches.drawer', $person->homeChurch) }}" hx-target="#record-drawer" hx-swap="innerHTML" data-record-drawer-link data-drawer-key="churches:{{ $person->homeChurch->id }}" class="mt-1 block font-semibold text-sky-700">{{ $person->homeChurch->display_name }}</a>
                         <p class="mt-1 text-xs text-slate-500">{{ collect([$person->homeChurch->pastor ? 'Pastor '.$person->homeChurch->pastor : null, collect([$person->homeChurch->address_city, $person->homeChurch->address_state])->filter()->join(', ')])->filter()->join(' · ') }}</p>
                     @else
                         <p class="mt-1 font-semibold text-slate-950">Unassigned</p>
@@ -63,7 +63,7 @@
                 <div>
                     <p class="crm-muted">Recruited Church</p>
                     @if ($person->recruitedChurch)
-                        <a href="{{ route('churches.show', $person->recruitedChurch) }}" hx-get="{{ route('churches.drawer', $person->recruitedChurch) }}" hx-target="#record-drawer" hx-swap="innerHTML" class="mt-1 block font-semibold text-sky-700">{{ $person->recruitedChurch->display_name }}</a>
+                        <a href="{{ route('churches.show', $person->recruitedChurch) }}" hx-get="{{ route('churches.drawer', $person->recruitedChurch) }}" hx-target="#record-drawer" hx-swap="innerHTML" data-record-drawer-link data-drawer-key="churches:{{ $person->recruitedChurch->id }}" class="mt-1 block font-semibold text-sky-700">{{ $person->recruitedChurch->display_name }}</a>
                         <p class="mt-1 text-xs text-slate-500">{{ collect([$person->recruitedChurch->pastor ? 'Pastor '.$person->recruitedChurch->pastor : null, collect([$person->recruitedChurch->address_city, $person->recruitedChurch->address_state])->filter()->join(', ')])->filter()->join(' · ') }}</p>
                     @else
                         <p class="mt-1 font-semibold text-slate-950">Unassigned</p>
@@ -73,7 +73,7 @@
                     <div class="sm:col-span-2">
                         <p class="crm-muted">Spouse</p>
                         @if ($person->spouse)
-                            <a href="{{ route('people.show', $person->spouse) }}" hx-get="{{ route('people.drawer', $person->spouse) }}" hx-target="#record-drawer" hx-swap="innerHTML" class="mt-1 block font-semibold text-sky-700">{{ $person->spouse->full_name }}</a>
+                            <a href="{{ route('people.show', $person->spouse) }}" hx-get="{{ route('people.drawer', $person->spouse) }}" hx-target="#record-drawer" hx-swap="innerHTML" data-record-drawer-link data-drawer-key="people:{{ $person->spouse->id }}" class="mt-1 block font-semibold text-sky-700">{{ $person->spouse->full_name }}</a>
                         @else
                             <p class="mt-1 font-semibold text-slate-950">{{ $person->spouse_name_unlisted }}</p>
                         @endif

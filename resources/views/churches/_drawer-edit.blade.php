@@ -1,12 +1,12 @@
-<div class="fixed inset-0 z-50 bg-slate-950/30" onclick="document.getElementById('record-drawer').replaceChildren()"></div>
-<aside class="crm-drawer max-w-2xl">
+<div class="fixed inset-0 z-50 bg-slate-950/30" onclick="window.crmDrawers?.closeRecordDrawer()"></div>
+<aside class="crm-drawer max-w-2xl" data-drawer-key="churches:{{ $church->id }}">
     <div class="sticky top-0 z-10 border-b border-slate-200 bg-white/95 px-5 py-4 backdrop-blur">
         <div class="flex items-start justify-between gap-4">
             <div>
                 <p class="text-xs font-semibold uppercase tracking-[0.16em] text-sky-600">Edit Church</p>
                 <h3 class="text-xl font-semibold text-slate-950">{{ $church->display_name }}</h3>
             </div>
-            <button type="button" class="crm-toolbar-button" onclick="document.getElementById('record-drawer').replaceChildren()">Esc</button>
+            <button type="button" class="crm-toolbar-button" onclick="window.crmDrawers?.closeRecordDrawer()">Esc</button>
         </div>
     </div>
 

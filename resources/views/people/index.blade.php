@@ -268,7 +268,7 @@
                                     @foreach ($selectedColumns as $key)
                                         @switch($key)
                                             @case('name')
-                                                <td class="crm-sticky-col font-semibold text-slate-950"><a href="{{ route('people.show', $person) }}" hx-get="{{ route('people.drawer', $person) }}" hx-target="#record-drawer" hx-swap="innerHTML" class="hover:text-sky-700">{{ $person->full_name }}</a></td>
+                                                <td class="crm-sticky-col font-semibold text-slate-950"><a href="{{ route('people.show', $person) }}" hx-get="{{ route('people.drawer', $person) }}" hx-target="#record-drawer" hx-swap="innerHTML" data-record-drawer-link data-drawer-key="people:{{ $person->id }}" class="hover:text-sky-700">{{ $person->full_name }}</a></td>
                                                 @break
                                             @case('tags')
                                                 <td>
@@ -285,7 +285,7 @@
                                             @case('home_church')
                                                 <td title="{{ $person->homeChurch?->display_name }}">
                                                     @if ($person->homeChurch)
-                                                        <a href="{{ route('churches.show', $person->homeChurch) }}" hx-get="{{ route('churches.drawer', $person->homeChurch) }}" hx-target="#record-drawer" hx-swap="innerHTML" class="font-medium text-slate-700 hover:text-sky-700">{{ str($person->homeChurch->display_name)->limit(36) }}</a>
+                                                        <a href="{{ route('churches.show', $person->homeChurch) }}" hx-get="{{ route('churches.drawer', $person->homeChurch) }}" hx-target="#record-drawer" hx-swap="innerHTML" data-record-drawer-link data-drawer-key="churches:{{ $person->homeChurch->id }}" class="font-medium text-slate-700 hover:text-sky-700">{{ str($person->homeChurch->display_name)->limit(36) }}</a>
                                                     @else
                                                         Unassigned
                                                     @endif
@@ -294,7 +294,7 @@
                                             @case('recruited_church')
                                                 <td title="{{ $person->recruitedChurch?->display_name }}">
                                                     @if ($person->recruitedChurch)
-                                                        <a href="{{ route('churches.show', $person->recruitedChurch) }}" hx-get="{{ route('churches.drawer', $person->recruitedChurch) }}" hx-target="#record-drawer" hx-swap="innerHTML" class="font-medium text-slate-700 hover:text-sky-700">{{ str($person->recruitedChurch->display_name)->limit(36) }}</a>
+                                                        <a href="{{ route('churches.show', $person->recruitedChurch) }}" hx-get="{{ route('churches.drawer', $person->recruitedChurch) }}" hx-target="#record-drawer" hx-swap="innerHTML" data-record-drawer-link data-drawer-key="churches:{{ $person->recruitedChurch->id }}" class="font-medium text-slate-700 hover:text-sky-700">{{ str($person->recruitedChurch->display_name)->limit(36) }}</a>
                                                     @else
                                                         Unassigned
                                                     @endif
