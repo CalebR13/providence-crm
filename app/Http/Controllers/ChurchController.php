@@ -367,22 +367,7 @@ class ChurchController extends Controller
     {
         return $query
             ->when($filters['search'] !== '', function (Builder $query) use ($filters) {
-                $term = '%'.$filters['search'].'%';
-                $phoneTerm = PhoneNumber::normalizeUs($filters['search']);
-
-                $query->where(function (Builder $searchQuery) use ($term, $phoneTerm) {
-                    $searchQuery
-                        ->where('name', 'like', $term)
-                        ->orWhere('pastor', 'like', $term)
-                        ->orWhere('address_city', 'like', $term)
-                        ->orWhere('address_state', 'like', $term)
-                        ->orWhere('email', 'like', $term)
-                        ->orWhere('phone', 'like', $term);
-
-                    if ($phoneTerm) {
-                        $searchQuery->orWhere('phone', 'like', '%'.$phoneTerm.'%');
-                    }
-                });
+                $query->search($filters['search']);
             })
             ->when($filters['state'] !== '', fn (Builder $query) => $query->where('address_state', $filters['state']))
             ->when($filters['city'] !== '', fn (Builder $query) => $query->where('address_city', $filters['city']))

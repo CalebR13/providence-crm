@@ -117,7 +117,24 @@ document.body.addEventListener('click', (event) => {
         if (field && input) {
             field.value = option.dataset.value ?? '';
             input.value = option.dataset.label ?? '';
-            root?.dispatchEvent(new CustomEvent('search-select-selected', { bubbles: true }));
+            root?.dispatchEvent(new CustomEvent('search-select-selected', {
+                bubbles: true,
+                detail: {
+                    name: field.name,
+                    value: field.value,
+                    label: input.value,
+                },
+            }));
+
+            if (root?.dataset.searchSelectHxGet && root?.dataset.searchSelectHxTarget && window.htmx) {
+                window.htmx.ajax('GET', root.dataset.searchSelectHxGet, {
+                    target: root.dataset.searchSelectHxTarget,
+                    swap: 'innerHTML',
+                    values: {
+                        [field.name]: field.value,
+                    },
+                });
+            }
         }
 
         return;

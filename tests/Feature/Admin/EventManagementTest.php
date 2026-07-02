@@ -2,11 +2,15 @@
 
 namespace Tests\Feature\Admin;
 
+use App\Models\Church;
 use App\Models\Event;
 use App\Models\EventAttendance;
+use App\Models\EventSpeaker;
 use App\Models\EventYear;
+use App\Models\Person;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
@@ -78,7 +82,7 @@ class EventManagementTest extends TestCase
                 'event_id' => $event->id,
                 'year' => 2026,
                 'status' => 'planned',
-                'starts_at' => '2026-06-22 09:00:00',
+                'starts_at' => '2026-06-22',
             ])
             ->assertNoContent()
             ->assertHeader('HX-Redirect', route('events.show', EventYear::firstOrFail()));
@@ -96,36 +100,43 @@ class EventManagementTest extends TestCase
             ->assertSee('Planned');
     }
 
-    public function test_event_show_marks_occurrence_fields_as_inline_editable(): void
+    public function test_event_show_uses_compact_details_with_edit_drawer_link(): void
     {
         $user = User::factory()->create();
         $event = Event::create(['name' => 'Youth Conference', 'type' => 'conference']);
-        $eventYear = EventYear::create(['event_id' => $event->id, 'year' => 2026, 'status' => 'planned']);
+        $eventYear = EventYear::create(['event_id' => $event->id, 'year' => 2026, 'status' => 'planned', 'starts_at' => '2026-06-22']);
 
         $this->actingAs($user)
             ->get(route('events.show', $eventYear))
             ->assertOk()
-            ->assertSee(route('events.fields.edit', [$eventYear, 'year']), false)
-            ->assertSee(route('events.fields.edit', [$eventYear, 'status']), false)
-            ->assertSee('Click to edit');
+            ->assertSee('Event Details')
+            ->assertSee(route('events.drawer.edit', $eventYear), false)
+            ->assertSee('Edit details')
+            ->assertSee('Planned')
+            ->assertSee('Jun 22, 2026')
+            ->assertDontSee('9:00 AM')
+            ->assertDontSee('hx-trigger="change from:select"', false);
     }
 
-    public function test_htmx_event_field_edit_returns_single_field_form(): void
+    public function test_htmx_event_drawer_edit_returns_occurrence_form_with_date_inputs(): void
     {
         $user = User::factory()->create();
         $event = Event::create(['name' => 'Youth Conference', 'type' => 'conference']);
-        $eventYear = EventYear::create(['event_id' => $event->id, 'year' => 2026, 'status' => 'planned']);
+        $eventYear = EventYear::create(['event_id' => $event->id, 'year' => 2026, 'status' => 'planned', 'starts_at' => '2026-06-22']);
 
         $this->actingAs($user)
             ->withHeader('HX-Request', 'true')
-            ->get(route('events.fields.edit', [$eventYear, 'year']))
+            ->get(route('events.drawer.edit', $eventYear))
             ->assertOk()
-            ->assertSee('id="event-field-year"', false)
+            ->assertSee('Edit event occurrence')
             ->assertSee('name="year"', false)
-            ->assertSee('Auto-saves as you edit.');
+            ->assertSee('name="status"', false)
+            ->assertSee('type="date"', false)
+            ->assertSee('Save event')
+            ->assertDontSee('Auto-saves as you edit.');
     }
 
-    public function test_htmx_event_field_update_returns_refreshed_field(): void
+    public function test_htmx_event_drawer_update_saves_occurrence_and_redirects(): void
     {
         $user = User::factory()->create();
         $event = Event::create(['name' => 'Youth Conference', 'type' => 'conference']);
@@ -134,35 +145,23 @@ class EventManagementTest extends TestCase
         $this->actingAs($user)
             ->withHeader('HX-Request', 'true')
             ->patch(route('events.update', $eventYear), [
-                'field' => 'status',
+                'event_id' => $event->id,
+                'year' => 2027,
                 'status' => 'open',
+                'name' => 'Youth Rally',
+                'starts_at' => '2027-06-22',
+                'ends_at' => '2027-06-25',
+                'location' => 'NWBBC',
             ])
-            ->assertOk()
-            ->assertSee('id="event-field-status"', false)
-            ->assertSee('Open')
-            ->assertSee('Click to edit');
+            ->assertNoContent()
+            ->assertHeader('HX-Redirect', route('events.show', $eventYear));
 
-        $this->assertSame('open', $eventYear->refresh()->status);
-    }
+        $eventYear->refresh();
 
-    public function test_htmx_event_field_validation_stays_inline(): void
-    {
-        $user = User::factory()->create();
-        $event = Event::create(['name' => 'Youth Conference', 'type' => 'conference']);
-        $eventYear = EventYear::create(['event_id' => $event->id, 'year' => 2026, 'status' => 'planned']);
-
-        $this->actingAs($user)
-            ->withHeader('HX-Request', 'true')
-            ->patch(route('events.update', $eventYear), [
-                'field' => 'year',
-                'year' => 1800,
-            ])
-            ->assertUnprocessable()
-            ->assertSee('id="event-field-year"', false)
-            ->assertSee('name="year"', false)
-            ->assertSee('1900');
-
-        $this->assertSame(2026, $eventYear->refresh()->year);
+        $this->assertSame(2027, $eventYear->year);
+        $this->assertSame('open', $eventYear->status);
+        $this->assertSame('Youth Rally', $eventYear->name);
+        $this->assertSame('2027-06-22', $eventYear->starts_at->toDateString());
     }
 
     public function test_base_events_with_occurrences_cannot_be_deleted(): void
@@ -174,7 +173,6 @@ class EventManagementTest extends TestCase
             'event_id' => $event->id,
             'event_year_id' => $eventYear->id,
             'status' => 'registered',
-            'role' => 'church',
             'church_id' => null,
             'source' => 'manual',
         ]);
@@ -185,6 +183,308 @@ class EventManagementTest extends TestCase
             ->assertSessionHasErrors('event');
 
         $this->assertDatabaseHas('events', ['id' => $event->id]);
+    }
+
+    public function test_event_attendance_prevents_duplicate_people_and_churches(): void
+    {
+        $user = User::factory()->create();
+        $church = Church::create(['name' => 'Grace Baptist Church']);
+        $person = Person::create(['first_name' => 'John', 'last_name' => 'Smith', 'home_church_id' => $church->id]);
+        $event = Event::create(['name' => 'Youth Conference', 'type' => 'conference']);
+        $eventYear = EventYear::create(['event_id' => $event->id, 'year' => 2026, 'status' => 'planned']);
+
+        $this->actingAs($user)
+            ->post(route('events.attendances.store', $eventYear), [
+                'person_id' => $person->id,
+                'church_id' => $church->id,
+                'status' => 'attended',
+            ])
+            ->assertRedirect(route('events.show', $eventYear));
+
+        $this->actingAs($user)
+            ->from(route('events.show', $eventYear))
+            ->post(route('events.attendances.store', $eventYear), [
+                'person_id' => $person->id,
+                'church_id' => $church->id,
+                'status' => 'registered',
+            ])
+            ->assertRedirect(route('events.show', $eventYear))
+            ->assertSessionHasErrors(['person_id', 'church_id']);
+
+        $this->assertSame(1, EventAttendance::query()->where('event_year_id', $eventYear->id)->count());
+
+        $this->actingAs($user)
+            ->post(route('events.attendances.store', $eventYear), [
+                'church_id' => $church->id,
+                'status' => 'attended',
+            ])
+            ->assertRedirect(route('events.show', $eventYear));
+
+        $this->actingAs($user)
+            ->from(route('events.show', $eventYear))
+            ->post(route('events.attendances.store', $eventYear), [
+                'church_id' => $church->id,
+                'status' => 'registered',
+            ])
+            ->assertRedirect(route('events.show', $eventYear))
+            ->assertSessionHasErrors(['person_id', 'church_id']);
+
+        $this->assertSame(2, EventAttendance::query()->where('event_year_id', $eventYear->id)->count());
+    }
+
+    public function test_church_group_attendance_bulk_adds_selected_people_and_official_church_row(): void
+    {
+        Carbon::setTestNow('2026-08-01 12:00:00');
+
+        $user = User::factory()->create();
+        $church = Church::create(['name' => 'Heritage Baptist Church']);
+        $otherChurch = Church::create(['name' => 'Other Baptist Church']);
+        $alice = Person::create(['first_name' => 'Alice', 'last_name' => 'Zeal', 'birthday' => '2008-07-01', 'home_church_id' => $church->id]);
+        $alice->recruitingProfile()->create(['profile_status' => 'prospect', 'hs_grad_year' => 2027]);
+        $bob = Person::create(['first_name' => 'Bob', 'last_name' => 'Young', 'birthday' => '2009-07-01', 'home_church_id' => $church->id]);
+        $bob->recruitingProfile()->create(['profile_status' => 'prospect', 'hs_grad_year' => 2028]);
+        $outsider = Person::create(['first_name' => 'Carl', 'last_name' => 'Away', 'home_church_id' => $otherChurch->id]);
+        $event = Event::create(['name' => 'Youth Conference', 'type' => 'conference']);
+        $eventYear = EventYear::create(['event_id' => $event->id, 'year' => 2026, 'status' => 'planned']);
+
+        $this->actingAs($user)
+            ->get(route('events.attendances.drawer.church.group', [$eventYear, 'attendance_church_id' => $church->id]))
+            ->assertOk()
+            ->assertSeeInOrder(['Young, Bob', 'Age 17', 'Grade 11th', 'Zeal, Alice', 'Age 18', 'Grade 12th'])
+            ->assertSee('Mark Heritage Baptist Church as officially represented');
+
+        $this->actingAs($user)
+            ->post(route('events.attendances.bulk-store', $eventYear), [
+                'church_id' => $church->id,
+                'person_ids' => [$alice->id, $bob->id],
+                'include_church' => '1',
+                'status' => 'attended',
+            ])
+            ->assertRedirect(route('events.show', $eventYear));
+
+        $this->assertDatabaseHas('event_attendances', [
+            'event_year_id' => $eventYear->id,
+            'person_id' => null,
+            'church_id' => $church->id,
+            'status' => 'attended',
+        ]);
+        $this->assertDatabaseHas('event_attendances', ['event_year_id' => $eventYear->id, 'person_id' => $alice->id, 'church_id' => $church->id]);
+        $this->assertDatabaseHas('event_attendances', ['event_year_id' => $eventYear->id, 'person_id' => $bob->id, 'church_id' => $church->id]);
+
+        $this->actingAs($user)
+            ->from(route('events.attendances.drawer.church.group', [$eventYear, 'attendance_church_id' => $church->id]))
+            ->post(route('events.attendances.bulk-store', $eventYear), [
+                'church_id' => $church->id,
+                'person_ids' => [$outsider->id],
+                'status' => 'attended',
+            ])
+            ->assertRedirect(route('events.attendances.drawer.church.group', [$eventYear, 'attendance_church_id' => $church->id]))
+            ->assertSessionHasErrors('person_ids');
+
+        $this->assertSame(3, EventAttendance::query()->where('event_year_id', $eventYear->id)->count());
+
+        Carbon::setTestNow();
+    }
+
+    public function test_event_attendance_groups_churches_and_keeps_person_only_rows_separate(): void
+    {
+        Carbon::setTestNow('2026-08-01 12:00:00');
+
+        $user = User::factory()->create();
+        $church = Church::create(['name' => 'Heritage Baptist Church']);
+        $alice = Person::create(['first_name' => 'Alice', 'last_name' => 'Zeal', 'birthday' => '2008-07-01', 'home_church_id' => $church->id]);
+        $alice->recruitingProfile()->create(['profile_status' => 'prospect', 'hs_grad_year' => 2027]);
+        $bob = Person::create(['first_name' => 'Bob', 'last_name' => 'Andrews', 'birthday' => '2009-07-01', 'home_church_id' => $church->id]);
+        $bob->recruitingProfile()->create(['profile_status' => 'prospect', 'hs_grad_year' => 2028]);
+        $visitor = Person::create(['first_name' => 'Jane', 'last_name' => 'Visitor', 'birthday' => '2010-07-01', 'home_church_id' => $church->id]);
+        $event = Event::create(['name' => 'Youth Conference', 'type' => 'conference']);
+        $eventYear = EventYear::create(['event_id' => $event->id, 'year' => 2026, 'status' => 'planned']);
+
+        EventAttendance::create(['event_id' => $event->id, 'event_year_id' => $eventYear->id, 'church_id' => $church->id, 'person_id' => null, 'status' => 'attended']);
+        EventAttendance::create(['event_id' => $event->id, 'event_year_id' => $eventYear->id, 'church_id' => $church->id, 'person_id' => $alice->id, 'status' => 'attended']);
+        EventAttendance::create(['event_id' => $event->id, 'event_year_id' => $eventYear->id, 'church_id' => $church->id, 'person_id' => $bob->id, 'status' => 'attended']);
+        $visitor->ministryProfile()->create(['primary_role' => 'evangelist']);
+        EventSpeaker::create(['event_id' => $event->id, 'event_year_id' => $eventYear->id, 'person_id' => $visitor->id, 'status' => 'confirmed']);
+
+        $this->actingAs($user)
+            ->get(route('events.show', $eventYear))
+            ->assertOk()
+            ->assertSee('Add Church')
+            ->assertSee('Add Person')
+            ->assertSee('Add Speaker')
+            ->assertSee('hx-get="'.route('events.attendances.drawer.church', $eventYear).'"', false)
+            ->assertSee('hx-get="'.route('events.attendances.drawer.person', $eventYear).'"', false)
+            ->assertSee('hx-get="'.route('events.speakers.drawer', $eventYear).'"', false)
+            ->assertDontSee('Church group entry')
+            ->assertDontSee('Quick add attendance')
+            ->assertSee('Heritage BC')
+            ->assertDontSee('Expand people')
+            ->assertSee('hx-delete', false)
+            ->assertSee('hx-target="#event-attendance-section"', false)
+            ->assertDontSee('Remove this attendance record?')
+            ->assertDontSee('text-red-600')
+            ->assertSee('Jane Visitor')
+            ->assertSee('hx-get="'.route('events.attendance-groups.people', [$eventYear, $church]).'"', false)
+            ->assertSee('hx-get="'.route('events.attendances.drawer.church', [$eventYear, 'attendance_church_id' => $church->id]).'"', false)
+            ->assertDontSee('Andrews, Bob')
+            ->assertDontSee('Zeal, Alice')
+            ->assertDontSee('data-inline-person-checkbox', false);
+
+        $this->actingAs($user)
+            ->get(route('events.attendance-groups.people', [$eventYear, $church]))
+            ->assertOk()
+            ->assertSeeInOrder(['Andrews, Bob', '17', '11th', 'Zeal, Alice', '18', '12th']);
+
+        $this->actingAs($user)
+            ->get(route('events.attendances.drawer.church', $eventYear))
+            ->assertOk()
+            ->assertSee('Add Church')
+            ->assertSee('Search churches...')
+            ->assertSee('data-search-select-hx-get="'.route('events.attendances.drawer.church.group', $eventYear).'"', false)
+            ->assertSee('id="attendance-church-drawer-group"', false)
+            ->assertDontSee('Load church group');
+
+        $this->actingAs($user)
+            ->get(route('events.attendances.drawer.church', [$eventYear, 'attendance_church_id' => $church->id]))
+            ->assertOk()
+            ->assertSee('Manage Church Attendance')
+            ->assertSee('Filter people by name...')
+            ->assertSee('value="'.$alice->id.'" class="rounded border-slate-300 text-sky-600" data-person-checkbox checked', false)
+            ->assertSee('value="'.$bob->id.'" class="rounded border-slate-300 text-sky-600" data-person-checkbox checked', false);
+
+        $this->actingAs($user)
+            ->get(route('events.attendances.drawer.person', $eventYear))
+            ->assertOk()
+            ->assertSee('Add Person')
+            ->assertSee('Search people...')
+            ->assertDontSee('Search churches...')
+            ->assertSee('hx-post="'.route('events.attendances.store', $eventYear).'"', false);
+
+        Carbon::setTestNow();
+    }
+
+    public function test_htmx_removes_grouped_attendee_without_full_page_refresh(): void
+    {
+        $user = User::factory()->create();
+        $church = Church::create(['name' => 'Heritage Baptist Church']);
+        $alice = Person::create(['first_name' => 'Alice', 'last_name' => 'Zeal', 'home_church_id' => $church->id]);
+        $event = Event::create(['name' => 'Youth Conference', 'type' => 'conference']);
+        $eventYear = EventYear::create(['event_id' => $event->id, 'year' => 2026, 'status' => 'planned']);
+        $attendance = EventAttendance::create(['event_id' => $event->id, 'event_year_id' => $eventYear->id, 'church_id' => $church->id, 'person_id' => $alice->id, 'status' => 'attended']);
+
+        $this->actingAs($user)
+            ->withHeader('HX-Request', 'true')
+            ->delete(route('event-attendances.destroy', $attendance))
+            ->assertOk()
+            ->assertSee('id="event-attendance-section"', false)
+            ->assertSee('No attendance recorded yet.');
+
+        $this->assertDatabaseMissing('event_attendances', ['id' => $attendance->id]);
+    }
+
+    public function test_grouped_church_attendance_opens_drawer_and_syncs_people_with_htmx(): void
+    {
+        Carbon::setTestNow('2026-08-01 12:00:00');
+
+        $user = User::factory()->create();
+        $church = Church::create(['name' => 'Heritage Baptist Church']);
+        $alice = Person::create(['first_name' => 'Alice', 'last_name' => 'Zeal', 'home_church_id' => $church->id]);
+        $bob = Person::create(['first_name' => 'Bob', 'last_name' => 'Young', 'birthday' => '2009-07-01', 'home_church_id' => $church->id]);
+        $bob->recruitingProfile()->create(['profile_status' => 'prospect', 'hs_grad_year' => 2028]);
+        $charlie = Person::create(['first_name' => 'Charlie', 'last_name' => 'Able', 'birthday' => '2010-07-01', 'home_church_id' => $church->id]);
+        $charlie->recruitingProfile()->create(['profile_status' => 'prospect', 'hs_grad_year' => 2029]);
+        $event = Event::create(['name' => 'Youth Conference', 'type' => 'conference']);
+        $eventYear = EventYear::create(['event_id' => $event->id, 'year' => 2026, 'status' => 'planned']);
+        EventAttendance::create(['event_id' => $event->id, 'event_year_id' => $eventYear->id, 'church_id' => $church->id, 'person_id' => $alice->id, 'status' => 'attended']);
+
+        $this->actingAs($user)
+            ->get(route('events.show', $eventYear))
+            ->assertOk()
+            ->assertSee('Add people')
+            ->assertSee('hx-get="'.route('events.attendances.drawer.church', [$eventYear, 'attendance_church_id' => $church->id]).'"', false)
+            ->assertDontSee('attendance-add-people-popover-'.$church->id, false)
+            ->assertDontSee('data-inline-person-checkbox', false)
+            ->assertDontSee('Young, Bob')
+            ->assertDontSee('Able, Charlie');
+
+        $this->actingAs($user)
+            ->get(route('events.attendances.drawer.church', [$eventYear, 'attendance_church_id' => $church->id]))
+            ->assertOk()
+            ->assertSee('Manage Church Attendance')
+            ->assertSee('Filter people by name...')
+            ->assertSee('data-person-checkbox', false)
+            ->assertSee('value="'.$alice->id.'" class="rounded border-slate-300 text-sky-600" data-person-checkbox checked', false)
+            ->assertSee('value="'.$bob->id.'" class="rounded border-slate-300 text-sky-600" data-person-checkbox', false)
+            ->assertSee('value="'.$charlie->id.'" class="rounded border-slate-300 text-sky-600" data-person-checkbox', false)
+            ->assertSeeInOrder(['Able, Charlie', 'Age 16', 'Grade 10th', 'Young, Bob', 'Age 17', 'Grade 11th']);
+
+        $this->actingAs($user)
+            ->withHeader('HX-Request', 'true')
+            ->post(route('events.attendances.bulk-store', $eventYear), [
+                'church_id' => $church->id,
+                'person_ids' => [$bob->id, $charlie->id],
+                'status' => 'attended',
+            ])
+            ->assertOk()
+            ->assertSee('id="event-attendance-section"', false)
+            ->assertSee('hx-swap-oob="outerHTML"', false)
+            ->assertSee('id="record-drawer" hx-swap-oob="innerHTML"', false)
+            ->assertDontSee('Young, Bob')
+            ->assertDontSee('Able, Charlie');
+
+        $this->assertDatabaseHas('event_attendances', ['event_year_id' => $eventYear->id, 'person_id' => $bob->id, 'church_id' => $church->id]);
+        $this->assertDatabaseHas('event_attendances', ['event_year_id' => $eventYear->id, 'person_id' => $charlie->id, 'church_id' => $church->id]);
+        $this->assertDatabaseMissing('event_attendances', ['event_year_id' => $eventYear->id, 'person_id' => $alice->id, 'church_id' => $church->id]);
+
+        Carbon::setTestNow();
+    }
+
+    public function test_event_speaker_drawer_adds_ministry_person_as_guest_speaker(): void
+    {
+        $user = User::factory()->create();
+        $church = Church::create(['name' => 'Speaker Baptist Church']);
+        $speaker = Person::create(['first_name' => 'Evan', 'last_name' => 'Evangelist', 'home_church_id' => $church->id]);
+        $speaker->ministryProfile()->create(['primary_role' => 'evangelist']);
+        $attendee = Person::create(['first_name' => 'Andy', 'last_name' => 'Attendee', 'home_church_id' => $church->id]);
+        $event = Event::create(['name' => 'Youth Conference', 'type' => 'conference']);
+        $eventYear = EventYear::create(['event_id' => $event->id, 'year' => 2026, 'status' => 'planned']);
+
+        $this->actingAs($user)
+            ->get(route('events.speakers.drawer', $eventYear))
+            ->assertOk()
+            ->assertSee('Add Speaker')
+            ->assertSee('Search people...')
+            ->assertSee('hx-get="'.route('search.ministry-people.options').'"', false)
+            ->assertSee('hx-trigger="input changed delay:180ms"', false)
+            ->assertDontSee('Evangelist, Evan')
+            ->assertDontSee('Attendee, Andy');
+
+        $this->actingAs($user)
+            ->get(route('search.ministry-people.options', ['q' => 'Evan', 'allow_empty' => '0']))
+            ->assertOk()
+            ->assertSee('Evan Evangelist')
+            ->assertDontSee('Andy Attendee');
+
+        $this->actingAs($user)
+            ->withHeader('HX-Request', 'true')
+            ->post(route('events.speakers.store', $eventYear), [
+                'person_id' => $speaker->id,
+                'status' => 'pending',
+                'notes' => 'Waiting on schedule.',
+            ])
+            ->assertOk()
+            ->assertSee('id="event-attendance-section"', false)
+            ->assertSee('Evan Evangelist')
+            ->assertSee('Pending');
+
+        $this->assertDatabaseHas('guest_speaker_profiles', ['person_id' => $speaker->id]);
+        $this->assertDatabaseHas('event_speakers', [
+            'event_year_id' => $eventYear->id,
+            'person_id' => $speaker->id,
+            'status' => 'pending',
+            'notes' => 'Waiting on schedule.',
+        ]);
+        $this->assertDatabaseMissing('event_attendances', ['event_year_id' => $eventYear->id, 'person_id' => $speaker->id]);
     }
 
     private function systemAdmin(): User

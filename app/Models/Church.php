@@ -3,12 +3,14 @@
 namespace App\Models;
 
 use App\Support\PhoneNumber;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasManyThrough;
 use Illuminate\Database\Eloquent\Relations\MorphMany;
+use Illuminate\Support\Facades\DB;
 
 class Church extends Model
 {
@@ -26,6 +28,123 @@ class Church extends Model
         'website',
         'has_christian_school',
     ];
+
+    protected static function booted(): void
+    {
+        static::saving(function (Church $church): void {
+            $church->search_text = static::makeSearchText($church);
+        });
+    }
+
+    public static function makeSearchText(self $church): string
+    {
+        $city = trim((string) $church->address_city);
+        $state = trim((string) $church->address_state);
+        $location = collect([$city, $state])->filter()->join(' ');
+        $locationWithComma = collect([$city, $state])->filter()->join(', ');
+
+        return collect([
+            $church->name,
+            $church->pastor,
+            $church->address_street,
+            $city,
+            $state,
+            $location,
+            $locationWithComma,
+            $church->address_zip,
+            $church->email,
+            $church->phone,
+            PhoneNumber::normalizeUs($church->phone),
+            $church->website,
+        ])
+            ->filter(fn ($value) => filled($value))
+            ->map(fn ($value) => mb_strtolower((string) $value))
+            ->implode(' ');
+    }
+
+    public function scopeSearch(Builder $query, string $search): Builder
+    {
+        $search = trim(preg_replace('/\s+/', ' ', $search) ?? '');
+
+        if ($search === '') {
+            return $query;
+        }
+
+        if (preg_match('/^(.+?),\s*([A-Za-z]{2})$/', $search, $matches)) {
+            $cityTokens = static::searchTokens($matches[1]);
+            $state = strtoupper($matches[2]);
+
+            return $query->where(function (Builder $query) use ($cityTokens, $state): void {
+                foreach ($cityTokens as $token) {
+                    $query->where('address_city', 'like', '%'.$token.'%');
+                }
+
+                $query->where('address_state', $state);
+            });
+        }
+
+        $tokens = static::searchTokens($search);
+
+        if ($tokens === []) {
+            return $query;
+        }
+
+        $state = null;
+        $lastToken = end($tokens);
+
+        if (is_string($lastToken) && preg_match('/^[a-z]{2}$/', $lastToken)) {
+            $state = strtoupper($lastToken);
+            array_pop($tokens);
+        }
+
+        $phoneTerm = PhoneNumber::normalizeUs($search);
+
+        return $query->where(function (Builder $query) use ($tokens, $state, $phoneTerm): void {
+            if ($state) {
+                $query->where('address_state', $state);
+            }
+
+            static::applySearchTextTerms($query, $tokens);
+
+            if ($phoneTerm && ! $state && count($tokens) <= 1) {
+                $query->orWhere('phone', 'like', '%'.$phoneTerm.'%');
+            }
+        });
+    }
+
+    protected static function searchTokens(string $search): array
+    {
+        return collect(preg_split('/[^\pL\pN]+/u', mb_strtolower($search)) ?: [])
+            ->map(fn (string $token) => trim($token))
+            ->filter(fn (string $token) => $token !== '')
+            ->values()
+            ->all();
+    }
+
+    protected static function applySearchTextTerms(Builder $query, array $tokens): void
+    {
+        if ($tokens === []) {
+            return;
+        }
+
+        $longTokens = array_values(array_filter($tokens, fn (string $token) => mb_strlen($token) >= 3));
+        $shortTokens = array_values(array_diff($tokens, $longTokens));
+
+        if ($longTokens !== [] && in_array(DB::connection()->getDriverName(), ['mysql', 'mariadb'], true)) {
+            $query->whereRaw(
+                'MATCH(search_text) AGAINST (? IN BOOLEAN MODE)',
+                [collect($longTokens)->map(fn (string $token) => '+'.$token.'*')->implode(' ')]
+            );
+        } else {
+            foreach ($longTokens as $token) {
+                $query->where('search_text', 'like', '%'.$token.'%');
+            }
+        }
+
+        foreach ($shortTokens as $token) {
+            $query->where('search_text', 'like', '%'.$token.'%');
+        }
+    }
 
     protected function casts(): array
     {

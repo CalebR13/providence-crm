@@ -30,6 +30,11 @@ class EventYear extends Model
         return $this->hasMany(EventAttendance::class);
     }
 
+    public function speakers(): HasMany
+    {
+        return $this->hasMany(EventSpeaker::class);
+    }
+
     public function getDisplayNameAttribute(): string
     {
         return $this->name ?: trim($this->event->name.' '.$this->year);

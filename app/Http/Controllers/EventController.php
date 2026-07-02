@@ -2,9 +2,10 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Church;
 use App\Models\Event;
-use App\Models\EventAttendance;
 use App\Models\EventYear;
+use App\Support\EventAttendanceViewData;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -168,6 +169,21 @@ class EventController extends Controller
         ];
     }
 
+    protected function editData(EventYear $eventYear): array
+    {
+        return [
+            'eventYear' => $eventYear->load('event'),
+            'events' => Event::query()
+                ->where(function (Builder $query) use ($eventYear): void {
+                    $query->where('active', true)
+                        ->orWhere('id', $eventYear->event_id);
+                })
+                ->orderBy('name')
+                ->get(),
+            'statuses' => EventYear::STATUSES,
+        ];
+    }
+
     public function store(Request $request): RedirectResponse|Response
     {
         try {
@@ -192,59 +208,37 @@ class EventController extends Controller
             ->with('status', 'Event occurrence created successfully.');
     }
 
-    public function show(EventYear $event): View
+    public function show(Request $request, EventYear $event): View
     {
-        return view('events.show', [
-            'eventYear' => $event->load(['event', 'attendances.person', 'attendances.church']),
-            'statuses' => EventAttendance::STATUSES,
-            'roles' => EventAttendance::ROLES,
-        ]);
+        $selectedChurchId = (int) $request->query('attendance_church_id', 0);
+        $selectedChurch = $selectedChurchId > 0 ? Church::query()->find($selectedChurchId) : null;
+
+        return view('events.show', EventAttendanceViewData::make($event, $selectedChurch));
     }
 
-    public function field(EventYear $event, string $field): View
+    public function drawerEdit(EventYear $event): View
     {
-        $this->ensureEditableField($field);
-
-        return $this->fieldView($event->load('event'), $field);
-    }
-
-    public function editField(EventYear $event, string $field): View
-    {
-        $this->ensureEditableField($field);
-
-        return view('events._field-edit', [
-            'eventYear' => $event->load('event'),
-            'field' => $field,
-            'label' => $this->fieldLabels()[$field],
-            'statuses' => EventYear::STATUSES,
-        ]);
+        return view('events._drawer-edit', $this->editData($event));
     }
 
     public function update(Request $request, EventYear $event): RedirectResponse|Response|View
     {
-        $field = $request->input('field');
-        $this->ensureEditableField($field);
-
         try {
-            $event->update($this->validatedFieldData($request, $event, $field));
+            $event->update($this->validatedData($request, $event));
         } catch (ValidationException $exception) {
             if ($this->isHtmx($request)) {
                 $request->flash();
 
-                return response(view('events._field-edit', [
-                    'eventYear' => $event->load('event'),
-                    'field' => $field,
-                    'label' => $this->fieldLabels()[$field],
-                    'statuses' => EventYear::STATUSES,
+                return response(view('events._drawer-edit', array_merge($this->editData($event), [
                     'errors' => (new ViewErrorBag)->put('default', $exception->validator->errors()),
-                ]), 422);
+                ])), 422);
             }
 
             throw $exception;
         }
 
         if ($this->isHtmx($request)) {
-            return $this->fieldView($event->refresh()->load('event'), $field);
+            return response('', 204)->header('HX-Redirect', route('events.show', $event));
         }
 
         return redirect()->route('events.show', $event)
@@ -264,11 +258,18 @@ class EventController extends Controller
             ->with('status', 'Event occurrence deleted successfully.');
     }
 
-    protected function validatedData(Request $request): array
+    protected function validatedData(Request $request, ?EventYear $eventYear = null): array
     {
+        $eventId = $request->input('event_id');
+        $uniqueYear = Rule::unique('event_years')->where('event_id', $eventId);
+
+        if ($eventYear) {
+            $uniqueYear->ignore($eventYear->id);
+        }
+
         $validated = $request->validate([
             'event_id' => ['required', 'exists:events,id'],
-            'year' => ['required', 'integer', 'min:1900', 'max:2100', Rule::unique('event_years')->where('event_id', $request->input('event_id'))],
+            'year' => ['required', 'integer', 'min:1900', 'max:2100', $uniqueYear],
             'name' => ['nullable', 'string', 'max:255'],
             'starts_at' => ['nullable', 'date'],
             'ends_at' => ['nullable', 'date', 'after_or_equal:starts_at'],
@@ -280,67 +281,6 @@ class EventController extends Controller
         $validated['source'] ??= 'manual';
 
         return $validated;
-    }
-
-    protected function validatedFieldData(Request $request, EventYear $event, string $field): array
-    {
-        $startsAtRules = ['nullable', 'date'];
-        $endsAtRules = ['nullable', 'date'];
-
-        if ($event->ends_at) {
-            $startsAtRules[] = 'before_or_equal:'.$event->ends_at->toDateTimeString();
-        }
-
-        if ($request->filled('starts_at') || $event->starts_at) {
-            $endsAtRules[] = 'after_or_equal:'.($request->input('starts_at') ?: $event->starts_at->toDateTimeString());
-        }
-
-        $rules = [
-            'name' => ['nullable', 'string', 'max:255'],
-            'year' => [
-                'required',
-                'integer',
-                'min:1900',
-                'max:2100',
-                Rule::unique('event_years')
-                    ->where('event_id', $event->event_id)
-                    ->ignore($event->id),
-            ],
-            'status' => ['required', Rule::in(EventYear::STATUSES)],
-            'starts_at' => $startsAtRules,
-            'ends_at' => $endsAtRules,
-            'location' => ['nullable', 'string', 'max:255'],
-        ];
-
-        return $request->validate([
-            $field => array_values(array_filter($rules[$field])),
-        ]);
-    }
-
-    protected function fieldView(EventYear $eventYear, string $field): View
-    {
-        return view('events._field', [
-            'eventYear' => $eventYear,
-            'field' => $field,
-            'label' => $this->fieldLabels()[$field],
-        ]);
-    }
-
-    protected function ensureEditableField(?string $field): void
-    {
-        abort_unless(is_string($field) && array_key_exists($field, $this->fieldLabels()), 404);
-    }
-
-    protected function fieldLabels(): array
-    {
-        return [
-            'name' => 'Display Name',
-            'year' => 'Year',
-            'status' => 'Status',
-            'starts_at' => 'Starts',
-            'ends_at' => 'Ends',
-            'location' => 'Location',
-        ];
     }
 
     private function isHtmx(Request $request): bool

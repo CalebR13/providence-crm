@@ -543,7 +543,6 @@ class PersonController extends Controller
                 'body' => collect([$attendance->event->name, $attendance->eventYear?->year])->filter()->join(' '),
                 'occurred_at' => $attendance->occurred_at ?? $attendance->eventYear?->starts_at ?? $attendance->created_at,
                 'meta' => collect([
-                    str($attendance->role)->replace('_', ' ')->title()->toString(),
                     $attendance->church?->display_name,
                 ])->filter()->join(' · '),
             ]);

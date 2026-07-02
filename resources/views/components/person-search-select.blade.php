@@ -6,6 +6,10 @@
     'searchUrl' => null,
     'excludeId' => null,
     'dense' => false,
+    'onSelectedHxGet' => null,
+    'onSelectedHxTarget' => null,
+    'searchOnFocus' => true,
+    'allowEmpty' => true,
 ])
 
 @php
@@ -22,9 +26,10 @@
         : null;
     $searchUrl ??= route('search.people.options');
     $inputClass = $dense ? 'crm-input-dense' : 'crm-input';
+    $trigger = $searchOnFocus ? 'focus, input changed delay:180ms' : 'input changed delay:180ms';
 @endphp
 
-<div class="relative" x-data="{ open: false }" @search-select-selected="open = false">
+<div class="relative" x-data="{ open: false }" @search-select-selected="open = false" @if ($onSelectedHxGet) data-search-select-hx-get="{{ $onSelectedHxGet }}" @endif @if ($onSelectedHxTarget) data-search-select-hx-target="{{ $onSelectedHxTarget }}" @endif>
     <x-input-label :for="$searchId" :value="$label" />
     <input id="{{ $valueId }}" type="hidden" name="{{ $name }}" value="{{ $selectedValue }}">
     <div class="relative mt-2" @click.outside="open = false">
@@ -35,16 +40,17 @@
             @focus="open = true"
             @input="document.getElementById('{{ $valueId }}').value = ''; open = true"
             hx-get="{{ $searchUrl }}"
-            hx-trigger="focus, input changed delay:180ms"
+            hx-trigger="{{ $trigger }}"
             hx-target="#{{ $optionsId }}"
             hx-swap="innerHTML"
-            hx-vals='js:{q: this.value, selected: document.getElementById("{{ $valueId }}").value, empty_label: this.dataset.emptyLabel, exclude_id: this.dataset.excludeId}'
+            hx-vals='js:{q: this.value, selected: document.getElementById("{{ $valueId }}").value, empty_label: this.dataset.emptyLabel, exclude_id: this.dataset.excludeId, allow_empty: this.dataset.allowEmpty}'
             placeholder="Search people..."
             class="{{ $inputClass }}"
             autocomplete="off"
             data-search-select-input
             data-empty-label="{{ $emptyOption }}"
             data-exclude-id="{{ $excludeId }}"
+            data-allow-empty="{{ $allowEmpty ? '1' : '0' }}"
         >
 
         <div x-show="open" x-transition id="{{ $optionsId }}" class="absolute z-30 mt-2 max-h-72 w-full overflow-y-auto rounded-2xl border border-slate-200 bg-white shadow-xl shadow-slate-950/10" style="display: none;">

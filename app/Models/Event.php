@@ -34,6 +34,11 @@ class Event extends Model
         return $this->hasMany(EventAttendance::class);
     }
 
+    public function speakers(): HasMany
+    {
+        return $this->hasMany(EventSpeaker::class);
+    }
+
     public function yearAttendances(): HasManyThrough
     {
         return $this->hasManyThrough(EventAttendance::class, EventYear::class);

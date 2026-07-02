@@ -8,6 +8,14 @@
                 <h3 class="mt-1 text-lg font-semibold text-slate-950">Administration</h3>
             </div>
             <nav class="space-y-1 p-3">
+                <a href="{{ route('admin.settings.general.edit') }}" @class([
+                    'flex items-center gap-3 rounded-xl px-3 py-2 text-sm font-semibold transition',
+                    'bg-sky-50 text-sky-800 ring-1 ring-sky-100' => $active === 'general',
+                    'text-slate-600 hover:bg-slate-50 hover:text-slate-950' => $active !== 'general',
+                ])>
+                    <x-lucide-settings class="h-4 w-4" />
+                    <span>General</span>
+                </a>
                 <a href="{{ route('admin.settings.tags.index') }}" @class([
                     'flex items-center gap-3 rounded-xl px-3 py-2 text-sm font-semibold transition',
                     'bg-sky-50 text-sky-800 ring-1 ring-sky-100' => $active === 'tags',

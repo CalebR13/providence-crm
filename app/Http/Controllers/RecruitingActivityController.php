@@ -136,10 +136,7 @@ class RecruitingActivityController extends Controller
                             $query->where('target_type', Church::class)
                                 ->whereIn('target_id', Church::query()
                                     ->select('id')
-                                    ->where('name', 'like', "%{$search}%")
-                                    ->orWhere('pastor', 'like', "%{$search}%")
-                                    ->orWhere('address_city', 'like', "%{$search}%")
-                                    ->orWhere('address_state', 'like', "%{$search}%"));
+                                    ->search($search));
                         });
                 });
             })

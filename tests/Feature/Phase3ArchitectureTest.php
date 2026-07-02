@@ -96,7 +96,6 @@ class Phase3ArchitectureTest extends TestCase
             'person_id' => $person->id,
             'church_id' => $church->id,
             'status' => 'attended',
-            'role' => 'attendee',
             'occurred_at' => now(),
             'source' => 'manual',
         ]);
@@ -184,7 +183,6 @@ class Phase3ArchitectureTest extends TestCase
                 'person_id' => $person->id,
                 'church_id' => $church->id,
                 'status' => 'attended',
-                'role' => 'student',
                 'occurred_at' => '2026-07-02 10:30:00',
             ])
             ->assertRedirect(route('events.show', $eventYear));
@@ -195,14 +193,17 @@ class Phase3ArchitectureTest extends TestCase
             'person_id' => $person->id,
             'church_id' => $church->id,
             'status' => 'attended',
-            'role' => 'student',
             'source' => 'manual',
         ]);
 
         $this->actingAs($user)
             ->get(route('events.show', $eventYear))
             ->assertOk()
-            ->assertSee('Event Attendee')
             ->assertSee('Event Baptist Church');
+
+        $this->actingAs($user)
+            ->get(route('events.attendance-groups.people', [$eventYear, $church]))
+            ->assertOk()
+            ->assertSee('Attendee, Event');
     }
 }

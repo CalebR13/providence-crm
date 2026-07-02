@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Admin\EventController as AdminEventController;
+use App\Http\Controllers\Admin\GeneralSettingsController;
 use App\Http\Controllers\Admin\TagController as AdminTagController;
 use App\Http\Controllers\Admin\UserController as AdminUserController;
 use App\Http\Controllers\ChurchController;
@@ -28,6 +29,7 @@ Route::middleware(['auth', 'active_user'])->group(function () {
     Route::get('/search/suggestions', [SearchController::class, 'suggestions'])->name('search.suggestions');
     Route::get('/search/churches/options', [SearchController::class, 'churchOptions'])->name('search.churches.options');
     Route::get('/search/people/options', [SearchController::class, 'personOptions'])->name('search.people.options');
+    Route::get('/search/ministry-people/options', [SearchController::class, 'ministryPersonOptions'])->name('search.ministry-people.options');
     Route::redirect('/recruiting', '/segments/recruiting');
     Route::redirect('/segments', '/segments/recruiting')->name('segments.index');
     Route::get('/segments/recruiting', [RecruitingController::class, 'index'])->name('recruiting.index');
@@ -49,7 +51,9 @@ Route::middleware(['auth', 'active_user'])->group(function () {
         'segmentDescription' => 'Potential speakers, prior events, declined events, preferences, and pairing notes.',
     ])->name('segments.guest-speakers.index');
     Route::middleware('role:system_admin')->group(function () {
-        Route::redirect('/admin/settings', '/admin/settings/tags')->name('admin.settings.index');
+        Route::redirect('/admin/settings', '/admin/settings/general')->name('admin.settings.index');
+        Route::get('/admin/settings/general', [GeneralSettingsController::class, 'edit'])->name('admin.settings.general.edit');
+        Route::patch('/admin/settings/general', [GeneralSettingsController::class, 'update'])->name('admin.settings.general.update');
         Route::get('/admin/settings/tags', [AdminTagController::class, 'index'])->name('admin.settings.tags.index');
         Route::get('/admin/settings/tags/{tag}/row', [AdminTagController::class, 'row'])->name('admin.settings.tags.row');
         Route::get('/admin/settings/tags/{tag}/drawer/edit', [AdminTagController::class, 'drawerEdit'])->name('admin.settings.tags.drawer.edit');
@@ -93,13 +97,21 @@ Route::middleware(['auth', 'active_user'])->group(function () {
     Route::post('/people/{person}/notes', [PersonNoteController::class, 'store'])->name('people.notes.store');
     Route::get('/activities/create/drawer', [RecruitingActivityController::class, 'drawerCreate'])->name('activities.drawer.create');
     Route::get('/events/create/drawer', [EventController::class, 'drawerCreate'])->name('events.drawer.create');
-    Route::get('/events/{event}/fields/{field}', [EventController::class, 'field'])->name('events.fields.show');
-    Route::get('/events/{event}/fields/{field}/edit', [EventController::class, 'editField'])->name('events.fields.edit');
+    Route::get('/events/{event}/drawer/edit', [EventController::class, 'drawerEdit'])->name('events.drawer.edit');
     Route::resource('churches', ChurchController::class);
     Route::resource('events', EventController::class)->except(['edit']);
     Route::delete('/event-years/{eventYear}', [EventYearController::class, 'destroy'])->name('event-years.destroy');
     Route::post('/events/{event}/attendances', [EventAttendanceController::class, 'store'])->name('events.attendances.store');
+    Route::post('/events/{event}/attendances/bulk', [EventAttendanceController::class, 'bulkStore'])->name('events.attendances.bulk-store');
+    Route::get('/events/{event}/attendances/church/drawer', [EventAttendanceController::class, 'churchDrawer'])->name('events.attendances.drawer.church');
+    Route::get('/events/{event}/attendances/church/drawer/group', [EventAttendanceController::class, 'churchDrawerGroup'])->name('events.attendances.drawer.church.group');
+    Route::get('/events/{event}/attendances/person/drawer', [EventAttendanceController::class, 'personDrawer'])->name('events.attendances.drawer.person');
+    Route::get('/events/{event}/speakers/drawer', [EventAttendanceController::class, 'speakerDrawer'])->name('events.speakers.drawer');
+    Route::post('/events/{event}/speakers', [EventAttendanceController::class, 'storeSpeaker'])->name('events.speakers.store');
+    Route::get('/events/{event}/attendance-groups/{church}/people', [EventAttendanceController::class, 'groupPeople'])->name('events.attendance-groups.people');
+    Route::get('/events/{event}/attendance-groups/{church}/available-people', [EventAttendanceController::class, 'availableGroupPeople'])->name('events.attendance-groups.available-people');
     Route::delete('/event-attendances/{eventAttendance}', [EventAttendanceController::class, 'destroy'])->name('event-attendances.destroy');
+    Route::delete('/event-speakers/{eventSpeaker}', [EventAttendanceController::class, 'destroySpeaker'])->name('event-speakers.destroy');
     Route::resource('people', PersonController::class);
     Route::resource('activities', RecruitingActivityController::class);
     Route::get('/saved-views/{savedView}/apply', [SavedViewController::class, 'apply'])->name('saved-views.apply');

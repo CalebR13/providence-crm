@@ -233,6 +233,11 @@ class Person extends Model
         return $this->hasOne(GuestSpeakerProfile::class);
     }
 
+    public function eventSpeakers(): HasMany
+    {
+        return $this->hasMany(EventSpeaker::class);
+    }
+
     public function householdMemberships(): HasMany
     {
         return $this->hasMany(HouseholdMember::class);
@@ -440,6 +445,11 @@ class Person extends Model
     public function getFullNameAttribute(): string
     {
         return trim($this->first_name.' '.$this->last_name);
+    }
+
+    public function getAgeAttribute(): ?int
+    {
+        return $this->birthday?->age;
     }
 
     public function hasRole(string $role): bool

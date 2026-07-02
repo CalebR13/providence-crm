@@ -1,7 +1,9 @@
-<button type="button" class="block w-full border-b border-slate-100 px-4 py-3 text-left hover:bg-slate-50" data-search-select-option data-value="" data-label="">
-    <p class="text-sm font-medium text-slate-700">{{ $emptyLabel }}</p>
-    <p class="mt-1 text-xs text-slate-500">Use this when no person record should be linked.</p>
-</button>
+@if ($allowEmpty ?? true)
+    <button type="button" class="block w-full border-b border-slate-100 px-4 py-3 text-left hover:bg-slate-50" data-search-select-option data-value="" data-label="">
+        <p class="text-sm font-medium text-slate-700">{{ $emptyLabel }}</p>
+        <p class="mt-1 text-xs text-slate-500">Use this when no person record should be linked.</p>
+    </button>
+@endif
 
 @forelse ($people as $person)
     @php

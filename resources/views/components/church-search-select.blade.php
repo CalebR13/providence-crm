@@ -6,6 +6,8 @@
     'createUrl' => null,
     'searchUrl' => null,
     'dense' => false,
+    'onSelectedHxGet' => null,
+    'onSelectedHxTarget' => null,
 ])
 
 @php
@@ -21,7 +23,7 @@
     $inputClass = $dense ? 'crm-input-dense' : 'crm-input';
 @endphp
 
-<div class="relative" x-data="{ open: false }" @search-select-selected="open = false">
+<div class="relative" x-data="{ open: false }" @search-select-selected="open = false" @if ($onSelectedHxGet) data-search-select-hx-get="{{ $onSelectedHxGet }}" @endif @if ($onSelectedHxTarget) data-search-select-hx-target="{{ $onSelectedHxTarget }}" @endif>
     <x-input-label :for="$searchId" :value="$label" />
     <input id="{{ $valueId }}" type="hidden" name="{{ $name }}" value="{{ $selectedValue }}">
     <div class="relative mt-2" @click.outside="open = false">

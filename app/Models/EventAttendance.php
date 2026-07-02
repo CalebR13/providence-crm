@@ -9,9 +9,7 @@ class EventAttendance extends Model
 {
     public const STATUSES = ['registered', 'attended', 'declined', 'no_show'];
 
-    public const ROLES = ['attendee', 'speaker', 'sponsor', 'pastor', 'student', 'staff', 'church'];
-
-    protected $fillable = ['event_id', 'event_year_id', 'person_id', 'church_id', 'status', 'role', 'occurred_at', 'source', 'external_reference_id'];
+    protected $fillable = ['event_id', 'event_year_id', 'person_id', 'church_id', 'status', 'occurred_at', 'source', 'external_reference_id'];
 
     protected function casts(): array
     {

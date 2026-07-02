@@ -17,8 +17,8 @@ class GlobalSearch
             return collect();
         }
 
-        return $this->searchPeople($query, $peopleLimit)
-            ->merge($this->searchChurches($query, $churchLimit))
+        return collect($this->searchPeople($query, $peopleLimit))
+            ->merge(collect($this->searchChurches($query, $churchLimit)))
             ->sortByDesc('score')
             ->values();
     }
@@ -59,26 +59,8 @@ class GlobalSearch
 
     protected function searchChurches(string $query, int $limit): Collection
     {
-        $like = '%'.$query.'%';
-        $phoneLike = PhoneNumber::normalizeUs($query);
-
         return Church::query()
-            ->where(function ($builder) use ($like, $phoneLike) {
-                $builder
-                    ->where('name', 'like', $like)
-                    ->orWhere('pastor', 'like', $like)
-                    ->orWhere('address_street', 'like', $like)
-                    ->orWhere('address_city', 'like', $like)
-                    ->orWhere('address_state', 'like', $like)
-                    ->orWhere('address_zip', 'like', $like)
-                    ->orWhere('email', 'like', $like)
-                    ->orWhere('phone', 'like', $like)
-                    ->orWhere('website', 'like', $like);
-
-                if ($phoneLike) {
-                    $builder->orWhere('phone', 'like', '%'.$phoneLike.'%');
-                }
-            })
+            ->search($query)
             ->limit(40)
             ->get()
             ->map(fn (Church $church) => $this->mapChurchResult($church, $query))
@@ -135,6 +117,7 @@ class GlobalSearch
             'phone' => $church->formatted_phone,
             'website' => $church->website,
             'location' => $location,
+            'church/location' => $church->display_name,
         ]);
 
         if (! $match) {
@@ -204,6 +187,14 @@ class GlobalSearch
 
         if (Str::contains($valueLower, $queryLower)) {
             return 75;
+        }
+
+        $tokens = collect(preg_split('/[^\pL\pN]+/u', $queryLower) ?: [])
+            ->filter()
+            ->values();
+
+        if ($tokens->isNotEmpty() && $tokens->every(fn (string $token) => Str::contains($valueLower, $token))) {
+            return 65;
         }
 
         return 0;

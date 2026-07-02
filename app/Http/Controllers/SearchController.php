@@ -35,16 +35,8 @@ class SearchController extends Controller
             ->select(['id', 'name', 'pastor', 'address_city', 'address_state'])
             ->when(mb_strlen($query) < 2, fn ($builder) => $builder->orderBy('name')->limit(10))
             ->when(mb_strlen($query) >= 2, function ($builder) use ($query) {
-                $like = '%'.$query.'%';
-
                 $builder
-                    ->where(function ($search) use ($like) {
-                        $search
-                            ->where('name', 'like', $like)
-                            ->orWhere('pastor', 'like', $like)
-                            ->orWhere('address_city', 'like', $like)
-                            ->orWhere('address_state', 'like', $like);
-                    })
+                    ->search($query)
                     ->orderBy('name')
                     ->limit(20);
             })
@@ -90,6 +82,41 @@ class SearchController extends Controller
             'people' => $people,
             'selected' => $selected,
             'emptyLabel' => (string) $request->query('empty_label', 'No person selected'),
+            'allowEmpty' => $request->boolean('allow_empty', true),
+        ]);
+    }
+
+    public function ministryPersonOptions(Request $request): View
+    {
+        $query = trim((string) $request->query('q', ''));
+        $selected = (string) $request->query('selected', '');
+
+        $people = mb_strlen($query) < 2
+            ? collect()
+            : Person::query()
+                ->select(['id', 'first_name', 'last_name', 'home_church_id'])
+                ->with(['homeChurch:id,name,pastor,address_city,address_state', 'ministryProfile:id,person_id,primary_role'])
+                ->whereHas('ministryProfile')
+                ->where(function ($search) use ($query) {
+                    $like = '%'.$query.'%';
+
+                    $search
+                        ->where('first_name', 'like', $like)
+                        ->orWhere('last_name', 'like', $like)
+                        ->orWhereRaw("CONCAT(first_name, ' ', last_name) LIKE ?", [$like])
+                        ->orWhere('email', 'like', $like)
+                        ->orWhere('phone', 'like', $like);
+                })
+                ->orderBy('first_name')
+                ->orderBy('last_name')
+                ->limit(20)
+                ->get();
+
+        return view('search._person-options', [
+            'people' => $people,
+            'selected' => $selected,
+            'emptyLabel' => (string) $request->query('empty_label', 'No person selected'),
+            'allowEmpty' => $request->boolean('allow_empty', true),
         ]);
     }
 

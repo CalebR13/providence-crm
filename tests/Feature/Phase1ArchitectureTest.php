@@ -152,7 +152,6 @@ class Phase1ArchitectureTest extends TestCase
             'person_id' => $person->id,
             'church_id' => $church->id,
             'status' => 'attended',
-            'role' => 'attendee',
             'source' => 'manual',
         ]);
         ExternalReference::create([

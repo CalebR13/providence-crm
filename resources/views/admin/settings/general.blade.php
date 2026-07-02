@@ -1,0 +1,36 @@
+<x-app-layout>
+    <x-slot name="header">
+        <div>
+            <h2 class="text-3xl font-semibold text-white">Settings</h2>
+            <p class="mt-2 text-sm text-slate-300">Manage CRM configuration and administrative tools.</p>
+        </div>
+    </x-slot>
+
+    <x-admin.settings.layout active="general">
+        @if (session('status'))
+            <div class="rounded-2xl border border-sky-200 bg-sky-50 p-4 text-sm font-medium text-sky-900">{{ session('status') }}</div>
+        @endif
+
+        <section class="crm-panel overflow-hidden">
+            <div class="border-b border-slate-200 px-6 py-5">
+                <p class="text-sm font-semibold uppercase tracking-[0.2em] text-sky-600">General</p>
+                <h3 class="mt-2 text-xl font-semibold text-slate-950">School year settings</h3>
+                <p class="mt-1 max-w-2xl text-sm text-slate-500">This controls grade calculations from high school graduation year across recruiting and event attendance.</p>
+            </div>
+
+            <form method="POST" action="{{ route('admin.settings.general.update') }}" class="space-y-5 px-6 py-5">
+                @csrf
+                @method('PATCH')
+
+                <div class="max-w-sm">
+                    <x-input-label for="school_year_starts_on" :value="'New school year begins'" />
+                    <input id="school_year_starts_on" name="school_year_starts_on" value="{{ old('school_year_starts_on', $schoolYearStartsOn) }}" class="crm-input" placeholder="08-01" required pattern="\d{2}-\d{2}">
+                    <p class="mt-2 text-xs text-slate-500">Use MM-DD, such as 08-01. On and after this date, grades shift to the next school year.</p>
+                    <x-input-error :messages="$errors->get('school_year_starts_on')" class="mt-2" />
+                </div>
+
+                <button type="submit" class="crm-button-primary">Save settings</button>
+            </form>
+        </section>
+    </x-admin.settings.layout>
+</x-app-layout>

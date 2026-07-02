@@ -20,123 +20,57 @@
         </div>
     </x-slot>
 
-    <div class="crm-shell space-y-8">
-        <div class="crm-panel p-6 sm:p-8">
+    <div class="crm-shell space-y-6 px-4 py-5 sm:px-6 lg:px-8">
+        <div class="crm-panel p-4 sm:p-5">
             <x-flash-message />
 
-            <div class="grid gap-6 md:grid-cols-2 xl:grid-cols-4">
+            <div class="flex flex-col gap-3 border-b border-slate-200 pb-4 sm:flex-row sm:items-center sm:justify-between">
                 <div>
-                    <p class="crm-muted">Base Event</p>
-                    <p class="mt-2 text-lg font-semibold text-slate-950">{{ $eventYear->event->name }}</p>
+                    <p class="text-xs font-semibold uppercase tracking-[0.18em] text-sky-600">Event Details</p>
+                    <h3 class="mt-1 text-lg font-semibold text-slate-950">{{ $eventYear->display_name }}</h3>
                 </div>
-                @include('events._field', ['field' => 'name', 'label' => 'Display Name', 'eventYear' => $eventYear])
-                @include('events._field', ['field' => 'year', 'label' => 'Year', 'eventYear' => $eventYear])
-                @include('events._field', ['field' => 'status', 'label' => 'Status', 'eventYear' => $eventYear])
-                <div>
-                    <p class="crm-muted">Audience</p>
-                    <p class="mt-2 text-lg font-semibold text-slate-950">{{ $eventYear->event->target_audience ? str($eventYear->event->target_audience)->replace('_', ' ')->title() : 'N/A' }}</p>
+                <a href="{{ route('events.drawer.edit', $eventYear) }}" hx-get="{{ route('events.drawer.edit', $eventYear) }}" hx-target="#record-drawer" hx-swap="innerHTML" class="crm-button-secondary gap-2 self-start sm:self-auto">
+                    <x-lucide-pencil class="h-4 w-4" />
+                    <span>Edit details</span>
+                </a>
+            </div>
+
+            <dl class="mt-4 grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2 xl:grid-cols-4">
+                <div class="grid grid-cols-[7rem_minmax(0,1fr)] items-center gap-3">
+                    <dt class="text-slate-500">Base Event</dt>
+                    <dd class="font-semibold text-slate-950">{{ $eventYear->event->name }}</dd>
                 </div>
-                @include('events._field', ['field' => 'starts_at', 'label' => 'Starts', 'eventYear' => $eventYear])
-                @include('events._field', ['field' => 'ends_at', 'label' => 'Ends', 'eventYear' => $eventYear])
-                @include('events._field', ['field' => 'location', 'label' => 'Location', 'eventYear' => $eventYear])
-                <div>
-                    <p class="crm-muted">Attendance Records</p>
-                    <p class="mt-2 text-lg font-semibold text-slate-950">{{ $eventYear->attendances->count() }}</p>
+                <div class="grid grid-cols-[7rem_minmax(0,1fr)] items-center gap-3">
+                    <dt class="text-slate-500">Year</dt>
+                    <dd class="font-semibold text-slate-950">{{ $eventYear->year }}</dd>
+                </div>
+                <div class="grid grid-cols-[7rem_minmax(0,1fr)] items-center gap-3">
+                    <dt class="text-slate-500">Status</dt>
+                    <dd class="font-semibold text-slate-950">{{ str($eventYear->status)->replace('_', ' ')->title() }}</dd>
+                </div>
+                <div class="grid grid-cols-[7rem_minmax(0,1fr)] items-center gap-3">
+                    <dt class="text-slate-500">Audience</dt>
+                    <dd class="font-semibold text-slate-950">{{ $eventYear->event->target_audience ? str($eventYear->event->target_audience)->replace('_', ' ')->title() : 'N/A' }}</dd>
+                </div>
+                <div class="grid grid-cols-[7rem_minmax(0,1fr)] items-center gap-3">
+                    <dt class="text-slate-500">Starts</dt>
+                    <dd class="font-semibold text-slate-950">{{ optional($eventYear->starts_at)->format('M j, Y') ?: 'N/A' }}</dd>
+                </div>
+                <div class="grid grid-cols-[7rem_minmax(0,1fr)] items-center gap-3">
+                    <dt class="text-slate-500">Ends</dt>
+                    <dd class="font-semibold text-slate-950">{{ optional($eventYear->ends_at)->format('M j, Y') ?: 'N/A' }}</dd>
+                </div>
+                <div class="grid grid-cols-[7rem_minmax(0,1fr)] items-center gap-3">
+                    <dt class="text-slate-500">Location</dt>
+                    <dd class="font-semibold text-slate-950">{{ $eventYear->location ?: $eventYear->event->default_location ?: 'N/A' }}</dd>
+                </div>
+                <div class="grid grid-cols-[7rem_minmax(0,1fr)] items-center gap-3">
+                    <dt class="text-slate-500">Attendance</dt>
+                    <dd class="font-semibold text-slate-950">{{ $eventYear->attendances->count() }}</dd>
                 </div>
             </div>
         </div>
 
-        <section class="crm-panel p-6 sm:p-8">
-            <div class="grid gap-8 lg:grid-cols-[minmax(0,1fr)_24rem]">
-                <div>
-                    <p class="text-sm font-semibold uppercase tracking-[0.2em] text-sky-600">Attendance</p>
-                    <div class="mt-6 overflow-hidden rounded-2xl border border-slate-200">
-                        <table class="min-w-full divide-y divide-slate-200 text-left text-sm">
-                            <thead class="bg-slate-50 text-slate-500">
-                                <tr>
-                                    <th class="px-4 py-3 font-semibold">Person</th>
-                                    <th class="px-4 py-3 font-semibold">Church</th>
-                                    <th class="px-4 py-3 font-semibold">Status</th>
-                                    <th class="px-4 py-3 font-semibold">Role</th>
-                                    <th class="px-4 py-3"></th>
-                                </tr>
-                            </thead>
-                            <tbody class="divide-y divide-slate-200 bg-white">
-                                @forelse ($eventYear->attendances as $attendance)
-                                    <tr>
-                                        <td class="px-4 py-4 text-slate-700">
-                                            @if ($attendance->person)
-                                                <a href="{{ route('people.show', $attendance->person) }}" class="font-semibold text-sky-700">{{ $attendance->person->full_name }}</a>
-                                            @else
-                                                N/A
-                                            @endif
-                                        </td>
-                                        <td class="px-4 py-4 text-slate-700">
-                                            @if ($attendance->church)
-                                                <a href="{{ route('churches.show', $attendance->church) }}" class="font-semibold text-sky-700" title="{{ $attendance->church->display_name }}">{{ $attendance->church->shortened_name }}</a>
-                                            @else
-                                                N/A
-                                            @endif
-                                        </td>
-                                        <td class="px-4 py-4 text-slate-600">{{ str($attendance->status)->replace('_', ' ')->title() }}</td>
-                                        <td class="px-4 py-4 text-slate-600">{{ str($attendance->role)->replace('_', ' ')->title() }}</td>
-                                        <td class="px-4 py-4 text-right">
-                                            <form method="POST" action="{{ route('event-attendances.destroy', $attendance) }}" onsubmit="return confirm('Remove this attendance record?');">
-                                                @csrf
-                                                @method('DELETE')
-                                                <button type="submit" class="font-semibold text-red-600">Remove</button>
-                                            </form>
-                                        </td>
-                                    </tr>
-                                @empty
-                                    <tr>
-                                        <td colspan="5" class="px-4 py-6 text-center text-slate-500">No attendance recorded yet.</td>
-                                    </tr>
-                                @endforelse
-                            </tbody>
-                        </table>
-                    </div>
-                </div>
-
-                <form method="POST" action="{{ route('events.attendances.store', $eventYear) }}" class="rounded-2xl border border-slate-200 bg-slate-50 p-5">
-                    @csrf
-                    <p class="text-sm font-semibold text-slate-950">Add attendance</p>
-                    <p class="mt-1 text-sm text-slate-600">Select a person, a church, or both.</p>
-
-                    <div class="mt-5 space-y-5">
-                        <x-person-search-select name="person_id" label="Person" :selected="old('person_id')" empty-option="No person selected" />
-                        <x-church-search-select name="church_id" label="Church" :selected="old('church_id')" empty-option="No church selected" />
-
-                        <div>
-                            <x-input-label for="attendance_status" :value="'Status'" />
-                            <select id="attendance_status" name="status" class="crm-select" required>
-                                @foreach ($statuses as $status)
-                                    <option value="{{ $status }}" @selected(old('status', 'attended') === $status)>{{ str($status)->replace('_', ' ')->title() }}</option>
-                                @endforeach
-                            </select>
-                            <x-input-error :messages="$errors->get('status')" class="mt-2" />
-                        </div>
-
-                        <div>
-                            <x-input-label for="role" :value="'Role'" />
-                            <select id="role" name="role" class="crm-select" required>
-                                @foreach ($roles as $role)
-                                    <option value="{{ $role }}" @selected(old('role', 'attendee') === $role)>{{ str($role)->replace('_', ' ')->title() }}</option>
-                                @endforeach
-                            </select>
-                            <x-input-error :messages="$errors->get('role')" class="mt-2" />
-                        </div>
-
-                        <div>
-                            <x-input-label for="occurred_at" :value="'Occurred at'" />
-                            <input id="occurred_at" name="occurred_at" type="datetime-local" value="{{ old('occurred_at', optional($eventYear->starts_at)->format('Y-m-d\TH:i')) }}" class="crm-input">
-                            <x-input-error :messages="$errors->get('occurred_at')" class="mt-2" />
-                        </div>
-                    </div>
-
-                    <button type="submit" class="crm-button-primary mt-5">Add attendance</button>
-                </form>
-            </div>
-        </section>
+        @include('events._attendance-section')
     </div>
 </x-app-layout>
