@@ -8,7 +8,7 @@ use App\Http\Controllers\ImportController;
 use App\Http\Controllers\PersonController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\RecruitingActivityController;
-use App\Http\Controllers\RecruitingCentralController;
+use App\Http\Controllers\RecruitingController;
 use App\Http\Controllers\SavedViewController;
 use App\Http\Controllers\SearchController;
 use Illuminate\Support\Facades\Route;
@@ -22,7 +22,8 @@ Route::middleware(['auth', 'active_user'])->group(function () {
     Route::get('/search/churches', [SearchController::class, 'churches'])->name('search.churches');
     Route::redirect('/recruiting', '/segments/recruiting');
     Route::redirect('/segments', '/segments/recruiting')->name('segments.index');
-    Route::get('/segments/recruiting', RecruitingCentralController::class)->name('recruiting.index');
+    Route::get('/segments/recruiting', [RecruitingController::class, 'index'])->name('recruiting.index');
+    Route::get('/segments/recruiting/filters', [RecruitingController::class, 'filters'])->name('recruiting.filters');
     Route::view('/segments/academic', 'segments.placeholder', [
         'segmentKey' => 'academic',
         'segmentName' => 'Academic',

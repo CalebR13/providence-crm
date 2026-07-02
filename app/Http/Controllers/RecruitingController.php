@@ -8,16 +8,11 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
 
-class RecruitingCentralController extends Controller
+class RecruitingController extends Controller
 {
-    public function __invoke(Request $request): View
+    public function index(Request $request): View
     {
-        $resource = 'recruiting';
-        $currentView = $this->resolveCurrentView($request, $resource);
-        $perPage = $this->resolvePerPage($request, $currentView);
-        $availableColumns = $this->recruitingColumns();
-        $defaultColumns = ['name', 'stage', 'recruited_church', 'hs_grad_year', 'origin', 'majors', 'email', 'phone'];
-        $sortableColumns = $this->recruitingSortableColumns();
+        $data = $this->tableState($request);
 
         $baseQuery = Person::query()
             ->whereHas('recruitingProfile');
@@ -28,60 +23,14 @@ class RecruitingCentralController extends Controller
                 'count' => (clone $baseQuery)->whereHas('recruitingProfile', fn (Builder $query) => $query->where('engagement_stage', Person::stageFromInterestLevel($level)))->count(),
             ]);
 
-        $filters = $this->resolveFilters($request, [
-            'search' => '',
-            'interest_level' => '',
-            'recruited_church_id' => '',
-            'hs_grad_year' => '',
-            'origin' => '',
-            'major' => '',
-        ], $currentView);
-        $selectedColumns = $this->resolveColumns($request, $availableColumns, $defaultColumns, $currentView);
-        $sort = $this->resolveSort($request, $sortableColumns, 'created_at', 'desc', $currentView);
-
-        $people = $this->applySort($this->applyFilters((clone $baseQuery), $filters), $sort, $sortableColumns)
+        $people = $this->applySort($this->applyFilters((clone $baseQuery), $data['filters']), $data['sort'], $data['sortableColumns'])
             ->with(['recruitedChurch', 'personRoles', 'recruitingProfile.recruitedChurch'])
-            ->paginate($perPage)
+            ->paginate($data['perPage'])
             ->withQueryString();
 
-        $churches = Church::query()
-            ->whereIn('id', Person::query()
-                ->join('recruiting_profiles', 'recruiting_profiles.person_id', '=', 'people.id')
-                ->whereNotNull('recruiting_profiles.recruited_church_id')
-                ->pluck('recruiting_profiles.recruited_church_id')
-                ->unique())
-            ->orderBy('name')
-            ->get(['id', 'name', 'address_city', 'address_state']);
-
-        $hsGradYears = Person::query()
-            ->join('recruiting_profiles', 'recruiting_profiles.person_id', '=', 'people.id')
-            ->whereNotNull('recruiting_profiles.hs_grad_year')
-            ->distinct()
-            ->orderBy('recruiting_profiles.hs_grad_year')
-            ->pluck('recruiting_profiles.hs_grad_year');
-
-        return view('recruiting.index', [
+        return view('recruiting.index', array_merge($data, [
             'pipeline' => $pipeline,
             'people' => $people,
-            'filters' => $filters,
-            'perPage' => $perPage,
-            'perPageOptions' => [50, 100, 200],
-            'perPageCookieName' => $this->tablePerPageCookieName($request),
-            'preferenceCookieScope' => $this->tablePreferenceCookieScope($request),
-            'resource' => $resource,
-            'availableColumns' => $availableColumns,
-            'selectedColumns' => $selectedColumns,
-            'sortableColumns' => $sortableColumns,
-            'sort' => $sort,
-            'density' => $this->resolveTableDensity($request, $resource),
-            'densityCookieName' => $this->tableDensityCookieName($request, $resource),
-            'savedViews' => $this->savedViewsFor($request, $resource),
-            'currentView' => $currentView,
-            'systemViews' => $this->recruitingSystemViews(),
-            'churches' => $churches,
-            'hsGradYears' => $hsGradYears,
-            'origins' => Person::ORIGINS,
-            'majors' => Person::MAJORS_OF_INTEREST,
             'stats' => [
                 'recruiting_people' => (clone $baseQuery)->count(),
                 'missing_contact' => (clone $baseQuery)
@@ -93,7 +42,77 @@ class RecruitingCentralController extends Controller
                     })
                     ->count(),
             ],
-        ]);
+        ]));
+    }
+
+    public function filters(Request $request): View
+    {
+        return view('recruiting._filters-drawer', $this->tableState($request));
+    }
+
+    protected function tableState(Request $request): array
+    {
+        $resource = 'recruiting';
+        $currentView = $this->resolveCurrentView($request, $resource);
+        $perPage = $this->resolvePerPage($request, $currentView);
+        $availableColumns = $this->recruitingColumns();
+        $defaultColumns = ['name', 'stage', 'recruited_church', 'hs_grad_year', 'origin', 'majors', 'email', 'phone'];
+        $sortableColumns = $this->recruitingSortableColumns();
+        $filters = $this->resolveFilters($request, [
+            'search' => '',
+            'interest_level' => '',
+            'recruited_church_id' => '',
+            'hs_grad_year' => '',
+            'origin' => '',
+            'major' => '',
+        ], $currentView);
+        $selectedColumns = $this->resolveColumns($request, $availableColumns, $defaultColumns, $currentView);
+
+        return [
+            'filters' => $filters,
+            'perPage' => $perPage,
+            'perPageOptions' => [50, 100, 200],
+            'perPageCookieName' => $this->tablePerPageCookieName($request),
+            'preferenceCookieScope' => $this->tablePreferenceCookieScope($request),
+            'resource' => $resource,
+            'availableColumns' => $availableColumns,
+            'selectedColumns' => $selectedColumns,
+            'sortableColumns' => $sortableColumns,
+            'sort' => $this->resolveSort($request, $sortableColumns, 'created_at', 'desc', $currentView),
+            'density' => $this->resolveTableDensity($request, $resource),
+            'densityCookieName' => $this->tableDensityCookieName($request, $resource),
+            'savedViews' => $this->savedViewsFor($request, $resource),
+            'currentView' => $currentView,
+            'systemViews' => $this->recruitingSystemViews(),
+            'selectedChurches' => $this->selectedFilterChurches($filters),
+            'churchSearchUrl' => route('search.churches'),
+            'hsGradYears' => Person::query()
+                ->join('recruiting_profiles', 'recruiting_profiles.person_id', '=', 'people.id')
+                ->whereNotNull('recruiting_profiles.hs_grad_year')
+                ->distinct()
+                ->orderBy('recruiting_profiles.hs_grad_year')
+                ->pluck('recruiting_profiles.hs_grad_year'),
+            'origins' => Person::ORIGINS,
+            'majors' => Person::MAJORS_OF_INTEREST,
+        ];
+    }
+
+    protected function selectedFilterChurches(array $filters)
+    {
+        $ids = collect([$filters['recruited_church_id']])
+            ->map(fn (mixed $id) => (int) $id)
+            ->filter()
+            ->unique()
+            ->values();
+
+        if ($ids->isEmpty()) {
+            return collect();
+        }
+
+        return Church::query()
+            ->whereKey($ids)
+            ->get(['id', 'name', 'address_city', 'address_state'])
+            ->keyBy('id');
     }
 
     protected function recruitingColumns(): array
