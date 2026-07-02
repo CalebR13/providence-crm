@@ -539,7 +539,29 @@ class Person extends Model
 
     public function profileSummaries(): array
     {
-        $summaries = [];
+        if ($ministryRoleLabel = $this->ministry_role_label) {
+            return [[
+                'label' => 'Ministry',
+                'detail' => $ministryRoleLabel,
+                'tone' => 'ministry',
+            ]];
+        }
+
+        if ($this->academicProfile) {
+            $detail = $this->effectiveStudentStatus()
+                ? str($this->effectiveStudentStatus())->replace('_', ' ')->title()->toString()
+                : 'Academic';
+
+            if ($this->effectivePbcGradYear()) {
+                $detail .= ' / PBC '.$this->effectivePbcGradYear();
+            }
+
+            return [[
+                'label' => 'Academic',
+                'detail' => $detail,
+                'tone' => 'academic',
+            ]];
+        }
 
         if ($this->recruitingProfile) {
             $detail = $this->effectiveInterestLevel() ?: match ($this->recruitingProfile->profile_status ?: 'prospect') {
@@ -552,46 +574,14 @@ class Person extends Model
                 $detail .= ' / HS '.$this->effectiveHsGradYear();
             }
 
-            $summaries[] = [
+            return [[
                 'label' => 'Recruiting',
                 'detail' => $detail,
                 'tone' => 'recruiting',
-            ];
+            ]];
         }
 
-        if ($ministryRoleLabel = $this->ministry_role_label) {
-            $summaries[] = [
-                'label' => 'Ministry',
-                'detail' => $ministryRoleLabel,
-                'tone' => 'ministry',
-            ];
-        }
-
-        if ($this->academicProfile) {
-            $detail = $this->effectiveStudentStatus()
-                ? str($this->effectiveStudentStatus())->replace('_', ' ')->title()->toString()
-                : 'Academic';
-
-            if ($this->effectivePbcGradYear()) {
-                $detail .= ' / PBC '.$this->effectivePbcGradYear();
-            }
-
-            $summaries[] = [
-                'label' => 'Academic',
-                'detail' => $detail,
-                'tone' => 'academic',
-            ];
-        }
-
-        if ($this->guestSpeakerProfile) {
-            $summaries[] = [
-                'label' => 'Speaker',
-                'detail' => null,
-                'tone' => 'speaker',
-            ];
-        }
-
-        return $summaries;
+        return [];
     }
 
     public function getMinistryRoleLabelAttribute(): ?string

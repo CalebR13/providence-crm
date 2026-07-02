@@ -69,6 +69,49 @@ class Phase2ArchitectureTest extends TestCase
             ->assertSee('Profile Prospect');
     }
 
+    public function test_people_profile_summary_uses_lifecycle_priority(): void
+    {
+        $person = Person::create([
+            'first_name' => 'Lifecycle',
+            'last_name' => 'Person',
+            'relationship_status' => 'never_attended',
+        ]);
+
+        $person->recruitingProfile()->create([
+            'profile_status' => 'prospect',
+            'engagement_stage' => 'engaged',
+            'hs_grad_year' => 2028,
+        ]);
+
+        $this->assertSame([
+            ['label' => 'Recruiting', 'detail' => 'Engaged / HS 2028', 'tone' => 'recruiting'],
+        ], $person->fresh(['recruitingProfile'])->profileSummaries());
+
+        $person->academicProfile()->create([
+            'student_status' => 'former_student',
+            'pbc_grad_year' => 2026,
+        ]);
+
+        $this->assertSame([
+            ['label' => 'Academic', 'detail' => 'Former Student / PBC 2026', 'tone' => 'academic'],
+        ], $person->fresh(['recruitingProfile', 'academicProfile'])->profileSummaries());
+
+        $person->ministryProfile()->create(['primary_role' => 'pastor']);
+
+        $this->assertSame([
+            ['label' => 'Ministry', 'detail' => 'Pastor', 'tone' => 'ministry'],
+        ], $person->fresh(['recruitingProfile', 'academicProfile', 'ministryProfile'])->profileSummaries());
+
+        $speaker = Person::create([
+            'first_name' => 'Guest',
+            'last_name' => 'Speaker',
+            'relationship_status' => 'never_attended',
+        ]);
+        $speaker->guestSpeakerProfile()->create(['bio' => 'Guest speaker']);
+
+        $this->assertSame([], $speaker->fresh(['guestSpeakerProfile'])->profileSummaries());
+    }
+
     public function test_people_bulk_emails_uses_filtered_query_with_exclusions(): void
     {
         $included = Person::create([

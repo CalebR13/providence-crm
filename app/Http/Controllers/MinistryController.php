@@ -24,7 +24,7 @@ class MinistryController extends Controller
                 'homeChurch:id,name,address_city,address_state',
                 'ministryProfile:id,person_id,primary_role',
                 'churchAffiliations:id,person_id,church_id,role,is_current,is_primary',
-                'tags:id,name,slug,type',
+                'tags' => fn ($query) => $query->active()->select('tags.id', 'name', 'slug', 'type', 'status'),
             ])
             ->paginate($data['perPage'])
             ->withQueryString();
@@ -95,7 +95,7 @@ class MinistryController extends Controller
         $excludedIds = $this->selectedIds($request, 'exclude_ids');
         $query = Person::query()
             ->whereHas('ministryProfile')
-            ->with(['homeChurch', 'ministryProfile', 'tags']);
+            ->with(['homeChurch', 'ministryProfile', 'tags' => fn ($query) => $query->active()]);
 
         if ($request->input('selection_mode') === 'all') {
             $query = $this->applyFilters($query, $filters)

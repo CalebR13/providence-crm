@@ -6,6 +6,7 @@ use App\Models\Activity;
 use App\Models\Church;
 use App\Models\Event;
 use App\Models\EventAttendance;
+use App\Models\EventYear;
 use App\Models\Person;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -81,11 +82,17 @@ class Phase3ArchitectureTest extends TestCase
         $event = Event::create([
             'name' => 'Youth Conference',
             'type' => 'conference',
+            'source' => 'manual',
+        ]);
+        $eventYear = EventYear::create([
+            'event_id' => $event->id,
+            'year' => now()->year,
             'starts_at' => now(),
             'source' => 'manual',
         ]);
         EventAttendance::create([
             'event_id' => $event->id,
+            'event_year_id' => $eventYear->id,
             'person_id' => $person->id,
             'church_id' => $church->id,
             'status' => 'attended',
@@ -163,12 +170,18 @@ class Phase3ArchitectureTest extends TestCase
         $event = Event::create([
             'name' => 'College Days',
             'type' => 'college_event',
+            'source' => 'manual',
+        ]);
+        $eventYear = EventYear::create([
+            'event_id' => $event->id,
+            'year' => 2026,
             'starts_at' => '2026-07-02 10:00:00',
             'source' => 'manual',
         ]);
 
         $this->actingAs($user)
             ->post(route('events.attendances.store', $event), [
+                'event_year_id' => $eventYear->id,
                 'person_id' => $person->id,
                 'church_id' => $church->id,
                 'status' => 'attended',
@@ -179,6 +192,7 @@ class Phase3ArchitectureTest extends TestCase
 
         $this->assertDatabaseHas('event_attendances', [
             'event_id' => $event->id,
+            'event_year_id' => $eventYear->id,
             'person_id' => $person->id,
             'church_id' => $church->id,
             'status' => 'attended',

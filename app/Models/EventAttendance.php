@@ -11,7 +11,7 @@ class EventAttendance extends Model
 
     public const ROLES = ['attendee', 'speaker', 'sponsor', 'pastor', 'student', 'staff', 'church'];
 
-    protected $fillable = ['event_id', 'person_id', 'church_id', 'status', 'role', 'occurred_at', 'source', 'external_reference_id'];
+    protected $fillable = ['event_id', 'event_year_id', 'person_id', 'church_id', 'status', 'role', 'occurred_at', 'source', 'external_reference_id'];
 
     protected function casts(): array
     {
@@ -23,6 +23,11 @@ class EventAttendance extends Model
     public function event(): BelongsTo
     {
         return $this->belongsTo(Event::class);
+    }
+
+    public function eventYear(): BelongsTo
+    {
+        return $this->belongsTo(EventYear::class);
     }
 
     public function person(): BelongsTo

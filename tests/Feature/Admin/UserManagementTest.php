@@ -64,6 +64,21 @@ class UserManagementTest extends TestCase
         $this->assertTrue($user->fresh()->hasAllRoles(['user', 'system_admin']));
     }
 
+    public function test_system_admin_cannot_remove_own_system_admin_role(): void
+    {
+        Role::findOrCreate('system_admin');
+        Role::findOrCreate('user');
+
+        $admin = User::factory()->create();
+        $admin->assignRole('system_admin');
+
+        $this->actingAs($admin)->patch(route('admin.users.roles.update', $admin), [
+            'roles' => [],
+        ])->assertSessionHasErrors('roles');
+
+        $this->assertTrue($admin->fresh()->hasRole('system_admin'));
+    }
+
     public function test_system_admin_routes_are_required_for_import_and_data_quality(): void
     {
         $user = User::factory()->create();

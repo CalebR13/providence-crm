@@ -2,8 +2,8 @@
 
 namespace Database\Seeders;
 
-use App\Models\Church;
 use App\Models\Activity;
+use App\Models\Church;
 use App\Models\Person;
 use App\Models\User;
 use Illuminate\Database\Console\Seeds\WithoutModelEvents;

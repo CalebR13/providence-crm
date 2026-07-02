@@ -42,7 +42,7 @@ class PersonController extends Controller
             'ministryProfile:id,person_id,primary_role',
             'guestSpeakerProfile:id,person_id',
             'churchAffiliations:id,person_id,church_id,role,is_current,is_primary',
-            'tags:id,name,slug,type',
+            'tags' => fn ($query) => $query->active()->select('tags.id', 'name', 'slug', 'type', 'status'),
         ]);
         $selectedChurches = $this->selectedFilterChurches($filters);
 
@@ -118,7 +118,7 @@ class PersonController extends Controller
         $filters = $this->resolveFilters($request, $this->peopleFilterDefaults());
         $ids = $this->selectedIds($request, 'ids');
         $excludedIds = $this->selectedIds($request, 'exclude_ids');
-        $query = Person::query()->with(['homeChurch', 'recruitedChurch', 'personRoles', 'recruitingProfile', 'academicProfile', 'ministryProfile', 'churchAffiliations', 'tags']);
+        $query = Person::query()->with(['homeChurch', 'recruitedChurch', 'personRoles', 'recruitingProfile', 'academicProfile', 'ministryProfile', 'churchAffiliations', 'tags' => fn ($query) => $query->active()]);
 
         if ($request->input('selection_mode') === 'all') {
             $query = $this->applyIndexFilters($query, $filters)
@@ -533,15 +533,15 @@ class PersonController extends Controller
             ]);
 
         $attendances = EventAttendance::query()
-            ->with('event:id,name,type,starts_at', 'church:id,name,address_city,address_state')
+            ->with('event:id,name,type', 'eventYear:id,event_id,year,name,starts_at', 'church:id,name,address_city,address_state')
             ->where('person_id', $person->id)
             ->get()
             ->toBase()
             ->map(fn (EventAttendance $attendance) => [
                 'type' => 'attendance',
                 'label' => 'Event '.$attendance->status,
-                'body' => $attendance->event->name,
-                'occurred_at' => $attendance->occurred_at ?? $attendance->event->starts_at ?? $attendance->created_at,
+                'body' => collect([$attendance->event->name, $attendance->eventYear?->year])->filter()->join(' '),
+                'occurred_at' => $attendance->occurred_at ?? $attendance->eventYear?->starts_at ?? $attendance->created_at,
                 'meta' => collect([
                     str($attendance->role)->replace('_', ' ')->title()->toString(),
                     $attendance->church?->display_name,

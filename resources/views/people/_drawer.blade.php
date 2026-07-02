@@ -4,6 +4,8 @@
         collect([$person->address_city, $person->address_state, $person->address_zip])->filter()->join(', '),
     ])->filter()->join("\n");
     $initials = strtoupper(substr($person->first_name ?: 'P', 0, 1).substr($person->last_name ?: '', 0, 1));
+    $activeTags = $person->tags->filter->isActive()->values();
+    $inactiveTags = $person->tags->reject->isActive()->values();
 @endphp
 
 <div class="fixed inset-0 z-50 bg-slate-950/30" onclick="window.crmDrawers?.closeRecordDrawer()"></div>
@@ -47,6 +49,33 @@
                 </div>
             </div>
         </section>
+
+        @if ($activeTags->isNotEmpty() || $inactiveTags->isNotEmpty())
+            <section class="rounded-2xl border border-slate-200 p-4">
+                <p class="text-xs font-semibold uppercase tracking-[0.16em] text-sky-600">Tags</p>
+
+                @if ($activeTags->isNotEmpty())
+                    <div class="mt-4 flex flex-wrap gap-2">
+                        @foreach ($activeTags as $tag)
+                            <span class="rounded-full bg-sky-50 px-3 py-1 text-xs font-semibold text-sky-700 ring-1 ring-sky-100">{{ $tag->name }}</span>
+                        @endforeach
+                    </div>
+                @else
+                    <p class="mt-4 text-sm text-slate-500">No active tags.</p>
+                @endif
+
+                @if ($inactiveTags->isNotEmpty())
+                    <details class="mt-4 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2">
+                        <summary class="cursor-pointer text-xs font-semibold uppercase tracking-[0.14em] text-slate-500">Show inactive tags</summary>
+                        <div class="mt-3 flex flex-wrap gap-2">
+                            @foreach ($inactiveTags as $tag)
+                                <span class="rounded-full bg-white px-3 py-1 text-xs font-semibold text-slate-500 ring-1 ring-slate-200">{{ $tag->name }} <span class="font-medium">Inactive</span></span>
+                            @endforeach
+                        </div>
+                    </details>
+                @endif
+            </section>
+        @endif
 
         <section class="rounded-2xl border border-slate-200 p-4">
             <p class="text-xs font-semibold uppercase tracking-[0.16em] text-sky-600">Church Relationships</p>

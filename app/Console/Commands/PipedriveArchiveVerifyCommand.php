@@ -79,6 +79,7 @@ class PipedriveArchiveVerifyCommand extends Command
 
             if (! $handle) {
                 $this->errors[] = 'Unable to open JSONL file: '.$file->getPathname();
+
                 continue;
             }
 
@@ -116,6 +117,7 @@ class PipedriveArchiveVerifyCommand extends Command
         foreach ($lines as $line) {
             if (! preg_match('/^([a-f0-9]{64})  (.+)$/', $line, $matches)) {
                 $this->errors[] = 'Invalid checksum line: '.$line;
+
                 continue;
             }
 
@@ -123,6 +125,7 @@ class PipedriveArchiveVerifyCommand extends Command
 
             if (! is_file($filePath)) {
                 $this->errors[] = 'Checksum references missing file: '.$matches[2];
+
                 continue;
             }
 

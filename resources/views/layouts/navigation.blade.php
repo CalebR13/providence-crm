@@ -79,6 +79,12 @@
             <div class="mt-6">
                 <p data-crm-sidebar-expanded x-show="!$store.shell.sidebarCollapsed" class="px-3 text-xs font-semibold uppercase tracking-[0.3em] text-slate-500">Admin</p>
                 <div class="mt-2 space-y-1">
+                    <a href="{{ route('admin.settings.index') }}" data-crm-sidebar-link class="crm-sidebar-link {{ request()->routeIs('admin.settings.*') ? 'crm-sidebar-link-active' : '' }}" :class="$store.shell.sidebarCollapsed ? '!justify-center !px-0' : ''" :title="$store.shell.sidebarCollapsed ? 'Settings' : ''">
+                        <span class="crm-sidebar-icon">
+                            <x-lucide-settings class="h-4 w-4" />
+                        </span>
+                        <span data-crm-sidebar-expanded x-show="!$store.shell.sidebarCollapsed">Settings</span>
+                    </a>
                     <a href="{{ route('import.index') }}" data-crm-sidebar-link class="crm-sidebar-link {{ request()->routeIs('import.*') ? 'crm-sidebar-link-active' : '' }}" :class="$store.shell.sidebarCollapsed ? '!justify-center !px-0' : ''" :title="$store.shell.sidebarCollapsed ? 'Import' : ''">
                         <span class="crm-sidebar-icon">
                             <x-lucide-import class="h-4 w-4" />
@@ -119,6 +125,7 @@
                 <x-responsive-nav-link :href="route('activities.index')" :active="request()->routeIs('activities.*')">{{ __('Activities') }}</x-responsive-nav-link>
                 <x-responsive-nav-link :href="route('events.index')" :active="request()->routeIs('events.*')">{{ __('Events') }}</x-responsive-nav-link>
                 @role('system_admin')
+                    <x-responsive-nav-link :href="route('admin.settings.index')" :active="request()->routeIs('admin.settings.*')">{{ __('Settings') }}</x-responsive-nav-link>
                     <x-responsive-nav-link :href="route('import.index')" :active="request()->routeIs('import.*')">{{ __('Import') }}</x-responsive-nav-link>
                     <x-responsive-nav-link :href="route('admin.data-quality.index')" :active="request()->routeIs('admin.data-quality.*')">{{ __('Data Quality') }}</x-responsive-nav-link>
                 @endrole
@@ -129,7 +136,7 @@
                 <div class="text-sm font-medium text-slate-400">{{ Auth::user()->email }}</div>
                 <div class="mt-4 space-y-1">
                     @role('system_admin')
-                        <x-responsive-nav-link :href="route('admin.users.index')" :active="request()->routeIs('admin.users.*')">{{ __('Users') }}</x-responsive-nav-link>
+                        <x-responsive-nav-link :href="route('admin.settings.users.index')" :active="request()->routeIs('admin.settings.users.*')">{{ __('Users') }}</x-responsive-nav-link>
                     @endrole
                     <x-responsive-nav-link :href="route('profile.edit')">{{ __('Profile') }}</x-responsive-nav-link>
                     <form method="POST" action="{{ route('logout') }}">

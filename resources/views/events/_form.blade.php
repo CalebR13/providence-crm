@@ -19,27 +19,20 @@
     </div>
 
     <div>
-        <x-input-label for="season" :value="'Season'" />
-        <input id="season" name="season" type="text" value="{{ old('season', $event->season) }}" class="crm-input" placeholder="Summer 2026">
-        <x-input-error :messages="$errors->get('season')" class="mt-2" />
+        <x-input-label for="target_audience" :value="'Target audience'" />
+        <select id="target_audience" name="target_audience" class="crm-select">
+            <option value="">Select audience</option>
+            @foreach ($targetAudiences as $audience)
+                <option value="{{ $audience }}" @selected(old('target_audience', $event->target_audience) === $audience)>{{ str($audience)->replace('_', ' ')->title() }}</option>
+            @endforeach
+        </select>
+        <x-input-error :messages="$errors->get('target_audience')" class="mt-2" />
     </div>
 
     <div>
-        <x-input-label for="location" :value="'Location'" />
-        <input id="location" name="location" type="text" value="{{ old('location', $event->location) }}" class="crm-input">
-        <x-input-error :messages="$errors->get('location')" class="mt-2" />
-    </div>
-
-    <div>
-        <x-input-label for="starts_at" :value="'Starts at'" />
-        <input id="starts_at" name="starts_at" type="datetime-local" value="{{ old('starts_at', optional($event->starts_at)->format('Y-m-d\TH:i')) }}" class="crm-input">
-        <x-input-error :messages="$errors->get('starts_at')" class="mt-2" />
-    </div>
-
-    <div>
-        <x-input-label for="ends_at" :value="'Ends at'" />
-        <input id="ends_at" name="ends_at" type="datetime-local" value="{{ old('ends_at', optional($event->ends_at)->format('Y-m-d\TH:i')) }}" class="crm-input">
-        <x-input-error :messages="$errors->get('ends_at')" class="mt-2" />
+        <x-input-label for="default_location" :value="'Default location'" />
+        <input id="default_location" name="default_location" type="text" value="{{ old('default_location', $event->default_location) }}" class="crm-input">
+        <x-input-error :messages="$errors->get('default_location')" class="mt-2" />
     </div>
 
     <div>
@@ -47,6 +40,12 @@
         <input id="source" name="source" type="text" value="{{ old('source', $event->source ?? 'manual') }}" class="crm-input">
         <x-input-error :messages="$errors->get('source')" class="mt-2" />
     </div>
+
+    <label class="flex items-center gap-3 rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3">
+        <input type="hidden" name="active" value="0">
+        <input type="checkbox" name="active" value="1" class="rounded border-slate-300 text-sky-600 shadow-sm focus:ring-sky-500" @checked(old('active', $event->active ?? true))>
+        <span class="text-sm font-semibold text-slate-700">Active event</span>
+    </label>
 </div>
 
 <div class="mt-8 flex items-center gap-3">

@@ -1,0 +1,34 @@
+@props(['active'])
+
+<div class="crm-shell">
+    <div class="grid gap-6 lg:grid-cols-[16rem_1fr]">
+        <aside class="crm-panel h-fit overflow-hidden">
+            <div class="border-b border-slate-200 px-5 py-4">
+                <p class="text-xs font-semibold uppercase tracking-[0.2em] text-sky-600">Settings</p>
+                <h3 class="mt-1 text-lg font-semibold text-slate-950">Administration</h3>
+            </div>
+            <nav class="space-y-1 p-3">
+                <a href="{{ route('admin.settings.tags.index') }}" @class([
+                    'flex items-center gap-3 rounded-xl px-3 py-2 text-sm font-semibold transition',
+                    'bg-sky-50 text-sky-800 ring-1 ring-sky-100' => $active === 'tags',
+                    'text-slate-600 hover:bg-slate-50 hover:text-slate-950' => $active !== 'tags',
+                ])>
+                    <x-lucide-tags class="h-4 w-4" />
+                    <span>Tags</span>
+                </a>
+                <a href="{{ route('admin.settings.users.index') }}" @class([
+                    'flex items-center gap-3 rounded-xl px-3 py-2 text-sm font-semibold transition',
+                    'bg-sky-50 text-sky-800 ring-1 ring-sky-100' => $active === 'users',
+                    'text-slate-600 hover:bg-slate-50 hover:text-slate-950' => $active !== 'users',
+                ])>
+                    <x-lucide-users class="h-4 w-4" />
+                    <span>Users</span>
+                </a>
+            </nav>
+        </aside>
+
+        <div class="min-w-0 space-y-6">
+            {{ $slot }}
+        </div>
+    </div>
+</div>

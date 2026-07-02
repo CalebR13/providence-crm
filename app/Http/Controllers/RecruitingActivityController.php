@@ -168,7 +168,7 @@ class RecruitingActivityController extends Controller
     protected function createData(): array
     {
         return [
-            'activity' => new Activity(),
+            'activity' => new Activity,
             'types' => self::TYPES,
             'selectedChurchId' => null,
         ];

@@ -1,11 +1,13 @@
 <?php
 
+use App\Http\Controllers\Admin\TagController as AdminTagController;
 use App\Http\Controllers\Admin\UserController as AdminUserController;
 use App\Http\Controllers\ChurchController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DataQualityController;
 use App\Http\Controllers\EventAttendanceController;
 use App\Http\Controllers\EventController;
+use App\Http\Controllers\EventYearController;
 use App\Http\Controllers\ImportController;
 use App\Http\Controllers\MinistryController;
 use App\Http\Controllers\PersonController;
@@ -46,6 +48,14 @@ Route::middleware(['auth', 'active_user'])->group(function () {
         'segmentDescription' => 'Potential speakers, prior events, declined events, preferences, and pairing notes.',
     ])->name('segments.guest-speakers.index');
     Route::middleware('role:system_admin')->group(function () {
+        Route::redirect('/admin/settings', '/admin/settings/tags')->name('admin.settings.index');
+        Route::get('/admin/settings/tags', [AdminTagController::class, 'index'])->name('admin.settings.tags.index');
+        Route::get('/admin/settings/tags/{tag}/row', [AdminTagController::class, 'row'])->name('admin.settings.tags.row');
+        Route::get('/admin/settings/tags/{tag}/edit', [AdminTagController::class, 'editRow'])->name('admin.settings.tags.edit-row');
+        Route::patch('/admin/settings/tags/{tag}', [AdminTagController::class, 'update'])->name('admin.settings.tags.update');
+        Route::patch('/admin/settings/tags/{tag}/status', [AdminTagController::class, 'updateStatus'])->name('admin.settings.tags.status.update');
+        Route::delete('/admin/settings/tags/{tag}', [AdminTagController::class, 'destroy'])->name('admin.settings.tags.destroy');
+        Route::get('/admin/settings/users', [AdminUserController::class, 'index'])->name('admin.settings.users.index');
         Route::get('/admin/users', [AdminUserController::class, 'index'])->name('admin.users.index');
         Route::post('/admin/users/invitations', [AdminUserController::class, 'invite'])->name('admin.users.invitations.store');
         Route::delete('/admin/users/invitations/{invitation}', [AdminUserController::class, 'destroyInvitation'])->name('admin.users.invitations.destroy');
@@ -76,6 +86,8 @@ Route::middleware(['auth', 'active_user'])->group(function () {
     Route::get('/activities/create/drawer', [RecruitingActivityController::class, 'drawerCreate'])->name('activities.drawer.create');
     Route::resource('churches', ChurchController::class);
     Route::resource('events', EventController::class);
+    Route::post('/events/{event}/years', [EventYearController::class, 'store'])->name('events.years.store');
+    Route::delete('/event-years/{eventYear}', [EventYearController::class, 'destroy'])->name('event-years.destroy');
     Route::post('/events/{event}/attendances', [EventAttendanceController::class, 'store'])->name('events.attendances.store');
     Route::delete('/event-attendances/{eventAttendance}', [EventAttendanceController::class, 'destroy'])->name('event-attendances.destroy');
     Route::resource('people', PersonController::class);

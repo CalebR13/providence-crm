@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Event;
 use App\Models\EventAttendance;
+use App\Models\EventYear;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -18,12 +19,12 @@ class EventController extends Controller
         $currentView = $this->resolveCurrentView($request, $resource);
         $perPage = $this->resolvePerPage($request, $currentView);
         $availableColumns = $this->eventColumns();
-        $defaultColumns = ['name', 'type', 'starts_at', 'location', 'attendances_count'];
+        $defaultColumns = ['name', 'type', 'target_audience', 'years_count', 'year_attendances_count'];
         $sortableColumns = $this->eventSortableColumns();
         $filters = $this->resolveFilters($request, $this->eventFilterDefaults(), $currentView);
         $selectedColumns = $this->resolveColumns($request, $availableColumns, $defaultColumns, $currentView);
-        $sort = $this->resolveSort($request, $sortableColumns, 'starts_at', 'desc', $currentView);
-        $query = Event::query()->withCount('attendances');
+        $sort = $this->resolveSort($request, $sortableColumns, 'name', 'asc', $currentView);
+        $query = Event::query()->withCount(['years', 'yearAttendances']);
 
         return view('events.index', [
             'events' => $this->applySort($this->applyIndexFilters($query, $filters), $sort, $sortableColumns)
@@ -45,12 +46,11 @@ class EventController extends Controller
             'currentView' => $currentView,
             'systemViews' => $this->eventSystemViews(),
             'types' => Event::TYPES,
-            'seasons' => Event::query()
-                ->whereNotNull('season')
-                ->where('season', '!=', '')
+            'targetAudiences' => Event::TARGET_AUDIENCES,
+            'years' => EventYear::query()
                 ->distinct()
-                ->orderBy('season')
-                ->pluck('season'),
+                ->orderByDesc('year')
+                ->pluck('year'),
         ]);
     }
 
@@ -59,9 +59,10 @@ class EventController extends Controller
         return [
             'search' => '',
             'type' => '',
-            'season' => '',
+            'target_audience' => '',
+            'year' => '',
             'timing' => '',
-            'has_location' => '',
+            'active' => '',
         ];
     }
 
@@ -70,10 +71,10 @@ class EventController extends Controller
         return [
             'name' => 'Name',
             'type' => 'Type',
-            'starts_at' => 'Starts',
-            'season' => 'Season',
-            'location' => 'Location',
-            'attendances_count' => 'Attendance',
+            'target_audience' => 'Audience',
+            'years_count' => 'Years',
+            'year_attendances_count' => 'Attendance',
+            'active' => 'Active',
             'updated_at' => 'Updated',
         ];
     }
@@ -83,10 +84,10 @@ class EventController extends Controller
         return [
             'name' => 'name',
             'type' => 'type',
-            'starts_at' => 'starts_at',
-            'season' => 'season',
-            'location' => 'location',
-            'attendances_count' => 'attendances_count',
+            'target_audience' => 'target_audience',
+            'years_count' => 'years_count',
+            'year_attendances_count' => 'year_attendances_count',
+            'active' => 'active',
             'updated_at' => 'updated_at',
             'created_at' => 'created_at',
         ];
@@ -98,7 +99,8 @@ class EventController extends Controller
             ['name' => 'All events', 'url' => route('events.index')],
             ['name' => 'Upcoming events', 'url' => route('events.index', ['timing' => 'upcoming'])],
             ['name' => 'Past events', 'url' => route('events.index', ['timing' => 'past'])],
-            ['name' => 'Missing location', 'url' => route('events.index', ['has_location' => 'no'])],
+            ['name' => 'Teen events', 'url' => route('events.index', ['target_audience' => 'teens'])],
+            ['name' => 'Active events', 'url' => route('events.index', ['active' => 'yes'])],
         ];
     }
 
@@ -111,23 +113,30 @@ class EventController extends Controller
                 $query->where(function (Builder $query) use ($search) {
                     $query->where('name', 'like', "%{$search}%")
                         ->orWhere('type', 'like', "%{$search}%")
-                        ->orWhere('season', 'like', "%{$search}%")
-                        ->orWhere('location', 'like', "%{$search}%");
+                        ->orWhere('target_audience', 'like', "%{$search}%")
+                        ->orWhere('default_location', 'like', "%{$search}%")
+                        ->orWhereHas('years', function (Builder $query) use ($search) {
+                            $query->where('year', 'like', "%{$search}%")
+                                ->orWhere('name', 'like', "%{$search}%")
+                                ->orWhere('location', 'like', "%{$search}%");
+                        });
                 });
             })
             ->when($filters['type'] !== '', fn (Builder $query) => $query->where('type', $filters['type']))
-            ->when($filters['season'] !== '', fn (Builder $query) => $query->where('season', $filters['season']))
-            ->when($filters['timing'] === 'upcoming', fn (Builder $query) => $query->whereDate('starts_at', '>=', now()->toDateString()))
-            ->when($filters['timing'] === 'past', fn (Builder $query) => $query->whereDate('starts_at', '<', now()->toDateString()))
-            ->when($filters['has_location'] === 'yes', fn (Builder $query) => $query->whereNotNull('location')->where('location', '!=', ''))
-            ->when($filters['has_location'] === 'no', fn (Builder $query) => $query->where(fn (Builder $query) => $query->whereNull('location')->orWhere('location', '')));
+            ->when($filters['target_audience'] !== '', fn (Builder $query) => $query->where('target_audience', $filters['target_audience']))
+            ->when($filters['year'] !== '', fn (Builder $query) => $query->whereHas('years', fn (Builder $query) => $query->where('year', $filters['year'])))
+            ->when($filters['timing'] === 'upcoming', fn (Builder $query) => $query->whereHas('years', fn (Builder $query) => $query->whereDate('starts_at', '>=', now()->toDateString())))
+            ->when($filters['timing'] === 'past', fn (Builder $query) => $query->whereHas('years', fn (Builder $query) => $query->whereDate('starts_at', '<', now()->toDateString())))
+            ->when($filters['active'] === 'yes', fn (Builder $query) => $query->where('active', true))
+            ->when($filters['active'] === 'no', fn (Builder $query) => $query->where('active', false));
     }
 
     public function create(): View
     {
         return view('events.create', [
-            'event' => new Event(),
+            'event' => new Event,
             'types' => Event::TYPES,
+            'targetAudiences' => Event::TARGET_AUDIENCES,
         ]);
     }
 
@@ -142,9 +151,10 @@ class EventController extends Controller
     public function show(Event $event): View
     {
         return view('events.show', [
-            'event' => $event->load(['attendances.person', 'attendances.church']),
+            'event' => $event->load(['years.attendances.person', 'years.attendances.church']),
             'statuses' => EventAttendance::STATUSES,
             'roles' => EventAttendance::ROLES,
+            'yearStatuses' => EventYear::STATUSES,
         ]);
     }
 
@@ -153,6 +163,7 @@ class EventController extends Controller
         return view('events.edit', [
             'event' => $event,
             'types' => Event::TYPES,
+            'targetAudiences' => Event::TARGET_AUDIENCES,
         ]);
     }
 
@@ -177,11 +188,10 @@ class EventController extends Controller
         return $request->validate([
             'name' => ['required', 'string', 'max:255'],
             'type' => ['required', Rule::in(Event::TYPES)],
-            'season' => ['nullable', 'string', 'max:255'],
-            'starts_at' => ['nullable', 'date'],
-            'ends_at' => ['nullable', 'date', 'after_or_equal:starts_at'],
-            'location' => ['nullable', 'string', 'max:255'],
+            'target_audience' => ['nullable', Rule::in(Event::TARGET_AUDIENCES)],
+            'default_location' => ['nullable', 'string', 'max:255'],
+            'active' => ['nullable', 'boolean'],
             'source' => ['nullable', 'string', 'max:255'],
-        ]);
+        ]) + ['active' => $request->boolean('active')];
     }
 }

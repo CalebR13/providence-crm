@@ -1,12 +1,12 @@
 <x-app-layout>
     <x-slot name="header">
         <div>
-            <h2 class="text-3xl font-semibold text-white">User Management</h2>
-            <p class="mt-2 text-sm text-slate-300">Invite users and manage elevated CRM access roles.</p>
+            <h2 class="text-3xl font-semibold text-white">Settings</h2>
+            <p class="mt-2 text-sm text-slate-300">Manage CRM configuration and administrative tools.</p>
         </div>
     </x-slot>
 
-    <div class="crm-shell space-y-6">
+    <x-admin.settings.layout active="users">
         @if (session('invite_url'))
             <div class="rounded-2xl border border-emerald-200 bg-emerald-50 p-5 text-emerald-950">
                 <p class="text-sm font-semibold uppercase tracking-[0.2em] text-emerald-700">Invitation Created</p>
@@ -93,8 +93,12 @@
                                         @csrf
                                         @method('PATCH')
                                         @forelse ($roles as $role)
+                                            @php($isOwnSystemAdminRole = auth()->user()->is($user) && $role === 'system_admin')
                                             <label class="inline-flex items-center gap-2 rounded-full border border-slate-200 px-3 py-2 font-medium text-slate-700">
-                                                <input type="checkbox" name="roles[]" value="{{ $role }}" class="rounded border-slate-300 text-sky-600 focus:ring-sky-500" @checked($user->hasRole($role))>
+                                                @if ($isOwnSystemAdminRole)
+                                                    <input type="hidden" name="roles[]" value="{{ $role }}">
+                                                @endif
+                                                <input type="checkbox" name="roles[]" value="{{ $role }}" class="rounded border-slate-300 text-sky-600 focus:ring-sky-500 disabled:bg-slate-100" @checked($user->hasRole($role)) @disabled($isOwnSystemAdminRole)>
                                                 {{ str($role)->headline() }}
                                             </label>
                                         @empty
@@ -190,7 +194,7 @@
                 </table>
             </div>
         </section>
-    </div>
+    </x-admin.settings.layout>
 
     <script>
         document.querySelectorAll('.copy-button').forEach((button) => {

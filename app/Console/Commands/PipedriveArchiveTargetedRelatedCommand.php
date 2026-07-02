@@ -191,6 +191,7 @@ class PipedriveArchiveTargetedRelatedCommand extends Command
 
             if (! $id) {
                 $progress->advance();
+
                 continue;
             }
 
