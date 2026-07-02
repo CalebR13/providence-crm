@@ -44,6 +44,7 @@ class RecruitingActivityController extends Controller
     {
         try {
             $activity = RecruitingActivity::create($this->validatedData($request));
+            $activity->syncGenericActivity($request->user()?->id);
         } catch (ValidationException $exception) {
             if ($this->isHtmx($request)) {
                 $request->flash();
@@ -83,6 +84,7 @@ class RecruitingActivityController extends Controller
     public function update(Request $request, RecruitingActivity $recruitingActivity): RedirectResponse
     {
         $recruitingActivity->update($this->validatedData($request));
+        $recruitingActivity->syncGenericActivity($request->user()?->id);
 
         return redirect()->route('recruiting-activities.show', $recruitingActivity)
             ->with('status', 'Recruiting activity updated successfully.');
@@ -90,6 +92,7 @@ class RecruitingActivityController extends Controller
 
     public function destroy(RecruitingActivity $recruitingActivity): RedirectResponse
     {
+        $recruitingActivity->genericActivity?->delete();
         $recruitingActivity->delete();
 
         return redirect()->route('recruiting-activities.index')

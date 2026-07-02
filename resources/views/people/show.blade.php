@@ -216,5 +216,50 @@
             </section>
         @endif
 
+        <section class="crm-panel p-6 sm:p-8">
+            <div class="grid gap-8 lg:grid-cols-[minmax(0,1fr)_22rem]">
+                <div>
+                    <p class="text-sm font-semibold uppercase tracking-[0.2em] text-sky-600">Timeline</p>
+
+                    <div class="mt-6 space-y-4">
+                        @forelse ($timelineItems as $item)
+                            <article class="rounded-2xl border border-slate-200 bg-white px-5 py-4">
+                                <div class="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+                                    <div>
+                                        <p class="text-sm font-semibold text-slate-950">{{ $item['label'] }}</p>
+                                        @if ($item['meta'])
+                                            <p class="mt-1 text-xs font-medium uppercase tracking-[0.14em] text-slate-400">{{ $item['meta'] }}</p>
+                                        @endif
+                                    </div>
+                                    <p class="text-sm text-slate-500">{{ optional($item['occurred_at'])->format('M j, Y g:i A') ?: 'Undated' }}</p>
+                                </div>
+                                @if ($item['body'])
+                                    <p class="mt-3 whitespace-pre-line text-sm leading-6 text-slate-700">{{ $item['body'] }}</p>
+                                @endif
+                            </article>
+                        @empty
+                            <div class="rounded-2xl border border-dashed border-slate-300 px-5 py-8 text-center text-sm text-slate-500">
+                                No timeline activity has been recorded for this person yet.
+                            </div>
+                        @endforelse
+                    </div>
+                </div>
+
+                <div>
+                    <form method="POST" action="{{ route('people.notes.store', $person) }}" class="rounded-2xl border border-slate-200 bg-slate-50 p-5">
+                        @csrf
+                        <p class="text-sm font-semibold text-slate-950">Add note</p>
+                        <p class="mt-1 text-sm text-slate-600">Notes are stored as authored timeline records.</p>
+                        <div class="mt-4">
+                            <x-input-label for="body" :value="'Note'" />
+                            <textarea id="body" name="body" rows="6" class="crm-textarea" required>{{ old('body') }}</textarea>
+                            <x-input-error :messages="$errors->get('body')" class="mt-2" />
+                        </div>
+                        <button type="submit" class="crm-button-primary mt-4">Add note</button>
+                    </form>
+                </div>
+            </div>
+        </section>
+
     </div>
 </x-app-layout>

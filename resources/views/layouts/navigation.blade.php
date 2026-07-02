@@ -66,6 +66,12 @@
                     </span>
                     <span data-crm-sidebar-expanded x-show="!$store.shell.sidebarCollapsed">Activities</span>
                 </a>
+                <a href="{{ route('events.index') }}" data-crm-sidebar-link class="crm-sidebar-link {{ request()->routeIs('events.*') ? 'crm-sidebar-link-active' : '' }}" :class="$store.shell.sidebarCollapsed ? '!justify-center !px-0' : ''" :title="$store.shell.sidebarCollapsed ? 'Events' : ''">
+                    <span class="crm-sidebar-icon">
+                        <x-lucide-calendar-check class="h-4 w-4" />
+                    </span>
+                    <span data-crm-sidebar-expanded x-show="!$store.shell.sidebarCollapsed">Events</span>
+                </a>
             </div>
         </div>
 
@@ -111,6 +117,7 @@
                 <x-responsive-nav-link :href="route('people.index')" :active="request()->routeIs('people.*')">{{ __('People') }}</x-responsive-nav-link>
                 <x-responsive-nav-link :href="route('churches.index')" :active="request()->routeIs('churches.*')">{{ __('Churches') }}</x-responsive-nav-link>
                 <x-responsive-nav-link :href="route('recruiting-activities.index')" :active="request()->routeIs('recruiting-activities.*')">{{ __('Activities') }}</x-responsive-nav-link>
+                <x-responsive-nav-link :href="route('events.index')" :active="request()->routeIs('events.*')">{{ __('Events') }}</x-responsive-nav-link>
                 @role('system_admin')
                     <x-responsive-nav-link :href="route('import.index')" :active="request()->routeIs('import.*')">{{ __('Import') }}</x-responsive-nav-link>
                     <x-responsive-nav-link :href="route('admin.data-quality.index')" :active="request()->routeIs('admin.data-quality.*')">{{ __('Data Quality') }}</x-responsive-nav-link>

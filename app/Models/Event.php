@@ -8,6 +8,8 @@ use Illuminate\Database\Eloquent\Relations\MorphMany;
 
 class Event extends Model
 {
+    public const TYPES = ['camp', 'conference', 'church_service', 'tour_stop', 'college_event', 'other'];
+
     protected $fillable = ['name', 'type', 'season', 'starts_at', 'ends_at', 'location', 'source'];
 
     protected function casts(): array

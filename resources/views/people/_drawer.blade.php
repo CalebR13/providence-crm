@@ -133,10 +133,10 @@
                     <p class="crm-muted">Updated</p>
                     <p class="mt-1 font-semibold text-slate-950">{{ optional($person->updated_at)->format('M j, Y') ?: 'N/A' }}</p>
                 </div>
-                @if ($person->notes)
+                @if ($person->notes()->exists() || $person->notes)
                     <div class="sm:col-span-2">
                         <p class="crm-muted">Notes</p>
-                        <p class="mt-1 whitespace-pre-line text-slate-700">{{ $person->notes }}</p>
+                        <p class="mt-1 whitespace-pre-line text-slate-700">{{ $person->notes()->latest()->first()?->body ?: $person->notes }}</p>
                     </div>
                 @endif
             </div>

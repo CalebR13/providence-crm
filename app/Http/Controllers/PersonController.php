@@ -3,11 +3,14 @@
 namespace App\Http\Controllers;
 
 use App\Models\Church;
+use App\Models\ActivityTarget;
+use App\Models\EventAttendance;
 use App\Models\Person;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Support\Collection;
 use Illuminate\Support\ViewErrorBag;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -240,8 +243,11 @@ class PersonController extends Controller
 
     public function show(Person $person): View
     {
+        $person->load(['homeChurch', 'recruitedChurch', 'spouse', 'personRoles', 'recruitingProfile', 'academicProfile', 'ministryProfile', 'churchAffiliations']);
+
         return view('people.show', [
-            'person' => $person->load(['homeChurch', 'recruitedChurch', 'spouse', 'personRoles', 'recruitingProfile', 'academicProfile', 'ministryProfile', 'churchAffiliations']),
+            'person' => $person,
+            'timelineItems' => $this->timelineItemsFor($person),
         ]);
     }
 
@@ -346,7 +352,6 @@ class PersonController extends Controller
             'card_photo_url' => ['nullable', 'url', 'max:2048'],
             'submitted_by' => ['nullable', 'string', 'max:255'],
             'nationality' => ['nullable', 'string', 'max:255'],
-            'notes' => ['nullable', 'string'],
             'interest_level' => [
                 'nullable',
                 Rule::in(Person::INTEREST_LEVELS),
@@ -379,7 +384,73 @@ class PersonController extends Controller
 
     protected function loadPersonForDrawer(Person $person): Person
     {
-        return $person->load(['homeChurch', 'recruitedChurch', 'spouse', 'personRoles', 'recruitingProfile', 'academicProfile', 'ministryProfile', 'churchAffiliations']);
+        return $person->load(['homeChurch', 'recruitedChurch', 'spouse', 'personRoles', 'recruitingProfile', 'academicProfile', 'ministryProfile', 'churchAffiliations', 'notes.creator']);
+    }
+
+    protected function timelineItemsFor(Person $person): Collection
+    {
+        $notes = $person->notes()
+            ->with('creator:id,name')
+            ->latest()
+            ->get()
+            ->toBase()
+            ->map(fn ($note) => [
+                'type' => 'note',
+                'label' => 'Note',
+                'body' => $note->body,
+                'occurred_at' => $note->created_at,
+                'meta' => $note->creator?->name ? 'By '.$note->creator->name : 'Authored note',
+            ]);
+
+        $activities = ActivityTarget::query()
+            ->with('activity.creator:id,name')
+            ->where('target_type', Person::class)
+            ->where('target_id', $person->id)
+            ->get()
+            ->toBase()
+            ->map(fn (ActivityTarget $target) => [
+                'type' => 'activity',
+                'label' => str($target->activity->type)->replace('_', ' ')->title()->toString(),
+                'body' => $target->activity->body,
+                'occurred_at' => $target->activity->occurred_at,
+                'meta' => collect([
+                    str($target->activity->category)->title()->toString(),
+                    $target->role ? str($target->role)->replace('_', ' ')->title()->toString() : null,
+                    $target->activity->creator?->name,
+                ])->filter()->join(' · '),
+            ]);
+
+        $attendances = EventAttendance::query()
+            ->with('event:id,name,type,starts_at', 'church:id,name,address_city,address_state')
+            ->where('person_id', $person->id)
+            ->get()
+            ->toBase()
+            ->map(fn (EventAttendance $attendance) => [
+                'type' => 'attendance',
+                'label' => 'Event '.$attendance->status,
+                'body' => $attendance->event->name,
+                'occurred_at' => $attendance->occurred_at ?? $attendance->event->starts_at ?? $attendance->created_at,
+                'meta' => collect([
+                    str($attendance->role)->replace('_', ' ')->title()->toString(),
+                    $attendance->church?->display_name,
+                ])->filter()->join(' · '),
+            ]);
+
+        if ($notes->isEmpty() && filled($person->notes)) {
+            $notes->push([
+                'type' => 'note',
+                'label' => 'Legacy note',
+                'body' => $person->notes,
+                'occurred_at' => $person->updated_at,
+                'meta' => 'Legacy people.notes',
+            ]);
+        }
+
+        return $notes
+            ->merge($activities)
+            ->merge($attendances)
+            ->sortByDesc('occurred_at')
+            ->values();
     }
 
     protected function drawerEditData(Person $person): array

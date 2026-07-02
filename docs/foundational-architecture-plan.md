@@ -567,6 +567,8 @@ Validation checkpoints:
 
 ## Phase 3: Timeline, Notes, Events, And Campaign Primitives
 
+Status: implemented on 2026-07-02, with campaigns and audit/changelog intentionally deferred.
+
 Phase 3 turns the new data model into visible CRM behavior.
 
 Updated after Phase 1:
@@ -579,13 +581,13 @@ Tasks:
 
 | Area | Work |
 | --- | --- |
-| Notes UI | Replace single person notes field with authored notes written to `notes` |
-| Legacy note migration | Already complete for Phase 1; add safety checks before removing or hiding `people.notes` |
-| Timeline card | Show merged notes, activities, event attendance, profile changes, and future changelog entries |
-| Recruiting activities | Bridge or migrate `recruiting_activities` into generic `activities` |
-| Events | Add basic event and attendance screens or import stubs using existing `events` and `event_attendances` tables |
-| Campaigns | If mailouts are near-term, add `campaigns` and `campaign_recipients`; otherwise keep activity targets ready |
-| Changelog | Add audit package or internal audit records before heavy editing starts |
+| Notes UI | Complete: person notes are authored records written to `notes`; legacy `people.notes` is no longer updated by person forms |
+| Legacy note migration | Complete from Phase 1; legacy `people.notes` remains available as timeline/drawer fallback only |
+| Timeline card | Complete for person detail pages: notes, person-targeted activities, and event attendance are merged by date |
+| Recruiting activities | Complete for new/updated rows: `recruiting_activities` bridge to generic `activities` and church `activity_targets` through `activity_id` |
+| Events | Complete: basic event CRUD and manual attendance for people/churches use existing `events` and `event_attendances` tables |
+| Campaigns | Deferred: no campaign tables were added because no immediate mailout workflow was required; generic activity targets remain ready |
+| Changelog | Deferred: notes are create-only in Phase 3, so broad audit/revision tracking can wait until editable notes/profile history are introduced |
 
 Optional campaign schema:
 
@@ -611,11 +613,16 @@ Optional campaign schema:
 
 Validation checkpoints:
 
-- Person timeline displays notes and activities in date order.
-- Bulk event attendance can target people and churches.
-- Legacy notes are not lost.
-- Future mailout QR/coupon tracking can attach to recipient rows.
-- Existing `people.notes` is no longer the destination for new notes before cleanup begins.
+- Person timeline displays notes, activities, and event attendance in date order.
+- Manual event attendance can target people and churches.
+- Legacy notes are not lost and remain visible as fallback.
+- Existing `people.notes` is no longer the destination for new UI notes before cleanup begins.
+- Future mailout QR/coupon tracking can still attach to campaign recipient rows if campaigns are added later.
+
+Verification:
+
+- `ddev php artisan test` passes.
+- Phase 3 coverage lives in `tests/Feature/Phase3ArchitectureTest.php`.
 
 ## Phase 4: Scoring, Visibility, And Cleanup
 
@@ -654,7 +661,7 @@ Validation checkpoints:
 5. Complete: add migrations and models for activities, activity targets, notes, events, and event attendance.
 6. Next: update `Person`, `Church`, and related controllers to use new relationships while preserving current UI.
 7. Next: update import paths to populate new models.
-8. Add timeline and first-class notes UI.
+8. Complete: add timeline and first-class notes UI.
 9. Add search visibility behavior.
 10. Add score rules/calculation/snapshots.
 11. Remove legacy fields only after verification.
