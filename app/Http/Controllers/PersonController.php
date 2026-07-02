@@ -8,6 +8,7 @@ use App\Models\EventAttendance;
 use App\Models\Person;
 use App\Support\PhoneNumber;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -28,19 +29,7 @@ class PersonController extends Controller
         $defaultColumns = ['name', 'tags', 'home_church', 'recruited_church', 'interest', 'email', 'phone'];
         $sortableColumns = $this->peopleSortableColumns();
 
-        $filters = $this->resolveFilters($request, [
-            'search' => '',
-            'relationship_status' => '',
-            'interest_level' => '',
-            'ministry_role' => '',
-            'home_church_id' => '',
-            'recruited_church_id' => '',
-            'hs_grad_year' => '',
-            'pbc_grad_year' => '',
-            'origin' => '',
-            'has_email' => '',
-            'has_phone' => '',
-        ], $currentView);
+        $filters = $this->resolveFilters($request, $this->peopleFilterDefaults(), $currentView);
         $selectedColumns = $this->resolveColumns($request, $availableColumns, $defaultColumns, $currentView);
         $sort = $this->resolveSort($request, $sortableColumns, 'created_at', 'desc', $currentView);
 
@@ -95,6 +84,48 @@ class PersonController extends Controller
                 ->orderBy('academic_profiles.pbc_grad_year')
                 ->pluck('academic_profiles.pbc_grad_year'),
         ]);
+    }
+
+    public function bulkEmails(Request $request): JsonResponse
+    {
+        $filters = $this->resolveFilters($request, $this->peopleFilterDefaults());
+        $excludedIds = collect($request->input('exclude_ids', []))
+            ->map(fn (mixed $id) => (int) $id)
+            ->filter()
+            ->unique()
+            ->values();
+
+        $emails = $this->applyIndexFilters(Person::query(), $filters)
+            ->when($excludedIds->isNotEmpty(), fn (Builder $query) => $query->whereKeyNot($excludedIds->all()))
+            ->whereNotNull('email')
+            ->where('email', '!=', '')
+            ->orderBy('email')
+            ->pluck('email')
+            ->filter(fn (?string $email) => filled($email) && str_contains($email, '@'))
+            ->unique()
+            ->values();
+
+        return response()->json([
+            'count' => $emails->count(),
+            'emails' => $emails,
+        ]);
+    }
+
+    protected function peopleFilterDefaults(): array
+    {
+        return [
+            'search' => '',
+            'relationship_status' => '',
+            'interest_level' => '',
+            'ministry_role' => '',
+            'home_church_id' => '',
+            'recruited_church_id' => '',
+            'hs_grad_year' => '',
+            'pbc_grad_year' => '',
+            'origin' => '',
+            'has_email' => '',
+            'has_phone' => '',
+        ];
     }
 
     protected function selectedFilterChurches(array $filters)

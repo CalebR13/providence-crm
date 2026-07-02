@@ -69,6 +69,45 @@ class Phase2ArchitectureTest extends TestCase
             ->assertSee('Profile Prospect');
     }
 
+    public function test_people_bulk_emails_uses_filtered_query_with_exclusions(): void
+    {
+        $included = Person::create([
+            'first_name' => 'Filtered',
+            'last_name' => 'Included',
+            'email' => 'included@example.com',
+            'relationship_status' => 'never_attended',
+        ]);
+        $excluded = Person::create([
+            'first_name' => 'Filtered',
+            'last_name' => 'Excluded',
+            'email' => 'excluded@example.com',
+            'relationship_status' => 'never_attended',
+        ]);
+        Person::create([
+            'first_name' => 'Filtered',
+            'last_name' => 'NoEmail',
+            'email' => null,
+            'relationship_status' => 'never_attended',
+        ]);
+        Person::create([
+            'first_name' => 'Other',
+            'last_name' => 'Person',
+            'email' => 'other@example.com',
+            'relationship_status' => 'never_attended',
+        ]);
+
+        $this->actingAs(User::factory()->create())
+            ->getJson(route('people.bulk-emails', [
+                'search' => 'Filtered',
+                'exclude_ids' => [$excluded->id],
+            ]))
+            ->assertOk()
+            ->assertJson([
+                'count' => 1,
+                'emails' => [$included->email],
+            ]);
+    }
+
     public function test_person_screens_read_profile_values_before_legacy_columns(): void
     {
         $person = Person::create([

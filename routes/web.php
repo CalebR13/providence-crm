@@ -64,6 +64,7 @@ Route::middleware(['auth', 'active_user'])->group(function () {
     Route::get('/churches/{church}/drawer', [ChurchController::class, 'drawer'])->name('churches.drawer');
     Route::get('/churches/{church}/drawer/edit', [ChurchController::class, 'drawerEdit'])->name('churches.drawer.edit');
     Route::get('/people/create/drawer', [PersonController::class, 'drawerCreate'])->name('people.drawer.create');
+    Route::get('/people/bulk/emails', [PersonController::class, 'bulkEmails'])->name('people.bulk-emails');
     Route::get('/people/{person}/drawer', [PersonController::class, 'drawer'])->name('people.drawer');
     Route::get('/people/{person}/drawer/edit', [PersonController::class, 'drawerEdit'])->name('people.drawer.edit');
     Route::post('/people/{person}/notes', [PersonNoteController::class, 'store'])->name('people.notes.store');

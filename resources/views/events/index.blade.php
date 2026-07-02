@@ -13,6 +13,8 @@
         <div class="crm-panel p-6 sm:p-8">
             <x-flash-message />
 
+            <p class="mb-3 text-sm text-slate-500">{{ $events->total() === 0 ? '0 of 0 events' : number_format($events->firstItem()).'-'.number_format($events->lastItem()).' of '.number_format($events->total()).' events' }}</p>
+
             <div class="overflow-hidden rounded-2xl border border-slate-200">
                 <table class="min-w-full divide-y divide-slate-200 text-left text-sm">
                     <thead class="bg-slate-50 text-slate-500">

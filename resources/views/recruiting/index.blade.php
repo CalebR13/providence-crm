@@ -1,15 +1,4 @@
-<x-app-layout>
-    <x-slot name="header">
-        <div class="flex items-center justify-between gap-4">
-            <div>
-                <p class="text-sm uppercase tracking-[0.3em] text-sky-200/80">Segments</p>
-                <h2 class="mt-2 text-3xl font-semibold text-white">Recruiting</h2>
-                <p class="mt-2 text-sm text-slate-300">Prospect pipeline workspace optimized for scanning and follow-up.</p>
-            </div>
-            <div class="flex gap-2"><x-new-record-button :href="route('people.create')" /><a href="{{ route('people.index') }}" class="crm-button-secondary bg-white/10 text-white hover:bg-white/15">Full directory</a></div>
-        </div>
-    </x-slot>
-
+<x-segment-page segment-name="Recruiting" segment-description="Prospect pipeline workspace optimized for scanning and follow-up." :table-shell="true">
     @php
         $activeFilters = collect([
             $filters['search'] !== '' ? 'Search: '.$filters['search'] : null,
@@ -22,30 +11,28 @@
         $visibleColumnCount = count($selectedColumns) + 1;
     @endphp
 
-    <div class="crm-shell crm-table-shell space-y-3">
-        @include('segments._tabs')
+    <div class="grid grid-cols-[repeat(auto-fit,minmax(7.5rem,1fr))] gap-2">
+        @include('segments._metric-card', ['label' => 'Prospects', 'value' => $stats['recruiting_people']])
+        @include('segments._metric-card', ['label' => 'Missing contact', 'value' => $stats['missing_contact']])
+        @foreach ($pipeline as $level)
+            @include('segments._metric-card', [
+                'label' => $level['level'],
+                'value' => $level['count'],
+                'href' => route('recruiting.index', array_filter(array_merge(request()->except('page'), ['interest_level' => $level['level']]))),
+            ])
+        @endforeach
+    </div>
 
-        <div class="grid gap-2 md:grid-cols-2 xl:grid-cols-8">
-            <div class="crm-panel-dense px-3 py-2 xl:col-span-1"><p class="text-xs font-semibold uppercase text-slate-500">Prospects</p><p class="text-2xl font-semibold text-slate-950">{{ $stats['recruiting_people'] }}</p></div>
-            <div class="crm-panel-dense px-3 py-2 xl:col-span-1"><p class="text-xs font-semibold uppercase text-slate-500">Missing contact</p><p class="text-2xl font-semibold text-slate-950">{{ $stats['missing_contact'] }}</p></div>
-            @foreach ($pipeline as $level)
-                <a href="{{ route('recruiting.index', array_filter(array_merge(request()->except('page'), ['interest_level' => $level['level']]))) }}" class="crm-panel-dense px-3 py-2 transition hover:border-sky-300 hover:bg-sky-50">
-                    <p class="truncate text-xs font-semibold uppercase text-slate-500">{{ $level['level'] }}</p>
-                    <p class="text-2xl font-semibold text-slate-950">{{ $level['count'] }}</p>
-                </a>
-            @endforeach
-        </div>
+    <x-flash-message />
 
-        <x-flash-message />
-
-        <section
-            x-data='powerTable({ rowsId: "recruiting-rows", initialNextUrl: @json($people->nextPageUrl()), resource: "recruiting", createUrl: @json(route('people.create')), createDrawerUrl: @json(route('people.drawer.create')), createDrawerKey: "people.create", initialDensity: @json($density), densityCookieName: @json($densityCookieName), perPageCookieName: @json($perPageCookieName), preferenceCookieScope: @json($preferenceCookieScope), filterDrawerUrl: @json(route('recruiting.filters', request()->query())) })'
-            x-effect="syncBulkCheckbox(selectedRows.length)"
-            @keydown.window="handleShortcut($event)"
-            data-density="{{ $density }}"
-            :data-density="density"
-            class="crm-panel-dense crm-table-panel"
-        >
+    <section
+        x-data='powerTable({ rowsId: "recruiting-rows", initialNextUrl: @json($people->nextPageUrl()), resource: "recruiting", createUrl: @json(route('people.create')), createDrawerUrl: @json(route('people.drawer.create')), createDrawerKey: "people.create", initialDensity: @json($density), densityCookieName: @json($densityCookieName), perPageCookieName: @json($perPageCookieName), preferenceCookieScope: @json($preferenceCookieScope), filterDrawerUrl: @json(route('recruiting.filters', request()->query())), initialTotal: @json($people->total()), initialFrom: @json($people->firstItem() ?? 0), initialTo: @json($people->lastItem() ?? 0), resultLabel: "prospects" })'
+        x-effect="syncBulkCheckbox(selectedRows.length)"
+        @keydown.window="handleShortcut($event)"
+        data-density="{{ $density }}"
+        :data-density="density"
+        class="crm-panel-dense crm-table-panel"
+    >
             <div class="crm-toolbar">
                 <div class="flex min-w-0 flex-1 flex-wrap items-center gap-2">
                     <div class="relative" @click.outside="viewsOpen = false">
@@ -106,7 +93,7 @@
                 </div>
 
                 <div class="flex flex-wrap items-center gap-2 text-sm text-slate-500">
-                    <span>{{ $people->total() }} prospects</span>
+                    <span x-text="resultCountText()">{{ $people->total() === 0 ? '0 of 0 prospects' : number_format($people->firstItem()).'-'.number_format($people->lastItem()).' of '.number_format($people->total()).' prospects' }}</span>
                     <div class="relative" @click.outside="settingsOpen = false">
                         <button type="button" class="crm-toolbar-button px-2" :class="settingsOpen ? 'crm-toolbar-button-active' : ''" @click="settingsOpen = !settingsOpen; viewsOpen = false; columnsOpen = false" aria-label="Table settings" :aria-expanded="settingsOpen.toString()">
                             <svg class="h-4 w-4" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.38a2 2 0 0 0-.73-2.73l-.15-.09a2 2 0 0 1-1-1.74v-.51a2 2 0 0 1 1-1.72l.15-.1a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" /><circle cx="12" cy="12" r="3" /></svg>
@@ -242,5 +229,4 @@
             <div id="filter-drawer"></div>
 
         </section>
-    </div>
-</x-app-layout>
+</x-segment-page>

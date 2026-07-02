@@ -3,7 +3,7 @@
         <div class="flex items-center justify-between gap-4">
             <div>
                 <h2 class="text-3xl font-semibold text-white">{{ $title }}</h2>
-                <p class="mt-2 text-sm text-slate-300">{{ $people->total() }} affected records</p>
+                <p class="mt-2 text-sm text-slate-300">{{ $people->total() === 0 ? '0 of 0 affected records' : number_format($people->firstItem()).'-'.number_format($people->lastItem()).' of '.number_format($people->total()).' affected records' }}</p>
             </div>
             <a href="{{ route('admin.data-quality.index') }}" class="crm-button-secondary bg-white/10 text-white hover:bg-white/15">Back to report</a>
         </div>

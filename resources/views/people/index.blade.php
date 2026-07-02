@@ -32,8 +32,8 @@
         <x-flash-message />
 
         <section
-            x-data='powerTable({ rowsId: "people-rows", initialNextUrl: @json($people->nextPageUrl()), resource: "people", createUrl: @json(route('people.create')), createDrawerUrl: @json(route('people.drawer.create')), createDrawerKey: "people.create", initialDensity: @json($density), densityCookieName: @json($densityCookieName), perPageCookieName: @json($perPageCookieName), preferenceCookieScope: @json($preferenceCookieScope) })'
-            x-effect="syncBulkCheckbox(selectedRows.length)"
+            x-data='powerTable({ rowsId: "people-rows", initialNextUrl: @json($people->nextPageUrl()), resource: "people", createUrl: @json(route('people.create')), createDrawerUrl: @json(route('people.drawer.create')), createDrawerKey: "people.create", initialDensity: @json($density), densityCookieName: @json($densityCookieName), perPageCookieName: @json($perPageCookieName), preferenceCookieScope: @json($preferenceCookieScope), initialTotal: @json($people->total()), initialFrom: @json($people->firstItem() ?? 0), initialTo: @json($people->lastItem() ?? 0), resultLabel: "people", bulkEmailUrl: @json(route('people.bulk-emails')), bulkFilters: @json($filters) })'
+            x-effect="syncBulkCheckbox(selectionCount())"
             @keydown.window="handleShortcut($event)"
             data-density="{{ $density }}"
             :data-density="density"
@@ -150,7 +150,7 @@
                 </div>
 
                 <div class="flex flex-wrap items-center gap-2 text-sm text-slate-500">
-                    <span>{{ $people->total() }} people</span>
+                    <span x-text="resultCountText()">{{ $people->total() === 0 ? '0 of 0 people' : number_format($people->firstItem()).'-'.number_format($people->lastItem()).' of '.number_format($people->total()).' people' }}</span>
                     <div class="relative" @click.outside="settingsOpen = false">
                         <button type="button" class="crm-toolbar-button px-2" :class="settingsOpen ? 'crm-toolbar-button-active' : ''" @click="settingsOpen = !settingsOpen; viewsOpen = false; columnsOpen = false" aria-label="Table settings" :aria-expanded="settingsOpen.toString()">
                             <svg class="h-4 w-4" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" aria-hidden="true">
@@ -203,8 +203,8 @@
             @endif
 
             <div class="crm-table-region relative">
-                <div x-show="selectedRows.length > 0" x-transition.opacity.scale class="absolute inset-x-3 bottom-5 z-30 flex items-center justify-between gap-3 rounded-2xl border border-cyan-300/40 bg-slate-950 px-3 py-2 text-sm text-white shadow-2xl shadow-slate-950/30 ring-1 ring-cyan-300/30 sm:inset-x-auto sm:left-1/2 sm:-translate-x-1/2 sm:rounded-full" style="display: none;">
-                    <span class="inline-flex items-center gap-2 whitespace-nowrap font-semibold"><span class="rounded-full bg-cyan-400 px-2 py-0.5 text-xs text-slate-950" x-text="selectedRows.length"></span> selected</span>
+                <div x-show="selectionCount() > 0" x-transition.opacity.scale class="absolute inset-x-3 bottom-5 z-30 flex items-center justify-between gap-3 rounded-2xl border border-cyan-300/40 bg-slate-950 px-3 py-2 text-sm text-white shadow-2xl shadow-slate-950/30 ring-1 ring-cyan-300/30 sm:inset-x-auto sm:left-1/2 sm:-translate-x-1/2 sm:rounded-full" style="display: none;">
+                    <span class="inline-flex items-center gap-2 whitespace-nowrap font-semibold"><span class="rounded-full bg-cyan-400 px-2 py-0.5 text-xs text-slate-950" x-text="selectionCountText()"></span> selected</span>
                     <div class="flex items-center gap-3 whitespace-nowrap" aria-live="polite">
                         <button type="button" class="font-semibold text-cyan-100 hover:text-white" @click="copySelectedEmails()" x-text="bulkCopyMessage || 'Copy emails'"></button>
                         <button type="button" class="font-semibold text-slate-300 hover:text-white" @click="clearSelection()">Clear</button>
@@ -234,7 +234,7 @@
                     </form>
                 </div>
 
-                <div x-ref="scrollContainer" class="crm-table-wrap" :class="selectedRows.length > 0 ? 'pb-16' : ''">
+                <div x-ref="scrollContainer" class="crm-table-wrap" :class="selectionCount() > 0 ? 'pb-16' : ''">
                     <table class="crm-data-table w-full">
                         <thead>
                             <tr>
@@ -264,7 +264,7 @@
                         <tbody id="people-rows">
                             @forelse ($people as $person)
                                 <tr class="hover:bg-sky-50/40" data-row-id="{{ $person->id }}" data-email="{{ $person->email }}" data-name="{{ $person->full_name }}" data-primary="{{ $person->effectiveInterestLevel() ?: ($person->ministry_role_label ?: 'Person') }}" data-secondary="{{ $person->recruitedChurch?->display_name ?: $person->homeChurch?->display_name }}" data-phone="{{ $person->formatted_phone }}" data-url="{{ route('people.show', $person) }}">
-                                    <td><input type="checkbox" value="{{ $person->id }}" x-model="selectedRows" class="row-checkbox rounded border-slate-300 text-sky-600 focus:ring-sky-500"></td>
+                                    <td><input type="checkbox" value="{{ $person->id }}" :checked="isRowSelected('{{ $person->id }}')" @change="toggleRow('{{ $person->id }}', $event.target.checked)" class="row-checkbox rounded border-slate-300 text-sky-600 focus:ring-sky-500"></td>
                                     @foreach ($selectedColumns as $key)
                                         @switch($key)
                                             @case('name')

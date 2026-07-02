@@ -496,7 +496,7 @@ Alpine.data('infiniteTable', (rowsId, initialNextUrl = '') => ({
     },
 }));
 
-Alpine.data('powerTable', ({ rowsId, initialNextUrl = '', resource = 'table', createUrl = '', createDrawerUrl = '', createDrawerKey = '', initialDensity = 'compact', densityCookieName = '', perPageCookieName = '', preferenceCookieScope = 'guest', filterDrawerUrl = '', filterDrawerTarget = '#filter-drawer' }) => ({
+Alpine.data('powerTable', ({ rowsId, initialNextUrl = '', resource = 'table', createUrl = '', createDrawerUrl = '', createDrawerKey = '', initialDensity = 'compact', densityCookieName = '', perPageCookieName = '', preferenceCookieScope = 'guest', filterDrawerUrl = '', filterDrawerTarget = '#filter-drawer', initialTotal = 0, initialFrom = 0, initialTo = 0, resultLabel = 'records', bulkEmailUrl = '', bulkFilters = {} }) => ({
     rowsId,
     resource,
     createUrl,
@@ -511,6 +511,8 @@ Alpine.data('powerTable', ({ rowsId, initialNextUrl = '', resource = 'table', cr
     viewsOpen: false,
     settingsOpen: false,
     selectedRows: [],
+    selectionMode: 'explicit',
+    excludedRows: [],
     bulkCopyMessage: '',
     bulkCopyMessageTimeout: null,
     density: initialDensity === 'comfortable' ? 'comfortable' : 'compact',
@@ -519,6 +521,12 @@ Alpine.data('powerTable', ({ rowsId, initialNextUrl = '', resource = 'table', cr
     preferenceCookieScope,
     filterDrawerUrl,
     filterDrawerTarget,
+    totalResults: Number(initialTotal) || 0,
+    visibleFrom: Number(initialFrom) || 0,
+    visibleTo: Number(initialTo) || 0,
+    resultLabel,
+    bulkEmailUrl,
+    bulkFilters,
 
     init() {
         this.$nextTick(() => {
@@ -564,12 +572,16 @@ Alpine.data('powerTable', ({ rowsId, initialNextUrl = '', resource = 'table', cr
                 throw new Error('Next page rows were not found');
             }
 
+            const incomingRowCount = incomingRows.children.length;
+
             Array.from(incomingRows.children).forEach((row) => {
                 const importedRow = document.importNode(row, true);
                 currentRows.appendChild(importedRow);
                 Alpine.initTree(importedRow);
                 htmx.process(importedRow);
             });
+
+            this.visibleTo = Math.min(this.totalResults, this.visibleTo + incomingRowCount);
 
             this.syncBulkCheckbox();
 
@@ -629,6 +641,18 @@ Alpine.data('powerTable', ({ rowsId, initialNextUrl = '', resource = 'table', cr
                 window.location.href = this.createUrl;
             }
         }
+    },
+
+    formatNumber(value) {
+        return new Intl.NumberFormat('en-US').format(Number(value) || 0);
+    },
+
+    resultCountText() {
+        if (this.totalResults === 0) {
+            return `0 of 0 ${this.resultLabel}`;
+        }
+
+        return `${this.formatNumber(this.visibleFrom)}-${this.formatNumber(this.visibleTo)} of ${this.formatNumber(this.totalResults)} ${this.resultLabel}`;
     },
 
     closePanels() {
@@ -697,18 +721,71 @@ Alpine.data('powerTable', ({ rowsId, initialNextUrl = '', resource = 'table', cr
         const checkboxes = Array.from(this.$root.querySelectorAll(`#${this.rowsId} .row-checkbox`));
         const visibleIds = checkboxes.map((checkbox) => checkbox.value);
 
+        if (checked && this.bulkEmailUrl) {
+            this.selectionMode = 'all';
+            this.selectedRows = [];
+            this.excludedRows = [];
+            return;
+        }
+
         if (checked) {
             this.selectedRows = Array.from(new Set([...this.selectedRows, ...visibleIds]));
             return;
         }
 
-        this.selectedRows = this.selectedRows.filter((id) => !visibleIds.includes(id));
+        if (this.selectionMode === 'all') {
+            this.clearSelection();
+        } else {
+            this.selectedRows = this.selectedRows.filter((id) => !visibleIds.includes(id));
+        }
+    },
+
+    isRowSelected(id) {
+        const rowId = String(id);
+
+        if (this.selectionMode === 'all') {
+            return !this.excludedRows.includes(rowId);
+        }
+
+        return this.selectedRows.includes(rowId);
+    },
+
+    toggleRow(id, checked) {
+        const rowId = String(id);
+
+        if (this.selectionMode === 'all') {
+            this.excludedRows = checked
+                ? this.excludedRows.filter((excludedId) => excludedId !== rowId)
+                : Array.from(new Set([...this.excludedRows, rowId]));
+
+            if (this.selectionCount() === 0) {
+                this.clearSelection();
+            }
+
+            return;
+        }
+
+        this.selectedRows = checked
+            ? Array.from(new Set([...this.selectedRows, rowId]))
+            : this.selectedRows.filter((selectedId) => selectedId !== rowId);
+    },
+
+    selectionCount() {
+        if (this.selectionMode === 'all') {
+            return Math.max(this.totalResults - this.excludedRows.length, 0);
+        }
+
+        return this.selectedRows.length;
+    },
+
+    selectionCountText() {
+        return this.formatNumber(this.selectionCount());
     },
 
     syncBulkCheckbox() {
         const checkboxes = Array.from(this.$root.querySelectorAll(`#${this.rowsId} .row-checkbox`));
         const visibleIds = checkboxes.map((checkbox) => checkbox.value);
-        const selectedVisibleCount = visibleIds.filter((id) => this.selectedRows.includes(id)).length;
+        const selectedVisibleCount = visibleIds.filter((id) => this.isRowSelected(id)).length;
         const bulkCheckbox = this.$root.querySelector('.bulk-select-checkbox');
 
         if (!bulkCheckbox) {
@@ -721,11 +798,18 @@ Alpine.data('powerTable', ({ rowsId, initialNextUrl = '', resource = 'table', cr
 
     clearSelection() {
         this.selectedRows = [];
+        this.excludedRows = [];
+        this.selectionMode = 'explicit';
         this.bulkCopyMessage = '';
         this.syncBulkCheckbox();
     },
 
     async copySelectedEmails() {
+        if (this.selectionMode === 'all' && this.bulkEmailUrl) {
+            await this.copyFilteredEmails();
+            return;
+        }
+
         const rows = Array.from(this.$root.querySelectorAll('[data-row-id]'));
         const emails = this.selectedRows
             .map((id) => rows.find((row) => row.dataset.rowId === id)?.dataset.email)
@@ -739,6 +823,46 @@ Alpine.data('powerTable', ({ rowsId, initialNextUrl = '', resource = 'table', cr
         try {
             await navigator.clipboard.writeText(emails.join(', '));
             this.showBulkCopyMessage(`${emails.length} ${emails.length === 1 ? 'email' : 'emails'} copied`);
+        } catch {
+            this.showBulkCopyMessage('Unable to copy emails');
+        }
+    },
+
+    async copyFilteredEmails() {
+        const requestUrl = new URL(this.bulkEmailUrl, window.location.origin);
+
+        Object.entries(this.bulkFilters ?? {}).forEach(([key, value]) => {
+            if (value !== null && value !== undefined && value !== '') {
+                requestUrl.searchParams.append(key, value);
+            }
+        });
+
+        this.excludedRows.forEach((id) => {
+            requestUrl.searchParams.append('exclude_ids[]', id);
+        });
+
+        try {
+            const response = await fetch(requestUrl.toString(), {
+                headers: {
+                    'Accept': 'application/json',
+                    'X-Requested-With': 'XMLHttpRequest',
+                },
+            });
+
+            if (!response.ok) {
+                throw new Error('Bulk email request failed');
+            }
+
+            const payload = await response.json();
+            const emails = payload.emails ?? [];
+
+            if (emails.length === 0) {
+                this.showBulkCopyMessage('No emails to copy');
+                return;
+            }
+
+            await navigator.clipboard.writeText(emails.join(', '));
+            this.showBulkCopyMessage(`${this.formatNumber(emails.length)} ${emails.length === 1 ? 'email' : 'emails'} copied`);
         } catch {
             this.showBulkCopyMessage('Unable to copy emails');
         }
