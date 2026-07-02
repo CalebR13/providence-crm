@@ -246,16 +246,15 @@ Alpine.data('mobileGlobalSearch', (suggestionsUrl, resultsUrl) => ({
     },
 }));
 
-Alpine.data('personProfiles', (initialHasProvidenceProfile = false, initialProvidenceStatus = '') => ({
-    hasProvidenceProfile: initialHasProvidenceProfile,
-    providenceStatus: initialProvidenceStatus ?? '',
+Alpine.data('personProfiles', (initialProfileEnabled = true, initialProfileStatus = '') => ({
+    profileStatus: initialProfileStatus ?? '',
 
     isRecruitingStatus() {
-        return ['prospect', 'applicant', 'did_not_attend'].includes(this.providenceStatus);
+        return ['prospect', 'applicant', 'did_not_attend'].includes(this.profileStatus);
     },
 
     isAttendeeStatus() {
-        return ['current_student', 'alumni', 'former_student'].includes(this.providenceStatus);
+        return ['current_student', 'alumni', 'former_student'].includes(this.profileStatus);
     },
 }));
 

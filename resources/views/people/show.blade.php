@@ -104,10 +104,10 @@
             </section>
         </div>
 
-        @if ($person->has_providence_profile)
+        @if ($person->showsRecruitingProfile())
             <section class="crm-panel p-6 sm:p-8">
                 <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                    <p class="text-sm font-semibold uppercase tracking-[0.2em] text-sky-600">Providence Profile</p>
+                    <p class="text-sm font-semibold uppercase tracking-[0.2em] text-sky-600">Recruiting Profile</p>
                     <div class="sm:text-right">
                         <p class="text-xs font-semibold uppercase tracking-[0.18em] text-slate-400">Last activity</p>
                         <p class="mt-1 text-sm font-medium text-slate-700">{{ optional($person->last_activity_date)->format('M j, Y') ?: 'No activity yet' }}</p>
@@ -116,7 +116,7 @@
                 <div class="mt-6 grid gap-6 md:grid-cols-2 xl:grid-cols-4">
                     @if ($person->relationship_status && $person->relationship_status !== 'never_attended')
                         <div>
-                            <p class="crm-muted">Providence status</p>
+                            <p class="crm-muted">Profile status</p>
                             <p class="mt-2 text-lg font-semibold text-slate-950">{{ str($person->relationship_status)->replace('_', ' ')->title() }}</p>
                         </div>
                     @endif
@@ -156,7 +156,7 @@
                     @endif
                 </div>
 
-                @if ($person->showsProvidenceAttendeeProfile() && $person->hasProvidenceRecruitingHistory())
+                @if ($person->showsAcademicProfile() && $person->hasRecruitingHistory())
                     <details class="mt-8 rounded-2xl border border-slate-200 px-5 py-4">
                         <summary class="cursor-pointer text-sm font-semibold text-sky-700">Earlier Recruiting Details</summary>
                         <div class="mt-5 grid gap-6 md:grid-cols-2 xl:grid-cols-4">
@@ -190,9 +190,9 @@
             </section>
         @endif
 
-        @if ($person->showsProvidenceAttendeeProfile())
+        @if ($person->showsAcademicProfile())
             <section class="crm-panel p-6 sm:p-8">
-                <p class="text-sm font-semibold uppercase tracking-[0.2em] text-sky-600">Providence Attendee</p>
+                <p class="text-sm font-semibold uppercase tracking-[0.2em] text-sky-600">Academic Profile</p>
                 <div class="mt-6 grid gap-6 md:grid-cols-2 xl:grid-cols-4">
                     @if ($person->completion_status)
                         <div>

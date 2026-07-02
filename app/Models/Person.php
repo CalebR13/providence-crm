@@ -101,7 +101,7 @@ class Person extends Model
         'Declined',
     ];
 
-    public const PROSPECT_ENGAGEMENT_STAGES = [
+    public const RECRUITING_ENGAGEMENT_STAGES = [
         'Aware' => 'aware',
         'Engaged' => 'engaged',
         'Committed' => 'committed',
@@ -209,19 +209,14 @@ class Person extends Model
         return $this->hasMany(PersonRole::class);
     }
 
-    public function providenceProfile(): HasOne
+    public function recruitingProfile(): HasOne
     {
-        return $this->hasOne(ProvidenceProfile::class);
+        return $this->hasOne(RecruitingProfile::class);
     }
 
-    public function prospectProfile(): HasOne
+    public function academicProfile(): HasOne
     {
-        return $this->hasOne(ProspectProfile::class);
-    }
-
-    public function studentProfile(): HasOne
-    {
-        return $this->hasOne(StudentProfile::class);
+        return $this->hasOne(AcademicProfile::class);
     }
 
     public function ministryProfile(): HasOne
@@ -286,16 +281,8 @@ class Person extends Model
 
     public function syncProfileFoundationFromLegacy(): void
     {
-        if ($this->has_providence_profile) {
-            $this->providenceProfile()->updateOrCreate([], [
-                'status' => $this->legacyProvidenceStatus(),
-            ]);
-        } else {
-            $this->providenceProfile()->delete();
-        }
-
-        if ($this->shouldHaveProspectProfile()) {
-            $this->prospectProfile()->updateOrCreate([], [
+        if ($this->shouldHaveRecruitingProfile()) {
+            $this->recruitingProfile()->updateOrCreate([], [
                 'engagement_stage' => self::stageFromInterestLevel($this->interest_level),
                 'hs_grad_year' => $this->hs_grad_year,
                 'majors_of_interest' => $this->majors_of_interest,
@@ -303,18 +290,18 @@ class Person extends Model
                 'recruited_church_id' => $this->recruited_church_id,
             ]);
         } else {
-            $this->prospectProfile()->delete();
+            $this->recruitingProfile()->delete();
         }
 
-        if ($this->shouldHaveStudentProfile()) {
-            $this->studentProfile()->updateOrCreate([], [
+        if ($this->shouldHaveAcademicProfile()) {
+            $this->academicProfile()->updateOrCreate([], [
                 'student_status' => $this->legacyStudentStatus(),
                 'pbc_grad_year' => $this->pbc_grad_year,
                 'major_studied' => $this->major_studied,
                 'completion_status' => $this->completion_status,
             ]);
         } else {
-            $this->studentProfile()->delete();
+            $this->academicProfile()->delete();
         }
 
         if ($this->ministry_role) {
@@ -452,29 +439,22 @@ class Person extends Model
 
     public function showsRecruitingProfile(): bool
     {
-        return $this->effectiveHasProvidenceProfile() && in_array($this->relationship_status, ['prospect', 'applicant', 'did_not_attend'], true);
+        return $this->recruitingProfile !== null || $this->shouldHaveRecruitingProfile();
     }
 
-    public function showsProvidenceAttendeeProfile(): bool
+    public function showsAcademicProfile(): bool
     {
-        return $this->effectiveHasProvidenceProfile() && in_array($this->relationship_status, ['current_student', 'alumni', 'former_student'], true);
+        return $this->academicProfile !== null || $this->shouldHaveAcademicProfile();
     }
 
-    public function effectiveHasProvidenceProfile(): bool
+    public function effectiveRecruitingEngagementStage(): ?string
     {
-        return $this->relationLoaded('providenceProfile')
-            ? $this->providenceProfile !== null
-            : ($this->has_providence_profile || $this->providenceProfile()->exists());
-    }
-
-    public function effectiveProspectEngagementStage(): ?string
-    {
-        return $this->prospectProfile?->engagement_stage ?? self::stageFromInterestLevel($this->interest_level);
+        return $this->recruitingProfile?->engagement_stage ?? self::stageFromInterestLevel($this->interest_level);
     }
 
     public function effectiveStudentStatus(): ?string
     {
-        return $this->studentProfile?->student_status ?? match ($this->relationship_status) {
+        return $this->academicProfile?->student_status ?? match ($this->relationship_status) {
             'current_student' => 'current_student',
             'alumni' => 'alumni',
             'former_student' => 'former_student',
@@ -482,7 +462,7 @@ class Person extends Model
         };
     }
 
-    public function hasProvidenceRecruitingHistory(): bool
+    public function hasRecruitingHistory(): bool
     {
         return (bool) ($this->interest_level
             || $this->origin
@@ -510,18 +490,16 @@ class Person extends Model
     {
         $roles = [];
 
-        if ($this->effectiveHasProvidenceProfile()) {
-            if ($this->prospectProfile || in_array($this->relationship_status, ['prospect', 'applicant', 'did_not_attend'], true)) {
-                $roles[] = 'Prospect';
-            }
-
-            $roles[] = match ($this->effectiveStudentStatus()) {
-                'current_student' => 'Student',
-                'alumni' => 'Alumni',
-                'former_student' => 'Former Student',
-                default => null,
-            };
+        if ($this->recruitingProfile || in_array($this->relationship_status, ['prospect', 'applicant', 'did_not_attend'], true)) {
+            $roles[] = 'Prospect';
         }
+
+        $roles[] = match ($this->effectiveStudentStatus()) {
+            'current_student' => 'Student',
+            'alumni' => 'Alumni',
+            'former_student' => 'Former Student',
+            default => null,
+        };
 
         $ministryRole = $this->ministryProfile?->primary_role ?? $this->currentPrimaryChurchAffiliation()?->role ?? $this->ministry_role;
 
@@ -534,12 +512,12 @@ class Person extends Model
 
     public static function stageFromInterestLevel(?string $interestLevel): ?string
     {
-        return self::PROSPECT_ENGAGEMENT_STAGES[$interestLevel] ?? null;
+        return self::RECRUITING_ENGAGEMENT_STAGES[$interestLevel] ?? null;
     }
 
     public static function interestLevelFromStage(?string $stage): ?string
     {
-        return array_flip(self::PROSPECT_ENGAGEMENT_STAGES)[$stage] ?? null;
+        return array_flip(self::RECRUITING_ENGAGEMENT_STAGES)[$stage] ?? null;
     }
 
     public static function ministryRoleLabel(string $role): string
@@ -547,19 +525,22 @@ class Person extends Model
         return self::MINISTRY_ROLE_OPTIONS[$role] ?? str($role)->replace('_', ' ')->title()->toString();
     }
 
-    protected function shouldHaveProspectProfile(): bool
+    protected function shouldHaveRecruitingProfile(): bool
     {
-        return $this->has_providence_profile && in_array($this->relationship_status, ['prospect', 'applicant', 'did_not_attend'], true);
+        return in_array($this->relationship_status, ['prospect', 'applicant', 'did_not_attend'], true)
+            || filled($this->interest_level)
+            || filled($this->hs_grad_year)
+            || filled($this->origin)
+            || filled($this->recruited_church_id)
+            || collect($this->majors_of_interest)->filter()->isNotEmpty();
     }
 
-    protected function shouldHaveStudentProfile(): bool
+    protected function shouldHaveAcademicProfile(): bool
     {
-        return $this->has_providence_profile && in_array($this->relationship_status, ['current_student', 'alumni', 'former_student'], true);
-    }
-
-    protected function legacyProvidenceStatus(): string
-    {
-        return $this->relationship_status === 'never_attended' ? 'inactive' : 'active';
+        return in_array($this->relationship_status, ['current_student', 'alumni', 'former_student'], true)
+            || filled($this->pbc_grad_year)
+            || filled($this->major_studied)
+            || filled($this->completion_status);
     }
 
     protected function legacyStudentStatus(): ?string

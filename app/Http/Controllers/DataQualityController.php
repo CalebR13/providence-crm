@@ -111,7 +111,7 @@ class DataQualityController extends Controller
     protected function recruitingWithoutHsGradYearQuery(): Builder
     {
         return Person::query()
-            ->whereHas('prospectProfile', fn (Builder $query) => $query->whereNull('hs_grad_year'));
+            ->whereHas('recruitingProfile', fn (Builder $query) => $query->whereNull('hs_grad_year'));
     }
 
     protected function possibleDuplicatesQuery(): Builder

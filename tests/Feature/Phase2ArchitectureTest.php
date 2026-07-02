@@ -25,7 +25,6 @@ class Phase2ArchitectureTest extends TestCase
                 'last_name' => 'Example',
                 'home_church_id' => $church->id,
                 'spouse_id' => $spouse->id,
-                'has_providence_profile' => '1',
                 'relationship_status' => 'prospect',
                 'interest_level' => 'Engaged',
                 'hs_grad_year' => 2027,
@@ -37,8 +36,7 @@ class Phase2ArchitectureTest extends TestCase
         $person = Person::where('email', null)->where('first_name', 'John')->firstOrFail();
 
         $response->assertRedirect(route('people.show', $person));
-        $this->assertDatabaseHas('providence_profiles', ['person_id' => $person->id, 'status' => 'active']);
-        $this->assertDatabaseHas('prospect_profiles', ['person_id' => $person->id, 'engagement_stage' => 'engaged', 'hs_grad_year' => 2027]);
+        $this->assertDatabaseHas('recruiting_profiles', ['person_id' => $person->id, 'engagement_stage' => 'engaged', 'hs_grad_year' => 2027]);
         $this->assertDatabaseHas('ministry_profiles', ['person_id' => $person->id, 'primary_role' => 'pastor']);
         $this->assertDatabaseHas('church_affiliations', ['person_id' => $person->id, 'church_id' => $church->id, 'role' => 'pastor', 'is_primary' => true]);
         $this->assertDatabaseHas('person_relationships', ['person_id' => min($person->id, $spouse->id), 'related_person_id' => max($person->id, $spouse->id), 'type' => 'spouse']);
@@ -53,8 +51,7 @@ class Phase2ArchitectureTest extends TestCase
             'relationship_status' => 'never_attended',
             'has_providence_profile' => false,
         ]);
-        $person->providenceProfile()->create(['status' => 'active']);
-        $person->prospectProfile()->create([
+        $person->recruitingProfile()->create([
             'engagement_stage' => 'engaged',
             'hs_grad_year' => 2028,
             'origin' => 'website',
@@ -62,7 +59,7 @@ class Phase2ArchitectureTest extends TestCase
         ]);
 
         $this->actingAs(User::factory()->create())
-            ->get(route('people.index', ['has_providence_profile' => 'yes', 'interest_level' => 'Engaged']))
+            ->get(route('people.index', ['interest_level' => 'Engaged']))
             ->assertOk()
             ->assertSee('Profile Prospect');
 
@@ -72,7 +69,7 @@ class Phase2ArchitectureTest extends TestCase
             ->assertSee('Profile Prospect');
     }
 
-    public function test_interest_card_import_dual_writes_prospect_profile(): void
+    public function test_interest_card_import_dual_writes_recruiting_profile(): void
     {
         $csv = UploadedFile::fake()->createWithContent('interest-cards.csv', implode("\n", [
             'First Name,Last Name,Email,Phone,Gender,Date of Birth,HS Grad Year,City,State,Zip,Church Name / City / State,Pastor Name,Tour Group,Majors of Interest,Interest Form Photo Link,Submitted By',
@@ -91,13 +88,12 @@ class Phase2ArchitectureTest extends TestCase
 
         $person = Person::where('email', 'jane@example.com')->firstOrFail();
 
-        $this->assertDatabaseHas('prospect_profiles', [
+        $this->assertDatabaseHas('recruiting_profiles', [
             'person_id' => $person->id,
             'engagement_stage' => null,
             'hs_grad_year' => 2027,
             'origin' => 'mens_tour',
         ]);
-        $this->assertDatabaseHas('providence_profiles', ['person_id' => $person->id]);
     }
 
     protected function systemAdmin(): User

@@ -262,7 +262,7 @@ class PipedriveMigrateCommand extends Command
                     ?? ($this->linkedEntityId($spouseRaw) ? null : $this->stringValue($spouseRaw));
                 $existing = $existingPeople->get($person['id']);
                 $churchId = $existingChurches[$this->linkedEntityId($person['org_id'] ?? null)] ?? null;
-                $hasProvidenceProfile = $classification['relationship_status'] !== 'never_attended';
+                $hasDomainProfile = $classification['relationship_status'] !== 'never_attended';
                 $isRecruitingProfile = in_array($classification['relationship_status'], ['prospect', 'applicant', 'did_not_attend'], true);
 
                 $this->bumpSummary('People', $existing ? 'update' : 'create');
@@ -281,9 +281,10 @@ class PipedriveMigrateCommand extends Command
                     'spouse_id' => null,
                     'hs_grad_year' => $this->yearValue($this->resolveFieldValue($person, $fieldMap, ['HS Grad Year', 'High School Grad Year'])),
                     'pbc_grad_year' => $this->yearValue($this->resolveFieldValue($person, $fieldMap, ['PBC Grad Year'])),
-                    'has_providence_profile' => $hasProvidenceProfile,
+                    'has_providence_profile' => $hasDomainProfile,
                     'relationship_status' => $classification['relationship_status'],
                     'completion_status' => $classification['completion_status'],
+                    'ministry_role' => $this->ministryRoleFromRoles($classification['roles']),
                     'mailing_list' => $this->booleanValue($this->resolveFieldValue($person, $fieldMap, ['Mailing List'])),
                     'unsubscribe' => $this->jsonValue($this->resolveFieldValue($person, $fieldMap, ['Unsubscribe'])),
                     'pipedrive_id' => $person['id'],
@@ -315,7 +316,7 @@ class PipedriveMigrateCommand extends Command
             }
 
             if (! $this->isDryRun()) {
-                Person::upsert($payload, ['pipedrive_id'], ['first_name', 'last_name', 'email', 'phone', 'home_church_id', 'recruited_church_id', 'gender', 'birthday', 'maiden_name', 'spouse_name_unlisted', 'spouse_id', 'hs_grad_year', 'pbc_grad_year', 'has_providence_profile', 'relationship_status', 'completion_status', 'mailing_list', 'unsubscribe', 'nationality', 'notes', 'interest_level', 'last_activity_date', 'updated_at']);
+                Person::upsert($payload, ['pipedrive_id'], ['first_name', 'last_name', 'email', 'phone', 'home_church_id', 'recruited_church_id', 'gender', 'birthday', 'maiden_name', 'spouse_name_unlisted', 'spouse_id', 'hs_grad_year', 'pbc_grad_year', 'has_providence_profile', 'relationship_status', 'completion_status', 'ministry_role', 'mailing_list', 'unsubscribe', 'nationality', 'notes', 'interest_level', 'last_activity_date', 'updated_at']);
 
                 $peopleByPipedrive = Person::whereIn('pipedrive_id', array_keys($rolesToSync))->get()->keyBy('pipedrive_id');
 
@@ -324,7 +325,7 @@ class PipedriveMigrateCommand extends Command
 
                     if ($personModel) {
                         $personModel->syncFoundationFromLegacy();
-                        $personModel->refresh()->load(['providenceProfile', 'prospectProfile', 'studentProfile', 'ministryProfile', 'churchAffiliations']);
+                        $personModel->refresh()->load(['recruitingProfile', 'academicProfile', 'ministryProfile', 'churchAffiliations']);
                         $personModel->syncRoles($roles);
                     }
                 }
@@ -529,6 +530,19 @@ class PipedriveMigrateCommand extends Command
         $this->leadTypeSummary[$mappedStatus]++;
 
         return $mappedStatus;
+    }
+
+    protected function ministryRoleFromRoles(array $roles): ?string
+    {
+        $roleMap = array_flip(Person::MINISTRY_ROLE_OPTIONS);
+
+        foreach ($roles as $role) {
+            if (isset($roleMap[$role])) {
+                return $roleMap[$role];
+            }
+        }
+
+        return null;
     }
 
     protected function preparePersonPayload(array $payload): array

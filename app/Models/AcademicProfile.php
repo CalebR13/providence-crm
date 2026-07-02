@@ -5,9 +5,9 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-class ProvidenceProfile extends Model
+class AcademicProfile extends Model
 {
-    protected $fillable = ['person_id', 'status'];
+    protected $fillable = ['person_id', 'student_status', 'pbc_grad_year', 'major_studied', 'completion_status'];
 
     public function person(): BelongsTo
     {

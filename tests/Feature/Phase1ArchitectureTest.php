@@ -10,6 +10,7 @@ use App\Models\ExternalReference;
 use App\Models\Household;
 use App\Models\Person;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 class Phase1ArchitectureTest extends TestCase
@@ -48,13 +49,11 @@ class Phase1ArchitectureTest extends TestCase
 
         $this->runPhase1Backfill();
 
-        $person->refresh()->load(['providenceProfile', 'prospectProfile', 'ministryProfile', 'churchAffiliations', 'relationships', 'relatedRelationships', 'externalReferences']);
+        $person->refresh()->load(['recruitingProfile', 'ministryProfile', 'churchAffiliations', 'relationships', 'relatedRelationships', 'externalReferences']);
 
-        $this->assertTrue($person->effectiveHasProvidenceProfile());
-        $this->assertSame('engaged', $person->effectiveProspectEngagementStage());
-        $this->assertSame('active', $person->providenceProfile->status);
-        $this->assertSame(2027, $person->prospectProfile->hs_grad_year);
-        $this->assertSame(['Pastoral Theology'], $person->prospectProfile->majors_of_interest);
+        $this->assertSame('engaged', $person->effectiveRecruitingEngagementStage());
+        $this->assertSame(2027, $person->recruitingProfile->hs_grad_year);
+        $this->assertSame(['Pastoral Theology'], $person->recruitingProfile->majors_of_interest);
         $this->assertSame('pastor', $person->ministryProfile->primary_role);
         $this->assertTrue($person->churchAffiliations->first()->church->is($church));
         $spouseRelationship = $person->relationships->first() ?? $person->relatedRelationships->first();
@@ -70,7 +69,7 @@ class Phase1ArchitectureTest extends TestCase
         ]);
     }
 
-    public function test_student_profile_backfill_splits_student_status_from_providence_status(): void
+    public function test_academic_profile_backfill_splits_student_status(): void
     {
         $person = Person::create([
             'first_name' => 'Sarah',
@@ -84,12 +83,11 @@ class Phase1ArchitectureTest extends TestCase
 
         $this->runPhase1Backfill();
 
-        $person->refresh()->load(['providenceProfile', 'studentProfile']);
+        $person->refresh()->load(['academicProfile']);
 
-        $this->assertSame('active', $person->providenceProfile->status);
-        $this->assertSame('alumni', $person->studentProfile->student_status);
-        $this->assertSame(2024, $person->studentProfile->pbc_grad_year);
-        $this->assertSame('graduated', $person->studentProfile->completion_status);
+        $this->assertSame('alumni', $person->academicProfile->student_status);
+        $this->assertSame(2024, $person->academicProfile->pbc_grad_year);
+        $this->assertSame('graduated', $person->academicProfile->completion_status);
         $this->assertSame('alumni', $person->effectiveStudentStatus());
     }
 
@@ -164,7 +162,23 @@ class Phase1ArchitectureTest extends TestCase
 
     private function runPhase1Backfill(): void
     {
-        $migration = require database_path('migrations/2026_07_02_000100_backfill_foundational_architecture_tables.php');
-        $migration->up();
+        Person::query()->each(function (Person $person) {
+            $person->syncFoundationFromLegacy();
+
+            if (filled($person->notes)) {
+                $person->notes()->create(['body' => $person->notes, 'format' => 'plain']);
+            }
+        });
+
+        Church::query()->whereNotNull('pipedrive_id')->each(function (Church $church) {
+            DB::table('external_references')->insertOrIgnore([
+                'referencable_type' => Church::class,
+                'referencable_id' => $church->id,
+                'source' => 'pipedrive',
+                'external_id' => (string) $church->pipedrive_id,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+        });
     }
 }

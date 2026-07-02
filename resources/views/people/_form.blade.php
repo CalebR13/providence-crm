@@ -5,7 +5,7 @@
 @endphp
 
 <div
-    x-data="personProfiles(@js((bool) old('has_providence_profile', $person->has_providence_profile)), @js(old('relationship_status', $person->relationship_status)))"
+    x-data="personProfiles(true, @js(old('relationship_status', $person->relationship_status)))"
     class="space-y-8"
 >
     <section class="space-y-6">
@@ -128,24 +128,14 @@
                 <x-input-error :messages="$errors->get('address_zip')" class="mt-2" />
             </div>
 
-            <div class="md:col-span-2 xl:col-span-4">
-                <p class="text-sm font-semibold uppercase tracking-[0.2em] text-sky-600">Profiles</p>
-                <div class="mt-3 grid gap-4 rounded-2xl border border-slate-200 p-4 md:grid-cols-1">
-                    <label class="flex items-center gap-3 rounded-2xl border border-slate-200 px-4 py-3 text-sm font-medium text-slate-700">
-                        <input type="hidden" name="has_providence_profile" value="0">
-                        <input type="checkbox" name="has_providence_profile" value="1" class="rounded border-slate-300 text-sky-600 focus:ring-sky-500" x-model="hasProvidenceProfile">
-                        <span>Providence Profile</span>
-                    </label>
-                </div>
-            </div>
         </div>
     </section>
 
-    <section x-show="hasProvidenceProfile" class="space-y-6 rounded-3xl border border-slate-200 px-6 py-6">
+    <section class="space-y-6 rounded-3xl border border-slate-200 px-6 py-6">
         <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
             <div>
-                <p class="text-sm font-semibold uppercase tracking-[0.2em] text-sky-600">Providence Profile</p>
-                <p class="mt-2 text-sm text-slate-600">Providence status and recruited church are always shown here. Other fields adapt to the person’s Providence relationship.</p>
+                <p class="text-sm font-semibold uppercase tracking-[0.2em] text-sky-600">Recruiting And Academic Profiles</p>
+                <p class="mt-2 text-sm text-slate-600">Select the person’s recruiting or academic status. The matching profile fields are saved to durable profile tables.</p>
             </div>
             <div class="sm:text-right">
                 <p class="text-xs font-semibold uppercase tracking-[0.18em] text-slate-400">Last activity</p>
@@ -155,8 +145,9 @@
 
         <div class="grid gap-6 md:grid-cols-2 xl:grid-cols-4">
             <div>
-                <x-input-label for="relationship_status" :value="'Providence status'" />
-                <select id="relationship_status" name="relationship_status" class="crm-select" x-model="providenceStatus" :disabled="!hasProvidenceProfile">
+                <x-input-label for="relationship_status" :value="'Profile status'" />
+                <select id="relationship_status" name="relationship_status" class="crm-select" x-model="profileStatus">
+                    <option value="never_attended">No recruiting or academic profile</option>
                     @foreach ($relationshipStatuses as $status)
                         @continue($status === 'never_attended')
                         <option value="{{ $status }}" @selected(old('relationship_status', $person->relationship_status) === $status)>{{ str($status)->replace('_', ' ')->title() }}</option>
@@ -179,13 +170,13 @@
                 <div class="contents">
                     <div>
                         <x-input-label for="hs_grad_year" :value="'HS Grad Year'" />
-                        <input id="hs_grad_year" name="hs_grad_year" type="number" min="1900" max="2100" value="{{ old('hs_grad_year', $person->hs_grad_year) }}" class="crm-input" :disabled="!hasProvidenceProfile || !isRecruitingStatus()">
+                        <input id="hs_grad_year" name="hs_grad_year" type="number" min="1900" max="2100" value="{{ old('hs_grad_year', $person->hs_grad_year) }}" class="crm-input" :disabled="!isRecruitingStatus()">
                         <x-input-error :messages="$errors->get('hs_grad_year')" class="mt-2" />
                     </div>
 
                     <div>
                         <x-input-label for="interest_level" :value="'Interest Level'" />
-                        <select id="interest_level" name="interest_level" class="crm-select" :disabled="!hasProvidenceProfile || !isRecruitingStatus()">
+                        <select id="interest_level" name="interest_level" class="crm-select" :disabled="!isRecruitingStatus()">
                             <option value="">No interest level</option>
                             @foreach ($interestLevels as $level)
                                 <option value="{{ $level }}" @selected(old('interest_level', $person->interest_level) === $level)>{{ $level }}</option>
@@ -196,7 +187,7 @@
 
                     <div>
                         <x-input-label for="origin" :value="'Origin'" />
-                        <select id="origin" name="origin" class="crm-select" :disabled="!hasProvidenceProfile || !isRecruitingStatus()">
+                        <select id="origin" name="origin" class="crm-select" :disabled="!isRecruitingStatus()">
                             <option value="">No origin selected</option>
                             @foreach (App\Models\Person::ORIGINS as $origin)
                                 <option value="{{ $origin }}" @selected(old('origin', $person->origin) === $origin)>{{ str($origin)->replace('_', ' ')->title() }}</option>
@@ -210,7 +201,7 @@
                         <div class="mt-2 grid gap-3 rounded-2xl border border-slate-200 p-4 sm:grid-cols-2 lg:grid-cols-3">
                             @foreach (App\Models\Person::MAJORS_OF_INTEREST as $major)
                                 <label class="flex items-start gap-3 text-sm text-slate-700">
-                                    <input type="checkbox" name="majors_of_interest[]" value="{{ $major }}" class="mt-0.5 rounded border-slate-300 text-sky-600 focus:ring-sky-500" @checked(in_array($major, $selectedMajors, true)) :disabled="!hasProvidenceProfile || !isRecruitingStatus()">
+                                    <input type="checkbox" name="majors_of_interest[]" value="{{ $major }}" class="mt-0.5 rounded border-slate-300 text-sky-600 focus:ring-sky-500" @checked(in_array($major, $selectedMajors, true)) :disabled="!isRecruitingStatus()">
                                     <span>{{ $major }}</span>
                                 </label>
                             @endforeach
@@ -225,7 +216,7 @@
                 <div class="contents">
                     <div>
                         <x-input-label for="completion_status" :value="'Completion status'" />
-                        <select id="completion_status" name="completion_status" class="crm-select" :disabled="!hasProvidenceProfile || !isAttendeeStatus()">
+                        <select id="completion_status" name="completion_status" class="crm-select" :disabled="!isAttendeeStatus()">
                             <option value="">No completion status</option>
                             @foreach ($completionStatuses as $status)
                                 <option value="{{ $status }}" @selected(old('completion_status', $person->completion_status) === $status)>{{ str($status)->replace('_', ' ')->title() }}</option>
@@ -236,13 +227,13 @@
 
                     <div>
                         <x-input-label for="pbc_grad_year" :value="'PBC grad year'" />
-                        <input id="pbc_grad_year" name="pbc_grad_year" type="number" min="1900" max="2100" value="{{ old('pbc_grad_year', $person->pbc_grad_year) }}" class="crm-input" :disabled="!hasProvidenceProfile || !isAttendeeStatus()">
+                        <input id="pbc_grad_year" name="pbc_grad_year" type="number" min="1900" max="2100" value="{{ old('pbc_grad_year', $person->pbc_grad_year) }}" class="crm-input" :disabled="!isAttendeeStatus()">
                         <x-input-error :messages="$errors->get('pbc_grad_year')" class="mt-2" />
                     </div>
 
                     <div>
                         <x-input-label for="major_studied" :value="'Major studied'" />
-                        <select id="major_studied" name="major_studied" class="crm-select" :disabled="!hasProvidenceProfile || !isAttendeeStatus()">
+                        <select id="major_studied" name="major_studied" class="crm-select" :disabled="!isAttendeeStatus()">
                             <option value="">Select major studied</option>
                             @foreach (App\Models\Person::MAJORS_OF_INTEREST as $major)
                                 <option value="{{ $major }}" @selected(old('major_studied', $person->major_studied) === $major)>{{ $major }}</option>

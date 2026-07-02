@@ -12,8 +12,6 @@
     @php
         $activeFilters = collect([
             $filters['search'] !== '' ? 'Search: '.$filters['search'] : null,
-            $filters['has_providence_profile'] === 'yes' ? 'Providence contacts' : null,
-            $filters['has_providence_profile'] === 'no' ? 'Non-Providence contacts' : null,
             $filters['relationship_status'] !== '' ? 'Status: '.str($filters['relationship_status'])->replace('_', ' ')->title() : null,
             $filters['interest_level'] !== '' ? 'Interest: '.$filters['interest_level'] : null,
             $filters['ministry_role'] !== '' ? 'Role: '.($ministryRoleOptions[$filters['ministry_role']] ?? $filters['ministry_role']) : null,
@@ -265,7 +263,7 @@
                         </thead>
                         <tbody id="people-rows">
                             @forelse ($people as $person)
-                                <tr class="hover:bg-sky-50/40" data-row-id="{{ $person->id }}" data-email="{{ $person->email }}" data-name="{{ $person->full_name }}" data-primary="{{ $person->interest_level ?: App\Models\Person::interestLevelFromStage($person->prospectProfile?->engagement_stage) ?: ($person->ministry_role_label ?: 'Person') }}" data-secondary="{{ $person->recruitedChurch?->display_name ?: $person->homeChurch?->display_name }}" data-phone="{{ $person->phone }}" data-url="{{ route('people.show', $person) }}">
+                                <tr class="hover:bg-sky-50/40" data-row-id="{{ $person->id }}" data-email="{{ $person->email }}" data-name="{{ $person->full_name }}" data-primary="{{ $person->interest_level ?: App\Models\Person::interestLevelFromStage($person->recruitingProfile?->engagement_stage) ?: ($person->ministry_role_label ?: 'Person') }}" data-secondary="{{ $person->recruitedChurch?->display_name ?: $person->homeChurch?->display_name }}" data-phone="{{ $person->phone }}" data-url="{{ route('people.show', $person) }}">
                                     <td><input type="checkbox" value="{{ $person->id }}" x-model="selectedRows" class="row-checkbox rounded border-slate-300 text-sky-600 focus:ring-sky-500"></td>
                                     @foreach ($selectedColumns as $key)
                                         @switch($key)
@@ -275,17 +273,11 @@
                                             @case('tags')
                                                 <td>
                                                     <div class="flex gap-1">
-                                                        @if ($person->effectiveHasProvidenceProfile())
-                                                            <span class="rounded bg-sky-100 px-1.5 py-0.5 text-[11px] font-semibold text-sky-800">Providence</span>
-                                                        @endif
                                                         @foreach (collect($person->roles)->take(2) as $role)
                                                             <span class="rounded bg-slate-100 px-1.5 py-0.5 text-[11px] font-semibold text-slate-700">{{ $role }}</span>
                                                         @endforeach
                                                     </div>
                                                 </td>
-                                                @break
-                                            @case('providence_status')
-                                                <td>{{ $person->effectiveHasProvidenceProfile() && $person->relationship_status !== 'never_attended' ? str($person->relationship_status)->replace('_', ' ')->title() : 'N/A' }}</td>
                                                 @break
                                             @case('ministry_role')
                                                 <td>{{ $person->ministry_role_label ?: 'N/A' }}</td>
@@ -309,7 +301,7 @@
                                                 </td>
                                                 @break
                                             @case('interest')
-                                                <td>{{ $person->interest_level ?: App\Models\Person::interestLevelFromStage($person->prospectProfile?->engagement_stage) ?: 'N/A' }}</td>
+                                                <td>{{ $person->interest_level ?: App\Models\Person::interestLevelFromStage($person->recruitingProfile?->engagement_stage) ?: 'N/A' }}</td>
                                                 @break
                                             @case('email')
                                                 <td>{{ $person->email ?: 'No email' }}</td>
@@ -318,13 +310,13 @@
                                                 <td>{{ $person->phone ?: 'No phone' }}</td>
                                                 @break
                                             @case('hs_grad_year')
-                                                <td>{{ $person->hs_grad_year ?: $person->prospectProfile?->hs_grad_year ?: 'N/A' }}</td>
+                                                <td>{{ $person->hs_grad_year ?: $person->recruitingProfile?->hs_grad_year ?: 'N/A' }}</td>
                                                 @break
                                             @case('pbc_grad_year')
-                                                <td>{{ $person->pbc_grad_year ?: $person->studentProfile?->pbc_grad_year ?: 'N/A' }}</td>
+                                                <td>{{ $person->pbc_grad_year ?: $person->academicProfile?->pbc_grad_year ?: 'N/A' }}</td>
                                                 @break
                                             @case('origin')
-                                                <td>{{ ($person->origin ?: $person->prospectProfile?->origin) ? str($person->origin ?: $person->prospectProfile?->origin)->replace('_', ' ')->title() : 'N/A' }}</td>
+                                                <td>{{ ($person->origin ?: $person->recruitingProfile?->origin) ? str($person->origin ?: $person->recruitingProfile?->origin)->replace('_', ' ')->title() : 'N/A' }}</td>
                                                 @break
                                             @case('updated_at')
                                                 <td>{{ $person->updated_at?->format('M j, Y') }}</td>
@@ -364,8 +356,7 @@
 
                     <div class="grid flex-1 gap-4 overflow-y-auto p-4 sm:grid-cols-2">
                         <div class="sm:col-span-2"><x-input-label for="drawer_search" :value="'Search'" /><input id="drawer_search" name="search" value="{{ $filters['search'] }}" class="crm-input-dense mt-1" placeholder="Name, email, or phone"></div>
-                        <div><x-input-label for="has_providence_profile" :value="'Providence Profile'" /><select id="has_providence_profile" name="has_providence_profile" class="crm-select-dense mt-1"><option value="">All people</option><option value="yes" @selected($filters['has_providence_profile'] === 'yes')>Providence contacts</option><option value="no" @selected($filters['has_providence_profile'] === 'no')>Non-Providence contacts</option></select></div>
-                        <div><x-input-label for="relationship_status" :value="'Providence status'" /><select id="relationship_status" name="relationship_status" class="crm-select-dense mt-1"><option value="">All statuses</option>@foreach ($relationshipStatuses as $status)<option value="{{ $status }}" @selected($filters['relationship_status'] === $status)>{{ str($status)->replace('_', ' ')->title() }}</option>@endforeach</select></div>
+                        <div><x-input-label for="relationship_status" :value="'Profile status'" /><select id="relationship_status" name="relationship_status" class="crm-select-dense mt-1"><option value="">All statuses</option>@foreach ($relationshipStatuses as $status)<option value="{{ $status }}" @selected($filters['relationship_status'] === $status)>{{ str($status)->replace('_', ' ')->title() }}</option>@endforeach</select></div>
                         <div><x-input-label for="interest_level" :value="'Interest Level'" /><select id="interest_level" name="interest_level" class="crm-select-dense mt-1"><option value="">All interest levels</option>@foreach ($interestLevels as $level)<option value="{{ $level }}" @selected($filters['interest_level'] === $level)>{{ $level }}</option>@endforeach</select></div>
                         <div><x-input-label for="ministry_role" :value="'Ministry role'" /><select id="ministry_role" name="ministry_role" class="crm-select-dense mt-1"><option value="">All ministry roles</option>@foreach ($ministryRoleOptions as $value => $label)<option value="{{ $value }}" @selected($filters['ministry_role'] === $value)>{{ $label }}</option>@endforeach</select></div>
                         <div>
