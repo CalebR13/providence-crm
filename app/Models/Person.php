@@ -2,11 +2,14 @@
 
 namespace App\Models;
 
-use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Casts\Attribute;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Database\Eloquent\Relations\MorphMany;
 
 class Person extends Model
 {
@@ -158,6 +161,9 @@ class Person extends Model
         'ministry_role',
         'interest_level',
         'last_activity_date',
+        'visibility',
+        'is_minor',
+        'searchable',
     ];
 
     protected function casts(): array
@@ -167,6 +173,8 @@ class Person extends Model
             'last_activity_date' => 'date',
             'mailing_list' => 'boolean',
             'has_providence_profile' => 'boolean',
+            'is_minor' => 'boolean',
+            'searchable' => 'boolean',
             'unsubscribe' => 'array',
             'majors_of_interest' => 'array',
         ];
@@ -190,6 +198,73 @@ class Person extends Model
     public function personRoles(): HasMany
     {
         return $this->hasMany(PersonRole::class);
+    }
+
+    public function providenceProfile(): HasOne
+    {
+        return $this->hasOne(ProvidenceProfile::class);
+    }
+
+    public function prospectProfile(): HasOne
+    {
+        return $this->hasOne(ProspectProfile::class);
+    }
+
+    public function studentProfile(): HasOne
+    {
+        return $this->hasOne(StudentProfile::class);
+    }
+
+    public function ministryProfile(): HasOne
+    {
+        return $this->hasOne(MinistryProfile::class);
+    }
+
+    public function guestSpeakerProfile(): HasOne
+    {
+        return $this->hasOne(GuestSpeakerProfile::class);
+    }
+
+    public function householdMemberships(): HasMany
+    {
+        return $this->hasMany(HouseholdMember::class);
+    }
+
+    public function households(): BelongsToMany
+    {
+        return $this->belongsToMany(Household::class, 'household_members')
+            ->withPivot(['role', 'is_primary_contact', 'joined_at', 'left_at'])
+            ->withTimestamps();
+    }
+
+    public function relationships(): HasMany
+    {
+        return $this->hasMany(PersonRelationship::class);
+    }
+
+    public function relatedRelationships(): HasMany
+    {
+        return $this->hasMany(PersonRelationship::class, 'related_person_id');
+    }
+
+    public function churchAffiliations(): HasMany
+    {
+        return $this->hasMany(ChurchAffiliation::class);
+    }
+
+    public function externalReferences(): MorphMany
+    {
+        return $this->morphMany(ExternalReference::class, 'referencable');
+    }
+
+    public function activityTargets(): MorphMany
+    {
+        return $this->morphMany(ActivityTarget::class, 'target');
+    }
+
+    public function notes(): MorphMany
+    {
+        return $this->morphMany(Note::class, 'notable');
     }
 
     public function syncRoles(array $roles): void
@@ -244,12 +319,41 @@ class Person extends Model
 
     public function showsRecruitingProfile(): bool
     {
-        return $this->has_providence_profile && in_array($this->relationship_status, ['prospect', 'applicant', 'did_not_attend'], true);
+        return $this->effectiveHasProvidenceProfile() && in_array($this->relationship_status, ['prospect', 'applicant', 'did_not_attend'], true);
     }
 
     public function showsProvidenceAttendeeProfile(): bool
     {
-        return $this->has_providence_profile && in_array($this->relationship_status, ['current_student', 'alumni', 'former_student'], true);
+        return $this->effectiveHasProvidenceProfile() && in_array($this->relationship_status, ['current_student', 'alumni', 'former_student'], true);
+    }
+
+    public function effectiveHasProvidenceProfile(): bool
+    {
+        return $this->relationLoaded('providenceProfile')
+            ? $this->providenceProfile !== null
+            : ($this->has_providence_profile || $this->providenceProfile()->exists());
+    }
+
+    public function effectiveProspectEngagementStage(): ?string
+    {
+        return $this->prospectProfile?->engagement_stage ?? match ($this->interest_level) {
+            'Aware' => 'aware',
+            'Engaged' => 'engaged',
+            'Committed' => 'committed',
+            'Not Interested' => 'not_interested',
+            'Declined' => 'declined',
+            default => null,
+        };
+    }
+
+    public function effectiveStudentStatus(): ?string
+    {
+        return $this->studentProfile?->student_status ?? match ($this->relationship_status) {
+            'current_student' => 'current_student',
+            'alumni' => 'alumni',
+            'former_student' => 'former_student',
+            default => null,
+        };
     }
 
     public function hasProvidenceRecruitingHistory(): bool

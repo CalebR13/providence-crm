@@ -2,10 +2,11 @@
 
 namespace App\Models;
 
-use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Casts\Attribute;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\MorphMany;
 
 class Church extends Model
 {
@@ -45,6 +46,31 @@ class Church extends Model
     public function recruitingActivities(): HasMany
     {
         return $this->hasMany(RecruitingActivity::class);
+    }
+
+    public function affiliations(): HasMany
+    {
+        return $this->hasMany(ChurchAffiliation::class);
+    }
+
+    public function externalReferences(): MorphMany
+    {
+        return $this->morphMany(ExternalReference::class, 'referencable');
+    }
+
+    public function activityTargets(): MorphMany
+    {
+        return $this->morphMany(ActivityTarget::class, 'target');
+    }
+
+    public function notes(): MorphMany
+    {
+        return $this->morphMany(Note::class, 'notable');
+    }
+
+    public function eventAttendances(): HasMany
+    {
+        return $this->hasMany(EventAttendance::class);
     }
 
     protected function displayName(): Attribute

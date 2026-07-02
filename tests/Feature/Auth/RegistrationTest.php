@@ -49,7 +49,8 @@ class RegistrationTest extends TestCase
 
     public function test_failed_invitation_role_assignment_does_not_create_partial_user(): void
     {
-        Role::where('name', 'user')->delete();
+        $this->withoutExceptionHandling();
+        Role::where('name', 'missing-role')->delete();
         app(PermissionRegistrar::class)->forgetCachedPermissions();
 
         $token = UserInvitation::generateToken();
@@ -57,7 +58,7 @@ class RegistrationTest extends TestCase
             'name' => 'Test User',
             'email' => 'test@example.com',
             'token_hash' => UserInvitation::hashToken($token),
-            'roles' => ['user'],
+            'roles' => ['missing-role'],
             'invited_by' => User::factory()->create()->id,
             'expires_at' => now()->addDay(),
         ]);

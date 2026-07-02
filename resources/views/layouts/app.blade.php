@@ -79,7 +79,7 @@
                                     @keydown.arrow-up.prevent="movePrevious()"
                                     @keydown.enter.prevent="submit()"
                                     @keydown.escape.prevent="close()"
-                                    type="search"
+                                    type="text"
                                     placeholder="Search people and churches"
                                     class="h-11 w-full rounded-xl border border-cyan-300/45 bg-slate-950/70 pl-12 pr-24 text-sm text-slate-100 shadow-lg shadow-slate-950/15 placeholder:text-slate-400 focus:border-cyan-300 focus:outline-none focus:ring-2 focus:ring-cyan-400/30"
                                 >
@@ -261,7 +261,7 @@
                                     @keydown.arrow-up.prevent="movePrevious()"
                                     @keydown.enter.prevent="submit()"
                                     @keydown.escape.prevent="closeSheet()"
-                                    type="search"
+                                    type="text"
                                     placeholder="Search people and churches"
                                     class="h-14 w-full rounded-full border border-cyan-300/45 bg-slate-950/70 pl-14 pr-14 text-base text-slate-100 shadow-lg shadow-slate-950/20 placeholder:text-slate-400 focus:border-cyan-300 focus:outline-none focus:ring-2 focus:ring-cyan-400/30"
                                 >
