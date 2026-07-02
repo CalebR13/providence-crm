@@ -6,6 +6,71 @@ import htmx from 'htmx.org';
 window.Alpine = Alpine;
 window.htmx = htmx;
 
+window.crmDrawers = {
+    openRecordDrawer(drawerUrl, drawerKey = '', fallbackUrl = '') {
+        const target = document.getElementById('record-drawer');
+
+        if (!target || !drawerUrl || !window.htmx) {
+            if (fallbackUrl) {
+                window.location.href = fallbackUrl;
+            }
+
+            return;
+        }
+
+        if (drawerKey) {
+            this.setDrawerParam(drawerKey);
+        }
+
+        window.htmx.ajax('GET', drawerUrl, {
+            target: '#record-drawer',
+            swap: 'innerHTML',
+        });
+    },
+
+    closeRecordDrawer() {
+        document.getElementById('record-drawer')?.replaceChildren();
+        this.clearDrawerParam();
+    },
+
+    setDrawerParam(drawerKey) {
+        const url = new URL(window.location.href);
+        url.searchParams.set('drawer', drawerKey);
+        window.history.pushState({ crmDrawer: true }, '', url.toString());
+    },
+
+    clearDrawerParam() {
+        const url = new URL(window.location.href);
+
+        if (!url.searchParams.has('drawer')) {
+            return;
+        }
+
+        url.searchParams.delete('drawer');
+        window.history.replaceState({ crmDrawer: false }, '', url.toString());
+    },
+
+    drawerUrlForKey(drawerKey) {
+        const target = document.getElementById('record-drawer');
+        const urls = {
+            'people.create': target?.dataset.peopleCreateUrl,
+            'churches.create': target?.dataset.churchesCreateUrl,
+            'recruiting-activities.create': target?.dataset.recruitingActivitiesCreateUrl,
+        };
+
+        return urls[drawerKey] ?? '';
+    },
+
+    openFromCurrentUrl() {
+        const drawerKey = new URL(window.location.href).searchParams.get('drawer');
+        const drawerUrl = this.drawerUrlForKey(drawerKey);
+
+        if (drawerUrl) {
+            this.openRecordDrawer(drawerUrl);
+        }
+    },
+};
+
 document.body.addEventListener('htmx:configRequest', (event) => {
     const token = document.querySelector('meta[name="csrf-token"]')?.content;
 
@@ -13,6 +78,22 @@ document.body.addEventListener('htmx:configRequest', (event) => {
         event.detail.headers['X-CSRF-TOKEN'] = token;
     }
 });
+
+document.body.addEventListener('click', (event) => {
+    const link = event.target.closest('a[data-record-drawer-link]');
+
+    if (!link) {
+        return;
+    }
+
+    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+        return;
+    }
+
+    event.preventDefault();
+    event.stopPropagation();
+    window.crmDrawers?.openRecordDrawer(link.getAttribute('hx-get'), link.dataset.drawerKey, link.href);
+}, true);
 
 document.body.addEventListener('htmx:beforeSwap', (event) => {
     if (event.detail.xhr.status === 422) {
@@ -24,13 +105,26 @@ document.body.addEventListener('htmx:beforeSwap', (event) => {
 document.body.addEventListener('htmx:afterSwap', (event) => {
     if (event.detail.target?.id === 'record-drawer') {
         Alpine.initTree(event.detail.target);
+
+        if (event.detail.xhr.status >= 200 && event.detail.xhr.status < 300 && event.detail.requestConfig?.verb !== 'get') {
+            window.crmDrawers?.clearDrawerParam();
+        }
     }
 });
 
 window.addEventListener('keydown', (event) => {
     if (event.key === 'Escape') {
-        document.getElementById('record-drawer')?.replaceChildren();
+        window.crmDrawers?.closeRecordDrawer();
     }
+});
+
+window.addEventListener('popstate', () => {
+    document.getElementById('record-drawer')?.replaceChildren();
+    window.crmDrawers?.openFromCurrentUrl();
+});
+
+document.addEventListener('DOMContentLoaded', () => {
+    window.crmDrawers?.openFromCurrentUrl();
 });
 
 Alpine.store('shell', {
@@ -394,10 +488,12 @@ Alpine.data('infiniteTable', (rowsId, initialNextUrl = '') => ({
     },
 }));
 
-Alpine.data('powerTable', ({ rowsId, initialNextUrl = '', resource = 'table', createUrl = '', initialDensity = 'compact', densityCookieName = '', perPageCookieName = '', preferenceCookieScope = 'guest', filterDrawerUrl = '', filterDrawerTarget = '#filter-drawer' }) => ({
+Alpine.data('powerTable', ({ rowsId, initialNextUrl = '', resource = 'table', createUrl = '', createDrawerUrl = '', createDrawerKey = '', initialDensity = 'compact', densityCookieName = '', perPageCookieName = '', preferenceCookieScope = 'guest', filterDrawerUrl = '', filterDrawerTarget = '#filter-drawer' }) => ({
     rowsId,
     resource,
     createUrl,
+    createDrawerUrl,
+    createDrawerKey,
     nextUrl: initialNextUrl,
     loading: false,
     error: false,
@@ -519,7 +615,11 @@ Alpine.data('powerTable', ({ rowsId, initialNextUrl = '', resource = 'table', cr
 
         if (event.key.toLowerCase() === 'n' && this.createUrl) {
             event.preventDefault();
-            window.location.href = this.createUrl;
+            if (window.crmDrawers && this.createDrawerUrl) {
+                window.crmDrawers.openRecordDrawer(this.createDrawerUrl, this.createDrawerKey, this.createUrl);
+            } else {
+                window.location.href = this.createUrl;
+            }
         }
     },
 

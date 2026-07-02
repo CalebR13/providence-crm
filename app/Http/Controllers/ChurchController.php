@@ -110,14 +110,42 @@ class ChurchController extends Controller
 
     public function create(): View
     {
-        return view('churches.create', [
-            'church' => new Church(),
-        ]);
+        return view('churches.create', $this->createData());
     }
 
-    public function store(Request $request): RedirectResponse
+    public function drawerCreate(): View
     {
-        $church = Church::create($this->validatedData($request));
+        return view('churches._drawer-create', $this->createData());
+    }
+
+    protected function createData(): array
+    {
+        return [
+            'church' => new Church(),
+        ];
+    }
+
+    public function store(Request $request): RedirectResponse|Response
+    {
+        try {
+            $church = Church::create($this->validatedData($request));
+        } catch (ValidationException $exception) {
+            if ($this->isHtmx($request)) {
+                $request->flash();
+
+                return response(view('churches._drawer-create', array_merge($this->createData(), [
+                    'errors' => (new ViewErrorBag)->put('default', $exception->validator->errors()),
+                ])), 422);
+            }
+
+            throw $exception;
+        }
+
+        if ($this->isHtmx($request)) {
+            return response()->view('churches._drawer', [
+                'church' => $this->loadChurchForDrawer($church->fresh()),
+            ]);
+        }
 
         return redirect()->route('churches.show', $church)
             ->with('status', 'Church created successfully.');

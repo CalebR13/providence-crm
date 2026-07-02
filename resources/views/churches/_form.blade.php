@@ -66,9 +66,11 @@
 
 <div class="mt-8 flex items-center gap-3">
     <button type="submit" class="crm-button-primary">{{ $submitLabel }}</button>
-    @isset($cancelDrawerRoute)
+    @if ($cancelDrawerClose ?? false)
+        <button type="button" onclick="window.crmDrawers?.closeRecordDrawer()" class="crm-button-secondary">Cancel</button>
+    @elseif (isset($cancelDrawerRoute))
         <button type="button" hx-get="{{ $cancelDrawerRoute }}" hx-target="#record-drawer" hx-swap="innerHTML" class="crm-button-secondary">Cancel</button>
     @else
         <a href="{{ $cancelRoute }}" class="crm-button-secondary">Cancel</a>
-    @endisset
+    @endif
 </div>

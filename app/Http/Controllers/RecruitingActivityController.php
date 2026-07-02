@@ -6,7 +6,10 @@ use App\Models\Church;
 use App\Models\RecruitingActivity;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
+use Illuminate\Support\ViewErrorBag;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 class RecruitingActivityController extends Controller
@@ -20,16 +23,42 @@ class RecruitingActivityController extends Controller
 
     public function create(): View
     {
-        return view('recruiting-activities.create', [
+        return view('recruiting-activities.create', $this->createData());
+    }
+
+    public function drawerCreate(): View
+    {
+        return view('recruiting-activities._drawer-create', $this->createData());
+    }
+
+    protected function createData(): array
+    {
+        return [
             'activity' => new RecruitingActivity(),
             'churches' => Church::orderBy('name')->get(),
             'types' => RecruitingActivity::TYPES,
-        ]);
+        ];
     }
 
-    public function store(Request $request): RedirectResponse
+    public function store(Request $request): RedirectResponse|Response
     {
-        $activity = RecruitingActivity::create($this->validatedData($request));
+        try {
+            $activity = RecruitingActivity::create($this->validatedData($request));
+        } catch (ValidationException $exception) {
+            if ($this->isHtmx($request)) {
+                $request->flash();
+
+                return response(view('recruiting-activities._drawer-create', array_merge($this->createData(), [
+                    'errors' => (new ViewErrorBag)->put('default', $exception->validator->errors()),
+                ])), 422);
+            }
+
+            throw $exception;
+        }
+
+        if ($this->isHtmx($request)) {
+            return response('', 204)->header('HX-Redirect', route('recruiting-activities.show', $activity));
+        }
 
         return redirect()->route('recruiting-activities.show', $activity)
             ->with('status', 'Recruiting activity created successfully.');
@@ -78,5 +107,10 @@ class RecruitingActivityController extends Controller
             'attendee_count' => ['nullable', 'integer', 'min:0'],
             'notes' => ['nullable', 'string'],
         ]);
+    }
+
+    protected function isHtmx(Request $request): bool
+    {
+        return $request->headers->get('HX-Request') === 'true';
     }
 }

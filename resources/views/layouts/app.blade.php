@@ -161,19 +161,19 @@
 
                             <x-slot name="content">
                                 <div class="p-1">
-                                    <a href="{{ route('people.create') }}" class="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-slate-200 transition hover:bg-white/10 hover:text-white focus:bg-white/10 focus:outline-none">
+                                    <a href="{{ route('people.create') }}" hx-get="{{ route('people.drawer.create') }}" hx-target="#record-drawer" hx-swap="innerHTML" data-record-drawer-link data-drawer-key="people.create" class="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-slate-200 transition hover:bg-white/10 hover:text-white focus:bg-white/10 focus:outline-none">
                                         <span class="flex h-8 w-8 items-center justify-center rounded-lg bg-cyan-400/15 text-cyan-100">
                                             <x-lucide-user-plus class="h-4 w-4" />
                                         </span>
                                         <span>Person</span>
                                     </a>
-                                    <a href="{{ route('churches.create') }}" class="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-slate-200 transition hover:bg-white/10 hover:text-white focus:bg-white/10 focus:outline-none">
+                                    <a href="{{ route('churches.create') }}" hx-get="{{ route('churches.drawer.create') }}" hx-target="#record-drawer" hx-swap="innerHTML" data-record-drawer-link data-drawer-key="churches.create" class="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-slate-200 transition hover:bg-white/10 hover:text-white focus:bg-white/10 focus:outline-none">
                                         <span class="flex h-8 w-8 items-center justify-center rounded-lg bg-cyan-400/15 text-cyan-100">
                                             <x-lucide-church class="h-4 w-4" />
                                         </span>
                                         <span>Church</span>
                                     </a>
-                                    <a href="{{ route('recruiting-activities.create') }}" class="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-slate-200 transition hover:bg-white/10 hover:text-white focus:bg-white/10 focus:outline-none">
+                                    <a href="{{ route('recruiting-activities.create') }}" hx-get="{{ route('recruiting-activities.drawer.create') }}" hx-target="#record-drawer" hx-swap="innerHTML" data-record-drawer-link data-drawer-key="recruiting-activities.create" class="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-slate-200 transition hover:bg-white/10 hover:text-white focus:bg-white/10 focus:outline-none">
                                         <span class="flex h-8 w-8 items-center justify-center rounded-lg bg-cyan-400/15 text-cyan-100">
                                             <x-lucide-calendar-plus class="h-4 w-4" />
                                         </span>
@@ -251,7 +251,12 @@
                 {{ $slot }}
             </main>
 
-            <div id="record-drawer"></div>
+            <div
+                id="record-drawer"
+                data-people-create-url="{{ route('people.drawer.create') }}"
+                data-churches-create-url="{{ route('churches.drawer.create') }}"
+                data-recruiting-activities-create-url="{{ route('recruiting-activities.drawer.create') }}"
+            ></div>
 
             <div
                 x-data="mobileGlobalSearch('{{ route('search.suggestions') }}', '{{ route('search.index') }}')"

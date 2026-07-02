@@ -39,7 +39,7 @@
         <x-flash-message />
 
         <section
-            x-data='powerTable({ rowsId: "recruiting-rows", initialNextUrl: @json($people->nextPageUrl()), resource: "recruiting", createUrl: @json(route('people.create')), initialDensity: @json($density), densityCookieName: @json($densityCookieName), perPageCookieName: @json($perPageCookieName), preferenceCookieScope: @json($preferenceCookieScope), filterDrawerUrl: @json(route('recruiting.filters', request()->query())) })'
+            x-data='powerTable({ rowsId: "recruiting-rows", initialNextUrl: @json($people->nextPageUrl()), resource: "recruiting", createUrl: @json(route('people.create')), createDrawerUrl: @json(route('people.drawer.create')), createDrawerKey: "people.create", initialDensity: @json($density), densityCookieName: @json($densityCookieName), perPageCookieName: @json($perPageCookieName), preferenceCookieScope: @json($preferenceCookieScope), filterDrawerUrl: @json(route('recruiting.filters', request()->query())) })'
             x-effect="syncBulkCheckbox(selectedRows.length)"
             @keydown.window="handleShortcut($event)"
             data-density="{{ $density }}"

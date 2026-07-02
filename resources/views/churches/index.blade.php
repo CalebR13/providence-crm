@@ -28,7 +28,7 @@
         <x-flash-message />
 
         <section
-            x-data='powerTable({ rowsId: "church-rows", initialNextUrl: @json($churches->nextPageUrl()), resource: "churches", createUrl: @json(route('churches.create')), initialDensity: @json($density), densityCookieName: @json($densityCookieName), perPageCookieName: @json($perPageCookieName), preferenceCookieScope: @json($preferenceCookieScope) })'
+            x-data='powerTable({ rowsId: "church-rows", initialNextUrl: @json($churches->nextPageUrl()), resource: "churches", createUrl: @json(route('churches.create')), createDrawerUrl: @json(route('churches.drawer.create')), createDrawerKey: "churches.create", initialDensity: @json($density), densityCookieName: @json($densityCookieName), perPageCookieName: @json($perPageCookieName), preferenceCookieScope: @json($preferenceCookieScope) })'
             x-effect="syncBulkCheckbox(selectedRows.length)"
             @keydown.window="handleShortcut($event)"
             data-density="{{ $density }}"

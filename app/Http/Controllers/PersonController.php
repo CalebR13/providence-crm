@@ -158,7 +158,17 @@ class PersonController extends Controller
 
     public function create(): View
     {
-        return view('people.create', [
+        return view('people.create', $this->createData());
+    }
+
+    public function drawerCreate(): View
+    {
+        return view('people._drawer-create', $this->createData());
+    }
+
+    protected function createData(): array
+    {
+        return [
             'person' => new Person(),
             'churches' => Church::orderBy('name')->get(),
             'peopleOptions' => Person::with(['homeChurch:id,name,pastor,address_city,address_state', 'recruitedChurch:id,name,pastor,address_city,address_state'])
@@ -170,17 +180,35 @@ class PersonController extends Controller
             'completionStatuses' => Person::COMPLETION_STATUSES,
             'ministryRoleOptions' => Person::MINISTRY_ROLE_OPTIONS,
             'interestLevels' => Person::INTEREST_LEVELS,
-        ]);
+        ];
     }
 
-    public function store(Request $request): RedirectResponse
+    public function store(Request $request): RedirectResponse|Response
     {
-        $attributes = $this->validatedData($request);
+        try {
+            $attributes = $this->validatedData($request);
+        } catch (ValidationException $exception) {
+            if ($this->isHtmx($request)) {
+                $request->flash();
+
+                return response(view('people._drawer-create', array_merge($this->createData(), [
+                    'errors' => (new ViewErrorBag)->put('default', $exception->validator->errors()),
+                ])), 422);
+            }
+
+            throw $exception;
+        }
 
         $person = Person::create($attributes);
         $person->syncFoundationFromLegacy();
         $person->refresh()->load(['recruitingProfile', 'academicProfile', 'ministryProfile', 'churchAffiliations']);
         $person->syncRoles($person->derivedRoles());
+
+        if ($this->isHtmx($request)) {
+            return response()->view('people._drawer', [
+                'person' => $this->loadPersonForDrawer($person->fresh()),
+            ]);
+        }
 
         return redirect()->route('people.show', $person)
             ->with('status', 'Person created successfully.');

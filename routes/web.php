@@ -56,10 +56,13 @@ Route::middleware(['auth', 'active_user'])->group(function () {
         Route::get('/import/pipedrive/runs/{importRun}/drawer', [ImportController::class, 'pipedriveRunDrawer'])->name('import.pipedrive.runs.drawer');
         Route::post('/import/pipedrive/runs/{importRun}/cancel', [ImportController::class, 'cancelPipedriveRun'])->name('import.pipedrive.runs.cancel');
     });
+    Route::get('/churches/create/drawer', [ChurchController::class, 'drawerCreate'])->name('churches.drawer.create');
     Route::get('/churches/{church}/drawer', [ChurchController::class, 'drawer'])->name('churches.drawer');
     Route::get('/churches/{church}/drawer/edit', [ChurchController::class, 'drawerEdit'])->name('churches.drawer.edit');
+    Route::get('/people/create/drawer', [PersonController::class, 'drawerCreate'])->name('people.drawer.create');
     Route::get('/people/{person}/drawer', [PersonController::class, 'drawer'])->name('people.drawer');
     Route::get('/people/{person}/drawer/edit', [PersonController::class, 'drawerEdit'])->name('people.drawer.edit');
+    Route::get('/recruiting-activities/create/drawer', [RecruitingActivityController::class, 'drawerCreate'])->name('recruiting-activities.drawer.create');
     Route::resource('churches', ChurchController::class);
     Route::resource('people', PersonController::class);
     Route::resource('recruiting-activities', RecruitingActivityController::class);

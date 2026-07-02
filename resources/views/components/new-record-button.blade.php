@@ -3,6 +3,7 @@
     'type' => 'person',
     'label' => null,
     'variant' => 'primary',
+    'drawerHref' => null,
 ])
 
 @php
@@ -17,9 +18,21 @@
         'link' => 'inline-flex items-center gap-1.5 text-sm font-semibold text-sky-700 transition hover:text-sky-900',
         default => 'crm-button-primary gap-2',
     };
+
+    $drawerHref ??= match ($type) {
+        'church' => route('churches.drawer.create'),
+        'activity' => route('recruiting-activities.drawer.create'),
+        default => route('people.drawer.create'),
+    };
+
+    $drawerKey = match ($type) {
+        'church' => 'churches.create',
+        'activity' => 'recruiting-activities.create',
+        default => 'people.create',
+    };
 @endphp
 
-<a href="{{ $href }}" {{ $attributes->merge(['class' => $classes]) }}>
+<a href="{{ $href }}" hx-get="{{ $drawerHref }}" hx-target="#record-drawer" hx-swap="innerHTML" data-record-drawer-link data-drawer-key="{{ $drawerKey }}" {{ $attributes->merge(['class' => $classes]) }}>
     @switch($type)
         @case('church')
             <x-lucide-church class="h-4 w-4" />
