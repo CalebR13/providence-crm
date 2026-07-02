@@ -1,0 +1,43 @@
+<tr class="hover:bg-sky-50/40" data-row-id="{{ $person->id }}" data-email="{{ $person->email }}" data-name="{{ $person->full_name }}" data-primary="{{ $person->effectiveInterestLevel() ?: 'N/A' }}" data-secondary="{{ $person->recruitedChurch?->display_name ?: $person->recruitingProfile?->recruitedChurch?->display_name }}" data-phone="{{ $person->formatted_phone }}" data-url="{{ route('people.show', $person) }}">
+    <td><input type="checkbox" value="{{ $person->id }}" :checked="isRowSelected('{{ $person->id }}')" @change="toggleRow('{{ $person->id }}', $event.target.checked)" class="row-checkbox rounded border-slate-300 text-sky-600 focus:ring-sky-500"></td>
+    @foreach ($selectedColumns as $key)
+        @switch($key)
+            @case('name')
+                <td class="crm-sticky-col font-semibold text-slate-950"><a href="{{ route('people.show', $person) }}" hx-get="{{ route('people.drawer', $person) }}" hx-target="#record-drawer" hx-swap="innerHTML" data-record-drawer-link data-drawer-key="people:{{ $person->id }}" class="hover:text-sky-700">{{ $person->full_name }}</a></td>
+                @break
+            @case('stage')
+                <td>{{ $person->effectiveInterestLevel() ?: 'N/A' }}</td>
+                @break
+            @case('recruited_church')
+                <td title="{{ $person->recruitedChurch?->display_name ?: $person->recruitingProfile?->recruitedChurch?->display_name }}">
+                    @if ($church = $person->recruitedChurch ?: $person->recruitingProfile?->recruitedChurch)
+                        <a href="{{ route('churches.show', $church) }}" hx-get="{{ route('churches.drawer', $church) }}" hx-target="#record-drawer" hx-swap="innerHTML" data-record-drawer-link data-drawer-key="churches:{{ $church->id }}" class="font-medium text-slate-700 hover:text-sky-700">{{ str($church->shortened_name)->limit(42) }}</a>
+                    @else
+                        Unassigned
+                    @endif
+                </td>
+                @break
+            @case('hs_grad_year')
+                <td>{{ $person->effectiveHsGradYear() ?: 'N/A' }}</td>
+                @break
+            @case('origin')
+                <td>{{ $person->effectiveOrigin() ? str($person->effectiveOrigin())->replace('_', ' ')->title() : 'N/A' }}</td>
+                @break
+            @case('majors')
+                <td title="{{ collect($person->effectiveMajorsOfInterest())->join(', ') }}">{{ str(collect($person->effectiveMajorsOfInterest())->join(', ') ?: 'N/A')->limit(44) }}</td>
+                @break
+            @case('email')
+                <td>{{ $person->email ?: 'No email' }}</td>
+                @break
+            @case('phone')
+                <td>{{ $person->formatted_phone ?: 'No phone' }}</td>
+                @break
+            @case('last_activity_date')
+                <td>{{ $person->last_activity_date?->format('M j, Y') ?: 'N/A' }}</td>
+                @break
+            @case('updated_at')
+                <td>{{ $person->updated_at?->format('M j, Y') }}</td>
+                @break
+        @endswitch
+    @endforeach
+</tr>

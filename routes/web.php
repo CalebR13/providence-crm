@@ -7,8 +7,9 @@ use App\Http\Controllers\DataQualityController;
 use App\Http\Controllers\EventAttendanceController;
 use App\Http\Controllers\EventController;
 use App\Http\Controllers\ImportController;
-use App\Http\Controllers\PersonNoteController;
+use App\Http\Controllers\MinistryController;
 use App\Http\Controllers\PersonController;
+use App\Http\Controllers\PersonNoteController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\RecruitingActivityController;
 use App\Http\Controllers\RecruitingController;
@@ -28,16 +29,17 @@ Route::middleware(['auth', 'active_user'])->group(function () {
     Route::redirect('/segments', '/segments/recruiting')->name('segments.index');
     Route::get('/segments/recruiting', [RecruitingController::class, 'index'])->name('recruiting.index');
     Route::get('/segments/recruiting/filters', [RecruitingController::class, 'filters'])->name('recruiting.filters');
+    Route::get('/segments/recruiting/bulk/emails', [RecruitingController::class, 'bulkEmails'])->name('recruiting.bulk-emails');
+    Route::post('/segments/recruiting/bulk/export', [RecruitingController::class, 'bulkExport'])->name('recruiting.bulk-export');
     Route::view('/segments/academic', 'segments.placeholder', [
         'segmentKey' => 'academic',
         'segmentName' => 'Academic',
         'segmentDescription' => 'Current students, alumni, former students, academic history, and completion status.',
     ])->name('segments.academic.index');
-    Route::view('/segments/ministry', 'segments.placeholder', [
-        'segmentKey' => 'ministry',
-        'segmentName' => 'Ministry',
-        'segmentDescription' => 'Pastors, assistants, church workers, youth contacts, and ministry prospects.',
-    ])->name('segments.ministry.index');
+    Route::get('/segments/ministry', [MinistryController::class, 'index'])->name('segments.ministry.index');
+    Route::get('/segments/ministry/filters', [MinistryController::class, 'filters'])->name('segments.ministry.filters');
+    Route::get('/segments/ministry/bulk/emails', [MinistryController::class, 'bulkEmails'])->name('segments.ministry.bulk-emails');
+    Route::post('/segments/ministry/bulk/export', [MinistryController::class, 'bulkExport'])->name('segments.ministry.bulk-export');
     Route::view('/segments/guest-speakers', 'segments.placeholder', [
         'segmentKey' => 'guest-speakers',
         'segmentName' => 'Guest Speakers',
@@ -61,20 +63,23 @@ Route::middleware(['auth', 'active_user'])->group(function () {
         Route::post('/import/pipedrive/runs/{importRun}/cancel', [ImportController::class, 'cancelPipedriveRun'])->name('import.pipedrive.runs.cancel');
     });
     Route::get('/churches/create/drawer', [ChurchController::class, 'drawerCreate'])->name('churches.drawer.create');
+    Route::get('/churches/bulk/emails', [ChurchController::class, 'bulkEmails'])->name('churches.bulk-emails');
+    Route::post('/churches/bulk/export', [ChurchController::class, 'bulkExport'])->name('churches.bulk-export');
     Route::get('/churches/{church}/drawer', [ChurchController::class, 'drawer'])->name('churches.drawer');
     Route::get('/churches/{church}/drawer/edit', [ChurchController::class, 'drawerEdit'])->name('churches.drawer.edit');
     Route::get('/people/create/drawer', [PersonController::class, 'drawerCreate'])->name('people.drawer.create');
     Route::get('/people/bulk/emails', [PersonController::class, 'bulkEmails'])->name('people.bulk-emails');
+    Route::post('/people/bulk/export', [PersonController::class, 'bulkExport'])->name('people.bulk-export');
     Route::get('/people/{person}/drawer', [PersonController::class, 'drawer'])->name('people.drawer');
     Route::get('/people/{person}/drawer/edit', [PersonController::class, 'drawerEdit'])->name('people.drawer.edit');
     Route::post('/people/{person}/notes', [PersonNoteController::class, 'store'])->name('people.notes.store');
-    Route::get('/recruiting-activities/create/drawer', [RecruitingActivityController::class, 'drawerCreate'])->name('recruiting-activities.drawer.create');
+    Route::get('/activities/create/drawer', [RecruitingActivityController::class, 'drawerCreate'])->name('activities.drawer.create');
     Route::resource('churches', ChurchController::class);
     Route::resource('events', EventController::class);
     Route::post('/events/{event}/attendances', [EventAttendanceController::class, 'store'])->name('events.attendances.store');
     Route::delete('/event-attendances/{eventAttendance}', [EventAttendanceController::class, 'destroy'])->name('event-attendances.destroy');
     Route::resource('people', PersonController::class);
-    Route::resource('recruiting-activities', RecruitingActivityController::class);
+    Route::resource('activities', RecruitingActivityController::class);
     Route::get('/saved-views/{savedView}/apply', [SavedViewController::class, 'apply'])->name('saved-views.apply');
     Route::post('/saved-views/{savedView}/duplicate', [SavedViewController::class, 'duplicate'])->name('saved-views.duplicate');
     Route::post('/saved-views/{savedView}/default', [SavedViewController::class, 'setDefault'])->name('saved-views.default');

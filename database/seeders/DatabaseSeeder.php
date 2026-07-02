@@ -3,8 +3,8 @@
 namespace Database\Seeders;
 
 use App\Models\Church;
+use App\Models\Activity;
 use App\Models\Person;
-use App\Models\RecruitingActivity;
 use App\Models\User;
 use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
@@ -515,73 +515,83 @@ class DatabaseSeeder extends Seeder
 
         $people->each(fn (Person $person) => $person->syncRoles($person->derivedRoles()));
 
-        RecruitingActivity::insert([
+        collect([
             [
-                'name' => 'Discover Providence Spring Weekend',
-                'type' => 'Campus Visit',
-                'date' => now()->addDays(10)->toDateString(),
+                'title' => 'Discover Providence Spring Weekend',
+                'type' => 'campus_visit',
+                'category' => 'visit',
+                'occurred_at' => now()->addDays(10),
                 'church_id' => $churches['Grace Fellowship Church|Nashville']->id,
-                'location' => 'Providence Campus',
-                'attendee_count' => 18,
-                'notes' => 'Prospective students touring residence halls, chapel, and ministry classes.',
+                'body' => 'Providence Campus. 18 prospective students touring residence halls, chapel, and ministry classes.',
                 'created_at' => $timestamp,
                 'updated_at' => $timestamp,
             ],
             [
-                'name' => 'Junior and Senior College Night',
-                'type' => 'Church Presentation',
-                'date' => now()->addDays(18)->toDateString(),
+                'title' => 'Junior and Senior College Night',
+                'type' => 'church_presentation',
+                'category' => 'visit',
+                'occurred_at' => now()->addDays(18),
                 'church_id' => $churches['Providence Baptist Church|Birmingham']->id,
-                'location' => 'Birmingham, AL',
-                'attendee_count' => 42,
-                'notes' => 'Admissions counselor presenting to students and parents with application packets.',
+                'body' => 'Birmingham, AL. Admissions counselor presenting to 42 students and parents with application packets.',
                 'created_at' => $timestamp,
                 'updated_at' => $timestamp,
             ],
             [
-                'name' => 'Parent Financial Aid Q&A',
-                'type' => 'Info Session',
-                'date' => now()->addDays(6)->toDateString(),
+                'title' => 'Parent Financial Aid Q&A',
+                'type' => 'info_session',
+                'category' => 'visit',
+                'occurred_at' => now()->addDays(6),
                 'church_id' => $churches['Redeemer Community Church|Chattanooga']->id,
-                'location' => 'Zoom',
-                'attendee_count' => 24,
-                'notes' => 'Focused on financial aid, parent concerns, and ministry formation.',
+                'body' => 'Zoom session for 24 attendees focused on financial aid, parent concerns, and ministry formation.',
                 'created_at' => $timestamp,
                 'updated_at' => $timestamp,
             ],
             [
-                'name' => 'Regional Youth Leaders Event',
-                'type' => 'Event',
-                'date' => now()->addDays(28)->toDateString(),
+                'title' => 'Regional Youth Leaders Event',
+                'type' => 'event',
+                'category' => 'visit',
+                'occurred_at' => now()->addDays(28),
                 'church_id' => null,
-                'location' => 'Chattanooga Convention Center',
-                'attendee_count' => 75,
-                'notes' => 'Shared table with alumni ambassador team.',
+                'body' => 'Chattanooga Convention Center. Shared table with alumni ambassador team for 75 attendees.',
                 'created_at' => $timestamp,
                 'updated_at' => $timestamp,
             ],
             [
-                'name' => 'Summer Camp Follow-Up Day',
-                'type' => 'Event',
-                'date' => now()->subDays(20)->toDateString(),
+                'title' => 'Summer Camp Follow-Up Day',
+                'type' => 'event',
+                'category' => 'visit',
+                'occurred_at' => now()->subDays(20),
                 'church_id' => $churches['Anchor Baptist Church|Knoxville']->id,
-                'location' => 'Knoxville, TN',
-                'attendee_count' => 29,
-                'notes' => 'Follow-up touchpoint for camp contacts now entering junior year recruiting.',
+                'body' => 'Knoxville, TN. Follow-up touchpoint for 29 camp contacts now entering junior year recruiting.',
                 'created_at' => $timestamp,
                 'updated_at' => $timestamp,
             ],
             [
-                'name' => 'Prospect Text and Call Blitz',
-                'type' => 'Other',
-                'date' => now()->subDays(4)->toDateString(),
+                'title' => 'Prospect Text and Call Blitz',
+                'type' => 'other',
+                'category' => 'activity',
+                'occurred_at' => now()->subDays(4),
                 'church_id' => $churches['Heritage Baptist Church|Macon']->id,
-                'location' => 'Admissions Office',
-                'attendee_count' => null,
-                'notes' => 'Targeted outreach to juniors interested in visiting and applying.',
+                'body' => 'Admissions Office. Targeted outreach to juniors interested in visiting and applying.',
                 'created_at' => $timestamp,
                 'updated_at' => $timestamp,
             ],
-        ]);
+        ])->each(function (array $activity) {
+            $churchId = $activity['church_id'];
+            unset($activity['church_id']);
+
+            $activity = Activity::create(array_merge($activity, [
+                'source' => 'manual',
+                'decays' => false,
+            ]));
+
+            if ($churchId) {
+                $activity->targets()->create([
+                    'target_type' => Church::class,
+                    'target_id' => $churchId,
+                    'role' => 'church',
+                ]);
+            }
+        });
     }
 }

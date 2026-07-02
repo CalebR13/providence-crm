@@ -60,7 +60,7 @@ window.crmDrawers = {
         const urls = {
             'people.create': target?.dataset.peopleCreateUrl,
             'churches.create': target?.dataset.churchesCreateUrl,
-            'recruiting-activities.create': target?.dataset.recruitingActivitiesCreateUrl,
+            'activities.create': target?.dataset.activitiesCreateUrl,
         };
 
         if (urls[drawerKey]) {
@@ -496,7 +496,7 @@ Alpine.data('infiniteTable', (rowsId, initialNextUrl = '') => ({
     },
 }));
 
-Alpine.data('powerTable', ({ rowsId, initialNextUrl = '', resource = 'table', createUrl = '', createDrawerUrl = '', createDrawerKey = '', initialDensity = 'compact', densityCookieName = '', perPageCookieName = '', preferenceCookieScope = 'guest', filterDrawerUrl = '', filterDrawerTarget = '#filter-drawer', initialTotal = 0, initialFrom = 0, initialTo = 0, resultLabel = 'records', bulkEmailUrl = '', bulkFilters = {} }) => ({
+Alpine.data('powerTable', ({ rowsId, initialNextUrl = '', resource = 'table', createUrl = '', createDrawerUrl = '', createDrawerKey = '', initialDensity = 'compact', densityCookieName = '', perPageCookieName = '', preferenceCookieScope = 'guest', filterDrawerUrl = '', filterDrawerTarget = '#filter-drawer', initialTotal = 0, initialFrom = 0, initialTo = 0, resultLabel = 'records', bulkEmailUrl = '', bulkExportUrl = '', bulkFilters = {} }) => ({
     rowsId,
     resource,
     createUrl,
@@ -513,6 +513,7 @@ Alpine.data('powerTable', ({ rowsId, initialNextUrl = '', resource = 'table', cr
     selectedRows: [],
     selectionMode: 'explicit',
     excludedRows: [],
+    bulkActionsOpen: false,
     bulkCopyMessage: '',
     bulkCopyMessageTimeout: null,
     density: initialDensity === 'comfortable' ? 'comfortable' : 'compact',
@@ -526,6 +527,7 @@ Alpine.data('powerTable', ({ rowsId, initialNextUrl = '', resource = 'table', cr
     visibleTo: Number(initialTo) || 0,
     resultLabel,
     bulkEmailUrl,
+    bulkExportUrl,
     bulkFilters,
 
     init() {
@@ -660,6 +662,7 @@ Alpine.data('powerTable', ({ rowsId, initialNextUrl = '', resource = 'table', cr
         this.columnsOpen = false;
         this.viewsOpen = false;
         this.settingsOpen = false;
+        this.bulkActionsOpen = false;
 
         if (this.filterDrawerUrl) {
             document.querySelector(this.filterDrawerTarget)?.replaceChildren();
@@ -721,7 +724,7 @@ Alpine.data('powerTable', ({ rowsId, initialNextUrl = '', resource = 'table', cr
         const checkboxes = Array.from(this.$root.querySelectorAll(`#${this.rowsId} .row-checkbox`));
         const visibleIds = checkboxes.map((checkbox) => checkbox.value);
 
-        if (checked && this.bulkEmailUrl) {
+        if (checked && this.hasVirtualBulkActions()) {
             this.selectionMode = 'all';
             this.selectedRows = [];
             this.excludedRows = [];
@@ -782,6 +785,10 @@ Alpine.data('powerTable', ({ rowsId, initialNextUrl = '', resource = 'table', cr
         return this.formatNumber(this.selectionCount());
     },
 
+    hasVirtualBulkActions() {
+        return Boolean(this.bulkEmailUrl || this.bulkExportUrl);
+    },
+
     syncBulkCheckbox() {
         const checkboxes = Array.from(this.$root.querySelectorAll(`#${this.rowsId} .row-checkbox`));
         const visibleIds = checkboxes.map((checkbox) => checkbox.value);
@@ -800,11 +807,14 @@ Alpine.data('powerTable', ({ rowsId, initialNextUrl = '', resource = 'table', cr
         this.selectedRows = [];
         this.excludedRows = [];
         this.selectionMode = 'explicit';
+        this.bulkActionsOpen = false;
         this.bulkCopyMessage = '';
         this.syncBulkCheckbox();
     },
 
     async copySelectedEmails() {
+        this.bulkActionsOpen = false;
+
         if (this.selectionMode === 'all' && this.bulkEmailUrl) {
             await this.copyFilteredEmails();
             return;
@@ -866,6 +876,51 @@ Alpine.data('powerTable', ({ rowsId, initialNextUrl = '', resource = 'table', cr
         } catch {
             this.showBulkCopyMessage('Unable to copy emails');
         }
+    },
+
+    exportSelectedCsv() {
+        this.bulkActionsOpen = false;
+
+        if (!this.bulkExportUrl || this.selectionCount() === 0) {
+            return;
+        }
+
+        const form = document.createElement('form');
+        form.method = 'POST';
+        form.action = this.bulkExportUrl;
+        form.className = 'hidden';
+
+        const token = document.querySelector('meta[name="csrf-token"]')?.content;
+
+        if (token) {
+            this.appendHiddenInput(form, '_token', token);
+        }
+
+        this.appendHiddenInput(form, 'selection_mode', this.selectionMode);
+
+        if (this.selectionMode === 'all') {
+            Object.entries(this.bulkFilters ?? {}).forEach(([key, value]) => {
+                if (value !== null && value !== undefined && value !== '') {
+                    this.appendHiddenInput(form, key, value);
+                }
+            });
+
+            this.excludedRows.forEach((id) => this.appendHiddenInput(form, 'exclude_ids[]', id));
+        } else {
+            this.selectedRows.forEach((id) => this.appendHiddenInput(form, 'ids[]', id));
+        }
+
+        document.body.appendChild(form);
+        form.submit();
+        form.remove();
+    },
+
+    appendHiddenInput(form, name, value) {
+        const input = document.createElement('input');
+        input.type = 'hidden';
+        input.name = name;
+        input.value = value;
+        form.appendChild(input);
     },
 
     showBulkCopyMessage(message) {

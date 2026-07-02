@@ -5,9 +5,11 @@ namespace App\Http\Controllers;
 use App\Models\Church;
 use App\Support\PhoneNumber;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Support\Collection;
 use Illuminate\Support\ViewErrorBag;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
@@ -23,14 +25,7 @@ class ChurchController extends Controller
         $defaultColumns = ['name', 'pastor', 'location', 'email', 'phone', 'christian_school', 'home_people_count'];
         $sortableColumns = $this->churchSortableColumns();
 
-        $filters = $this->resolveFilters($request, [
-            'search' => '',
-            'state' => '',
-            'city' => '',
-            'has_christian_school' => '',
-            'has_pastor' => '',
-            'has_people' => '',
-        ], $currentView);
+        $filters = $this->resolveFilters($request, $this->churchFilterDefaults(), $currentView);
         $selectedColumns = $this->resolveColumns($request, $availableColumns, $defaultColumns, $currentView);
         $sort = $this->resolveSort($request, $sortableColumns, 'created_at', 'desc', $currentView);
 
@@ -68,6 +63,89 @@ class ChurchController extends Controller
                 ->orderBy('address_city')
                 ->pluck('address_city'),
         ]);
+    }
+
+    public function bulkEmails(Request $request): JsonResponse
+    {
+        $filters = $this->resolveFilters($request, $this->churchFilterDefaults());
+        $excludedIds = $this->selectedIds($request, 'exclude_ids');
+
+        $emails = $this->applyIndexFilters(Church::query(), $filters)
+            ->when($excludedIds->isNotEmpty(), fn (Builder $query) => $query->whereKeyNot($excludedIds->all()))
+            ->whereNotNull('email')
+            ->where('email', '!=', '')
+            ->orderBy('email')
+            ->pluck('email')
+            ->filter(fn (?string $email) => filled($email) && str_contains($email, '@'))
+            ->unique()
+            ->values();
+
+        return response()->json([
+            'count' => $emails->count(),
+            'emails' => $emails,
+        ]);
+    }
+
+    public function bulkExport(Request $request)
+    {
+        $filters = $this->resolveFilters($request, $this->churchFilterDefaults());
+        $ids = $this->selectedIds($request, 'ids');
+        $excludedIds = $this->selectedIds($request, 'exclude_ids');
+        $query = Church::query()->withCount('homePeople');
+
+        if ($request->input('selection_mode') === 'all') {
+            $query = $this->applyIndexFilters($query, $filters)
+                ->when($excludedIds->isNotEmpty(), fn (Builder $query) => $query->whereKeyNot($excludedIds->all()));
+        } else {
+            $query->whereKey($ids->all());
+        }
+
+        return response()->streamDownload(function () use ($query) {
+            $output = fopen('php://output', 'w');
+
+            fputcsv($output, ['Name', 'Pastor', 'Email', 'Phone', 'Street', 'City', 'State', 'Zip', 'Christian School', 'Home People', 'Updated']);
+
+            $query->orderBy('name')->chunk(500, function ($churches) use ($output) {
+                foreach ($churches as $church) {
+                    fputcsv($output, [
+                        $church->display_name,
+                        $church->pastor,
+                        $church->email,
+                        $church->formatted_phone,
+                        $church->address_street,
+                        $church->address_city,
+                        $church->address_state,
+                        $church->address_zip,
+                        $church->has_christian_school ? 'Yes' : 'No',
+                        $church->home_people_count,
+                        $church->updated_at?->toDateString(),
+                    ]);
+                }
+            });
+
+            fclose($output);
+        }, 'churches-export-'.now()->format('Y-m-d-His').'.csv', ['Content-Type' => 'text/csv']);
+    }
+
+    protected function churchFilterDefaults(): array
+    {
+        return [
+            'search' => '',
+            'state' => '',
+            'city' => '',
+            'has_christian_school' => '',
+            'has_pastor' => '',
+            'has_people' => '',
+        ];
+    }
+
+    protected function selectedIds(Request $request, string $key): Collection
+    {
+        return collect($request->input($key, []))
+            ->map(fn (mixed $id) => (int) $id)
+            ->filter()
+            ->unique()
+            ->values();
     }
 
     protected function churchColumns(): array

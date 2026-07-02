@@ -7,7 +7,6 @@ use App\Models\Church;
 use App\Models\Event;
 use App\Models\EventAttendance;
 use App\Models\Person;
-use App\Models\RecruitingActivity;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -103,52 +102,53 @@ class Phase3ArchitectureTest extends TestCase
             ->assertSee('Timeline Baptist Church');
     }
 
-    public function test_recruiting_activities_bridge_to_generic_activities_and_targets(): void
+    public function test_recruiting_activities_resource_uses_generic_activities_and_targets(): void
     {
         $user = User::factory()->create();
         $church = Church::create(['name' => 'Bridge Baptist Church']);
 
         $this->actingAs($user)
-            ->post(route('recruiting-activities.store'), [
-                'name' => 'Campus Visit',
-                'type' => 'Campus Visit',
-                'date' => '2026-07-02',
+            ->post(route('activities.store'), [
+                'title' => 'Campus Visit',
+                'type' => 'campus_visit',
+                'occurred_at' => '2026-07-02 10:00:00',
                 'church_id' => $church->id,
-                'location' => 'Knoxville',
-                'attendee_count' => 12,
-                'notes' => 'Met several prospects.',
+                'body' => 'Met several prospects.',
             ])
             ->assertRedirect();
 
-        $recruitingActivity = RecruitingActivity::firstOrFail();
-        $genericActivity = $recruitingActivity->genericActivity()->firstOrFail();
+        $activity = Activity::firstOrFail();
 
-        $this->assertSame('campus_visit', $genericActivity->type);
-        $this->assertSame('recruiting', $genericActivity->category);
-        $this->assertSame('Met several prospects.', $genericActivity->body);
+        $this->assertSame('campus_visit', $activity->type);
+        $this->assertSame('visit', $activity->category);
+        $this->assertSame('Met several prospects.', $activity->body);
         $this->assertDatabaseHas('activity_targets', [
-            'activity_id' => $genericActivity->id,
+            'activity_id' => $activity->id,
             'target_type' => Church::class,
             'target_id' => $church->id,
             'role' => 'church',
         ]);
 
         $this->actingAs($user)
-            ->put(route('recruiting-activities.update', $recruitingActivity), [
-                'name' => 'Updated Visit',
-                'type' => 'Info Session',
-                'date' => '2026-07-03',
-                'church_id' => null,
-                'location' => 'Knoxville',
-                'attendee_count' => 8,
-                'notes' => 'Updated notes.',
-            ])
-            ->assertRedirect(route('recruiting-activities.show', $recruitingActivity));
+            ->get(route('activities.index'))
+            ->assertOk()
+            ->assertSee('Campus Visit')
+            ->assertSee('Bridge Baptist Church');
 
-        $genericActivity->refresh();
-        $this->assertSame('info_session', $genericActivity->type);
-        $this->assertSame('Updated Visit', $genericActivity->title);
-        $this->assertSame(0, $genericActivity->targets()->count());
+        $this->actingAs($user)
+            ->put(route('activities.update', $activity), [
+                'title' => 'Updated Visit',
+                'type' => 'info_session',
+                'occurred_at' => '2026-07-03 11:00:00',
+                'church_id' => null,
+                'body' => 'Updated notes.',
+            ])
+            ->assertRedirect(route('activities.show', $activity));
+
+        $activity->refresh();
+        $this->assertSame('info_session', $activity->type);
+        $this->assertSame('Updated Visit', $activity->title);
+        $this->assertSame(0, $activity->targets()->count());
     }
 
     public function test_event_attendance_can_target_person_and_church(): void

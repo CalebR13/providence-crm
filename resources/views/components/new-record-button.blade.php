@@ -21,13 +21,13 @@
 
     $drawerHref ??= match ($type) {
         'church' => route('churches.drawer.create'),
-        'activity' => route('recruiting-activities.drawer.create'),
+        'activity' => route('activities.drawer.create'),
         default => route('people.drawer.create'),
     };
 
     $drawerKey = match ($type) {
         'church' => 'churches.create',
-        'activity' => 'recruiting-activities.create',
+        'activity' => 'activities.create',
         default => 'people.create',
     };
 @endphp

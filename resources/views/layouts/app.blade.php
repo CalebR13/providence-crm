@@ -172,7 +172,7 @@
                                             </span>
                                             <span>Church</span>
                                         </a>
-                                        <a href="{{ route('recruiting-activities.create') }}" hx-get="{{ route('recruiting-activities.drawer.create') }}" hx-target="#record-drawer" hx-swap="innerHTML" data-record-drawer-link data-drawer-key="recruiting-activities.create" class="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-slate-200 transition hover:bg-white/10 hover:text-white focus:bg-white/10 focus:outline-none">
+                                        <a href="{{ route('activities.create') }}" hx-get="{{ route('activities.drawer.create') }}" hx-target="#record-drawer" hx-swap="innerHTML" data-record-drawer-link data-drawer-key="activities.create" class="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-slate-200 transition hover:bg-white/10 hover:text-white focus:bg-white/10 focus:outline-none">
                                             <span class="flex h-8 w-8 items-center justify-center rounded-lg bg-cyan-400/15 text-cyan-100">
                                                 <x-lucide-calendar-plus class="h-4 w-4" />
                                             </span>
@@ -257,7 +257,7 @@
                 id="record-drawer"
                 data-people-create-url="{{ route('people.drawer.create') }}"
                 data-churches-create-url="{{ route('churches.drawer.create') }}"
-                data-recruiting-activities-create-url="{{ route('recruiting-activities.drawer.create') }}"
+                data-activities-create-url="{{ route('activities.drawer.create') }}"
                 data-people-drawer-url-template="{{ route('people.drawer', ['person' => '__ID__']) }}"
                 data-churches-drawer-url-template="{{ route('churches.drawer', ['church' => '__ID__']) }}"
             ></div>

@@ -60,7 +60,7 @@
                     </span>
                     <span data-crm-sidebar-expanded x-show="!$store.shell.sidebarCollapsed">Churches</span>
                 </a>
-                <a href="{{ route('recruiting-activities.index') }}" data-crm-sidebar-link class="crm-sidebar-link {{ request()->routeIs('recruiting-activities.*') ? 'crm-sidebar-link-active' : '' }}" :class="$store.shell.sidebarCollapsed ? '!justify-center !px-0' : ''" :title="$store.shell.sidebarCollapsed ? 'Activities' : ''">
+                <a href="{{ route('activities.index') }}" data-crm-sidebar-link class="crm-sidebar-link {{ request()->routeIs('activities.*') ? 'crm-sidebar-link-active' : '' }}" :class="$store.shell.sidebarCollapsed ? '!justify-center !px-0' : ''" :title="$store.shell.sidebarCollapsed ? 'Activities' : ''">
                     <span class="crm-sidebar-icon">
                         <x-lucide-calendar-days class="h-4 w-4" />
                     </span>
@@ -116,7 +116,7 @@
                 <x-responsive-nav-link :href="route('recruiting.index')" :active="request()->routeIs('recruiting.*') || request()->routeIs('segments.*')">{{ __('Segments') }}</x-responsive-nav-link>
                 <x-responsive-nav-link :href="route('people.index')" :active="request()->routeIs('people.*')">{{ __('People') }}</x-responsive-nav-link>
                 <x-responsive-nav-link :href="route('churches.index')" :active="request()->routeIs('churches.*')">{{ __('Churches') }}</x-responsive-nav-link>
-                <x-responsive-nav-link :href="route('recruiting-activities.index')" :active="request()->routeIs('recruiting-activities.*')">{{ __('Activities') }}</x-responsive-nav-link>
+                <x-responsive-nav-link :href="route('activities.index')" :active="request()->routeIs('activities.*')">{{ __('Activities') }}</x-responsive-nav-link>
                 <x-responsive-nav-link :href="route('events.index')" :active="request()->routeIs('events.*')">{{ __('Events') }}</x-responsive-nav-link>
                 @role('system_admin')
                     <x-responsive-nav-link :href="route('import.index')" :active="request()->routeIs('import.*')">{{ __('Import') }}</x-responsive-nav-link>

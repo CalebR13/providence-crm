@@ -5,11 +5,11 @@
 
     <div class="crm-shell">
         <div class="crm-panel p-6 sm:p-8">
-            <form method="POST" action="{{ route('recruiting-activities.update', $activity) }}">
+            <form method="POST" action="{{ route('activities.update', $activity) }}">
                 @method('PUT')
                 @include('recruiting-activities._form', [
                     'submitLabel' => 'Save changes',
-                    'cancelRoute' => route('recruiting-activities.show', $activity),
+                    'cancelRoute' => route('activities.show', $activity),
                 ])
             </form>
         </div>

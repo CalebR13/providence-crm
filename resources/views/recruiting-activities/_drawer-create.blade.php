@@ -11,10 +11,10 @@
     </div>
 
     <div class="p-5">
-        <form method="POST" action="{{ route('recruiting-activities.store') }}" hx-post="{{ route('recruiting-activities.store') }}" hx-target="#record-drawer" hx-swap="innerHTML">
+        <form method="POST" action="{{ route('activities.store') }}" hx-post="{{ route('activities.store') }}" hx-target="#record-drawer" hx-swap="innerHTML">
             @include('recruiting-activities._form', [
                 'submitLabel' => 'Create activity',
-                'cancelRoute' => route('recruiting-activities.index'),
+                'cancelRoute' => route('activities.index'),
                 'cancelDrawerClose' => true,
             ])
         </form>

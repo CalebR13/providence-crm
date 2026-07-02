@@ -1,0 +1,44 @@
+<tr class="hover:bg-sky-50/40" data-row-id="{{ $person->id }}" data-email="{{ $person->email }}" data-name="{{ $person->full_name }}" data-primary="{{ $person->ministry_role_label ?: 'N/A' }}" data-secondary="{{ $person->homeChurch?->display_name }}" data-phone="{{ $person->formatted_phone }}" data-url="{{ route('people.show', $person) }}">
+    <td><input type="checkbox" value="{{ $person->id }}" :checked="isRowSelected('{{ $person->id }}')" @change="toggleRow('{{ $person->id }}', $event.target.checked)" class="row-checkbox rounded border-slate-300 text-sky-600 focus:ring-sky-500"></td>
+    @foreach ($selectedColumns as $key)
+        @switch($key)
+            @case('name')
+                <td class="crm-sticky-col font-semibold text-slate-950">
+                    <a href="{{ route('people.show', $person) }}" hx-get="{{ route('people.drawer', $person) }}" hx-target="#record-drawer" hx-swap="innerHTML" data-record-drawer-link data-drawer-key="people:{{ $person->id }}" class="hover:text-sky-700">{{ $person->full_name }}</a>
+                </td>
+                @break
+            @case('home_church')
+                <td title="{{ $person->homeChurch?->display_name }}">
+                    @if ($person->homeChurch)
+                        <a href="{{ route('churches.show', $person->homeChurch) }}" hx-get="{{ route('churches.drawer', $person->homeChurch) }}" hx-target="#record-drawer" hx-swap="innerHTML" data-record-drawer-link data-drawer-key="churches:{{ $person->homeChurch->id }}" class="font-medium text-slate-700 hover:text-sky-700">{{ str($person->homeChurch->shortened_name)->limit(36) }}</a>
+                    @else
+                        Unassigned
+                    @endif
+                </td>
+                @break
+            @case('ministry_role')
+                <td>{{ $person->ministry_role_label ?: 'N/A' }}</td>
+                @break
+            @case('tags')
+                <td>
+                    <div class="flex max-w-72 flex-wrap gap-1">
+                        @forelse ($person->tags->take(4) as $tag)
+                            <span class="rounded bg-emerald-100 px-1.5 py-0.5 text-[11px] font-semibold text-emerald-700">{{ $tag->name }}</span>
+                        @empty
+                            <span class="text-sm text-slate-400">No tags</span>
+                        @endforelse
+                    </div>
+                </td>
+                @break
+            @case('phone')
+                <td>{{ $person->formatted_phone ?: 'No phone' }}</td>
+                @break
+            @case('email')
+                <td>{{ $person->email ?: 'No email' }}</td>
+                @break
+            @case('updated_at')
+                <td>{{ $person->updated_at?->format('M j, Y') }}</td>
+                @break
+        @endswitch
+    @endforeach
+</tr>

@@ -113,6 +113,48 @@ class PersonController extends Controller
         ]);
     }
 
+    public function bulkExport(Request $request)
+    {
+        $filters = $this->resolveFilters($request, $this->peopleFilterDefaults());
+        $ids = $this->selectedIds($request, 'ids');
+        $excludedIds = $this->selectedIds($request, 'exclude_ids');
+        $query = Person::query()->with(['homeChurch', 'recruitedChurch', 'personRoles', 'recruitingProfile', 'academicProfile', 'ministryProfile', 'churchAffiliations', 'tags']);
+
+        if ($request->input('selection_mode') === 'all') {
+            $query = $this->applyIndexFilters($query, $filters)
+                ->when($excludedIds->isNotEmpty(), fn (Builder $query) => $query->whereKeyNot($excludedIds->all()));
+        } else {
+            $query->whereKey($ids->all());
+        }
+
+        return response()->streamDownload(function () use ($query) {
+            $output = fopen('php://output', 'w');
+
+            fputcsv($output, ['Name', 'Email', 'Phone', 'Ministry Role', 'Home Church', 'Recruited Church', 'Interest', 'HS Grad', 'PBC Grad', 'Origin', 'Tags', 'Updated']);
+
+            $query->orderBy('last_name')->orderBy('first_name')->chunk(500, function ($people) use ($output) {
+                foreach ($people as $person) {
+                    fputcsv($output, [
+                        $person->full_name,
+                        $person->email,
+                        $person->formatted_phone,
+                        $person->ministry_role_label,
+                        $person->homeChurch?->display_name,
+                        $person->recruitedChurch?->display_name,
+                        $person->effectiveInterestLevel(),
+                        $person->effectiveHsGradYear(),
+                        $person->effectivePbcGradYear(),
+                        $person->effectiveOrigin() ? str($person->effectiveOrigin())->replace('_', ' ')->title()->toString() : '',
+                        $person->tags->pluck('name')->join(', '),
+                        $person->updated_at?->toDateString(),
+                    ]);
+                }
+            });
+
+            fclose($output);
+        }, 'people-export-'.now()->format('Y-m-d-His').'.csv', ['Content-Type' => 'text/csv']);
+    }
+
     protected function peopleFilterDefaults(): array
     {
         return [
@@ -146,6 +188,15 @@ class PersonController extends Controller
             ->whereKey($ids)
             ->get(['id', 'name', 'address_city', 'address_state'])
             ->keyBy('id');
+    }
+
+    protected function selectedIds(Request $request, string $key): Collection
+    {
+        return collect($request->input($key, []))
+            ->map(fn (mixed $id) => (int) $id)
+            ->filter()
+            ->unique()
+            ->values();
     }
 
     protected function peopleColumns(): array

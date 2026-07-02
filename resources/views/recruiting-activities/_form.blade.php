@@ -2,53 +2,44 @@
 
 <div class="grid gap-6 md:grid-cols-2">
     <div>
-        <x-input-label for="name" :value="'Activity name'" />
-        <input id="name" name="name" type="text" value="{{ old('name', $activity->name) }}" class="crm-input" required>
-        <x-input-error :messages="$errors->get('name')" class="mt-2" />
+        <x-input-label for="title" :value="'Activity title'" />
+        <input id="title" name="title" type="text" value="{{ old('title', $activity->title) }}" class="crm-input" required>
+        <x-input-error :messages="$errors->get('title')" class="mt-2" />
     </div>
 
     <div>
         <x-input-label for="type" :value="'Type'" />
         <select id="type" name="type" class="crm-select" required>
             <option value="">Select type</option>
-            @foreach ($types as $type)
-                <option value="{{ $type }}" @selected(old('type', $activity->type) === $type)>{{ $type }}</option>
+            @foreach ($types as $value => $label)
+                <option value="{{ $value }}" @selected(old('type', $activity->type) === $value)>{{ $label }}</option>
             @endforeach
+            @if ($activity->type && ! array_key_exists($activity->type, $types))
+                <option value="{{ $activity->type }}" @selected(old('type', $activity->type) === $activity->type)>{{ str($activity->type)->replace('_', ' ')->title() }}</option>
+            @endif
         </select>
         <x-input-error :messages="$errors->get('type')" class="mt-2" />
     </div>
 
     <div>
-        <x-input-label for="date" :value="'Date'" />
-        <input id="date" name="date" type="date" value="{{ old('date', optional($activity->date)->format('Y-m-d')) }}" class="crm-input" required>
-        <x-input-error :messages="$errors->get('date')" class="mt-2" />
+        <x-input-label for="occurred_at" :value="'Date and time'" />
+        <input id="occurred_at" name="occurred_at" type="datetime-local" value="{{ old('occurred_at', optional($activity->occurred_at)->format('Y-m-d\\TH:i')) }}" class="crm-input" required>
+        <x-input-error :messages="$errors->get('occurred_at')" class="mt-2" />
     </div>
 
     <div>
         <x-church-search-select
             name="church_id"
             label="Church connection"
-            :selected="old('church_id', $activity->church_id)"
+            :selected="old('church_id', $selectedChurchId)"
             empty-option="No church selected"
         />
     </div>
 
-    <div>
-        <x-input-label for="location" :value="'Location'" />
-        <input id="location" name="location" type="text" value="{{ old('location', $activity->location) }}" class="crm-input">
-        <x-input-error :messages="$errors->get('location')" class="mt-2" />
-    </div>
-
-    <div>
-        <x-input-label for="attendee_count" :value="'Attendee count'" />
-        <input id="attendee_count" name="attendee_count" type="number" min="0" value="{{ old('attendee_count', $activity->attendee_count) }}" class="crm-input">
-        <x-input-error :messages="$errors->get('attendee_count')" class="mt-2" />
-    </div>
-
     <div class="md:col-span-2">
-        <x-input-label for="notes" :value="'Notes'" />
-        <textarea id="notes" name="notes" rows="5" class="crm-textarea">{{ old('notes', $activity->notes) }}</textarea>
-        <x-input-error :messages="$errors->get('notes')" class="mt-2" />
+        <x-input-label for="body" :value="'Notes'" />
+        <textarea id="body" name="body" rows="5" class="crm-textarea">{{ old('body', $activity->body) }}</textarea>
+        <x-input-error :messages="$errors->get('body')" class="mt-2" />
     </div>
 </div>
 

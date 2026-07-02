@@ -2,58 +2,103 @@
     <x-slot name="header">
         <div class="flex items-center justify-between gap-4">
             <div>
-                <h2 class="text-3xl font-semibold text-white">Recruiting activities</h2>
-                <p class="mt-2 text-sm text-slate-300">Capture visits, presentations, info sessions, and events.</p>
+                <h2 class="text-xl font-semibold text-white">Activities</h2>
+                <p class="mt-1 text-xs text-slate-300">Dense activity log for visits, outreach, communications, and follow-up.</p>
             </div>
-            <x-new-record-button :href="route('recruiting-activities.create')" type="activity" />
+            <x-new-record-button :href="route('activities.create')" type="activity" />
         </div>
     </x-slot>
 
-    <div class="crm-shell">
-        <div class="crm-panel p-6 sm:p-8">
-            <x-flash-message />
+    @php
+        $activeFilters = collect([
+            $filters['search'] !== '' ? 'Search: '.$filters['search'] : null,
+            $filters['type'] !== '' ? 'Type: '.($types[$filters['type']] ?? str($filters['type'])->replace('_', ' ')->title()) : null,
+            $filters['church_id'] !== '' ? 'Church: '.($selectedChurch?->display_name ?? $filters['church_id']) : null,
+            $filters['timing'] !== '' ? 'Timing: '.str($filters['timing'])->title() : null,
+            $filters['has_targets'] === 'yes' ? 'Has targets' : null,
+            $filters['has_targets'] === 'no' ? 'No targets' : null,
+        ])->filter()->values();
+    @endphp
 
-            <p class="mb-3 text-sm text-slate-500">{{ $activities->total() === 0 ? '0 of 0 activities' : number_format($activities->firstItem()).'-'.number_format($activities->lastItem()).' of '.number_format($activities->total()).' activities' }}</p>
+    <div class="crm-shell crm-table-shell">
+        <x-flash-message />
 
-            <div class="overflow-hidden rounded-2xl border border-slate-200">
-                <table class="min-w-full divide-y divide-slate-200 text-left text-sm">
-                    <thead class="bg-slate-50 text-slate-500">
-                        <tr>
-                            <th class="px-4 py-3 font-semibold">Name</th>
-                            <th class="px-4 py-3 font-semibold">Type</th>
-                            <th class="px-4 py-3 font-semibold">Date</th>
-                            <th class="px-4 py-3 font-semibold">Church</th>
-                            <th class="px-4 py-3 font-semibold">Attendance</th>
-                            <th class="px-4 py-3"></th>
-                        </tr>
-                    </thead>
-                    <tbody class="divide-y divide-slate-200 bg-white">
-                        @forelse ($activities as $activity)
-                            <tr>
-                                <td class="px-4 py-4 font-medium text-slate-950">{{ $activity->name }}</td>
-                                <td class="px-4 py-4 text-slate-600">{{ $activity->type }}</td>
-                                <td class="px-4 py-4 text-slate-600">{{ $activity->date->format('M j, Y') }}</td>
-                                <td class="px-4 py-4 text-slate-600">
-                                    @if ($activity->church)
-                                        <p title="{{ $activity->church->display_name }}">{{ $activity->church->shortened_name }}</p>
-                                        <p class="mt-1 text-xs text-slate-500">{{ collect([$activity->church->pastor ? 'Pastor '.$activity->church->pastor : null, collect([$activity->church->address_city, $activity->church->address_state])->filter()->join(', ')])->filter()->join(' · ') }}</p>
+        <x-power-table
+            rows-id="activity-rows"
+            resource="activities"
+            route-name="activities.index"
+            :paginator="$activities"
+            result-label="activities"
+            all-label="All activities"
+            search-placeholder="Search activities..."
+            :filters="$filters"
+            :active-filters="$activeFilters"
+            :available-columns="$availableColumns"
+            :selected-columns="$selectedColumns"
+            :sortable-columns="$sortableColumns"
+            :sort="$sort"
+            :per-page="$perPage"
+            :per-page-options="$perPageOptions"
+            :per-page-cookie-name="$perPageCookieName"
+            :preference-cookie-scope="$preferenceCookieScope"
+            :density="$density"
+            :density-cookie-name="$densityCookieName"
+            :saved-views="$savedViews"
+            :current-view="$currentView"
+            :system-views="$systemViews"
+            :create-url="route('activities.create')"
+            :create-drawer-url="route('activities.drawer.create')"
+            create-drawer-key="activities.create"
+            filter-heading="Activity log"
+        >
+            @foreach ($activities as $activity)
+                @php
+                    $targetLabels = $activity->targets
+                        ->map(function ($target) {
+                            $model = $target->target;
+
+                            if (! $model) {
+                                return null;
+                            }
+
+                            $label = $model->display_name ?? $model->full_name ?? $model->name ?? null;
+
+                            return $label ? collect([$label, $target->role ? str($target->role)->replace('_', ' ')->title() : null])->filter()->join(' - ') : null;
+                        })
+                        ->filter();
+                @endphp
+                <tr class="hover:bg-sky-50/40" data-row-id="{{ $activity->id }}" data-name="{{ $activity->title }}" data-primary="{{ $types[$activity->type] ?? str($activity->type)->replace('_', ' ')->title() }}" data-secondary="{{ $targetLabels->first() }}" data-url="{{ route('activities.show', $activity) }}">
+                    @foreach ($selectedColumns as $key)
+                        @switch($key)
+                            @case('name')<td class="crm-sticky-col font-semibold text-slate-950"><a href="{{ route('activities.show', $activity) }}" class="hover:text-sky-700">{{ $activity->title }}</a></td>@break
+                            @case('type')<td><p>{{ $types[$activity->type] ?? str($activity->type)->replace('_', ' ')->title() }}</p><p class="mt-1 text-xs text-slate-500">{{ str($activity->category)->replace('_', ' ')->title() }}</p></td>@break
+                            @case('occurred_at')<td>{{ $activity->occurred_at?->format('M j, Y g:i A') ?: 'N/A' }}</td>@break
+                            @case('targets')
+                                <td>
+                                    @if ($targetLabels->isNotEmpty())
+                                        {{ $targetLabels->take(3)->join(', ') }}
+                                        @if ($targetLabels->count() > 3)<span class="text-xs text-slate-500">+{{ $targetLabels->count() - 3 }} more</span>@endif
                                     @else
-                                        Unassigned
+                                        No targets
                                     @endif
                                 </td>
-                                <td class="px-4 py-4 text-slate-600">{{ $activity->attendee_count ?? 'N/A' }}</td>
-                                <td class="px-4 py-4 text-right"><a href="{{ route('recruiting-activities.show', $activity) }}" class="font-semibold text-sky-700">View</a></td>
-                            </tr>
-                        @empty
-                            <tr>
-                                <td colspan="6" class="px-4 py-6 text-center text-slate-500">No recruiting activities recorded yet.</td>
-                            </tr>
-                        @endforelse
-                    </tbody>
-                </table>
-            </div>
+                                @break
+                            @case('source')<td>{{ $activity->source ? str($activity->source)->replace('_', ' ')->title() : 'Manual' }}</td>@break
+                            @case('updated_at')<td>{{ $activity->updated_at?->format('M j, Y') }}</td>@break
+                        @endswitch
+                    @endforeach
+                </tr>
+            @endforeach
 
-            <div class="mt-6">{{ $activities->links() }}</div>
-        </div>
+            <x-slot name="empty">No activities match the current filters.</x-slot>
+
+            <x-slot name="filtersDrawer">
+                <div class="sm:col-span-2"><x-input-label for="drawer_search" :value="'Search'" /><input id="drawer_search" name="search" value="{{ $filters['search'] }}" class="crm-input-dense mt-1" placeholder="Title, type, note, church, pastor, or location"></div>
+                <div><x-input-label for="type" :value="'Type'" /><select id="type" name="type" class="crm-select-dense mt-1"><option value="">All types</option>@foreach ($types as $value => $label)<option value="{{ $value }}" @selected($filters['type'] === $value)>{{ $label }}</option>@endforeach</select></div>
+                <div><x-church-search-select name="church_id" label="Church" :selected="$filters['church_id']" empty-option="All churches" dense /></div>
+                <div><x-input-label for="timing" :value="'Timing'" /><select id="timing" name="timing" class="crm-select-dense mt-1"><option value="">All activity</option><option value="upcoming" @selected($filters['timing'] === 'upcoming')>Upcoming</option><option value="past" @selected($filters['timing'] === 'past')>Past</option></select></div>
+                <div><x-input-label for="has_targets" :value="'Targets'" /><select id="has_targets" name="has_targets" class="crm-select-dense mt-1"><option value="">All activities</option><option value="yes" @selected($filters['has_targets'] === 'yes')>Has targets</option><option value="no" @selected($filters['has_targets'] === 'no')>No targets</option></select></div>
+            </x-slot>
+        </x-power-table>
     </div>
 </x-app-layout>

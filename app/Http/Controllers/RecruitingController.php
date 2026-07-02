@@ -6,7 +6,9 @@ use App\Models\Church;
 use App\Models\Person;
 use App\Support\PhoneNumber;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\View\View;
 
 class RecruitingController extends Controller
@@ -51,6 +53,69 @@ class RecruitingController extends Controller
         return view('recruiting._filters-drawer', array_merge($this->tableState($request), $this->filterOptions()));
     }
 
+    public function bulkEmails(Request $request): JsonResponse
+    {
+        $filters = $this->resolveFilters($request, $this->filterDefaults());
+        $excludedIds = $this->selectedIds($request, 'exclude_ids');
+
+        $emails = $this->applyFilters(Person::query()->whereHas('recruitingProfile'), $filters)
+            ->when($excludedIds->isNotEmpty(), fn (Builder $query) => $query->whereKeyNot($excludedIds->all()))
+            ->whereNotNull('email')
+            ->where('email', '!=', '')
+            ->orderBy('email')
+            ->pluck('email')
+            ->filter(fn (?string $email) => filled($email) && str_contains($email, '@'))
+            ->unique()
+            ->values();
+
+        return response()->json([
+            'count' => $emails->count(),
+            'emails' => $emails,
+        ]);
+    }
+
+    public function bulkExport(Request $request)
+    {
+        $filters = $this->resolveFilters($request, $this->filterDefaults());
+        $ids = $this->selectedIds($request, 'ids');
+        $excludedIds = $this->selectedIds($request, 'exclude_ids');
+        $query = Person::query()
+            ->whereHas('recruitingProfile')
+            ->with(['recruitedChurch', 'recruitingProfile.recruitedChurch']);
+
+        if ($request->input('selection_mode') === 'all') {
+            $query = $this->applyFilters($query, $filters)
+                ->when($excludedIds->isNotEmpty(), fn (Builder $query) => $query->whereKeyNot($excludedIds->all()));
+        } else {
+            $query->whereKey($ids->all());
+        }
+
+        return response()->streamDownload(function () use ($query) {
+            $output = fopen('php://output', 'w');
+
+            fputcsv($output, ['Name', 'Stage', 'Recruited Church', 'HS Grad', 'Origin', 'Majors', 'Email', 'Phone', 'Last Activity', 'Updated']);
+
+            $query->orderBy('last_name')->orderBy('first_name')->chunk(500, function ($people) use ($output) {
+                foreach ($people as $person) {
+                    fputcsv($output, [
+                        $person->full_name,
+                        $person->effectiveInterestLevel(),
+                        ($person->recruitedChurch ?: $person->recruitingProfile?->recruitedChurch)?->display_name,
+                        $person->effectiveHsGradYear(),
+                        $person->effectiveOrigin() ? str($person->effectiveOrigin())->replace('_', ' ')->title()->toString() : '',
+                        collect($person->effectiveMajorsOfInterest())->join(', '),
+                        $person->email,
+                        $person->formatted_phone,
+                        $person->last_activity_date?->toDateString(),
+                        $person->updated_at?->toDateString(),
+                    ]);
+                }
+            });
+
+            fclose($output);
+        }, 'recruiting-export-'.now()->format('Y-m-d-His').'.csv', ['Content-Type' => 'text/csv']);
+    }
+
     protected function tableState(Request $request): array
     {
         $resource = 'recruiting';
@@ -59,14 +124,7 @@ class RecruitingController extends Controller
         $availableColumns = $this->recruitingColumns();
         $defaultColumns = ['name', 'stage', 'recruited_church', 'hs_grad_year', 'origin', 'majors', 'email', 'phone'];
         $sortableColumns = $this->recruitingSortableColumns();
-        $filters = $this->resolveFilters($request, [
-            'search' => '',
-            'interest_level' => '',
-            'recruited_church_id' => '',
-            'hs_grad_year' => '',
-            'origin' => '',
-            'major' => '',
-        ], $currentView);
+        $filters = $this->resolveFilters($request, $this->filterDefaults(), $currentView);
         $selectedColumns = $this->resolveColumns($request, $availableColumns, $defaultColumns, $currentView);
 
         return [
@@ -101,6 +159,27 @@ class RecruitingController extends Controller
             'origins' => Person::ORIGINS,
             'majors' => Person::MAJORS_OF_INTEREST,
         ];
+    }
+
+    protected function filterDefaults(): array
+    {
+        return [
+            'search' => '',
+            'interest_level' => '',
+            'recruited_church_id' => '',
+            'hs_grad_year' => '',
+            'origin' => '',
+            'major' => '',
+        ];
+    }
+
+    protected function selectedIds(Request $request, string $key): Collection
+    {
+        return collect($request->input($key, []))
+            ->map(fn (mixed $id) => (int) $id)
+            ->filter()
+            ->unique()
+            ->values();
     }
 
     protected function selectedFilterChurches(array $filters)

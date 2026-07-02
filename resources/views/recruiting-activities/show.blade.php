@@ -2,12 +2,12 @@
     <x-slot name="header">
         <div class="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
             <div>
-                <h2 class="text-3xl font-semibold text-white">{{ $activity->name }}</h2>
-                <p class="mt-2 text-sm text-slate-300">{{ $activity->type }} · {{ $activity->date->format('M j, Y') }}</p>
+                <h2 class="text-3xl font-semibold text-white">{{ $activity->title }}</h2>
+                <p class="mt-2 text-sm text-slate-300">{{ str($activity->type)->replace('_', ' ')->title() }} · {{ $activity->occurred_at->format('M j, Y g:i A') }}</p>
             </div>
             <div class="flex gap-3">
-                <a href="{{ route('recruiting-activities.edit', $activity) }}" class="crm-button-secondary bg-white/10 text-white hover:bg-white/15">Edit</a>
-                <form method="POST" action="{{ route('recruiting-activities.destroy', $activity) }}" onsubmit="return confirm('Delete this recruiting activity?');">
+                <a href="{{ route('activities.edit', $activity) }}" class="crm-button-secondary bg-white/10 text-white hover:bg-white/15">Edit</a>
+                <form method="POST" action="{{ route('activities.destroy', $activity) }}" onsubmit="return confirm('Delete this recruiting activity?');">
                     @csrf
                     @method('DELETE')
                     <button type="submit" class="crm-button-secondary bg-white/10 text-white hover:bg-red-500/80">Delete</button>
@@ -22,29 +22,41 @@
 
             <div class="grid gap-6 md:grid-cols-2 xl:grid-cols-4">
                 <div>
-                    <p class="crm-muted">Church connection</p>
-                    <p class="mt-2 text-lg font-semibold text-slate-950">{{ $activity->church?->display_name ?? 'Unassigned' }}</p>
-                    @if ($activity->church)
-                        <p class="mt-1 text-xs text-slate-500">{{ collect([$activity->church->pastor ? 'Pastor '.$activity->church->pastor : null, collect([$activity->church->address_city, $activity->church->address_state])->filter()->join(', ')])->filter()->join(' · ') }}</p>
-                    @endif
+                    <p class="crm-muted">Type</p>
+                    <p class="mt-2 text-lg font-semibold text-slate-950">{{ str($activity->type)->replace('_', ' ')->title() }}</p>
                 </div>
                 <div>
-                    <p class="crm-muted">Location</p>
-                    <p class="mt-2 text-lg font-semibold text-slate-950">{{ $activity->location ?: 'N/A' }}</p>
+                    <p class="crm-muted">Category</p>
+                    <p class="mt-2 text-lg font-semibold text-slate-950">{{ str($activity->category)->replace('_', ' ')->title() }}</p>
                 </div>
                 <div>
-                    <p class="crm-muted">Attendee count</p>
-                    <p class="mt-2 text-lg font-semibold text-slate-950">{{ $activity->attendee_count ?? 'N/A' }}</p>
+                    <p class="crm-muted">Source</p>
+                    <p class="mt-2 text-lg font-semibold text-slate-950">{{ $activity->source ? str($activity->source)->replace('_', ' ')->title() : 'Manual' }}</p>
                 </div>
                 <div>
-                    <p class="crm-muted">Recorded on</p>
-                    <p class="mt-2 text-lg font-semibold text-slate-950">{{ $activity->created_at->format('M j, Y') }}</p>
+                    <p class="crm-muted">Occurred</p>
+                    <p class="mt-2 text-lg font-semibold text-slate-950">{{ $activity->occurred_at->format('M j, Y g:i A') }}</p>
+                </div>
+            </div>
+
+            <div class="mt-8">
+                <p class="crm-muted">Targets</p>
+                <div class="mt-3 space-y-3">
+                    @forelse ($activity->targets as $target)
+                        @php($model = $target->target)
+                        <div class="rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3">
+                            <p class="font-semibold text-slate-950">{{ $model?->display_name ?? $model?->full_name ?? $model?->name ?? 'Missing target' }}</p>
+                            <p class="mt-1 text-xs font-medium uppercase tracking-[0.14em] text-slate-400">{{ collect([class_basename($target->target_type), $target->role ? str($target->role)->replace('_', ' ')->title() : null])->filter()->join(' · ') }}</p>
+                        </div>
+                    @empty
+                        <p class="text-sm text-slate-500">No targets are attached to this activity.</p>
+                    @endforelse
                 </div>
             </div>
 
             <div class="mt-8">
                 <p class="crm-muted">Notes</p>
-                <p class="mt-2 whitespace-pre-line text-slate-700">{{ $activity->notes ?: 'No notes yet.' }}</p>
+                <p class="mt-2 whitespace-pre-line text-slate-700">{{ $activity->body ?: 'No notes yet.' }}</p>
             </div>
         </div>
     </div>

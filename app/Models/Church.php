@@ -61,11 +61,6 @@ class Church extends Model
         );
     }
 
-    public function recruitingActivities(): HasMany
-    {
-        return $this->hasMany(RecruitingActivity::class);
-    }
-
     public function affiliations(): HasMany
     {
         return $this->hasMany(ChurchAffiliation::class);
