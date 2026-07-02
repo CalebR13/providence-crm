@@ -7,7 +7,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class RecruitingProfile extends Model
 {
-    protected $fillable = ['person_id', 'engagement_stage', 'hs_grad_year', 'majors_of_interest', 'origin', 'recruited_church_id'];
+    protected $fillable = ['person_id', 'profile_status', 'engagement_stage', 'hs_grad_year', 'majors_of_interest', 'origin', 'recruited_church_id'];
 
     protected function casts(): array
     {

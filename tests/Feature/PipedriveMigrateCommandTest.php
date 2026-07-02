@@ -2,8 +2,10 @@
 
 namespace Tests\Feature;
 
+use App\Models\Activity;
 use App\Models\Church;
 use App\Models\ImportRun;
+use App\Models\Note;
 use App\Models\Person;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\File;
@@ -23,6 +25,9 @@ class PipedriveMigrateCommandTest extends TestCase
             'persons' => [
                 ['id' => 201, 'name' => 'John Prospect', 'org_id' => 101, 'PBC: Lead Type' => 'A'],
             ],
+            'deals' => [],
+            'notes' => [],
+            'activities' => [],
         ]);
 
         $this->artisan('pipedrive:migrate', ['--api-key' => 'test-key', '--dry-run' => true])
@@ -55,8 +60,11 @@ class PipedriveMigrateCommandTest extends TestCase
                     'email' => [['value' => 'john@example.com']],
                     'phone' => [['value' => '+1 503 555 1212']],
                     'PBC: Lead Type' => 'A',
-                    'HS Grad Year' => '2027',
-                    'Spouse' => 202,
+                    'PBC: HS Grad Year' => '2027',
+                    'PBC: Spouse' => 202,
+                    'Labels' => ['Prime'],
+                    'Mailing List' => ['Ministry Mailout'],
+                    'Supporter' => ['PBC'],
                 ],
                 [
                     'id' => 202,
@@ -82,6 +90,15 @@ class PipedriveMigrateCommandTest extends TestCase
                     'Title' => 'Pastor',
                 ],
             ],
+            'deals' => [
+                ['id' => 301, 'title' => 'John Lead', 'person_id' => 201, 'org_id' => 101, 'Lead Source' => 'Youth Conference'],
+            ],
+            'notes' => [
+                ['id' => 401, 'person_id' => 201, 'content' => '<div>Talked <b>today</b>.</div>', 'add_time' => '2026-01-02 10:00:00', 'update_time' => '2026-01-02 10:30:00'],
+            ],
+            'activities' => [
+                ['id' => 501, 'type' => 'call', 'subject' => 'Follow-up call', 'due_date' => '2026-01-03', 'due_time' => '14:15', 'person_id' => 201, 'org_id' => 101, 'note' => 'Call note'],
+            ],
         ]);
 
         $this->artisan('pipedrive:migrate', ['--api-key' => 'test-key'])
@@ -89,8 +106,8 @@ class PipedriveMigrateCommandTest extends TestCase
 
         $this->assertDatabaseCount('churches', 2);
 
-        $chattanooga = Church::where('pipedrive_id', 101)->firstOrFail();
-        $birmingham = Church::where('pipedrive_id', 102)->firstOrFail();
+        $chattanooga = $this->churchByPipedriveId(101);
+        $birmingham = $this->churchByPipedriveId(102);
 
         $this->assertSame('First Baptist Church', $chattanooga->name);
         $this->assertSame('Chattanooga', $chattanooga->address_city);
@@ -102,20 +119,22 @@ class PipedriveMigrateCommandTest extends TestCase
         $this->assertSame('Birmingham', $birmingham->address_city);
         $this->assertSame('AL', $birmingham->address_state);
 
-        $john = Person::with(['personRoles', 'spouse', 'recruitingProfile', 'externalReferences'])->where('pipedrive_id', 201)->firstOrFail();
-        $mary = Person::where('pipedrive_id', 202)->firstOrFail();
-        $sarah = Person::with(['personRoles', 'academicProfile', 'churchAffiliations', 'externalReferences'])->where('pipedrive_id', 203)->firstOrFail();
-        $peter = Person::with(['personRoles', 'ministryProfile', 'churchAffiliations'])->where('pipedrive_id', 204)->firstOrFail();
+        $john = $this->personByPipedriveId(201)->load(['personRoles', 'spouse', 'recruitingProfile', 'externalReferences', 'tags']);
+        $mary = $this->personByPipedriveId(202);
+        $sarah = $this->personByPipedriveId(203)->load(['personRoles', 'academicProfile', 'churchAffiliations', 'externalReferences']);
+        $peter = $this->personByPipedriveId(204)->load(['personRoles', 'recruitingProfile', 'ministryProfile', 'churchAffiliations']);
 
         $this->assertSame($chattanooga->id, $john->home_church_id);
         $this->assertSame('5035551212', $john->phone);
-        $this->assertSame($chattanooga->id, $john->recruited_church_id);
-        $this->assertTrue($john->has_providence_profile);
-        $this->assertSame('prospect', $john->relationship_status);
-        $this->assertSame('Aware', $john->interest_level);
+        $this->assertSame($chattanooga->id, $john->recruitingProfile->recruited_church_id);
+        $this->assertSame(2027, $john->recruitingProfile->hs_grad_year);
+        $this->assertSame('prospect', $john->effectiveProfileStatus());
+        $this->assertSame('Aware', $john->effectiveInterestLevel());
         $this->assertSame('aware', $john->recruitingProfile->engagement_stage);
+        $this->assertSame('Youth Conference', $john->recruitingProfile->origin);
         $this->assertSame('201', $john->externalReferences->first()->external_id);
         $this->assertSame(['Prospect'], $john->personRoles->pluck('role')->all());
+        $this->assertSame(['Ministry Mailout', 'PBC Supporter', 'Prime'], $john->tags->pluck('name')->sort()->values()->all());
         $this->assertTrue($john->spouse->is($mary));
         $this->assertSame('+442079460958', $mary->phone);
         $this->assertDatabaseHas('person_relationships', [
@@ -125,17 +144,29 @@ class PipedriveMigrateCommandTest extends TestCase
         ]);
 
         $this->assertSame($birmingham->id, $sarah->home_church_id);
-        $this->assertNull($sarah->recruited_church_id);
-        $this->assertTrue($sarah->has_providence_profile);
-        $this->assertSame('current_student', $sarah->relationship_status);
+        $this->assertNull($sarah->effectiveRecruitedChurchId());
+        $this->assertSame('current_student', $sarah->effectiveProfileStatus());
         $this->assertSame('current_student', $sarah->academicProfile->student_status);
         $this->assertTrue($sarah->churchAffiliations->first()->church->is($birmingham));
         $this->assertSame(['Student'], $sarah->personRoles->pluck('role')->all());
 
-        $this->assertFalse($peter->has_providence_profile);
+        $this->assertNull($peter->recruitingProfile);
         $this->assertSame('pastor', $peter->ministryProfile->primary_role);
         $this->assertSame('pastor', $peter->churchAffiliations->first()->role);
         $this->assertSame(['Pastor'], $peter->personRoles->pluck('role')->all());
+
+        $note = Note::with('externalReferences')->firstOrFail();
+        $this->assertTrue($note->notable->is($john));
+        $this->assertSame('Talked today.', $note->body);
+        $this->assertSame('markdown', $note->format);
+        $this->assertSame('401', $note->externalReferences->first()->external_id);
+
+        $activity = Activity::with(['targets', 'externalReferences'])->firstOrFail();
+        $this->assertSame('Follow-up call', $activity->title);
+        $this->assertSame('communication', $activity->category);
+        $this->assertSame('501', $activity->externalReferences->first()->external_id);
+        $this->assertTrue($activity->targets->contains(fn ($target) => $target->target_type === Person::class && $target->target_id === $john->id));
+        $this->assertTrue($activity->targets->contains(fn ($target) => $target->target_type === Church::class && $target->target_id === $chattanooga->id));
 
         $this->assertDatabaseHas('external_references', [
             'referencable_type' => Church::class,
@@ -165,17 +196,15 @@ class PipedriveMigrateCommandTest extends TestCase
             ->assertSuccessful();
 
         $this->assertDatabaseHas('churches', [
-            'pipedrive_id' => 101,
             'name' => 'Archive Baptist Church',
             'address_city' => 'Knoxville',
             'address_state' => 'TN',
         ]);
         $this->assertDatabaseHas('people', [
-            'pipedrive_id' => 201,
             'first_name' => 'Archive',
             'last_name' => 'Prospect',
-            'relationship_status' => 'prospect',
         ]);
+        $this->assertSame('prospect', $this->personByPipedriveId(201)->effectiveProfileStatus());
 
         File::deleteDirectory($archivePath);
     }
@@ -195,7 +224,6 @@ class PipedriveMigrateCommandTest extends TestCase
         $person = Person::create([
             'first_name' => 'Existing',
             'last_name' => 'Reference',
-            'relationship_status' => 'never_attended',
         ]);
         $person->externalReferences()->create([
             'source' => 'pipedrive',
@@ -218,12 +246,11 @@ class PipedriveMigrateCommandTest extends TestCase
         $this->assertDatabaseCount('people', 1);
         $this->assertDatabaseHas('churches', [
             'id' => $church->id,
-            'pipedrive_id' => 301,
+            'name' => 'Reference Baptist Church',
         ]);
         $this->assertDatabaseHas('people', [
             'id' => $person->id,
             'first_name' => 'Updated',
-            'pipedrive_id' => 401,
         ]);
     }
 
@@ -236,6 +263,9 @@ class PipedriveMigrateCommandTest extends TestCase
             'persons' => [
                 ['id' => 201, 'name' => 'Progress Prospect', 'org_id' => 101, 'PBC: Lead Type' => 'A'],
             ],
+            'deals' => [],
+            'notes' => [],
+            'activities' => [],
         ]);
 
         $run = ImportRun::create([
@@ -283,9 +313,32 @@ class PipedriveMigrateCommandTest extends TestCase
         Http::fake([
             'https://api.pipedrive.com/v1/organizationFields*' => Http::response($this->pipedrivePage([])),
             'https://api.pipedrive.com/v1/personFields*' => Http::response($this->pipedrivePage([])),
+            'https://api.pipedrive.com/v1/dealFields*' => Http::response($this->pipedrivePage([])),
+            'https://api.pipedrive.com/v1/activityFields*' => Http::response($this->pipedrivePage([])),
             'https://api.pipedrive.com/v1/organizations*' => Http::response($this->pipedrivePage($payload['organizations'] ?? [])),
             'https://api.pipedrive.com/v1/persons*' => Http::response($this->pipedrivePage($payload['persons'] ?? [])),
+            'https://api.pipedrive.com/v1/deals*' => Http::response($this->pipedrivePage($payload['deals'] ?? [])),
+            'https://api.pipedrive.com/v1/notes*' => Http::response($this->pipedrivePage($payload['notes'] ?? [])),
+            'https://api.pipedrive.com/v1/activities*' => Http::response($this->pipedrivePage($payload['activities'] ?? [])),
         ]);
+    }
+
+    protected function personByPipedriveId(int $pipedriveId): Person
+    {
+        return Person::query()
+            ->whereHas('externalReferences', fn ($query) => $query
+                ->where('source', 'pipedrive')
+                ->where('external_id', (string) $pipedriveId))
+            ->firstOrFail();
+    }
+
+    protected function churchByPipedriveId(int $pipedriveId): Church
+    {
+        return Church::query()
+            ->whereHas('externalReferences', fn ($query) => $query
+                ->where('source', 'pipedrive')
+                ->where('external_id', (string) $pipedriveId))
+            ->firstOrFail();
     }
 
     protected function pipedrivePage(array $data): array

@@ -137,6 +137,20 @@ class DatabaseSeeder extends Seeder
             ($church['name'].'|'.$church['address_city']) => Church::create($church),
         ]);
 
+        $profilePayloads = [];
+        $profileKeys = [
+            'recruited_church_id',
+            'hs_grad_year',
+            'pbc_grad_year',
+            'major_studied',
+            'relationship_status',
+            'completion_status',
+            'origin',
+            'majors_of_interest',
+            'ministry_role',
+            'interest_level',
+        ];
+
         $peoplePayload = collect([
             [
                 'first_name' => 'Hannah',
@@ -422,10 +436,7 @@ class DatabaseSeeder extends Seeder
                 'notes' => 'Murfreesboro Calvary youth director for duplicate church search testing.',
             ],
         ])->map(fn (array $person) => array_merge([
-            'recruited_church_id' => null,
             'home_church_id' => null,
-            'has_providence_profile' => false,
-            'ministry_role' => null,
             'gender' => null,
             'birthday' => null,
             'address_street' => null,
@@ -435,41 +446,67 @@ class DatabaseSeeder extends Seeder
             'maiden_name' => null,
             'spouse_name_unlisted' => null,
             'spouse_id' => null,
-            'hs_grad_year' => null,
-            'pbc_grad_year' => null,
-            'major_studied' => null,
-            'completion_status' => null,
-            'origin' => null,
             'mailing_list' => false,
             'unsubscribe' => null,
-            'majors_of_interest' => null,
             'card_photo_url' => null,
             'submitted_by' => null,
-            'pipedrive_id' => null,
             'nationality' => null,
             'notes' => null,
-            'interest_level' => null,
             'last_activity_date' => null,
             'created_at' => $timestamp,
             'updated_at' => $timestamp,
+            'recruited_church_id' => null,
+            'has_providence_profile' => false,
+            'ministry_role' => null,
+            'hs_grad_year' => null,
+            'pbc_grad_year' => null,
+            'major_studied' => null,
+            'relationship_status' => 'never_attended',
+            'completion_status' => null,
+            'origin' => null,
+            'majors_of_interest' => null,
+            'interest_level' => null,
         ], $person))
-            ->map(function (array $person) {
+            ->map(function (array $person) use (&$profilePayloads, $profileKeys) {
+                $churchId = $person['church_id'] ?? null;
+
                 if (array_key_exists('church_id', $person)) {
-                    $person['recruited_church_id'] = $person['church_id'];
                     unset($person['church_id']);
                 }
 
-                foreach (['unsubscribe', 'majors_of_interest'] as $jsonField) {
+                if ($churchId && empty($person['home_church_id'])) {
+                    $person['home_church_id'] = $churchId;
+                }
+
+                $profile = collect($profileKeys)
+                    ->mapWithKeys(fn (string $key) => [$key => $person[$key] ?? null])
+                    ->all();
+
+                if ($churchId && in_array($profile['relationship_status'], ['prospect', 'applicant', 'did_not_attend'], true)) {
+                    $profile['recruited_church_id'] ??= $churchId;
+                }
+
+                $profilePayloads[trim($person['first_name'].' '.$person['last_name'])] = $profile;
+
+                foreach (['unsubscribe'] as $jsonField) {
                     if (is_array($person[$jsonField] ?? null)) {
                         $person[$jsonField] = json_encode($person[$jsonField], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
                     }
                 }
 
-                return $person;
+                return collect($person)
+                    ->except(array_merge($profileKeys, ['has_providence_profile']))
+                    ->all();
             })
             ->all();
 
         Person::insert($peoplePayload);
+
+        $people = Person::all()->keyBy(fn (Person $person) => $person->full_name);
+
+        $people->each(function (Person $person) use ($profilePayloads) {
+            $person->syncProfileData($profilePayloads[$person->full_name] ?? []);
+        });
 
         $people = Person::all()->keyBy(fn (Person $person) => $person->full_name);
 

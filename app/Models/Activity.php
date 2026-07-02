@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\MorphMany;
 
 class Activity extends Model
 {
@@ -26,5 +27,10 @@ class Activity extends Model
     public function targets(): HasMany
     {
         return $this->hasMany(ActivityTarget::class);
+    }
+
+    public function externalReferences(): MorphMany
+    {
+        return $this->morphMany(ExternalReference::class, 'referencable');
     }
 }

@@ -353,25 +353,25 @@ class ImportController extends Controller
                 'last_name' => trim((string) Arr::get($row, 'Last Name')),
                 'gender' => trim((string) Arr::get($row, 'Gender')) ?: null,
                 'birthday' => $previewRow['birthday'],
-                'hs_grad_year' => $this->normalizeYear(Arr::get($row, 'HS Grad Year')),
                 'email' => trim((string) Arr::get($row, 'Email')) ?: null,
                 'phone' => trim((string) Arr::get($row, 'Phone')) ?: null,
                 'address_city' => trim((string) Arr::get($row, 'City')) ?: null,
                 'address_state' => trim((string) Arr::get($row, 'State')) ?: null,
                 'address_zip' => trim((string) Arr::get($row, 'Zip')) ?: null,
                 'home_church_id' => $church->id,
-                'recruited_church_id' => $church->id,
-                'origin' => $previewRow['origin'],
-                'majors_of_interest' => $previewRow['majors_of_interest'],
                 'card_photo_url' => trim((string) Arr::get($row, 'Interest Form Photo Link')) ?: null,
                 'submitted_by' => trim((string) Arr::get($row, 'Submitted By')) ?: null,
-                'has_providence_profile' => true,
-                'relationship_status' => 'prospect',
             ]);
 
             $wasExisting = $person->exists;
             $person->save();
-            $person->syncFoundationFromLegacy();
+            $person->syncProfileData([
+                'relationship_status' => 'prospect',
+                'hs_grad_year' => $this->normalizeYear(Arr::get($row, 'HS Grad Year')),
+                'recruited_church_id' => $church->id,
+                'origin' => $previewRow['origin'],
+                'majors_of_interest' => $previewRow['majors_of_interest'],
+            ]);
             $person->syncRoles(['Prospect']);
 
             $wasExisting ? $updated++ : $created++;

@@ -144,18 +144,15 @@ class RecruitingController extends Controller
             'stage' => fn (Builder $query, string $direction) => $query
                 ->leftJoin('recruiting_profiles as sort_recruiting_profiles', 'sort_recruiting_profiles.person_id', '=', 'people.id')
                 ->select('people.*')
-                ->orderBy('sort_recruiting_profiles.engagement_stage', $direction)
-                ->orderBy('people.interest_level', $direction),
+                ->orderBy('sort_recruiting_profiles.engagement_stage', $direction),
             'hs_grad_year' => fn (Builder $query, string $direction) => $query
                 ->leftJoin('recruiting_profiles as sort_recruiting_profiles', 'sort_recruiting_profiles.person_id', '=', 'people.id')
                 ->select('people.*')
-                ->orderBy('sort_recruiting_profiles.hs_grad_year', $direction)
-                ->orderBy('people.hs_grad_year', $direction),
+                ->orderBy('sort_recruiting_profiles.hs_grad_year', $direction),
             'origin' => fn (Builder $query, string $direction) => $query
                 ->leftJoin('recruiting_profiles as sort_recruiting_profiles', 'sort_recruiting_profiles.person_id', '=', 'people.id')
                 ->select('people.*')
-                ->orderBy('sort_recruiting_profiles.origin', $direction)
-                ->orderBy('people.origin', $direction),
+                ->orderBy('sort_recruiting_profiles.origin', $direction),
             'email' => 'email',
             'phone' => 'phone',
             'last_activity_date' => 'last_activity_date',

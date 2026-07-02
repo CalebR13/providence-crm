@@ -12,6 +12,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
 use Illuminate\Support\ViewErrorBag;
 use Illuminate\Validation\Rule;
@@ -26,7 +27,7 @@ class PersonController extends Controller
         $currentView = $this->resolveCurrentView($request, $resource);
         $perPage = $this->resolvePerPage($request, $currentView);
         $availableColumns = $this->peopleColumns();
-        $defaultColumns = ['name', 'tags', 'home_church', 'recruited_church', 'interest', 'email', 'phone'];
+        $defaultColumns = ['name', 'profiles', 'tags', 'home_church', 'email', 'phone'];
         $sortableColumns = $this->peopleSortableColumns();
 
         $filters = $this->resolveFilters($request, $this->peopleFilterDefaults(), $currentView);
@@ -35,12 +36,13 @@ class PersonController extends Controller
 
         $query = Person::query()->with([
             'homeChurch:id,name,address_city,address_state',
-            'recruitedChurch:id,name,address_city,address_state',
             'personRoles:id,person_id,role',
-            'recruitingProfile:id,person_id,engagement_stage,hs_grad_year,origin,recruited_church_id',
+            'recruitingProfile:id,person_id,profile_status,engagement_stage,hs_grad_year,origin,recruited_church_id',
             'academicProfile:id,person_id,student_status,pbc_grad_year',
             'ministryProfile:id,person_id,primary_role',
+            'guestSpeakerProfile:id,person_id',
             'churchAffiliations:id,person_id,church_id,role,is_current,is_primary',
+            'tags:id,name,slug,type',
         ]);
         $selectedChurches = $this->selectedFilterChurches($filters);
 
@@ -150,11 +152,10 @@ class PersonController extends Controller
     {
         return [
             'name' => 'Name',
+            'profiles' => 'Profiles',
             'tags' => 'Tags',
             'ministry_role' => 'Ministry Role',
             'home_church' => 'Home Church',
-            'recruited_church' => 'Recruited Church',
-            'interest' => 'Interest',
             'email' => 'Email',
             'phone' => 'Phone',
             'hs_grad_year' => 'HS Grad',
@@ -176,29 +177,21 @@ class PersonController extends Controller
                         ->where('sort_church_affiliations.is_primary', true);
                 })
                 ->select('people.*')
-                ->orderByRaw('COALESCE(sort_ministry_profiles.primary_role, sort_church_affiliations.role, people.ministry_role) '.$direction),
-            'interest' => fn (Builder $query, string $direction) => $query
-                ->leftJoin('recruiting_profiles as sort_recruiting_profiles', 'sort_recruiting_profiles.person_id', '=', 'people.id')
-                ->select('people.*')
-                ->orderBy('sort_recruiting_profiles.engagement_stage', $direction)
-                ->orderBy('people.interest_level', $direction),
+                ->orderByRaw('COALESCE(sort_ministry_profiles.primary_role, sort_church_affiliations.role) '.$direction),
             'email' => 'email',
             'phone' => 'phone',
             'hs_grad_year' => fn (Builder $query, string $direction) => $query
                 ->leftJoin('recruiting_profiles as sort_recruiting_profiles', 'sort_recruiting_profiles.person_id', '=', 'people.id')
                 ->select('people.*')
-                ->orderBy('sort_recruiting_profiles.hs_grad_year', $direction)
-                ->orderBy('people.hs_grad_year', $direction),
+                ->orderBy('sort_recruiting_profiles.hs_grad_year', $direction),
             'pbc_grad_year' => fn (Builder $query, string $direction) => $query
                 ->leftJoin('academic_profiles as sort_academic_profiles', 'sort_academic_profiles.person_id', '=', 'people.id')
                 ->select('people.*')
-                ->orderBy('sort_academic_profiles.pbc_grad_year', $direction)
-                ->orderBy('people.pbc_grad_year', $direction),
+                ->orderBy('sort_academic_profiles.pbc_grad_year', $direction),
             'origin' => fn (Builder $query, string $direction) => $query
                 ->leftJoin('recruiting_profiles as sort_recruiting_profiles', 'sort_recruiting_profiles.person_id', '=', 'people.id')
                 ->select('people.*')
-                ->orderBy('sort_recruiting_profiles.origin', $direction)
-                ->orderBy('people.origin', $direction),
+                ->orderBy('sort_recruiting_profiles.origin', $direction),
             'updated_at' => 'updated_at',
             'created_at' => 'created_at',
         ];
@@ -252,7 +245,8 @@ class PersonController extends Controller
             throw $exception;
         }
 
-        $person = Person::create($attributes);
+        $person = Person::create($this->personAttributes($attributes));
+        $person->syncProfileData($this->profileAttributes($attributes));
         $person->syncFoundationFromLegacy();
         $person->refresh()->load(['recruitingProfile', 'academicProfile', 'ministryProfile', 'churchAffiliations']);
         $person->syncRoles($person->derivedRoles());
@@ -269,7 +263,7 @@ class PersonController extends Controller
 
     public function show(Person $person): View
     {
-        $person->load(['homeChurch', 'recruitedChurch', 'spouse', 'personRoles', 'recruitingProfile', 'academicProfile', 'ministryProfile', 'churchAffiliations']);
+        $person->load(['homeChurch', 'recruitedChurch', 'spouse', 'personRoles', 'recruitingProfile', 'academicProfile', 'ministryProfile', 'churchAffiliations', 'tags']);
 
         return view('people.show', [
             'person' => $person,
@@ -292,7 +286,7 @@ class PersonController extends Controller
     public function edit(Person $person): View
     {
         return view('people.edit', [
-            'person' => $person->load(['personRoles', 'recruitingProfile', 'academicProfile', 'ministryProfile', 'churchAffiliations']),
+            'person' => $person->load(['personRoles', 'recruitingProfile', 'academicProfile', 'ministryProfile', 'churchAffiliations', 'tags']),
             'genders' => Person::GENDERS,
             'relationshipStatuses' => Person::RELATIONSHIP_STATUSES,
             'completionStatuses' => Person::COMPLETION_STATUSES,
@@ -317,7 +311,8 @@ class PersonController extends Controller
             throw $exception;
         }
 
-        $person->update($attributes);
+        $person->update($this->personAttributes($attributes));
+        $person->syncProfileData($this->profileAttributes($attributes));
         $person->syncFoundationFromLegacy();
         $person->refresh()->load(['recruitingProfile', 'academicProfile', 'ministryProfile', 'churchAffiliations']);
         $person->syncRoles($person->derivedRoles());
@@ -405,8 +400,7 @@ class PersonController extends Controller
 
         unset($validated['phone_international']);
 
-        $validated['relationship_status'] = $this->resolveRelationshipStatus($validated['relationship_status'] ?? null, $person?->relationship_status);
-        $validated['has_providence_profile'] = $validated['relationship_status'] !== 'never_attended';
+        $validated['relationship_status'] = $this->resolveRelationshipStatus($validated['relationship_status'] ?? null, $person?->effectiveProfileStatus());
 
         if (in_array($validated['relationship_status'], ['prospect', 'applicant'], true) && empty($validated['recruited_church_id']) && ! empty($validated['home_church_id'])) {
             $validated['recruited_church_id'] = $validated['home_church_id'];
@@ -423,9 +417,35 @@ class PersonController extends Controller
         return $validated;
     }
 
+    protected function personAttributes(array $attributes): array
+    {
+        return Arr::except($attributes, $this->profileAttributeKeys());
+    }
+
+    protected function profileAttributes(array $attributes): array
+    {
+        return Arr::only($attributes, $this->profileAttributeKeys());
+    }
+
+    protected function profileAttributeKeys(): array
+    {
+        return [
+            'recruited_church_id',
+            'hs_grad_year',
+            'pbc_grad_year',
+            'major_studied',
+            'ministry_role',
+            'relationship_status',
+            'completion_status',
+            'origin',
+            'majors_of_interest',
+            'interest_level',
+        ];
+    }
+
     protected function loadPersonForDrawer(Person $person): Person
     {
-        return $person->load(['homeChurch', 'recruitedChurch', 'spouse', 'personRoles', 'recruitingProfile', 'academicProfile', 'ministryProfile', 'churchAffiliations', 'notes.creator']);
+        return $person->load(['homeChurch', 'recruitedChurch', 'spouse', 'personRoles', 'recruitingProfile', 'academicProfile', 'ministryProfile', 'churchAffiliations', 'notes.creator', 'tags']);
     }
 
     protected function timelineItemsFor(Person $person): Collection
@@ -497,7 +517,7 @@ class PersonController extends Controller
     protected function drawerEditData(Person $person): array
     {
         return [
-            'person' => $person->load(['personRoles', 'recruitingProfile', 'academicProfile', 'ministryProfile', 'churchAffiliations']),
+            'person' => $person->load(['personRoles', 'recruitingProfile', 'academicProfile', 'ministryProfile', 'churchAffiliations', 'tags']),
             'genders' => Person::GENDERS,
             'relationshipStatuses' => Person::RELATIONSHIP_STATUSES,
             'completionStatuses' => Person::COMPLETION_STATUSES,
@@ -567,9 +587,14 @@ class PersonController extends Controller
     protected function applyProfileStatusFilter(Builder $query, string $status): Builder
     {
         return match ($status) {
-            'prospect', 'applicant', 'did_not_attend' => $query->whereHas('recruitingProfile'),
+            'prospect' => $query->whereHas('recruitingProfile', fn (Builder $profileQuery) => $profileQuery
+                ->where(function (Builder $statusQuery) {
+                    $statusQuery->whereNull('profile_status')->orWhere('profile_status', 'prospect');
+                })),
+            'applicant', 'did_not_attend' => $query->whereHas('recruitingProfile', fn (Builder $profileQuery) => $profileQuery->where('profile_status', $status)),
             'current_student', 'alumni', 'former_student' => $query->whereHas('academicProfile', fn (Builder $profileQuery) => $profileQuery->where('student_status', $status)),
-            default => $query->where('relationship_status', $status),
+            'never_attended' => $query->whereDoesntHave('recruitingProfile')->whereDoesntHave('academicProfile'),
+            default => $query,
         };
     }
 

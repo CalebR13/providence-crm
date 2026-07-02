@@ -10,7 +10,6 @@ use App\Models\ExternalReference;
 use App\Models\Household;
 use App\Models\Person;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 class Phase1ArchitectureTest extends TestCase
@@ -23,28 +22,34 @@ class Phase1ArchitectureTest extends TestCase
             'name' => 'Foundation Baptist Church',
             'address_city' => 'Knoxville',
             'address_state' => 'TN',
-            'pipedrive_id' => 9001,
+        ]);
+        $church->externalReferences()->create([
+            'source' => 'pipedrive',
+            'external_id' => '9001',
         ]);
         $spouse = Person::create([
             'first_name' => 'Mary',
             'last_name' => 'Example',
-            'relationship_status' => 'never_attended',
         ]);
         $person = Person::create([
             'first_name' => 'John',
             'last_name' => 'Example',
             'home_church_id' => $church->id,
-            'recruited_church_id' => $church->id,
             'spouse_id' => $spouse->id,
-            'has_providence_profile' => true,
+            'notes' => 'Legacy note body.',
+        ]);
+        $person->externalReferences()->create([
+            'source' => 'pipedrive',
+            'external_id' => '7001',
+        ]);
+        $person->syncProfileData([
             'relationship_status' => 'prospect',
             'interest_level' => 'Engaged',
             'hs_grad_year' => 2027,
             'majors_of_interest' => ['Pastoral Theology'],
             'origin' => 'referral',
+            'recruited_church_id' => $church->id,
             'ministry_role' => 'pastor',
-            'pipedrive_id' => 7001,
-            'notes' => 'Legacy note body.',
         ]);
 
         $this->runPhase1Backfill();
@@ -74,7 +79,8 @@ class Phase1ArchitectureTest extends TestCase
         $person = Person::create([
             'first_name' => 'Sarah',
             'last_name' => 'Student',
-            'has_providence_profile' => true,
+        ]);
+        $person->syncProfileData([
             'relationship_status' => 'alumni',
             'pbc_grad_year' => 2024,
             'major_studied' => 'Missions',
@@ -97,7 +103,6 @@ class Phase1ArchitectureTest extends TestCase
         $person = Person::create([
             'first_name' => 'Hidden',
             'last_name' => 'Child',
-            'relationship_status' => 'never_attended',
             'visibility' => 'hidden',
             'is_minor' => true,
             'searchable' => false,
@@ -170,15 +175,6 @@ class Phase1ArchitectureTest extends TestCase
             }
         });
 
-        Church::query()->whereNotNull('pipedrive_id')->each(function (Church $church) {
-            DB::table('external_references')->insertOrIgnore([
-                'referencable_type' => Church::class,
-                'referencable_id' => $church->id,
-                'source' => 'pipedrive',
-                'external_id' => (string) $church->pipedrive_id,
-                'created_at' => now(),
-                'updated_at' => now(),
-            ]);
-        });
+        // External references now own imported IDs directly; no legacy church column remains to backfill.
     }
 }

@@ -263,19 +263,53 @@
                         </thead>
                         <tbody id="people-rows">
                             @forelse ($people as $person)
-                                <tr class="hover:bg-sky-50/40" data-row-id="{{ $person->id }}" data-email="{{ $person->email }}" data-name="{{ $person->full_name }}" data-primary="{{ $person->effectiveInterestLevel() ?: ($person->ministry_role_label ?: 'Person') }}" data-secondary="{{ $person->recruitedChurch?->display_name ?: $person->homeChurch?->display_name }}" data-phone="{{ $person->formatted_phone }}" data-url="{{ route('people.show', $person) }}">
+                                @php
+                                    $profileSummaries = $person->profileSummaries();
+                                    $primaryProfileSummary = $profileSummaries[0] ?? null;
+                                    $primaryProfileLabel = $primaryProfileSummary
+                                        ? trim($primaryProfileSummary['label'].(! empty($primaryProfileSummary['detail']) ? ': '.$primaryProfileSummary['detail'] : ''))
+                                        : 'Person';
+                                @endphp
+                                <tr class="hover:bg-sky-50/40" data-row-id="{{ $person->id }}" data-email="{{ $person->email }}" data-name="{{ $person->full_name }}" data-primary="{{ $primaryProfileLabel }}" data-secondary="{{ $person->homeChurch?->display_name }}" data-phone="{{ $person->formatted_phone }}" data-url="{{ route('people.show', $person) }}">
                                     <td><input type="checkbox" value="{{ $person->id }}" :checked="isRowSelected('{{ $person->id }}')" @change="toggleRow('{{ $person->id }}', $event.target.checked)" class="row-checkbox rounded border-slate-300 text-sky-600 focus:ring-sky-500"></td>
                                     @foreach ($selectedColumns as $key)
                                         @switch($key)
                                             @case('name')
                                                 <td class="crm-sticky-col font-semibold text-slate-950"><a href="{{ route('people.show', $person) }}" hx-get="{{ route('people.drawer', $person) }}" hx-target="#record-drawer" hx-swap="innerHTML" data-record-drawer-link data-drawer-key="people:{{ $person->id }}" class="hover:text-sky-700">{{ $person->full_name }}</a></td>
                                                 @break
+                                            @case('profiles')
+                                                <td class="min-w-64">
+                                                    <div class="flex flex-wrap gap-1.5">
+                                                        @forelse ($profileSummaries as $summary)
+                                                            <span @class([
+                                                                'inline-flex max-w-full items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ring-1',
+                                                                'bg-cyan-50 text-cyan-800 ring-cyan-200' => $summary['tone'] === 'recruiting',
+                                                                'bg-emerald-50 text-emerald-800 ring-emerald-200' => $summary['tone'] === 'ministry',
+                                                                'bg-violet-50 text-violet-800 ring-violet-200' => $summary['tone'] === 'academic',
+                                                                'bg-amber-50 text-amber-800 ring-amber-200' => $summary['tone'] === 'speaker',
+                                                                'bg-slate-100 text-slate-700 ring-slate-200' => ! in_array($summary['tone'], ['recruiting', 'ministry', 'academic', 'speaker'], true),
+                                                            ]) title="{{ $summary['detail'] ? $summary['label'].': '.$summary['detail'] : $summary['label'] }}">
+                                                                <span>{{ $summary['label'] }}</span>
+                                                                @if ($summary['detail'])
+                                                                    <span class="font-medium opacity-80">{{ $summary['detail'] }}</span>
+                                                                @endif
+                                                            </span>
+                                                        @empty
+                                                            <span class="text-sm text-slate-400">Contact</span>
+                                                        @endforelse
+                                                    </div>
+                                                </td>
+                                                @break
                                             @case('tags')
                                                 <td>
                                                     <div class="flex gap-1">
-                                                        @foreach (collect($person->roles)->take(2) as $role)
-                                                            <span class="rounded bg-slate-100 px-1.5 py-0.5 text-[11px] font-semibold text-slate-700">{{ $role }}</span>
-                                                        @endforeach
+                                                        @forelse ($person->tags->take(3) as $tag)
+                                                            <span class="rounded bg-sky-100 px-1.5 py-0.5 text-[11px] font-semibold text-sky-700">{{ $tag->name }}</span>
+                                                        @empty
+                                                            @foreach (collect($person->roles)->take(2) as $role)
+                                                                <span class="rounded bg-slate-100 px-1.5 py-0.5 text-[11px] font-semibold text-slate-700">{{ $role }}</span>
+                                                            @endforeach
+                                                        @endforelse
                                                     </div>
                                                 </td>
                                                 @break
@@ -285,23 +319,11 @@
                                             @case('home_church')
                                                 <td title="{{ $person->homeChurch?->display_name }}">
                                                     @if ($person->homeChurch)
-                                                        <a href="{{ route('churches.show', $person->homeChurch) }}" hx-get="{{ route('churches.drawer', $person->homeChurch) }}" hx-target="#record-drawer" hx-swap="innerHTML" data-record-drawer-link data-drawer-key="churches:{{ $person->homeChurch->id }}" class="font-medium text-slate-700 hover:text-sky-700">{{ str($person->homeChurch->display_name)->limit(36) }}</a>
+                                                        <a href="{{ route('churches.show', $person->homeChurch) }}" hx-get="{{ route('churches.drawer', $person->homeChurch) }}" hx-target="#record-drawer" hx-swap="innerHTML" data-record-drawer-link data-drawer-key="churches:{{ $person->homeChurch->id }}" class="font-medium text-slate-700 hover:text-sky-700">{{ str($person->homeChurch->shortened_name)->limit(36) }}</a>
                                                     @else
                                                         Unassigned
                                                     @endif
                                                 </td>
-                                                @break
-                                            @case('recruited_church')
-                                                <td title="{{ $person->recruitedChurch?->display_name }}">
-                                                    @if ($person->recruitedChurch)
-                                                        <a href="{{ route('churches.show', $person->recruitedChurch) }}" hx-get="{{ route('churches.drawer', $person->recruitedChurch) }}" hx-target="#record-drawer" hx-swap="innerHTML" data-record-drawer-link data-drawer-key="churches:{{ $person->recruitedChurch->id }}" class="font-medium text-slate-700 hover:text-sky-700">{{ str($person->recruitedChurch->display_name)->limit(36) }}</a>
-                                                    @else
-                                                        Unassigned
-                                                    @endif
-                                                </td>
-                                                @break
-                                            @case('interest')
-                                                <td>{{ $person->effectiveInterestLevel() ?: 'N/A' }}</td>
                                                 @break
                                             @case('email')
                                                 <td>{{ $person->email ?: 'No email' }}</td>

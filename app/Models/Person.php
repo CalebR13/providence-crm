@@ -11,7 +11,9 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Database\Eloquent\Relations\HasOneThrough;
 use Illuminate\Database\Eloquent\Relations\MorphMany;
+use Illuminate\Database\Eloquent\Relations\MorphToMany;
 
 class Person extends Model
 {
@@ -49,12 +51,10 @@ class Person extends Model
     public const MINISTRY_ROLE_OPTIONS = [
         'associate_pastor' => 'Associate Pastor',
         'associate_pastors_wife' => "Associate Pastor's Wife",
-        'circuit_judge' => 'Circuit Judge',
         'director' => 'Director',
         'evangelist' => 'Evangelist',
         'member' => 'Member',
         'missionary' => 'Missionary',
-        'owner' => 'Owner',
         'pastor' => 'Pastor',
         'pastor_emeritus' => 'Pastor Emeritus',
         'pastors_wife' => "Pastor's Wife",
@@ -142,7 +142,6 @@ class Person extends Model
         'last_name',
         'email',
         'phone',
-        'recruited_church_id',
         'home_church_id',
         'gender',
         'birthday',
@@ -153,23 +152,12 @@ class Person extends Model
         'maiden_name',
         'spouse_name_unlisted',
         'spouse_id',
-        'hs_grad_year',
-        'pbc_grad_year',
-        'major_studied',
-        'relationship_status',
-        'completion_status',
-        'origin',
         'mailing_list',
         'unsubscribe',
-        'majors_of_interest',
         'card_photo_url',
         'submitted_by',
-        'pipedrive_id',
         'nationality',
         'notes',
-        'has_providence_profile',
-        'ministry_role',
-        'interest_level',
         'last_activity_date',
         'visibility',
         'is_minor',
@@ -182,11 +170,9 @@ class Person extends Model
             'birthday' => 'date',
             'last_activity_date' => 'date',
             'mailing_list' => 'boolean',
-            'has_providence_profile' => 'boolean',
             'is_minor' => 'boolean',
             'searchable' => 'boolean',
             'unsubscribe' => 'array',
-            'majors_of_interest' => 'array',
         ];
     }
 
@@ -200,9 +186,16 @@ class Person extends Model
         return PhoneNumber::format($this->phone);
     }
 
-    public function recruitedChurch(): BelongsTo
+    public function recruitedChurch(): HasOneThrough
     {
-        return $this->belongsTo(Church::class, 'recruited_church_id');
+        return $this->hasOneThrough(
+            Church::class,
+            RecruitingProfile::class,
+            'person_id',
+            'id',
+            'id',
+            'recruited_church_id'
+        );
     }
 
     public function homeChurch(): BelongsTo
@@ -272,6 +265,11 @@ class Person extends Model
         return $this->morphMany(ExternalReference::class, 'referencable');
     }
 
+    public function tags(): MorphToMany
+    {
+        return $this->morphToMany(Tag::class, 'taggable')->withPivot('source')->withTimestamps();
+    }
+
     public function activityTargets(): MorphMany
     {
         return $this->morphMany(ActivityTarget::class, 'target');
@@ -284,47 +282,67 @@ class Person extends Model
 
     public function syncFoundationFromLegacy(): void
     {
-        $this->syncProfileFoundationFromLegacy();
         $this->syncChurchAffiliationFromLegacy();
         $this->syncSpouseRelationshipFromLegacy();
-        $this->syncPipedriveExternalReference();
     }
 
-    public function syncProfileFoundationFromLegacy(): void
+    public function syncProfileData(array $data): void
     {
-        if ($this->shouldHaveRecruitingProfile()) {
+        $profileStatus = $data['profile_status'] ?? $data['relationship_status'] ?? null;
+        $interestLevel = $data['interest_level'] ?? null;
+        $studentStatus = $data['student_status'] ?? $this->studentStatusFromProfileStatus($profileStatus);
+        $recruitingMajors = collect($data['majors_of_interest'] ?? [])->filter()->values()->all();
+        $shouldHaveRecruitingProfile = in_array($profileStatus, ['prospect', 'applicant', 'did_not_attend'], true)
+            || filled($interestLevel)
+            || filled($data['hs_grad_year'] ?? null)
+            || filled($data['origin'] ?? null)
+            || filled($data['recruited_church_id'] ?? null)
+            || $recruitingMajors !== [];
+
+        if ($shouldHaveRecruitingProfile) {
             $this->recruitingProfile()->updateOrCreate([], [
-                'engagement_stage' => self::stageFromInterestLevel($this->interest_level),
-                'hs_grad_year' => $this->hs_grad_year,
-                'majors_of_interest' => $this->majors_of_interest,
-                'origin' => $this->origin,
-                'recruited_church_id' => $this->recruited_church_id,
+                'profile_status' => in_array($profileStatus, ['prospect', 'applicant', 'did_not_attend'], true) ? $profileStatus : 'prospect',
+                'engagement_stage' => self::stageFromInterestLevel($interestLevel) ?? ($data['engagement_stage'] ?? null),
+                'hs_grad_year' => $data['hs_grad_year'] ?? null,
+                'majors_of_interest' => $recruitingMajors ?: null,
+                'origin' => $data['origin'] ?? null,
+                'recruited_church_id' => $data['recruited_church_id'] ?? null,
             ]);
         } else {
             $this->recruitingProfile()->delete();
         }
 
-        if ($this->shouldHaveAcademicProfile()) {
+        $shouldHaveAcademicProfile = in_array($studentStatus, ['current_student', 'alumni', 'former_student'], true)
+            || filled($data['pbc_grad_year'] ?? null)
+            || filled($data['major_studied'] ?? null)
+            || filled($data['completion_status'] ?? null);
+
+        if ($shouldHaveAcademicProfile) {
             $this->academicProfile()->updateOrCreate([], [
-                'student_status' => $this->legacyStudentStatus(),
-                'pbc_grad_year' => $this->pbc_grad_year,
-                'major_studied' => $this->major_studied,
-                'completion_status' => $this->completion_status,
+                'student_status' => $studentStatus,
+                'pbc_grad_year' => $data['pbc_grad_year'] ?? null,
+                'major_studied' => $data['major_studied'] ?? null,
+                'completion_status' => $data['completion_status'] ?? null,
             ]);
         } else {
             $this->academicProfile()->delete();
         }
 
-        if ($this->ministry_role) {
+        $ministryRole = $data['ministry_role'] ?? null;
+
+        if ($ministryRole && $ministryRole !== 'member') {
             $this->ministryProfile()->updateOrCreate([], [
-                'primary_role' => $this->ministry_role,
+                'primary_role' => $ministryRole,
             ]);
         } else {
             $this->ministryProfile()->delete();
         }
+
+        $this->refresh()->load(['recruitingProfile', 'academicProfile', 'ministryProfile', 'churchAffiliations']);
+        $this->syncChurchAffiliationFromLegacy($ministryRole && $ministryRole !== 'member' ? $ministryRole : 'member');
     }
 
-    public function syncChurchAffiliationFromLegacy(): void
+    public function syncChurchAffiliationFromLegacy(?string $roleOverride = null): void
     {
         if (! $this->home_church_id) {
             $this->churchAffiliations()
@@ -335,7 +353,7 @@ class Person extends Model
             return;
         }
 
-        $role = $this->ministry_role ?: 'member';
+        $role = $roleOverride ?: ($this->effectiveMinistryRole() ?: 'member');
 
         $this->churchAffiliations()
             ->where('source', 'legacy_people')
@@ -381,20 +399,6 @@ class Person extends Model
             'type' => 'spouse',
         ], [
             'category' => 'family',
-        ]);
-    }
-
-    public function syncPipedriveExternalReference(): void
-    {
-        if (! $this->pipedrive_id) {
-            $this->externalReferences()->where('source', 'pipedrive')->delete();
-
-            return;
-        }
-
-        $this->externalReferences()->updateOrCreate([
-            'source' => 'pipedrive',
-            'external_id' => (string) $this->pipedrive_id,
         ]);
     }
 
@@ -450,37 +454,37 @@ class Person extends Model
 
     public function showsRecruitingProfile(): bool
     {
-        return $this->recruitingProfile !== null || $this->shouldHaveRecruitingProfile();
+        return $this->recruitingProfile !== null;
     }
 
     public function showsAcademicProfile(): bool
     {
-        return $this->academicProfile !== null || $this->shouldHaveAcademicProfile();
+        return $this->academicProfile !== null;
     }
 
     public function effectiveRecruitingEngagementStage(): ?string
     {
-        return $this->recruitingProfile?->engagement_stage ?? self::stageFromInterestLevel($this->interest_level);
+        return $this->recruitingProfile?->engagement_stage;
     }
 
     public function effectiveInterestLevel(): ?string
     {
-        return self::interestLevelFromStage($this->effectiveRecruitingEngagementStage()) ?? $this->interest_level;
+        return self::interestLevelFromStage($this->effectiveRecruitingEngagementStage());
     }
 
     public function effectiveHsGradYear(): ?int
     {
-        return $this->recruitingProfile?->hs_grad_year ?? $this->hs_grad_year;
+        return $this->recruitingProfile?->hs_grad_year;
     }
 
     public function effectiveOrigin(): ?string
     {
-        return $this->recruitingProfile?->origin ?? $this->origin;
+        return $this->recruitingProfile?->origin;
     }
 
     public function effectiveMajorsOfInterest(): array
     {
-        return collect($this->recruitingProfile?->majors_of_interest ?? $this->majors_of_interest)
+        return collect($this->recruitingProfile?->majors_of_interest)
             ->filter()
             ->values()
             ->all();
@@ -488,43 +492,36 @@ class Person extends Model
 
     public function effectiveRecruitedChurchId(): ?int
     {
-        return $this->recruitingProfile?->recruited_church_id ?? $this->recruited_church_id;
+        return $this->recruitingProfile?->recruited_church_id;
     }
 
     public function effectiveProfileStatus(): ?string
     {
         if ($this->recruitingProfile) {
-            return in_array($this->relationship_status, ['prospect', 'applicant', 'did_not_attend'], true)
-                ? $this->relationship_status
-                : 'prospect';
+            return $this->recruitingProfile->profile_status ?: 'prospect';
         }
 
-        return $this->effectiveStudentStatus() ?? ($this->relationship_status !== 'never_attended' ? $this->relationship_status : null);
+        return $this->effectiveStudentStatus();
     }
 
     public function effectiveStudentStatus(): ?string
     {
-        return $this->academicProfile?->student_status ?? match ($this->relationship_status) {
-            'current_student' => 'current_student',
-            'alumni' => 'alumni',
-            'former_student' => 'former_student',
-            default => null,
-        };
+        return $this->academicProfile?->student_status;
     }
 
     public function effectivePbcGradYear(): ?int
     {
-        return $this->academicProfile?->pbc_grad_year ?? $this->pbc_grad_year;
+        return $this->academicProfile?->pbc_grad_year;
     }
 
     public function effectiveMajorStudied(): ?string
     {
-        return $this->academicProfile?->major_studied ?? $this->major_studied;
+        return $this->academicProfile?->major_studied;
     }
 
     public function effectiveCompletionStatus(): ?string
     {
-        return $this->academicProfile?->completion_status ?? $this->completion_status;
+        return $this->academicProfile?->completion_status;
     }
 
     public function hasRecruitingHistory(): bool
@@ -537,7 +534,64 @@ class Person extends Model
 
     public function showsMinistryProfile(): bool
     {
-        return (bool) ($this->ministry_role || $this->spouse_id || $this->spouse_name_unlisted);
+        return (bool) ($this->effectiveMinistryRole() || $this->spouse_id || $this->spouse_name_unlisted);
+    }
+
+    public function profileSummaries(): array
+    {
+        $summaries = [];
+
+        if ($this->recruitingProfile) {
+            $detail = $this->effectiveInterestLevel() ?: match ($this->recruitingProfile->profile_status ?: 'prospect') {
+                'applicant' => 'Applicant',
+                'did_not_attend' => 'Did not attend',
+                default => 'Prospect',
+            };
+
+            if ($this->effectiveHsGradYear()) {
+                $detail .= ' / HS '.$this->effectiveHsGradYear();
+            }
+
+            $summaries[] = [
+                'label' => 'Recruiting',
+                'detail' => $detail,
+                'tone' => 'recruiting',
+            ];
+        }
+
+        if ($ministryRoleLabel = $this->ministry_role_label) {
+            $summaries[] = [
+                'label' => 'Ministry',
+                'detail' => $ministryRoleLabel,
+                'tone' => 'ministry',
+            ];
+        }
+
+        if ($this->academicProfile) {
+            $detail = $this->effectiveStudentStatus()
+                ? str($this->effectiveStudentStatus())->replace('_', ' ')->title()->toString()
+                : 'Academic';
+
+            if ($this->effectivePbcGradYear()) {
+                $detail .= ' / PBC '.$this->effectivePbcGradYear();
+            }
+
+            $summaries[] = [
+                'label' => 'Academic',
+                'detail' => $detail,
+                'tone' => 'academic',
+            ];
+        }
+
+        if ($this->guestSpeakerProfile) {
+            $summaries[] = [
+                'label' => 'Speaker',
+                'detail' => null,
+                'tone' => 'speaker',
+            ];
+        }
+
+        return $summaries;
     }
 
     public function getMinistryRoleLabelAttribute(): ?string
@@ -553,14 +607,14 @@ class Person extends Model
 
     public function effectiveMinistryRole(): ?string
     {
-        return $this->ministryProfile?->primary_role ?? $this->currentPrimaryChurchAffiliation()?->role ?? $this->ministry_role;
+        return $this->ministryProfile?->primary_role ?? $this->currentPrimaryChurchAffiliation()?->role;
     }
 
     public function derivedRoles(): array
     {
         $roles = [];
 
-        if ($this->recruitingProfile || in_array($this->relationship_status, ['prospect', 'applicant', 'did_not_attend'], true)) {
+        if ($this->recruitingProfile) {
             $roles[] = 'Prospect';
         }
 
@@ -571,7 +625,7 @@ class Person extends Model
             default => null,
         };
 
-        $ministryRole = $this->ministryProfile?->primary_role ?? $this->currentPrimaryChurchAffiliation()?->role ?? $this->ministry_role;
+        $ministryRole = $this->ministryProfile?->primary_role ?? $this->currentPrimaryChurchAffiliation()?->role;
 
         if ($ministryRole && $ministryRole !== 'member') {
             $roles[] = self::ministryRoleLabel($ministryRole);
@@ -595,27 +649,9 @@ class Person extends Model
         return self::MINISTRY_ROLE_OPTIONS[$role] ?? str($role)->replace('_', ' ')->title()->toString();
     }
 
-    protected function shouldHaveRecruitingProfile(): bool
+    protected function studentStatusFromProfileStatus(?string $profileStatus): ?string
     {
-        return in_array($this->relationship_status, ['prospect', 'applicant', 'did_not_attend'], true)
-            || filled($this->interest_level)
-            || filled($this->hs_grad_year)
-            || filled($this->origin)
-            || filled($this->recruited_church_id)
-            || collect($this->majors_of_interest)->filter()->isNotEmpty();
-    }
-
-    protected function shouldHaveAcademicProfile(): bool
-    {
-        return in_array($this->relationship_status, ['current_student', 'alumni', 'former_student'], true)
-            || filled($this->pbc_grad_year)
-            || filled($this->major_studied)
-            || filled($this->completion_status);
-    }
-
-    protected function legacyStudentStatus(): ?string
-    {
-        return match ($this->relationship_status) {
+        return match ($profileStatus) {
             'current_student' => 'current_student',
             'alumni' => 'alumni',
             'former_student' => 'former_student',

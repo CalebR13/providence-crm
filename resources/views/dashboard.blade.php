@@ -76,7 +76,7 @@
                                 <td class="px-4 py-4 text-slate-600">{{ collect($person->roles)->join(', ') ?: 'N/A' }}</td>
                                 <td class="px-4 py-4 text-slate-600">
                                     @if ($person->recruitedChurch)
-                                        <p>{{ $person->recruitedChurch->display_name }}</p>
+                                        <p title="{{ $person->recruitedChurch->display_name }}">{{ $person->recruitedChurch->shortened_name }}</p>
                                         <p class="mt-1 text-xs text-slate-500">{{ collect([$person->recruitedChurch->pastor ? 'Pastor '.$person->recruitedChurch->pastor : null, collect([$person->recruitedChurch->address_city, $person->recruitedChurch->address_state])->filter()->join(', ')])->filter()->join(' · ') }}</p>
                                     @else
                                         Unassigned

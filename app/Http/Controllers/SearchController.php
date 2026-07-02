@@ -64,8 +64,8 @@ class SearchController extends Controller
         $excludeId = (int) $request->query('exclude_id', 0);
 
         $people = Person::query()
-            ->select(['id', 'first_name', 'last_name', 'home_church_id', 'recruited_church_id'])
-            ->with(['homeChurch:id,name,pastor,address_city,address_state', 'recruitedChurch:id,name,pastor,address_city,address_state'])
+            ->select(['id', 'first_name', 'last_name', 'home_church_id'])
+            ->with(['homeChurch:id,name,pastor,address_city,address_state', 'recruitedChurch:churches.id,name,pastor,address_city,address_state'])
             ->when($excludeId > 0, fn ($builder) => $builder->whereKeyNot($excludeId))
             ->when(mb_strlen($query) < 2, fn ($builder) => $builder->orderBy('first_name')->orderBy('last_name')->limit(10))
             ->when(mb_strlen($query) >= 2, function ($builder) use ($query) {
@@ -102,5 +102,4 @@ class SearchController extends Controller
             'results' => $query !== '' ? $this->search->search($query, 25, 25) : collect(),
         ]);
     }
-
 }

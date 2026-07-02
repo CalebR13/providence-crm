@@ -2,10 +2,13 @@
 
 namespace App\Console\Commands;
 
+use App\Models\Activity;
 use App\Models\Church;
 use App\Models\ExternalReference;
 use App\Models\ImportRun;
+use App\Models\Note;
 use App\Models\Person;
+use App\Models\Tag;
 use App\Support\PhoneNumber;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Http;
@@ -26,8 +29,14 @@ class PipedriveMigrateCommand extends Command
     protected array $summary = [
         'Churches' => ['create' => 0, 'update' => 0],
         'People' => ['create' => 0, 'update' => 0],
+        'Recruiting Profiles' => ['create' => 0, 'update' => 0],
+        'Academic Profiles' => ['create' => 0, 'update' => 0],
+        'Ministry Profiles' => ['create' => 0, 'update' => 0],
         'People Roles' => ['create' => 0, 'update' => 0],
         'Spouse Links' => ['create' => 0, 'update' => 0],
+        'Tags' => ['create' => 0, 'update' => 0],
+        'Activities' => ['create' => 0, 'update' => 0],
+        'Notes' => ['create' => 0, 'update' => 0],
     ];
 
     protected array $leadTypeSummary = [
@@ -81,13 +90,18 @@ class PipedriveMigrateCommand extends Command
             $this->reportProgress('metadata', 0, 2, 'Loading Pipedrive field definitions.');
 
             $organizationFields = $this->fetchFieldMap('organizationFields');
-            $this->reportProgress('metadata', 1, 2, 'Loaded organization field definitions.');
+            $this->reportProgress('metadata', 1, 3, 'Loaded organization field definitions.');
             $personFields = $this->fetchFieldMap('personFields');
-            $this->reportProgress('metadata', 2, 2, 'Loaded person field definitions.');
+            $this->reportProgress('metadata', 2, 3, 'Loaded person field definitions.');
+            $dealFields = $this->fetchFieldMap('dealFields');
+            $this->reportProgress('metadata', 3, 3, 'Loaded deal field definitions.');
 
             $this->migrateOrganizations($organizationFields);
             $importedPeople = $this->migratePeople($personFields);
+            $dealMap = $this->migrateDeals($dealFields);
             $this->resolveSpouses($importedPeople['pending_spouses'], $importedPeople['imported_people']);
+            $this->migrateNotes($dealMap);
+            $this->migrateActivities($dealMap);
 
             $this->abortIfCanceled();
 
@@ -150,8 +164,6 @@ class PipedriveMigrateCommand extends Command
                 break;
             }
 
-            $payload = [];
-
             foreach ($records as $organization) {
                 $this->abortIfCanceled();
 
@@ -161,13 +173,8 @@ class PipedriveMigrateCommand extends Command
                     ?? $this->stringValue($this->resolveFieldValue($organization, $fieldMap, ['City']))
                     ?? $this->stringValue($organization['address_locality'] ?? null);
                 $addressState = $parsedName['state']
-                    ?? $this->truncate($this->stringValue($this->resolveFieldValue($organization, $fieldMap, ['State'])) ?? $this->stringValue($organization['address_admin_area_level_1'] ?? null), 2);
-                $existing = Church::query()
-                    ->whereHas('externalReferences', fn ($query) => $query
-                        ->where('source', 'pipedrive')
-                        ->where('external_id', (string) $pipedriveId))
-                    ->first()
-                    ?? Church::query()->where('pipedrive_id', $pipedriveId)->first()
+                    ?? $this->stateValue($this->stringValue($this->resolveFieldValue($organization, $fieldMap, ['State'])) ?? $this->stringValue($organization['address_admin_area_level_1'] ?? null));
+                $existing = $this->modelForExternalReference(Church::class, $pipedriveId)
                     ?? $this->findChurchBySignature($parsedName['name'], $addressCity, $addressState);
 
                 $this->bumpSummary('Churches', $existing ? 'update' : 'create');
@@ -177,16 +184,13 @@ class PipedriveMigrateCommand extends Command
                     'pastor' => $this->stringValue($this->resolveFieldValue($organization, $fieldMap, ['Pastor'])),
                     'address_city' => $addressCity,
                     'address_state' => $addressState,
-                    'address_street' => $this->stringValue($organization['address_street_number'] ?? null),
+                    'address_street' => $this->streetAddress($organization, 'address'),
                     'address_zip' => $this->stringValue($organization['address_postal_code'] ?? null),
-                    'phone' => PhoneNumber::normalizeForStorage($this->extractContactValue($organization['phone'] ?? null)),
-                    'email' => $this->extractContactValue($organization['email'] ?? null),
+                    'phone' => PhoneNumber::normalizeForStorage($this->extractContactValue($this->resolveFieldValue($organization, $fieldMap, ['Business Phone', 'Phone']) ?? ($organization['phone'] ?? null))),
+                    'email' => $this->extractContactValue($this->resolveFieldValue($organization, $fieldMap, ['Business Email', 'Email']) ?? ($organization['email'] ?? null)),
                     'website' => $this->stringValue($this->resolveFieldValue($organization, $fieldMap, ['Website'])) ?? $this->stringValue($organization['website'] ?? null),
                     'has_christian_school' => $this->booleanValue($this->resolveFieldValue($organization, $fieldMap, ['Christian School'])),
-                    'pipedrive_id' => $pipedriveId,
                 ];
-
-                $payload[] = $attributes;
 
                 if (! $this->isDryRun()) {
                     if ($existing) {
@@ -196,15 +200,14 @@ class PipedriveMigrateCommand extends Command
                         $churchModel = Church::create($attributes);
                     }
 
-                    $churchModel->externalReferences()->updateOrCreate([
-                        'source' => 'pipedrive',
-                        'external_id' => (string) $pipedriveId,
+                    $this->syncExternalReference($churchModel, 'pipedrive', (string) $pipedriveId, [
+                        'pipedrive_type' => 'organization',
                     ]);
                 }
             }
 
-            $this->lineAndReport("Organizations page {$page}: ".count($payload).' mapped');
-            $processed += count($payload);
+            $this->lineAndReport("Organizations page {$page}: ".$records->count().' mapped');
+            $processed += $records->count();
             $this->reportProgress('organizations', $processed, $total, $this->progressMessage('organizations', $processed, $total));
 
             $pagination = data_get($response, 'additional_data.pagination', []);
@@ -243,15 +246,11 @@ class PipedriveMigrateCommand extends Command
                 break;
             }
 
-            $timestamp = now();
-            $payload = [];
-            $rolesToSync = [];
-
             foreach ($records as $person) {
                 $this->abortIfCanceled();
 
                 $rawTitle = $this->stringValue($this->resolveFieldValue($person, $fieldMap, ['Title']));
-                $studentStatus = $this->stringValue($this->resolveFieldValue($person, $fieldMap, ['PBC Student Status']));
+                $studentStatus = $this->stringValue($this->resolveFieldValue($person, $fieldMap, ['PBC: Student Status', 'PBC Student Status']));
                 $leadType = $this->stringValue($this->resolveFieldValue($person, $fieldMap, ['PBC: Lead Type', 'Lead Type']));
                 $classification = $this->classifyPerson($rawTitle, $studentStatus);
                 $interestLevel = $this->mapLeadTypeToInterestLevel($leadType);
@@ -262,48 +261,46 @@ class PipedriveMigrateCommand extends Command
                         : array_values(array_unique(array_merge($classification['roles'], ['Prospect'])));
                 }
                 $nameParts = $this->splitName($person);
-                $spouseRaw = $this->resolveFieldValue($person, $fieldMap, ['Spouse', 'Spouse Name']);
-                $spouseName = $this->stringValue($this->resolveFieldValue($person, $fieldMap, ['Spouse Name']))
-                    ?? ($this->linkedEntityId($spouseRaw) ? null : $this->stringValue($spouseRaw));
+                $linkedSpouseRaw = $this->resolveFieldValue($person, $fieldMap, ['PBC: Spouse']);
+                $textSpouseRaw = $this->resolveFieldValue($person, $fieldMap, ['Spouse', 'Spouse Name']);
+                $spouseRaw = $linkedSpouseRaw ?: $textSpouseRaw;
+                $spouseName = $this->linkedEntityId($linkedSpouseRaw) ? null : $this->stringValue($textSpouseRaw);
                 $existing = $existingPeople->get($person['id']);
                 $churchId = $existingChurches[$this->linkedEntityId($person['org_id'] ?? null)] ?? null;
-                $hasDomainProfile = $classification['relationship_status'] !== 'never_attended';
                 $isRecruitingProfile = in_array($classification['relationship_status'], ['prospect', 'applicant', 'did_not_attend'], true);
 
                 $this->bumpSummary('People', $existing ? 'update' : 'create');
 
-                if (! $this->isDryRun() && $existing && ! $existing->pipedrive_id) {
-                    $existing->forceFill(['pipedrive_id' => $person['id']])->save();
-                }
-
-                $payload[] = $this->preparePersonPayload([
+                $personAttributes = $this->preparePersonPayload([
                     'first_name' => $nameParts['first_name'],
                     'last_name' => $nameParts['last_name'],
                     'email' => $this->extractContactValue($person['email'] ?? null),
                     'phone' => $this->extractContactValue($person['phone'] ?? null),
                     'home_church_id' => $churchId,
-                    'recruited_church_id' => $isRecruitingProfile ? $churchId : null,
-                    'gender' => $this->stringValue($this->resolveFieldValue($person, $fieldMap, ['Gender'])),
+                    'gender' => $this->genderValue($this->resolveFieldValue($person, $fieldMap, ['Gender'])),
                     'birthday' => $this->dateValue($this->resolveFieldValue($person, $fieldMap, ['Birthday'])),
+                    'address_street' => $this->streetAddress($person, $this->fieldKey($fieldMap, 'Personal Address') ?: 'postal_address'),
+                    'address_city' => $this->stringValue($this->addressSubfieldValue($person, $fieldMap, 'Personal Address', 'locality')),
+                    'address_state' => $this->stateValue($this->stringValue($this->addressSubfieldValue($person, $fieldMap, 'Personal Address', 'admin_area_level_1'))),
+                    'address_zip' => $this->stringValue($this->addressSubfieldValue($person, $fieldMap, 'Personal Address', 'postal_code')),
                     'maiden_name' => $this->stringValue($this->resolveFieldValue($person, $fieldMap, ['Maiden Name'])),
                     'spouse_name_unlisted' => $spouseName,
                     'spouse_id' => null,
-                    'hs_grad_year' => $this->yearValue($this->resolveFieldValue($person, $fieldMap, ['HS Grad Year', 'High School Grad Year'])),
-                    'pbc_grad_year' => $this->yearValue($this->resolveFieldValue($person, $fieldMap, ['PBC Grad Year'])),
-                    'has_providence_profile' => $hasDomainProfile,
-                    'relationship_status' => $classification['relationship_status'],
-                    'completion_status' => $classification['completion_status'],
-                    'ministry_role' => $this->ministryRoleFromRoles($classification['roles']),
-                    'mailing_list' => $this->booleanValue($this->resolveFieldValue($person, $fieldMap, ['Mailing List'])),
                     'unsubscribe' => $this->jsonValue($this->resolveFieldValue($person, $fieldMap, ['Unsubscribe'])),
-                    'pipedrive_id' => $person['id'],
                     'nationality' => $this->stringValue($this->resolveFieldValue($person, $fieldMap, ['Nationality'])),
-                    'notes' => $this->stringValue($this->resolveFieldValue($person, $fieldMap, ['Notes'])),
-                    'interest_level' => $interestLevel,
-                    'last_activity_date' => $interestLevel ? now()->toDateString() : null,
-                    'created_at' => $timestamp,
-                    'updated_at' => $timestamp,
+                    'last_activity_date' => $this->dateValue($person['last_activity_date'] ?? null) ?? ($interestLevel ? now()->toDateString() : null),
                 ]);
+
+                $profileData = [
+                    'relationship_status' => $classification['relationship_status'],
+                    'student_status' => $this->studentStatusFromClassification($classification['relationship_status']),
+                    'completion_status' => $classification['completion_status'],
+                    'recruited_church_id' => $isRecruitingProfile ? $churchId : null,
+                    'hs_grad_year' => $this->yearValue($this->resolveFieldValue($person, $fieldMap, ['PBC: HS Grad Year', 'HS Grad Year', 'High School Grad Year'])),
+                    'pbc_grad_year' => $this->yearValue($this->resolveFieldValue($person, $fieldMap, ['PBC: PBC Grad Year', 'PBC Grad Year'])),
+                    'interest_level' => $interestLevel,
+                    'ministry_role' => $this->ministryRoleFromRoles($classification['roles']),
+                ];
 
                 $existingRoles = $existing ? $existing->personRoles->pluck('role')->sort()->values()->all() : [];
                 $newRoles = collect($classification['roles'])->sort()->values()->all();
@@ -312,7 +309,25 @@ class PipedriveMigrateCommand extends Command
                     $this->bumpSummary('People Roles', $existing ? 'update' : 'create', count($newRoles));
                 }
 
-                $rolesToSync[$person['id']] = $classification['roles'];
+                if (! $this->isDryRun()) {
+                    if ($existing) {
+                        $existing->update($personAttributes);
+                        $personModel = $existing->refresh();
+                    } else {
+                        $personModel = Person::create($personAttributes);
+                    }
+
+                    $this->syncExternalReference($personModel, 'pipedrive', (string) $person['id'], [
+                        'pipedrive_type' => 'person',
+                    ]);
+                    $this->bumpProfileSummaries($personModel, $profileData);
+                    $personModel->syncProfileData($profileData);
+                    $personModel->refresh()->load(['recruitingProfile', 'academicProfile', 'ministryProfile', 'churchAffiliations']);
+                    $personModel->syncRoles($classification['roles']);
+                    $this->syncPipedrivePersonTags($personModel, $person, $fieldMap);
+                    $existingPeople[(int) $person['id']] = $personModel->load('personRoles');
+                }
+
                 $importedPeople[$person['id']] = [
                     'full_name' => trim($nameParts['first_name'].' '.$nameParts['last_name']),
                     'roles' => $classification['roles'],
@@ -324,24 +339,8 @@ class PipedriveMigrateCommand extends Command
                 ];
             }
 
-            if (! $this->isDryRun()) {
-                Person::upsert($payload, ['pipedrive_id'], ['first_name', 'last_name', 'email', 'phone', 'home_church_id', 'recruited_church_id', 'gender', 'birthday', 'maiden_name', 'spouse_name_unlisted', 'spouse_id', 'hs_grad_year', 'pbc_grad_year', 'has_providence_profile', 'relationship_status', 'completion_status', 'ministry_role', 'mailing_list', 'unsubscribe', 'nationality', 'notes', 'interest_level', 'last_activity_date', 'updated_at']);
-
-                $peopleByPipedrive = Person::whereIn('pipedrive_id', array_keys($rolesToSync))->get()->keyBy('pipedrive_id');
-
-                foreach ($rolesToSync as $pipedriveId => $roles) {
-                    $personModel = $peopleByPipedrive->get($pipedriveId);
-
-                    if ($personModel) {
-                        $personModel->syncFoundationFromLegacy();
-                        $personModel->refresh()->load(['recruitingProfile', 'academicProfile', 'ministryProfile', 'churchAffiliations']);
-                        $personModel->syncRoles($roles);
-                    }
-                }
-            }
-
-            $this->lineAndReport("People page {$page}: ".count($payload).' mapped');
-            $processed += count($payload);
+            $this->lineAndReport("People page {$page}: ".$records->count().' mapped');
+            $processed += $records->count();
             $this->reportProgress('people', $processed, $total, $this->progressMessage('people', $processed, $total));
 
             $pagination = data_get($response, 'additional_data.pagination', []);
@@ -408,31 +407,207 @@ class PipedriveMigrateCommand extends Command
         $this->reportProgress('spouses', $processed, $total, $this->progressMessage('spouse links', $processed, $total));
     }
 
-    protected function existingPeopleByPipedriveId()
+    protected function migrateDeals(array $fieldMap): array
     {
-        $people = Person::with('personRoles')->whereNotNull('pipedrive_id')->get()->keyBy('pipedrive_id');
+        $deals = $this->fetchAll('deals', [], 500, 'deals');
+        $peopleByPipedrive = $this->existingPersonIdsByPipedriveId();
+        $churchesByPipedrive = $this->existingChurchIdsByPipedriveId();
+        $dealMap = [];
+        $processed = 0;
+        $total = count($deals);
 
-        $externalIds = ExternalReference::query()
-            ->where('referencable_type', Person::class)
-            ->where('source', 'pipedrive')
-            ->pluck('referencable_id', 'external_id');
+        $this->reportProgress('deals', 0, $total, 'Loading deals from Pipedrive.');
 
-        if ($externalIds->isEmpty()) {
-            return $people;
+        foreach ($deals as $deal) {
+            $this->abortIfCanceled();
+
+            $dealId = (int) ($deal['id'] ?? 0);
+            $personId = $peopleByPipedrive[$this->linkedEntityId($deal['person_id'] ?? null)] ?? null;
+            $churchId = $churchesByPipedrive[$this->linkedEntityId($deal['org_id'] ?? null)] ?? null;
+            $leadSource = $this->stringValue($this->resolveFieldValue($deal, $fieldMap, ['Lead Source']));
+
+            if ($dealId > 0) {
+                $dealMap[$dealId] = [
+                    'person_id' => $personId,
+                    'church_id' => $churchId,
+                    'lead_source' => $leadSource,
+                    'title' => $this->stringValue($deal['title'] ?? null),
+                ];
+            }
+
+            if ($leadSource && $personId) {
+                $person = Person::with('recruitingProfile')->find($personId);
+
+                if ($person) {
+                    $this->bumpSummary('Recruiting Profiles', $person->recruitingProfile ? 'update' : 'create');
+
+                    if (! $this->isDryRun()) {
+                        if ($person->recruitingProfile) {
+                            $person->recruitingProfile->update(['origin' => $this->limitString($leadSource, 255)]);
+                        } else {
+                            $person->recruitingProfile()->create([
+                                'profile_status' => 'prospect',
+                                'origin' => $this->limitString($leadSource, 255),
+                            ]);
+                        }
+                    }
+                }
+            }
+
+            $processed++;
+
+            if ($processed === $total || $processed % 500 === 0) {
+                $this->reportProgress('deals', $processed, $total, $this->progressMessage('deals', $processed, $total));
+            }
         }
 
-        Person::with('personRoles')
-            ->whereKey($externalIds->values())
-            ->get()
-            ->each(function (Person $person) use ($people, $externalIds) {
-                $externalId = $externalIds->search($person->id);
+        $this->reportProgress('deals', $processed, $total, $this->progressMessage('deals', $processed, $total));
 
-                if ($externalId !== false) {
-                    $people[(int) $externalId] = $person;
+        return $dealMap;
+    }
+
+    protected function migrateNotes(array $dealMap): void
+    {
+        $notes = $this->fetchAll('notes', [], 500, 'notes');
+        $peopleByPipedrive = $this->existingPersonIdsByPipedriveId();
+        $churchesByPipedrive = $this->existingChurchIdsByPipedriveId();
+        $processed = 0;
+        $total = count($notes);
+
+        $this->reportProgress('notes', 0, $total, 'Loading notes from Pipedrive.');
+
+        foreach ($notes as $note) {
+            $this->abortIfCanceled();
+
+            $processed++;
+            $noteId = (int) ($note['id'] ?? 0);
+            $target = $this->noteTarget($note, $dealMap, $peopleByPipedrive, $churchesByPipedrive);
+
+            if ($noteId <= 0 || ! $target) {
+                continue;
+            }
+
+            $existing = $this->modelForExternalReference(Note::class, $noteId);
+            $this->bumpSummary('Notes', $existing ? 'update' : 'create');
+
+            if (! $this->isDryRun()) {
+                $attributes = [
+                    'notable_type' => $target::class,
+                    'notable_id' => $target->id,
+                    'body' => $this->htmlToMarkdown((string) ($note['content'] ?? '')),
+                    'format' => 'markdown',
+                ];
+
+                if ($existing) {
+                    $existing->update($attributes);
+                    $noteModel = $existing->refresh();
+                } else {
+                    $noteModel = Note::create($attributes);
                 }
-            });
 
-        return $people;
+                $noteModel->forceFill([
+                    'created_at' => $this->dateTimeValue($note['add_time'] ?? null) ?? $noteModel->created_at,
+                    'updated_at' => $this->dateTimeValue($note['update_time'] ?? null) ?? $noteModel->updated_at,
+                ])->save();
+
+                $this->syncExternalReference($noteModel, 'pipedrive', (string) $noteId, [
+                    'pipedrive_type' => 'note',
+                ]);
+            }
+
+            if ($processed === $total || $processed % 500 === 0) {
+                $this->reportProgress('notes', $processed, $total, $this->progressMessage('notes', $processed, $total));
+            }
+        }
+
+        $this->reportProgress('notes', $processed, $total, $this->progressMessage('notes', $processed, $total));
+    }
+
+    protected function migrateActivities(array $dealMap): void
+    {
+        $activities = $this->fetchAll('activities', [], 500, 'activities');
+        $peopleByPipedrive = $this->existingPersonIdsByPipedriveId();
+        $churchesByPipedrive = $this->existingChurchIdsByPipedriveId();
+        $processed = 0;
+        $total = count($activities);
+
+        $this->reportProgress('activities', 0, $total, 'Loading activities from Pipedrive.');
+
+        foreach ($activities as $activity) {
+            $this->abortIfCanceled();
+
+            $processed++;
+            $activityId = (int) ($activity['id'] ?? 0);
+
+            if ($activityId <= 0) {
+                continue;
+            }
+
+            $existing = $this->modelForExternalReference(Activity::class, $activityId);
+            $this->bumpSummary('Activities', $existing ? 'update' : 'create');
+
+            if (! $this->isDryRun()) {
+                $attributes = [
+                    'type' => $this->stringValue($activity['type'] ?? null) ?? 'activity',
+                    'category' => $this->activityCategory($this->stringValue($activity['type'] ?? null)),
+                    'title' => $this->limitString($this->stringValue($activity['subject'] ?? null)
+                        ?? $this->stringValue($activity['type_name'] ?? null)
+                        ?? 'Pipedrive activity #'.$activityId, 255),
+                    'body' => $this->activityBody($activity),
+                    'occurred_at' => $this->activityOccurredAt($activity),
+                    'source' => 'pipedrive',
+                    'source_reference' => (string) $activityId,
+                    'score_weight' => null,
+                    'score_category' => null,
+                    'decays' => false,
+                    'decay_floor' => null,
+                ];
+
+                if ($existing) {
+                    $existing->update($attributes);
+                    $activityModel = $existing->refresh();
+                } else {
+                    $activityModel = Activity::create($attributes);
+                }
+
+                $activityModel->forceFill([
+                    'created_at' => $this->dateTimeValue($activity['add_time'] ?? null) ?? $activityModel->created_at,
+                    'updated_at' => $this->dateTimeValue($activity['update_time'] ?? null) ?? $activityModel->updated_at,
+                ])->save();
+
+                $this->syncExternalReference($activityModel, 'pipedrive', (string) $activityId, [
+                    'pipedrive_type' => 'activity',
+                ]);
+                $this->syncActivityTargets($activityModel, $this->activityTargets($activity, $dealMap, $peopleByPipedrive, $churchesByPipedrive));
+            }
+
+            if ($processed === $total || $processed % 500 === 0) {
+                $this->reportProgress('activities', $processed, $total, $this->progressMessage('activities', $processed, $total));
+            }
+        }
+
+        $this->reportProgress('activities', $processed, $total, $this->progressMessage('activities', $processed, $total));
+    }
+
+    protected function existingPeopleByPipedriveId()
+    {
+        $references = ExternalReference::query()
+            ->where('referencable_type', Person::class)
+            ->where('source', 'pipedrive')
+            ->get(['external_id', 'referencable_id']);
+
+        if ($references->isEmpty()) {
+            return collect();
+        }
+
+        $people = Person::with('personRoles')
+            ->whereKey($references->pluck('referencable_id'))
+            ->get()
+            ->keyBy('id');
+
+        return $references
+            ->mapWithKeys(fn (ExternalReference $reference) => [(int) $reference->external_id => $people->get($reference->referencable_id)])
+            ->filter();
     }
 
     protected function existingPersonIdsByPipedriveId()
@@ -442,15 +617,234 @@ class PipedriveMigrateCommand extends Command
 
     protected function existingChurchIdsByPipedriveId()
     {
-        $churches = Church::whereNotNull('pipedrive_id')->pluck('id', 'pipedrive_id');
-
-        ExternalReference::query()
+        return ExternalReference::query()
             ->where('referencable_type', Church::class)
             ->where('source', 'pipedrive')
             ->pluck('referencable_id', 'external_id')
-            ->each(fn (int $churchId, string $externalId) => $churches[(int) $externalId] = $churchId);
+            ->mapWithKeys(fn (int $churchId, string $externalId) => [(int) $externalId => $churchId])
+            ->all();
+    }
 
-        return $churches;
+    protected function modelForExternalReference(string $modelClass, int|string $externalId): ?object
+    {
+        $reference = ExternalReference::query()
+            ->where('referencable_type', $modelClass)
+            ->where('source', 'pipedrive')
+            ->where('external_id', (string) $externalId)
+            ->first();
+
+        return $reference ? $modelClass::query()->find($reference->referencable_id) : null;
+    }
+
+    protected function syncExternalReference(object $model, string $source, string $externalId, array $metadata = []): ExternalReference
+    {
+        return ExternalReference::query()->updateOrCreate([
+            'source' => $source,
+            'external_id' => $externalId,
+            'referencable_type' => $model::class,
+        ], [
+            'referencable_id' => $model->getKey(),
+            'metadata' => $metadata ?: null,
+            'last_synced_at' => now(),
+        ]);
+    }
+
+    protected function bumpProfileSummaries(Person $person, array $profileData): void
+    {
+        $person->loadMissing(['recruitingProfile', 'academicProfile', 'ministryProfile']);
+
+        $profileStatus = $profileData['profile_status'] ?? $profileData['relationship_status'] ?? null;
+        $interestLevel = $profileData['interest_level'] ?? null;
+        $studentStatus = $profileData['student_status'] ?? $this->studentStatusFromClassification($profileStatus);
+        $ministryRole = $profileData['ministry_role'] ?? null;
+
+        if (in_array($profileStatus, ['prospect', 'applicant', 'did_not_attend'], true)
+            || filled($interestLevel)
+            || filled($profileData['hs_grad_year'] ?? null)
+            || filled($profileData['origin'] ?? null)
+            || filled($profileData['recruited_church_id'] ?? null)
+        ) {
+            $this->bumpSummary('Recruiting Profiles', $person->recruitingProfile ? 'update' : 'create');
+        }
+
+        if (in_array($studentStatus, ['current_student', 'alumni', 'former_student'], true)
+            || filled($profileData['pbc_grad_year'] ?? null)
+            || filled($profileData['major_studied'] ?? null)
+            || filled($profileData['completion_status'] ?? null)
+        ) {
+            $this->bumpSummary('Academic Profiles', $person->academicProfile ? 'update' : 'create');
+        }
+
+        if ($ministryRole && $ministryRole !== 'member') {
+            $this->bumpSummary('Ministry Profiles', $person->ministryProfile ? 'update' : 'create');
+        }
+    }
+
+    protected function syncPipedrivePersonTags(Person $person, array $record, array $fieldMap): void
+    {
+        $tagNames = collect()
+            ->merge($this->tagValuesFromField($record, $fieldMap, ['Labels', 'Label']))
+            ->merge($this->tagValuesFromField($record, $fieldMap, ['Mailing List']))
+            ->merge($this->tagValuesFromField($record, $fieldMap, ['Supporter'])->map(fn (string $supporter) => match ($this->normalize($supporter)) {
+                'pbc' => 'PBC Supporter',
+                'nbbm' => 'NBBM Supporter',
+                'krrc' => 'KRRC Supporter',
+                default => $supporter,
+            }))
+            ->filter()
+            ->unique()
+            ->values();
+
+        $tagIds = $tagNames
+            ->map(fn (string $name) => $this->tagForName($name)->id)
+            ->all();
+
+        $currentPipedriveTagIds = $person->tags()
+            ->wherePivot('source', 'pipedrive')
+            ->pluck('tags.id')
+            ->all();
+
+        $person->tags()->detach(array_diff($currentPipedriveTagIds, $tagIds));
+
+        foreach ($tagIds as $tagId) {
+            $person->tags()->syncWithoutDetaching([$tagId => ['source' => 'pipedrive']]);
+        }
+    }
+
+    protected function tagValuesFromField(array $record, array $fieldMap, array $aliases)
+    {
+        $values = collect();
+
+        foreach ($aliases as $alias) {
+            $value = $this->resolveFieldValue($record, $fieldMap, [$alias]);
+
+            if ($value === null && $alias === 'Labels') {
+                $value = $this->resolveOptionValue($record['label_ids'] ?? null, $fieldMap[$this->normalize('Labels')]['options'] ?? []);
+            }
+
+            if ($value === null && $alias === 'Label') {
+                $value = $this->resolveOptionValue($record['label'] ?? null, $fieldMap[$this->normalize('Label')]['options'] ?? []);
+            }
+
+            $values = $values->merge($this->listValues($value));
+        }
+
+        return $values
+            ->map(fn (mixed $value) => $this->stringValue($value))
+            ->filter()
+            ->values();
+    }
+
+    protected function tagForName(string $name): Tag
+    {
+        $name = trim($name);
+        $slug = Str::slug($name) ?: md5($name);
+        $type = str_ends_with($name, 'Supporter') ? 'supporter' : 'pipedrive';
+        $tag = Tag::query()->firstOrCreate([
+            'slug' => $slug,
+        ], [
+            'name' => $name,
+            'type' => $type,
+        ]);
+
+        $this->bumpSummary('Tags', $tag->wasRecentlyCreated ? 'create' : 'update');
+
+        if (! $tag->wasRecentlyCreated && ($tag->name !== $name || $tag->type !== $type)) {
+            $tag->update(['name' => $name, 'type' => $type]);
+        }
+
+        return $tag;
+    }
+
+    protected function noteTarget(array $note, array $dealMap, $peopleByPipedrive, array $churchesByPipedrive): Person|Church|null
+    {
+        $dealId = $this->linkedEntityId($note['deal_id'] ?? null);
+        $personId = $peopleByPipedrive[$this->linkedEntityId($note['person_id'] ?? null)] ?? null;
+        $churchId = $churchesByPipedrive[$this->linkedEntityId($note['org_id'] ?? null)] ?? null;
+
+        if ($dealId && isset($dealMap[$dealId])) {
+            $personId ??= $dealMap[$dealId]['person_id'] ?? null;
+            $churchId ??= $dealMap[$dealId]['church_id'] ?? null;
+        }
+
+        return $personId ? Person::find($personId) : ($churchId ? Church::find($churchId) : null);
+    }
+
+    protected function activityTargets(array $activity, array $dealMap, $peopleByPipedrive, array $churchesByPipedrive): array
+    {
+        $targets = [];
+        $personId = $peopleByPipedrive[$this->linkedEntityId($activity['person_id'] ?? null)] ?? null;
+        $churchId = $churchesByPipedrive[$this->linkedEntityId($activity['org_id'] ?? null)] ?? null;
+        $dealId = $this->linkedEntityId($activity['deal_id'] ?? null);
+
+        if ($dealId && isset($dealMap[$dealId])) {
+            $personId ??= $dealMap[$dealId]['person_id'] ?? null;
+            $churchId ??= $dealMap[$dealId]['church_id'] ?? null;
+        }
+
+        if ($personId) {
+            $targets[] = ['target_type' => Person::class, 'target_id' => $personId, 'role' => 'person'];
+        }
+
+        if ($churchId) {
+            $targets[] = ['target_type' => Church::class, 'target_id' => $churchId, 'role' => 'church'];
+        }
+
+        foreach ($this->listValues($activity['participants'] ?? null) as $participant) {
+            $participantPersonId = is_array($participant) ? $this->linkedEntityId($participant['person_id'] ?? null) : null;
+            $targetPersonId = $peopleByPipedrive[$participantPersonId] ?? null;
+
+            if ($targetPersonId) {
+                $targets[] = ['target_type' => Person::class, 'target_id' => $targetPersonId, 'role' => 'participant'];
+            }
+        }
+
+        return collect($targets)
+            ->unique(fn (array $target) => implode('|', $target))
+            ->values()
+            ->all();
+    }
+
+    protected function syncActivityTargets(Activity $activity, array $targets): void
+    {
+        $activity->targets()->delete();
+
+        foreach ($targets as $target) {
+            $activity->targets()->create($target);
+        }
+    }
+
+    protected function activityBody(array $activity): ?string
+    {
+        return collect([
+            $this->stringValue($activity['public_description'] ?? null),
+            $this->stringValue($activity['note'] ?? null),
+            $this->stringValue($activity['outcome'] ?? null),
+        ])
+            ->filter()
+            ->map(fn (string $value) => $this->htmlToMarkdown($value))
+            ->join("\n\n") ?: null;
+    }
+
+    protected function activityOccurredAt(array $activity): string
+    {
+        $dueDate = $this->stringValue($activity['due_date'] ?? null);
+        $dueTime = $this->stringValue($activity['due_time'] ?? null) ?: '00:00:00';
+
+        return $this->dateTimeValue($dueDate ? trim($dueDate.' '.$dueTime) : null)
+            ?? $this->dateTimeValue($activity['marked_as_done_time'] ?? null)
+            ?? $this->dateTimeValue($activity['add_time'] ?? null)
+            ?? now()->toDateTimeString();
+    }
+
+    protected function activityCategory(?string $type): string
+    {
+        return match ($type) {
+            'call', 'email', 'text_sms' => 'communication',
+            'meeting', 'tour_stop', 'pbc_tour', 'event' => 'visit',
+            'mailing', 'pbc_card', 'web_touch' => 'outreach',
+            default => 'activity',
+        };
     }
 
     protected function classifyPerson(?string $rawTitle, ?string $studentStatus): array
@@ -640,7 +1034,6 @@ class PipedriveMigrateCommand extends Command
         }
 
         return Church::query()
-            ->whereNull('pipedrive_id')
             ->get()
             ->first(fn (Church $church) => $this->churchSignature($church->name, $church->address_city, $church->address_state) === $this->churchSignature($name, $city, $state));
     }
@@ -774,6 +1167,114 @@ class PipedriveMigrateCommand extends Command
         return null;
     }
 
+    protected function fieldKey(array $fieldMap, string $alias): ?string
+    {
+        return $fieldMap[$this->normalize($alias)]['key'] ?? null;
+    }
+
+    protected function addressSubfieldValue(array $entity, array $fieldMap, string $alias, string $suffix): mixed
+    {
+        $fieldKey = $this->fieldKey($fieldMap, $alias);
+
+        foreach (array_filter([$fieldKey, 'postal_address', 'address']) as $baseKey) {
+            $subfieldKey = $baseKey.'_'.$suffix;
+
+            if (array_key_exists($subfieldKey, $entity)) {
+                return $entity[$subfieldKey];
+            }
+        }
+
+        return null;
+    }
+
+    protected function streetAddress(array $entity, string $baseKey): ?string
+    {
+        $subpremise = $this->stringValue($entity[$baseKey.'_subpremise'] ?? null);
+        $streetNumber = $this->stringValue($entity[$baseKey.'_street_number'] ?? null);
+        $route = $this->stringValue($entity[$baseKey.'_route'] ?? null);
+        $street = trim(collect([$streetNumber, $route])->filter()->join(' '));
+
+        if ($subpremise && $street) {
+            $street .= ' '.$subpremise;
+        }
+
+        if ($street !== '') {
+            return $street;
+        }
+
+        return $this->stringValue($entity[$baseKey] ?? null)
+            ?? $this->stringValue($entity[$baseKey.'_formatted_address'] ?? null);
+    }
+
+    protected function stateValue(?string $value): ?string
+    {
+        if ($value === null) {
+            return null;
+        }
+
+        $value = trim($value);
+
+        if (preg_match('/^[A-Za-z]{2}$/', $value)) {
+            return strtoupper($value);
+        }
+
+        $states = [
+            'alabama' => 'AL',
+            'alaska' => 'AK',
+            'arizona' => 'AZ',
+            'arkansas' => 'AR',
+            'california' => 'CA',
+            'colorado' => 'CO',
+            'connecticut' => 'CT',
+            'delaware' => 'DE',
+            'florida' => 'FL',
+            'georgia' => 'GA',
+            'hawaii' => 'HI',
+            'idaho' => 'ID',
+            'illinois' => 'IL',
+            'indiana' => 'IN',
+            'iowa' => 'IA',
+            'kansas' => 'KS',
+            'kentucky' => 'KY',
+            'louisiana' => 'LA',
+            'maine' => 'ME',
+            'maryland' => 'MD',
+            'massachusetts' => 'MA',
+            'michigan' => 'MI',
+            'minnesota' => 'MN',
+            'mississippi' => 'MS',
+            'missouri' => 'MO',
+            'montana' => 'MT',
+            'nebraska' => 'NE',
+            'nevada' => 'NV',
+            'newhampshire' => 'NH',
+            'newjersey' => 'NJ',
+            'newmexico' => 'NM',
+            'newyork' => 'NY',
+            'northcarolina' => 'NC',
+            'northdakota' => 'ND',
+            'ohio' => 'OH',
+            'oklahoma' => 'OK',
+            'oregon' => 'OR',
+            'pennsylvania' => 'PA',
+            'rhodeisland' => 'RI',
+            'southcarolina' => 'SC',
+            'southdakota' => 'SD',
+            'tennessee' => 'TN',
+            'texas' => 'TX',
+            'utah' => 'UT',
+            'vermont' => 'VT',
+            'virginia' => 'VA',
+            'washington' => 'WA',
+            'westvirginia' => 'WV',
+            'wisconsin' => 'WI',
+            'wyoming' => 'WY',
+            'districtofcolumbia' => 'DC',
+        ];
+
+        return $states[$this->normalize($value)] ?? null;
+    }
+
     protected function resolveOptionValue(mixed $value, array $options): mixed
     {
         if ($value === null || $options === []) {
@@ -831,6 +1332,40 @@ class PipedriveMigrateCommand extends Command
         }
 
         return is_numeric($value) ? (int) $value : null;
+    }
+
+    protected function listValues(mixed $value)
+    {
+        if ($value === null || $value === '') {
+            return collect();
+        }
+
+        if (is_array($value)) {
+            return array_is_list($value) ? collect($value) : collect([$value]);
+        }
+
+        return collect(preg_split('/\s*,\s*/', (string) $value) ?: [])
+            ->filter(fn (string $item) => $item !== '')
+            ->values();
+    }
+
+    protected function genderValue(mixed $value): ?string
+    {
+        return match ($this->normalize((string) $this->stringValue($value))) {
+            'male', 'm' => 'male',
+            'female', 'f' => 'female',
+            default => null,
+        };
+    }
+
+    protected function studentStatusFromClassification(?string $relationshipStatus): ?string
+    {
+        return match ($relationshipStatus) {
+            'current_student' => 'current_student',
+            'alumni' => 'alumni',
+            'former_student' => 'former_student',
+            default => null,
+        };
     }
 
     protected function extractContactValue(mixed $value): ?string
@@ -893,6 +1428,19 @@ class PipedriveMigrateCommand extends Command
         return $timestamp !== false ? date('Y-m-d', $timestamp) : null;
     }
 
+    protected function dateTimeValue(mixed $value): ?string
+    {
+        $value = $this->stringValue($value);
+
+        if ($value === null) {
+            return null;
+        }
+
+        $timestamp = strtotime($value);
+
+        return $timestamp !== false ? date('Y-m-d H:i:s', $timestamp) : null;
+    }
+
     protected function yearValue(mixed $value): ?int
     {
         $value = $this->stringValue($value);
@@ -918,6 +1466,48 @@ class PipedriveMigrateCommand extends Command
     protected function truncate(?string $value, int $length): ?string
     {
         return $value ? Str::limit(strtoupper($value), $length, '') : null;
+    }
+
+    protected function limitString(?string $value, int $length): ?string
+    {
+        return $value ? Str::limit($value, $length, '') : null;
+    }
+
+    protected function htmlToMarkdown(string $value): string
+    {
+        $value = trim($value);
+
+        if ($value === '') {
+            return '';
+        }
+
+        $value = preg_replace_callback('/<a\s+[^>]*href=["\']([^"\']+)["\'][^>]*>(.*?)<\/a>/is', function (array $matches) {
+            $url = html_entity_decode($matches[1], ENT_QUOTES | ENT_HTML5);
+            $label = trim(strip_tags(html_entity_decode($matches[2], ENT_QUOTES | ENT_HTML5)));
+
+            return $label && $label !== $url ? '['.$label.']('.$url.')' : $url;
+        }, $value) ?? $value;
+
+        $replacements = [
+            '/<\s*br\s*\/?>/i' => "\n",
+            '/<\s*\/p\s*>/i' => "\n\n",
+            '/<\s*\/div\s*>/i' => "\n",
+            '/<\s*\/li\s*>/i' => "\n",
+            '/<\s*li\s*>/i' => '- ',
+            '/<\s*\/h[1-6]\s*>/i' => "\n\n",
+        ];
+
+        foreach ($replacements as $pattern => $replacement) {
+            $value = preg_replace($pattern, $replacement, $value) ?? $value;
+        }
+
+        $value = strip_tags($value);
+        $value = html_entity_decode($value, ENT_QUOTES | ENT_HTML5);
+        $value = preg_replace("/\r\n|\r/", "\n", $value) ?? $value;
+        $value = preg_replace("/\n{3,}/", "\n\n", $value) ?? $value;
+        $value = preg_replace('/[ \t]+/', ' ', $value) ?? $value;
+
+        return trim($value);
     }
 
     protected function normalize(string $value): string
@@ -985,11 +1575,16 @@ class PipedriveMigrateCommand extends Command
         $this->archiveRecords = [
             'organizationFields' => $this->readArchiveJsonLines($archivePath.'/metadata/organizationFields.jsonl'),
             'personFields' => $this->readArchiveJsonLines($archivePath.'/metadata/personFields.jsonl'),
+            'dealFields' => $this->readArchiveJsonLinesIfExists($archivePath.'/metadata/dealFields.jsonl'),
+            'activityFields' => $this->readArchiveJsonLinesIfExists($archivePath.'/metadata/activityFields.jsonl'),
             'organizations' => $this->readArchiveJsonLines($archivePath.'/records/organizations.jsonl'),
             'persons' => $this->readArchiveJsonLines($archivePath.'/records/persons.jsonl'),
+            'deals' => $this->readArchiveJsonLinesIfExists($archivePath.'/records/deals.jsonl'),
+            'activities' => $this->readArchiveJsonLinesIfExists($archivePath.'/records/activities.jsonl'),
+            'notes' => $this->readArchiveJsonLinesIfExists($archivePath.'/records/notes.jsonl'),
         ];
 
-        $this->lineAndReport('Archive loaded: '.count($this->archiveRecords['organizations']).' organizations, '.count($this->archiveRecords['persons']).' people.');
+        $this->lineAndReport('Archive loaded: '.count($this->archiveRecords['organizations']).' organizations, '.count($this->archiveRecords['persons']).' people, '.count($this->archiveRecords['deals']).' deals, '.count($this->archiveRecords['activities']).' activities, '.count($this->archiveRecords['notes']).' notes.');
     }
 
     protected function archiveResponse(string $endpoint, array $params): array
@@ -1041,6 +1636,11 @@ class PipedriveMigrateCommand extends Command
         fclose($handle);
 
         return $rows;
+    }
+
+    protected function readArchiveJsonLinesIfExists(string $path): array
+    {
+        return is_file($path) ? $this->readArchiveJsonLines($path) : [];
     }
 
     protected function infoAndReport(string $message): void

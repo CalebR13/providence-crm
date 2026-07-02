@@ -53,7 +53,6 @@ class PhoneNumberTest extends TestCase
             [
                 'first_name' => 'Raw',
                 'last_name' => 'Person',
-                'relationship_status' => 'never_attended',
                 'phone' => '(503) 555-1212',
                 'created_at' => now(),
                 'updated_at' => now(),
@@ -61,7 +60,6 @@ class PhoneNumberTest extends TestCase
             [
                 'first_name' => 'Unsafe',
                 'last_name' => 'Person',
-                'relationship_status' => 'never_attended',
                 'phone' => '555-1212',
                 'created_at' => now(),
                 'updated_at' => now(),

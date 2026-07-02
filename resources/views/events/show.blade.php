@@ -75,7 +75,7 @@
                                         </td>
                                         <td class="px-4 py-4 text-slate-700">
                                             @if ($attendance->church)
-                                                <a href="{{ route('churches.show', $attendance->church) }}" class="font-semibold text-sky-700">{{ $attendance->church->display_name }}</a>
+                                                <a href="{{ route('churches.show', $attendance->church) }}" class="font-semibold text-sky-700" title="{{ $attendance->church->display_name }}">{{ $attendance->church->shortened_name }}</a>
                                             @else
                                                 N/A
                                             @endif
