@@ -103,14 +103,15 @@ class DataQualityController extends Controller
 
     protected function peopleWithoutChurchQuery(): Builder
     {
-        return Person::query()->whereNull('home_church_id');
+        return Person::query()
+            ->doesntHave('churchAffiliations')
+            ->whereNull('home_church_id');
     }
 
     protected function recruitingWithoutHsGradYearQuery(): Builder
     {
         return Person::query()
-            ->whereNotNull('interest_level')
-            ->whereNull('hs_grad_year');
+            ->whereHas('prospectProfile', fn (Builder $query) => $query->whereNull('hs_grad_year'));
     }
 
     protected function possibleDuplicatesQuery(): Builder
@@ -138,6 +139,8 @@ class DataQualityController extends Controller
 
     protected function churchesWithoutPeopleQuery(): Builder
     {
-        return Church::query()->doesntHave('homePeople');
+        return Church::query()
+            ->doesntHave('homePeople')
+            ->doesntHave('affiliations');
     }
 }

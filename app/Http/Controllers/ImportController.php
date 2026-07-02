@@ -360,15 +360,18 @@ class ImportController extends Controller
                 'address_state' => trim((string) Arr::get($row, 'State')) ?: null,
                 'address_zip' => trim((string) Arr::get($row, 'Zip')) ?: null,
                 'home_church_id' => $church->id,
+                'recruited_church_id' => $church->id,
                 'origin' => $previewRow['origin'],
                 'majors_of_interest' => $previewRow['majors_of_interest'],
                 'card_photo_url' => trim((string) Arr::get($row, 'Interest Form Photo Link')) ?: null,
                 'submitted_by' => trim((string) Arr::get($row, 'Submitted By')) ?: null,
+                'has_providence_profile' => true,
                 'relationship_status' => 'prospect',
             ]);
 
             $wasExisting = $person->exists;
             $person->save();
+            $person->syncFoundationFromLegacy();
             $person->syncRoles(['Prospect']);
 
             $wasExisting ? $updated++ : $created++;

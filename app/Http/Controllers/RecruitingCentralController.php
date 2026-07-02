@@ -20,12 +20,12 @@ class RecruitingCentralController extends Controller
         $sortableColumns = $this->recruitingSortableColumns();
 
         $baseQuery = Person::query()
-            ->whereHas('personRoles', fn (Builder $query) => $query->where('role', 'Prospect'));
+            ->whereHas('prospectProfile');
 
         $pipeline = collect(Person::INTEREST_LEVELS)
             ->map(fn (string $level) => [
                 'level' => $level,
-                'count' => (clone $baseQuery)->where('interest_level', $level)->count(),
+                'count' => (clone $baseQuery)->whereHas('prospectProfile', fn (Builder $query) => $query->where('engagement_stage', Person::stageFromInterestLevel($level)))->count(),
             ]);
 
         $filters = $this->resolveFilters($request, [
@@ -40,21 +40,25 @@ class RecruitingCentralController extends Controller
         $sort = $this->resolveSort($request, $sortableColumns, 'created_at', 'desc', $currentView);
 
         $people = $this->applySort($this->applyFilters((clone $baseQuery), $filters), $sort, $sortableColumns)
-            ->with(['recruitedChurch', 'personRoles'])
+            ->with(['recruitedChurch', 'personRoles', 'prospectProfile.recruitedChurch'])
             ->paginate($perPage)
             ->withQueryString();
 
         $churches = Church::query()
-            ->whereIn('id', Person::query()->whereHas('personRoles', fn (Builder $query) => $query->where('role', 'Prospect'))->whereNotNull('recruited_church_id')->pluck('recruited_church_id')->unique())
+            ->whereIn('id', Person::query()
+                ->join('prospect_profiles', 'prospect_profiles.person_id', '=', 'people.id')
+                ->whereNotNull('prospect_profiles.recruited_church_id')
+                ->pluck('prospect_profiles.recruited_church_id')
+                ->unique())
             ->orderBy('name')
             ->get(['id', 'name', 'address_city', 'address_state']);
 
         $hsGradYears = Person::query()
-            ->whereHas('personRoles', fn (Builder $query) => $query->where('role', 'Prospect'))
-            ->whereNotNull('hs_grad_year')
+            ->join('prospect_profiles', 'prospect_profiles.person_id', '=', 'people.id')
+            ->whereNotNull('prospect_profiles.hs_grad_year')
             ->distinct()
-            ->orderBy('hs_grad_year')
-            ->pluck('hs_grad_year');
+            ->orderBy('prospect_profiles.hs_grad_year')
+            ->pluck('prospect_profiles.hs_grad_year');
 
         return view('recruiting.index', [
             'pipeline' => $pipeline,
@@ -146,10 +150,10 @@ class RecruitingCentralController extends Controller
                         ->orWhere('phone', 'like', $term);
                 });
             })
-            ->when($filters['interest_level'] !== '', fn (Builder $query) => $query->where('interest_level', $filters['interest_level']))
-            ->when($filters['recruited_church_id'] !== '', fn (Builder $query) => $query->where('recruited_church_id', $filters['recruited_church_id']))
-            ->when($filters['hs_grad_year'] !== '', fn (Builder $query) => $query->where('hs_grad_year', $filters['hs_grad_year']))
-            ->when($filters['origin'] !== '', fn (Builder $query) => $query->where('origin', $filters['origin']))
-            ->when($filters['major'] !== '', fn (Builder $query) => $query->whereJsonContains('majors_of_interest', $filters['major']));
+            ->when($filters['interest_level'] !== '', fn (Builder $query) => $query->whereHas('prospectProfile', fn (Builder $profileQuery) => $profileQuery->where('engagement_stage', Person::stageFromInterestLevel($filters['interest_level']))))
+            ->when($filters['recruited_church_id'] !== '', fn (Builder $query) => $query->whereHas('prospectProfile', fn (Builder $profileQuery) => $profileQuery->where('recruited_church_id', $filters['recruited_church_id'])))
+            ->when($filters['hs_grad_year'] !== '', fn (Builder $query) => $query->whereHas('prospectProfile', fn (Builder $profileQuery) => $profileQuery->where('hs_grad_year', $filters['hs_grad_year'])))
+            ->when($filters['origin'] !== '', fn (Builder $query) => $query->whereHas('prospectProfile', fn (Builder $profileQuery) => $profileQuery->where('origin', $filters['origin'])))
+            ->when($filters['major'] !== '', fn (Builder $query) => $query->whereHas('prospectProfile', fn (Builder $profileQuery) => $profileQuery->whereJsonContains('majors_of_interest', $filters['major'])));
     }
 }

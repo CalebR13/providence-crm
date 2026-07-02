@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Casts\Attribute;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -98,6 +99,14 @@ class Person extends Model
         'Committed',
         'Not Interested',
         'Declined',
+    ];
+
+    public const PROSPECT_ENGAGEMENT_STAGES = [
+        'Aware' => 'aware',
+        'Engaged' => 'engaged',
+        'Committed' => 'committed',
+        'Not Interested' => 'not_interested',
+        'Declined' => 'declined',
     ];
 
     public const ORIGINS = [
@@ -267,6 +276,130 @@ class Person extends Model
         return $this->morphMany(Note::class, 'notable');
     }
 
+    public function syncFoundationFromLegacy(): void
+    {
+        $this->syncProfileFoundationFromLegacy();
+        $this->syncChurchAffiliationFromLegacy();
+        $this->syncSpouseRelationshipFromLegacy();
+        $this->syncPipedriveExternalReference();
+    }
+
+    public function syncProfileFoundationFromLegacy(): void
+    {
+        if ($this->has_providence_profile) {
+            $this->providenceProfile()->updateOrCreate([], [
+                'status' => $this->legacyProvidenceStatus(),
+            ]);
+        } else {
+            $this->providenceProfile()->delete();
+        }
+
+        if ($this->shouldHaveProspectProfile()) {
+            $this->prospectProfile()->updateOrCreate([], [
+                'engagement_stage' => self::stageFromInterestLevel($this->interest_level),
+                'hs_grad_year' => $this->hs_grad_year,
+                'majors_of_interest' => $this->majors_of_interest,
+                'origin' => $this->origin,
+                'recruited_church_id' => $this->recruited_church_id,
+            ]);
+        } else {
+            $this->prospectProfile()->delete();
+        }
+
+        if ($this->shouldHaveStudentProfile()) {
+            $this->studentProfile()->updateOrCreate([], [
+                'student_status' => $this->legacyStudentStatus(),
+                'pbc_grad_year' => $this->pbc_grad_year,
+                'major_studied' => $this->major_studied,
+                'completion_status' => $this->completion_status,
+            ]);
+        } else {
+            $this->studentProfile()->delete();
+        }
+
+        if ($this->ministry_role) {
+            $this->ministryProfile()->updateOrCreate([], [
+                'primary_role' => $this->ministry_role,
+            ]);
+        } else {
+            $this->ministryProfile()->delete();
+        }
+    }
+
+    public function syncChurchAffiliationFromLegacy(): void
+    {
+        if (! $this->home_church_id) {
+            $this->churchAffiliations()
+                ->where('source', 'legacy_people')
+                ->where('is_primary', true)
+                ->delete();
+
+            return;
+        }
+
+        $role = $this->ministry_role ?: 'member';
+
+        $this->churchAffiliations()
+            ->where('source', 'legacy_people')
+            ->where('is_primary', true)
+            ->where('church_id', '!=', $this->home_church_id)
+            ->delete();
+
+        $this->churchAffiliations()->updateOrCreate([
+            'church_id' => $this->home_church_id,
+            'source' => 'legacy_people',
+            'is_primary' => true,
+        ], [
+            'role' => $role,
+            'title' => self::ministryRoleLabel($role),
+            'is_current' => true,
+        ]);
+    }
+
+    public function syncSpouseRelationshipFromLegacy(): void
+    {
+        $spouseId = $this->spouse_id && $this->spouse_id !== $this->id ? (int) $this->spouse_id : null;
+
+        $this->spouseRelationshipsQuery()
+            ->when($spouseId, function (Builder $query) use ($spouseId) {
+                $firstId = min($this->id, $spouseId);
+                $secondId = max($this->id, $spouseId);
+
+                $query->where(function (Builder $relationshipQuery) use ($firstId, $secondId) {
+                    $relationshipQuery
+                        ->where('person_id', '!=', $firstId)
+                        ->orWhere('related_person_id', '!=', $secondId);
+                });
+            })
+            ->delete();
+
+        if (! $spouseId) {
+            return;
+        }
+
+        PersonRelationship::updateOrCreate([
+            'person_id' => min($this->id, $spouseId),
+            'related_person_id' => max($this->id, $spouseId),
+            'type' => 'spouse',
+        ], [
+            'category' => 'family',
+        ]);
+    }
+
+    public function syncPipedriveExternalReference(): void
+    {
+        if (! $this->pipedrive_id) {
+            $this->externalReferences()->where('source', 'pipedrive')->delete();
+
+            return;
+        }
+
+        $this->externalReferences()->updateOrCreate([
+            'source' => 'pipedrive',
+            'external_id' => (string) $this->pipedrive_id,
+        ]);
+    }
+
     public function syncRoles(array $roles): void
     {
         $normalizedRoles = collect($roles)
@@ -336,14 +469,7 @@ class Person extends Model
 
     public function effectiveProspectEngagementStage(): ?string
     {
-        return $this->prospectProfile?->engagement_stage ?? match ($this->interest_level) {
-            'Aware' => 'aware',
-            'Engaged' => 'engaged',
-            'Committed' => 'committed',
-            'Not Interested' => 'not_interested',
-            'Declined' => 'declined',
-            default => null,
-        };
+        return $this->prospectProfile?->engagement_stage ?? self::stageFromInterestLevel($this->interest_level);
     }
 
     public function effectiveStudentStatus(): ?string
@@ -371,16 +497,25 @@ class Person extends Model
 
     public function getMinistryRoleLabelAttribute(): ?string
     {
-        return $this->ministry_role ? (self::MINISTRY_ROLE_OPTIONS[$this->ministry_role] ?? str($this->ministry_role)->replace('_', ' ')->title()->toString()) : null;
+        $role = $this->ministryProfile?->primary_role ?? $this->currentPrimaryChurchAffiliation()?->role ?? $this->ministry_role;
+
+        if ($role === 'member') {
+            return null;
+        }
+
+        return $role ? self::ministryRoleLabel($role) : null;
     }
 
     public function derivedRoles(): array
     {
         $roles = [];
 
-        if ($this->has_providence_profile) {
-            $roles[] = match ($this->relationship_status) {
-                'prospect', 'applicant', 'did_not_attend' => 'Prospect',
+        if ($this->effectiveHasProvidenceProfile()) {
+            if ($this->prospectProfile || in_array($this->relationship_status, ['prospect', 'applicant', 'did_not_attend'], true)) {
+                $roles[] = 'Prospect';
+            }
+
+            $roles[] = match ($this->effectiveStudentStatus()) {
                 'current_student' => 'Student',
                 'alumni' => 'Alumni',
                 'former_student' => 'Former Student',
@@ -388,10 +523,77 @@ class Person extends Model
             };
         }
 
-        if ($this->ministry_role) {
-            $roles[] = self::MINISTRY_ROLE_OPTIONS[$this->ministry_role] ?? null;
+        $ministryRole = $this->ministryProfile?->primary_role ?? $this->currentPrimaryChurchAffiliation()?->role ?? $this->ministry_role;
+
+        if ($ministryRole && $ministryRole !== 'member') {
+            $roles[] = self::ministryRoleLabel($ministryRole);
         }
 
         return collect($roles)->filter()->unique()->values()->all();
+    }
+
+    public static function stageFromInterestLevel(?string $interestLevel): ?string
+    {
+        return self::PROSPECT_ENGAGEMENT_STAGES[$interestLevel] ?? null;
+    }
+
+    public static function interestLevelFromStage(?string $stage): ?string
+    {
+        return array_flip(self::PROSPECT_ENGAGEMENT_STAGES)[$stage] ?? null;
+    }
+
+    public static function ministryRoleLabel(string $role): string
+    {
+        return self::MINISTRY_ROLE_OPTIONS[$role] ?? str($role)->replace('_', ' ')->title()->toString();
+    }
+
+    protected function shouldHaveProspectProfile(): bool
+    {
+        return $this->has_providence_profile && in_array($this->relationship_status, ['prospect', 'applicant', 'did_not_attend'], true);
+    }
+
+    protected function shouldHaveStudentProfile(): bool
+    {
+        return $this->has_providence_profile && in_array($this->relationship_status, ['current_student', 'alumni', 'former_student'], true);
+    }
+
+    protected function legacyProvidenceStatus(): string
+    {
+        return $this->relationship_status === 'never_attended' ? 'inactive' : 'active';
+    }
+
+    protected function legacyStudentStatus(): ?string
+    {
+        return match ($this->relationship_status) {
+            'current_student' => 'current_student',
+            'alumni' => 'alumni',
+            'former_student' => 'former_student',
+            default => null,
+        };
+    }
+
+    protected function spouseRelationshipsQuery(): Builder
+    {
+        return PersonRelationship::query()
+            ->where('type', 'spouse')
+            ->where(function (Builder $query) {
+                $query->where('person_id', $this->id)
+                    ->orWhere('related_person_id', $this->id);
+            });
+    }
+
+    protected function currentPrimaryChurchAffiliation(): ?ChurchAffiliation
+    {
+        if ($this->relationLoaded('churchAffiliations')) {
+            return $this->churchAffiliations
+                ->where('is_current', true)
+                ->where('is_primary', true)
+                ->first();
+        }
+
+        return $this->churchAffiliations()
+            ->where('is_current', true)
+            ->where('is_primary', true)
+            ->first();
     }
 }

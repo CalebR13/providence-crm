@@ -37,6 +37,7 @@
 
         <section
             x-data='powerTable({ rowsId: "recruiting-rows", initialNextUrl: @json($people->nextPageUrl()), resource: "recruiting", createUrl: @json(route('people.create')), initialDensity: @json($density), densityCookieName: @json($densityCookieName), perPageCookieName: @json($perPageCookieName), preferenceCookieScope: @json($preferenceCookieScope) })'
+            x-effect="syncBulkCheckbox(selectedRows.length)"
             @keydown.window="handleShortcut($event)"
             data-density="{{ $density }}"
             :data-density="density"
@@ -137,7 +138,7 @@
             @endif
 
             <div class="crm-table-region relative">
-                <div x-show="selectedRows.length > 0" x-transition.opacity class="absolute inset-x-3 bottom-3 z-30 flex items-center justify-between gap-3 rounded-xl border border-sky-200 bg-white/95 px-3 py-2 text-sm text-sky-900 shadow-lg shadow-slate-950/10 backdrop-blur sm:inset-x-auto sm:left-1/2 sm:-translate-x-1/2 sm:rounded-full" style="display: none;"><span class="whitespace-nowrap"><strong x-text="selectedRows.length"></strong> selected</span><div class="flex items-center gap-2 whitespace-nowrap"><button type="button" class="font-semibold hover:text-sky-700" @click="copySelectedEmails()">Copy emails</button><button type="button" class="font-semibold hover:text-sky-700" @click="clearSelection()">Clear</button></div></div>
+                <div x-show="selectedRows.length > 0" x-transition.opacity.scale class="absolute inset-x-3 bottom-5 z-30 flex items-center justify-between gap-3 rounded-2xl border border-cyan-300/40 bg-slate-950 px-3 py-2 text-sm text-white shadow-2xl shadow-slate-950/30 ring-1 ring-cyan-300/30 sm:inset-x-auto sm:left-1/2 sm:-translate-x-1/2 sm:rounded-full" style="display: none;"><span class="inline-flex items-center gap-2 whitespace-nowrap font-semibold"><span class="rounded-full bg-cyan-400 px-2 py-0.5 text-xs text-slate-950" x-text="selectedRows.length"></span> selected</span><div class="flex items-center gap-3 whitespace-nowrap" aria-live="polite"><button type="button" class="font-semibold text-cyan-100 hover:text-white" @click="copySelectedEmails()" x-text="bulkCopyMessage || 'Copy emails'"></button><button type="button" class="font-semibold text-slate-300 hover:text-white" @click="clearSelection()">Clear</button></div></div>
 
                 <div x-show="columnsOpen" x-transition @click.outside="columnsOpen = false" class="crm-popover right-3 top-2 w-72" style="display: none;">
                     <form method="GET" action="{{ route('recruiting.index') }}" class="p-3">
@@ -157,7 +158,7 @@
                     <table class="crm-data-table w-full">
                         <thead>
                             <tr>
-                                <th class="w-10"><input type="checkbox" @change="toggleVisibleRows($event)" class="rounded border-slate-300 text-sky-600 focus:ring-sky-500"></th>
+                                <th class="w-10"><input type="checkbox" @change="toggleVisibleRows($event)" class="bulk-select-checkbox rounded border-slate-300 text-sky-600 focus:ring-sky-500"></th>
                                 @foreach ($selectedColumns as $key)
                                     @php
                                         $label = $availableColumns[$key];
@@ -182,7 +183,7 @@
                         </thead>
                         <tbody id="recruiting-rows">
                             @forelse ($people as $person)
-                                <tr class="hover:bg-sky-50/40" data-row-id="{{ $person->id }}" data-email="{{ $person->email }}" data-name="{{ $person->full_name }}" data-primary="{{ $person->interest_level ?: 'N/A' }}" data-secondary="{{ $person->recruitedChurch?->display_name }}" data-phone="{{ $person->phone }}" data-url="{{ route('people.show', $person) }}">
+                                <tr class="hover:bg-sky-50/40" data-row-id="{{ $person->id }}" data-email="{{ $person->email }}" data-name="{{ $person->full_name }}" data-primary="{{ $person->interest_level ?: App\Models\Person::interestLevelFromStage($person->prospectProfile?->engagement_stage) ?: 'N/A' }}" data-secondary="{{ $person->recruitedChurch?->display_name ?: $person->prospectProfile?->recruitedChurch?->display_name }}" data-phone="{{ $person->phone }}" data-url="{{ route('people.show', $person) }}">
                                     <td><input type="checkbox" value="{{ $person->id }}" x-model="selectedRows" class="row-checkbox rounded border-slate-300 text-sky-600 focus:ring-sky-500"></td>
                                     @foreach ($selectedColumns as $key)
                                         @switch($key)
@@ -190,25 +191,25 @@
                                                 <td class="crm-sticky-col font-semibold text-slate-950"><a href="{{ route('people.show', $person) }}" hx-get="{{ route('people.drawer', $person) }}" hx-target="#record-drawer" hx-swap="innerHTML" class="hover:text-sky-700">{{ $person->full_name }}</a></td>
                                                 @break
                                             @case('stage')
-                                                <td>{{ $person->interest_level ?: 'N/A' }}</td>
+                                                <td>{{ $person->interest_level ?: App\Models\Person::interestLevelFromStage($person->prospectProfile?->engagement_stage) ?: 'N/A' }}</td>
                                                 @break
                                             @case('recruited_church')
-                                                <td title="{{ $person->recruitedChurch?->display_name }}">
-                                                    @if ($person->recruitedChurch)
-                                                        <a href="{{ route('churches.show', $person->recruitedChurch) }}" hx-get="{{ route('churches.drawer', $person->recruitedChurch) }}" hx-target="#record-drawer" hx-swap="innerHTML" class="font-medium text-slate-700 hover:text-sky-700">{{ str($person->recruitedChurch->display_name)->limit(42) }}</a>
+                                                <td title="{{ $person->recruitedChurch?->display_name ?: $person->prospectProfile?->recruitedChurch?->display_name }}">
+                                                    @if ($church = $person->recruitedChurch ?: $person->prospectProfile?->recruitedChurch)
+                                                        <a href="{{ route('churches.show', $church) }}" hx-get="{{ route('churches.drawer', $church) }}" hx-target="#record-drawer" hx-swap="innerHTML" class="font-medium text-slate-700 hover:text-sky-700">{{ str($church->display_name)->limit(42) }}</a>
                                                     @else
                                                         Unassigned
                                                     @endif
                                                 </td>
                                                 @break
                                             @case('hs_grad_year')
-                                                <td>{{ $person->hs_grad_year ?: 'N/A' }}</td>
+                                                <td>{{ $person->hs_grad_year ?: $person->prospectProfile?->hs_grad_year ?: 'N/A' }}</td>
                                                 @break
                                             @case('origin')
-                                                <td>{{ $person->origin ? str($person->origin)->replace('_', ' ')->title() : 'N/A' }}</td>
+                                                <td>{{ ($person->origin ?: $person->prospectProfile?->origin) ? str($person->origin ?: $person->prospectProfile?->origin)->replace('_', ' ')->title() : 'N/A' }}</td>
                                                 @break
                                             @case('majors')
-                                                <td title="{{ collect($person->majors_of_interest)->join(', ') }}">{{ str(collect($person->majors_of_interest)->join(', ') ?: 'N/A')->limit(44) }}</td>
+                                                <td title="{{ collect($person->majors_of_interest ?: $person->prospectProfile?->majors_of_interest)->join(', ') }}">{{ str(collect($person->majors_of_interest ?: $person->prospectProfile?->majors_of_interest)->join(', ') ?: 'N/A')->limit(44) }}</td>
                                                 @break
                                             @case('email')
                                                 <td>{{ $person->email ?: 'No email' }}</td>

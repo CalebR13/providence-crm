@@ -92,23 +92,39 @@ class PipedriveMigrateCommandTest extends TestCase
         $this->assertSame('Birmingham', $birmingham->address_city);
         $this->assertSame('AL', $birmingham->address_state);
 
-        $john = Person::with(['personRoles', 'spouse'])->where('pipedrive_id', 201)->firstOrFail();
+        $john = Person::with(['personRoles', 'spouse', 'prospectProfile', 'externalReferences'])->where('pipedrive_id', 201)->firstOrFail();
         $mary = Person::where('pipedrive_id', 202)->firstOrFail();
-        $sarah = Person::with('personRoles')->where('pipedrive_id', 203)->firstOrFail();
+        $sarah = Person::with(['personRoles', 'studentProfile', 'churchAffiliations', 'externalReferences'])->where('pipedrive_id', 203)->firstOrFail();
 
         $this->assertSame($chattanooga->id, $john->home_church_id);
         $this->assertSame($chattanooga->id, $john->recruited_church_id);
         $this->assertTrue($john->has_providence_profile);
         $this->assertSame('prospect', $john->relationship_status);
         $this->assertSame('Aware', $john->interest_level);
+        $this->assertSame('aware', $john->prospectProfile->engagement_stage);
+        $this->assertSame('201', $john->externalReferences->first()->external_id);
         $this->assertSame(['Prospect'], $john->personRoles->pluck('role')->all());
         $this->assertTrue($john->spouse->is($mary));
+        $this->assertDatabaseHas('person_relationships', [
+            'person_id' => min($john->id, $mary->id),
+            'related_person_id' => max($john->id, $mary->id),
+            'type' => 'spouse',
+        ]);
 
         $this->assertSame($birmingham->id, $sarah->home_church_id);
         $this->assertNull($sarah->recruited_church_id);
         $this->assertTrue($sarah->has_providence_profile);
         $this->assertSame('current_student', $sarah->relationship_status);
+        $this->assertSame('current_student', $sarah->studentProfile->student_status);
+        $this->assertTrue($sarah->churchAffiliations->first()->church->is($birmingham));
         $this->assertSame(['Student'], $sarah->personRoles->pluck('role')->all());
+
+        $this->assertDatabaseHas('external_references', [
+            'referencable_type' => Church::class,
+            'referencable_id' => $chattanooga->id,
+            'source' => 'pipedrive',
+            'external_id' => '101',
+        ]);
     }
 
     public function test_import_can_read_from_pipedrive_archive_jsonl_files(): void

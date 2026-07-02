@@ -12,7 +12,7 @@ Phase 1 and Phase 2 are the critical foundation. Phase 3 and Phase 4 build on th
 
 | Phase | Goal | Reason |
 | --- | --- | --- |
-| Phase 1 | Add foundational tables and backfill existing data with minimal UI disruption | Locks in durable architecture without rewriting every screen at once |
+| Phase 1 | Add foundational tables and backfill existing data with minimal UI disruption | Complete: durable architecture is in place without rewriting every screen |
 | Phase 2 | Move current People/Church behavior onto the new models | Keeps existing workflows working while reducing `people` table overload |
 | Phase 3 | Add timeline, notes, attendance, and campaign primitives | Enables scoring, mailouts, event sync, and history views |
 | Phase 4 | Add scoring, search visibility rules, and legacy cleanup | Depends on profiles, activities, households, and attendance existing first |
@@ -27,6 +27,35 @@ Phase 1 and Phase 2 are the critical foundation. Phase 3 and Phase 4 build on th
 - Preserve legacy columns temporarily during migration, but stop adding new domain columns to `people` unless they apply to every person.
 
 ## Phase 1: Core Schema Foundation
+
+Status: implemented on 2026-07-02.
+
+Implemented migrations:
+
+- `2026_07_02_000000_create_foundational_architecture_tables.php`
+- `2026_07_02_000100_backfill_foundational_architecture_tables.php`
+
+Implemented models and relationships:
+
+- Profile models: `ProvidenceProfile`, `ProspectProfile`, `StudentProfile`, `MinistryProfile`, `GuestSpeakerProfile`
+- Household models: `Household`, `HouseholdMember`
+- Relationship and affiliation models: `PersonRelationship`, `ChurchAffiliation`
+- Timeline/source models: `Activity`, `ActivityTarget`, `Note`, `ExternalReference`, `Event`, `EventAttendance`
+- `Person` and `Church` now expose additive relationships for the new foundation tables.
+
+Compatibility notes:
+
+- Existing `people` columns remain the source used by current screens and import paths until Phase 2.
+- First-class note records exist, but `people.notes` is still a legacy text attribute. Use `$person->notes()` for the new note relation until the legacy column is removed or renamed.
+- `person_relationships` stores spouse links as one row, using `relationships` and `relatedRelationships` for bidirectional lookup.
+- `people.visibility`, `people.is_minor`, and `people.searchable` were all added. Default search/index behavior has not yet been changed.
+- `external_references` has been backfilled from `people.pipedrive_id` and `churches.pipedrive_id`; current imports still write the legacy columns until Phase 2.
+
+Verification:
+
+- `ddev php artisan migrate:fresh` passes.
+- `ddev php artisan test` passes.
+- Phase 1 coverage lives in `tests/Feature/Phase1ArchitectureTest.php`.
 
 ### 1. Profile Architecture
 
@@ -72,6 +101,10 @@ Implementation notes:
 - Add model relationships on `Person` for all profile tables.
 - Add a small compatibility layer on `Person` for current UI while controllers/views are migrated in Phase 2.
 
+Implementation status:
+
+- Complete. Legacy columns were preserved, profile tables were added, existing data was backfilled, `Person` relationships were added, and compatibility helpers were added.
+
 ### 2. Split Providence, Prospect, And Student Status
 
 Current problem: `relationship_status` currently indicates too many concepts: whether the person has a Providence profile, whether they are a prospect, whether they attended, and which role should be derived.
@@ -96,6 +129,10 @@ Validation checkpoint:
 - A person can be a pastor and an alumnus.
 - A person can be a guest speaker and a ministry contact.
 - Prospect filters do not depend on `people.relationship_status`.
+
+Implementation status:
+
+- Schema support is complete. Prospect filters still depend on legacy `people.relationship_status` until Phase 2 moves query behavior to profile tables.
 
 ### 3. Households
 
@@ -138,6 +175,10 @@ Implementation notes:
 - Children should be normal `people` records connected through `household_members` and/or `person_relationships`.
 - Household fields should be inherited by people unless explicitly overridden.
 
+Implementation status:
+
+- Tables, models, and relationships are complete. Automatic spouse-to-household creation and inherited address/church behavior remain Phase 2/3 workflow work.
+
 ### 4. Person Relationships
 
 Current problem: `spouse_id` handles only one relationship type and only one direction. The vision includes family relations and ministry influence connections.
@@ -169,6 +210,10 @@ Implementation notes:
 - Add a database guard to prevent self-relationships.
 - Decide whether spouse is stored as two rows or one row with inverse lookup. One row is simpler for data integrity; two rows can simplify querying. Prefer one row unless UI needs drive otherwise.
 - Keep `people.spouse_id` during migration, but write new spouse links into `person_relationships`.
+
+Implementation status:
+
+- Table, model, relationships, and spouse backfill are complete. Spouse links are stored as one row. New UI/import writes still need to write `person_relationships` in Phase 2.
 
 ### 5. Church Affiliations
 
@@ -202,6 +247,10 @@ Implementation notes:
 - Backfill `people.ministry_role` into current church affiliations when a home church exists.
 - Backfill `churches.pastor` as either a text-only pending affiliation or leave it as legacy until matched to a person.
 - Keep `people.home_church_id` temporarily for current screens.
+
+Implementation status:
+
+- Table, model, relationships, and current `people.home_church_id`/`people.ministry_role` backfill are complete. `churches.pastor` remains legacy text until a person-matching workflow exists.
 
 ### 6. Generic Activities And Timeline Facts
 
@@ -247,6 +296,10 @@ Implementation notes:
 - In Phase 3, either migrate them to `activities` or create activities when recruiting activities are created.
 - A single bulk mailout activity should have many person targets.
 
+Implementation status:
+
+- Tables, models, relationships, and score metadata fields are complete. Existing `recruiting_activities` remain separate until Phase 3 bridging/migration.
+
 ### 7. First-Class Notes
 
 Current problem: `people.notes` is a single text field. It cannot preserve author, timestamp, rich text, edit history, or timeline order.
@@ -286,6 +339,10 @@ Implementation notes:
 - Migrate `people.notes` into one legacy note per person.
 - Keep `people.notes` during migration, but stop writing new notes there.
 - Show notes in the person timeline in Phase 3.
+
+Implementation status:
+
+- Table, model, relationships, and legacy note backfill are complete. Current forms still write `people.notes`; Phase 3 should move UI writes to `notes`. Because `people.notes` exists, call `$person->notes()` for the relation.
 
 ### 8. External Identity And Source Mapping
 
@@ -330,6 +387,10 @@ Implementation notes:
 - Keep `pipedrive_id` columns temporarily for current import compatibility.
 - New sync/import code should prefer `external_references`.
 
+Implementation status:
+
+- Table, model, relationships, and Pipedrive reference backfill are complete. Current import paths still rely on legacy `pipedrive_id` columns until Phase 2.
+
 ### 9. Event Attendance
 
 Current problem: event attendance is core to engagement and scoring, but there is no durable model for it.
@@ -371,6 +432,10 @@ Implementation notes:
 
 - Attendance can create or be represented by an `activities` row in Phase 3.
 - Church-level attendance should not always be inferred from person attendance. Store explicit church attendance when known.
+
+Implementation status:
+
+- Tables, models, and relationships are complete. Event screens/imports and activity bridging remain Phase 3 work.
 
 ### 10. Score Input Model
 
@@ -419,6 +484,10 @@ Implementation notes:
 - Do not store only a final score.
 - Always keep enough raw facts to recalculate when rules change.
 
+Implementation status:
+
+- Activity score input fields are complete. Score rules, calculations, and snapshots remain Phase 4 work.
+
 ### 11. Child And Search Visibility
 
 Current problem: The vision needs child records that are real people but hidden from default search/index behavior.
@@ -439,22 +508,34 @@ Implementation notes:
 - Children should usually be `visibility = hidden` or `searchable = false` by default.
 - Direct links from household/person detail pages should still show children.
 
+Implementation status:
+
+- Fields are complete. People index and global search visibility behavior remains Phase 4 work unless child import/creation arrives sooner.
+
 ## Phase 2: Move Existing Behavior Onto New Models
 
 Phase 2 updates the current app to use the new foundation while preserving existing user workflows.
+
+Updated after Phase 1:
+
+- Schema, models, relationships, and legacy backfills are already complete.
+- Phase 2 should focus on dual-writing and then reading/querying from the new tables, not adding more foundation tables.
+- Keep existing user workflows stable while each controller/import path is moved.
 
 Tasks:
 
 | Area | Work |
 | --- | --- |
-| Models | Add Eloquent relationships for profiles, households, relationships, affiliations, notes, activities, events, and external references |
-| Person forms | Save Providence/prospect/student fields into profile tables instead of `people` |
-| Person show page | Read profile fields through relationships |
-| People index filters | Query profile tables for Providence/prospect/student filters |
+| Models | Already complete for Phase 1; add only query scopes/helper methods needed by migrated screens |
+| Person forms | Dual-write Providence/prospect/student fields into profile tables, then stop writing legacy columns once all readers are migrated |
+| Person show page | Read profile fields through relationships while preserving current display behavior |
+| People index filters | Query profile tables for Providence/prospect/student filters instead of legacy `people` fields |
 | Recruiting Central | Query `prospect_profiles` instead of `people.interest_level`, `people.hs_grad_year`, `people.origin`, and `people.majors_of_interest` |
-| ImportController | Create/update prospect profiles and external references during interest-card import |
-| Pipedrive import | Upsert people/churches/profiles/roles/external references without relying only on `pipedrive_id` columns |
-| Role derivation | Rework derived roles so they come from profile rows and church affiliations |
+| ImportController | Dual-write prospect profiles and external references during interest-card import |
+| Pipedrive import | Upsert people/churches/profiles/roles/external references while keeping legacy `pipedrive_id` compatibility during transition |
+| Spouse links | Write new spouse changes to `person_relationships` as the durable source while preserving `people.spouse_id` for old screens |
+| Church affiliation writes | Save home church/ministry role changes to `church_affiliations` while preserving legacy fields during transition |
+| Role derivation | Rework derived roles so they come from profile rows and church affiliations, with `people_roles` still used as visible tags |
 | Data quality | Update checks to use households/profiles/affiliations where appropriate |
 
 Validation checkpoints:
@@ -465,20 +546,27 @@ Validation checkpoints:
 - Pipedrive dry run/import still works.
 - Interest-card import still creates prospects.
 - Existing roles remain visible.
+- Legacy and foundation data stay in sync during the transition.
 
 ## Phase 3: Timeline, Notes, Events, And Campaign Primitives
 
 Phase 3 turns the new data model into visible CRM behavior.
 
+Updated after Phase 1:
+
+- `notes`, `activities`, `activity_targets`, `events`, and `event_attendances` already exist.
+- Phase 3 should build UI, imports, timelines, and bridges on top of those tables.
+- Legacy `people.notes` has already been backfilled into `notes`, but existing forms still write `people.notes` until the notes UI is replaced.
+
 Tasks:
 
 | Area | Work |
 | --- | --- |
-| Notes UI | Replace single person notes field with authored notes |
-| Legacy note migration | Convert `people.notes` text into legacy note records |
+| Notes UI | Replace single person notes field with authored notes written to `notes` |
+| Legacy note migration | Already complete for Phase 1; add safety checks before removing or hiding `people.notes` |
 | Timeline card | Show merged notes, activities, event attendance, profile changes, and future changelog entries |
 | Recruiting activities | Bridge or migrate `recruiting_activities` into generic `activities` |
-| Events | Add basic event and attendance screens or import stubs |
+| Events | Add basic event and attendance screens or import stubs using existing `events` and `event_attendances` tables |
 | Campaigns | If mailouts are near-term, add `campaigns` and `campaign_recipients`; otherwise keep activity targets ready |
 | Changelog | Add audit package or internal audit records before heavy editing starts |
 
@@ -510,10 +598,17 @@ Validation checkpoints:
 - Bulk event attendance can target people and churches.
 - Legacy notes are not lost.
 - Future mailout QR/coupon tracking can attach to recipient rows.
+- Existing `people.notes` is no longer the destination for new notes before cleanup begins.
 
 ## Phase 4: Scoring, Visibility, And Cleanup
 
 Phase 4 builds the scoring layer and removes legacy fields after the app has been migrated.
+
+Updated after Phase 1:
+
+- `activities` already include `score_weight`, `score_category`, `decays`, and `decay_floor`.
+- `people.visibility`, `people.is_minor`, and `people.searchable` already exist, but search/index behavior has not been changed.
+- Legacy cleanup should wait until Phase 2 and Phase 3 have moved readers/writers off old columns.
 
 Tasks:
 
@@ -523,7 +618,7 @@ Tasks:
 | Score calculation | Calculate person scores from activities, profile facts, events, and calculations |
 | Score snapshots | Cache current score totals and category breakdowns if query performance requires it |
 | Church score | Derive from explicit church activities, attendance, affiliations, pastor score, and member scores |
-| Search visibility | Hide minor/hidden people from default global search and People index |
+| Search visibility | Apply existing `visibility`, `is_minor`, and `searchable` fields to default global search and People index |
 | Legacy cleanup | Drop old `people` profile/status columns after all screens/imports use new tables |
 
 Validation checkpoints:
@@ -535,13 +630,13 @@ Validation checkpoints:
 
 ## Suggested Implementation Order
 
-1. Add migrations and models for profile tables.
-2. Add migrations and models for households, household members, person relationships, and church affiliations.
-3. Add migrations and models for external references.
-4. Backfill existing people/church data into profile and external reference tables.
-5. Add migrations and models for activities, activity targets, notes, events, and event attendance.
-6. Update `Person`, `Church`, and related controllers to use new relationships while preserving current UI.
-7. Update import paths to populate new models.
+1. Complete: add migrations and models for profile tables.
+2. Complete: add migrations and models for households, household members, person relationships, and church affiliations.
+3. Complete: add migrations and models for external references.
+4. Complete: backfill existing people/church data into profile and external reference tables.
+5. Complete: add migrations and models for activities, activity targets, notes, events, and event attendance.
+6. Next: update `Person`, `Church`, and related controllers to use new relationships while preserving current UI.
+7. Next: update import paths to populate new models.
 8. Add timeline and first-class notes UI.
 9. Add search visibility behavior.
 10. Add score rules/calculation/snapshots.
@@ -551,20 +646,20 @@ Validation checkpoints:
 
 | Test Area | Required Coverage |
 | --- | --- |
-| Profile backfill | Existing people produce correct profile rows and roles |
+| Profile backfill | Covered in `Phase1ArchitectureTest`; maintain coverage as fields move |
 | Person create/edit | New profile data is saved to profile tables |
 | Person show/index | Existing displays and filters still work |
 | Recruiting Central | Prospect filters and pipeline counts match expected data |
 | Pipedrive import | Upserts people, churches, profiles, roles, spouse links, and external references |
 | Interest-card import | Creates/updates prospects and their profile data |
-| Household linking | Spouse links and household memberships are created predictably |
-| Person relationships | Family/ministry links are queryable in both directions |
-| Church affiliations | Current pastors and ministry roles can be represented by linked people |
-| Notes | Notes preserve body, author, timestamps, and timeline order |
-| Activities | Activities can target people, churches, households, and events |
-| Event attendance | Attendance can be linked to person and/or church |
-| Search visibility | Hidden children do not appear in default search/index |
-| Score inputs | Activities/profile facts can be queried by category/date for scoring |
+| Household linking | Phase 1 table/model coverage exists; add workflow tests when spouse/children UI writes households |
+| Person relationships | Covered for spouse backfill and bidirectional querying in `Phase1ArchitectureTest`; expand for family/ministry UI |
+| Church affiliations | Covered for current home church/ministry role backfill; add pastor matching tests when implemented |
+| Notes | Covered for legacy backfill and relation behavior; add UI/timeline ordering tests in Phase 3 |
+| Activities | Covered for targets and score fields; add bridge tests when recruiting activities write generic activities |
+| Event attendance | Covered for person/church/event links; add import/screen tests in Phase 3 |
+| Search visibility | Fields are covered; add default search/index exclusion tests when behavior is implemented |
+| Score inputs | Activity score input fields are covered; add scoring rule/calculation tests in Phase 4 |
 
 ## Deferrable Work That Depends On This Foundation
 
@@ -581,13 +676,19 @@ These features can wait as long as the foundational models above are in place:
 - Detailed ministry tenure UI.
 - Full spouse/household merge conflict UI.
 
-## Open Decisions Before Implementation
+## Resolved And Remaining Decisions
 
-Resolve these before starting Phase 1 migrations:
+Resolved for Phase 1:
 
-- Whether spouse relationships should be stored as one row or mirrored rows.
-- Whether household church/address should replace person-level fields immediately or only after a transition period.
-- Whether `majors_of_interest` should remain JSON initially or be normalized immediately.
-- Whether to add an audit package now or build a small internal changelog table.
+- Spouse relationships are stored as one `person_relationships` row, with inverse lookup through `relatedRelationships`.
+- Household church/address does not replace person-level fields yet; legacy person fields remain during the transition.
+- `majors_of_interest` remains JSON in `prospect_profiles` initially.
+- Visibility uses all three fields: `people.visibility`, `people.is_minor`, and `people.searchable`.
+
+Still open for future phases:
+
+- Whether to add an audit package or build a small internal changelog table before heavy timeline/profile editing.
 - Whether campaign/mailout models are needed in Phase 3 or can wait until the first mailout feature.
-- Whether `people.visibility` should be a string enum, separate booleans, or both.
+- When to stop dual-writing legacy `people` profile fields and treat profile tables as the only write target.
+- When to remove or rename `people.notes` so `$person->notes` no longer conflicts conceptually with `$person->notes()`.
+- How to match legacy `churches.pastor` text to real `people` records for current pastor affiliations.

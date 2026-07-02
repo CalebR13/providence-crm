@@ -82,7 +82,7 @@
             </div>
         </section>
 
-        @if ($person->has_providence_profile)
+        @if ($person->effectiveHasProvidenceProfile())
             <section class="rounded-2xl border border-slate-200 p-4">
                 <div class="flex items-start justify-between gap-4">
                     <p class="text-xs font-semibold uppercase tracking-[0.16em] text-sky-600">Providence Profile</p>
@@ -95,28 +95,28 @@
                     </div>
                     <div>
                         <p class="crm-muted">Interest</p>
-                        <p class="mt-1 font-semibold text-slate-950">{{ $person->interest_level ?: 'N/A' }}</p>
+                        <p class="mt-1 font-semibold text-slate-950">{{ $person->interest_level ?: App\Models\Person::interestLevelFromStage($person->prospectProfile?->engagement_stage) ?: 'N/A' }}</p>
                     </div>
                     <div>
                         <p class="crm-muted">HS Grad</p>
-                        <p class="mt-1 font-semibold text-slate-950">{{ $person->hs_grad_year ?: 'N/A' }}</p>
+                        <p class="mt-1 font-semibold text-slate-950">{{ $person->hs_grad_year ?: $person->prospectProfile?->hs_grad_year ?: 'N/A' }}</p>
                     </div>
                     <div>
                         <p class="crm-muted">PBC Grad</p>
-                        <p class="mt-1 font-semibold text-slate-950">{{ $person->pbc_grad_year ?: 'N/A' }}</p>
+                        <p class="mt-1 font-semibold text-slate-950">{{ $person->pbc_grad_year ?: $person->studentProfile?->pbc_grad_year ?: 'N/A' }}</p>
                     </div>
                     <div>
                         <p class="crm-muted">Origin</p>
-                        <p class="mt-1 font-semibold text-slate-950">{{ $person->origin ? str($person->origin)->replace('_', ' ')->title() : 'N/A' }}</p>
+                        <p class="mt-1 font-semibold text-slate-950">{{ ($person->origin ?: $person->prospectProfile?->origin) ? str($person->origin ?: $person->prospectProfile?->origin)->replace('_', ' ')->title() : 'N/A' }}</p>
                     </div>
                     <div>
                         <p class="crm-muted">Major studied</p>
                         <p class="mt-1 font-semibold text-slate-950">{{ $person->major_studied ?: 'N/A' }}</p>
                     </div>
-                    @if (collect($person->majors_of_interest)->filter()->isNotEmpty())
+                    @if (collect($person->majors_of_interest ?: $person->prospectProfile?->majors_of_interest)->filter()->isNotEmpty())
                         <div class="sm:col-span-2">
                             <p class="crm-muted">Majors of interest</p>
-                            <p class="mt-1 font-semibold text-slate-950">{{ collect($person->majors_of_interest)->join(', ') }}</p>
+                            <p class="mt-1 font-semibold text-slate-950">{{ collect($person->majors_of_interest ?: $person->prospectProfile?->majors_of_interest)->join(', ') }}</p>
                         </div>
                     @endif
                 </div>

@@ -184,9 +184,17 @@ class PipedriveMigrateCommand extends Command
                 $payload[] = $attributes;
 
                 if (! $this->isDryRun()) {
-                    $existing
-                        ? $existing->update($attributes)
-                        : Church::create($attributes);
+                    if ($existing) {
+                        $existing->update($attributes);
+                        $churchModel = $existing->refresh();
+                    } else {
+                        $churchModel = Church::create($attributes);
+                    }
+
+                    $churchModel->externalReferences()->updateOrCreate([
+                        'source' => 'pipedrive',
+                        'external_id' => (string) $pipedriveId,
+                    ]);
                 }
             }
 
@@ -315,6 +323,8 @@ class PipedriveMigrateCommand extends Command
                     $personModel = $peopleByPipedrive->get($pipedriveId);
 
                     if ($personModel) {
+                        $personModel->syncFoundationFromLegacy();
+                        $personModel->refresh()->load(['providenceProfile', 'prospectProfile', 'studentProfile', 'ministryProfile', 'churchAffiliations']);
                         $personModel->syncRoles($roles);
                     }
                 }
@@ -375,7 +385,9 @@ class PipedriveMigrateCommand extends Command
             $this->bumpSummary('Spouse Links', $currentSpouseId ? 'update' : 'create');
 
             if (! $this->isDryRun() && $personId !== -1) {
-                Person::whereKey($personId)->update(['spouse_id' => $spouseId]);
+                $person = Person::find($personId);
+                $person?->update(['spouse_id' => $spouseId]);
+                $person?->syncSpouseRelationshipFromLegacy();
             }
 
             if ($processed === $total || $processed % 500 === 0) {

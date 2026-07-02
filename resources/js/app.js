@@ -408,6 +408,8 @@ Alpine.data('powerTable', ({ rowsId, initialNextUrl = '', resource = 'table', cr
     viewsOpen: false,
     settingsOpen: false,
     selectedRows: [],
+    bulkCopyMessage: '',
+    bulkCopyMessageTimeout: null,
     density: initialDensity === 'comfortable' ? 'comfortable' : 'compact',
     densityCookieName,
     perPageCookieName,
@@ -463,6 +465,8 @@ Alpine.data('powerTable', ({ rowsId, initialNextUrl = '', resource = 'table', cr
                 Alpine.initTree(importedRow);
                 htmx.process(importedRow);
             });
+
+            this.syncBulkCheckbox();
 
             const pagination = page.getElementById(`${this.rowsId}-pagination`);
             this.nextUrl = pagination?.dataset.nextUrl ?? '';
@@ -571,21 +575,56 @@ Alpine.data('powerTable', ({ rowsId, initialNextUrl = '', resource = 'table', cr
         this.selectedRows = this.selectedRows.filter((id) => !visibleIds.includes(id));
     },
 
-    clearSelection() {
-        this.selectedRows = [];
-    },
+    syncBulkCheckbox() {
+        const checkboxes = Array.from(this.$root.querySelectorAll(`#${this.rowsId} .row-checkbox`));
+        const visibleIds = checkboxes.map((checkbox) => checkbox.value);
+        const selectedVisibleCount = visibleIds.filter((id) => this.selectedRows.includes(id)).length;
+        const bulkCheckbox = this.$root.querySelector('.bulk-select-checkbox');
 
-    copySelectedEmails() {
-        const rows = Array.from(this.$root.querySelectorAll('[data-row-id]'));
-        const emails = this.selectedRows
-            .map((id) => rows.find((row) => row.dataset.rowId === id)?.dataset.email)
-            .filter(Boolean);
-
-        if (emails.length === 0) {
+        if (!bulkCheckbox) {
             return;
         }
 
-        navigator.clipboard?.writeText(emails.join(', '));
+        bulkCheckbox.checked = visibleIds.length > 0 && selectedVisibleCount === visibleIds.length;
+        bulkCheckbox.indeterminate = selectedVisibleCount > 0 && selectedVisibleCount < visibleIds.length;
+    },
+
+    clearSelection() {
+        this.selectedRows = [];
+        this.bulkCopyMessage = '';
+        this.syncBulkCheckbox();
+    },
+
+    async copySelectedEmails() {
+        const rows = Array.from(this.$root.querySelectorAll('[data-row-id]'));
+        const emails = this.selectedRows
+            .map((id) => rows.find((row) => row.dataset.rowId === id)?.dataset.email)
+            .filter((email) => email && email.includes('@'));
+
+        if (emails.length === 0) {
+            this.showBulkCopyMessage('No emails to copy');
+            return;
+        }
+
+        try {
+            await navigator.clipboard.writeText(emails.join(', '));
+            this.showBulkCopyMessage(`${emails.length} ${emails.length === 1 ? 'email' : 'emails'} copied`);
+        } catch {
+            this.showBulkCopyMessage('Unable to copy emails');
+        }
+    },
+
+    showBulkCopyMessage(message) {
+        this.bulkCopyMessage = message;
+
+        if (this.bulkCopyMessageTimeout) {
+            clearTimeout(this.bulkCopyMessageTimeout);
+        }
+
+        this.bulkCopyMessageTimeout = setTimeout(() => {
+            this.bulkCopyMessage = '';
+            this.bulkCopyMessageTimeout = null;
+        }, 2200);
     },
 
 }));
