@@ -49,6 +49,8 @@ class EventManagementTest extends TestCase
         $this->actingAs($admin)
             ->get(route('admin.settings.events.index'))
             ->assertOk()
+            ->assertSee('hx-post="'.route('admin.settings.events.store').'"', false)
+            ->assertSee('hx-target="#event-settings-rows"', false)
             ->assertSee('Youth Conference')
             ->assertSee('Teen');
 
@@ -57,6 +59,32 @@ class EventManagementTest extends TestCase
             ->assertRedirect();
 
         $this->assertFalse($event->refresh()->active);
+    }
+
+    public function test_htmx_base_event_create_returns_new_row_without_flash(): void
+    {
+        $admin = $this->systemAdmin();
+
+        $this->actingAs($admin)
+            ->withHeader('HX-Request', 'true')
+            ->post(route('admin.settings.events.store'), [
+                'name' => 'Old Paths Conference',
+                'type' => 'conference',
+                'target_audience' => 'pastors',
+                'default_location' => 'NWBBC',
+                'active' => '1',
+            ])
+            ->assertOk()
+            ->assertSessionMissing('status')
+            ->assertSee('id="event-row-'.Event::firstOrFail()->id.'"', false)
+            ->assertSee('Old Paths Conference')
+            ->assertDontSee('Event created.');
+
+        $this->assertDatabaseHas('events', [
+            'name' => 'Old Paths Conference',
+            'type' => 'conference',
+            'target_audience' => 'pastors',
+        ]);
     }
 
     public function test_events_index_lists_occurrences_and_drawer_creates_occurrence(): void
@@ -98,6 +126,42 @@ class EventManagementTest extends TestCase
             ->assertOk()
             ->assertSee('Youth Conference 2026')
             ->assertSee('Planned');
+    }
+
+    public function test_events_index_shows_attendance_counts_and_active_speakers(): void
+    {
+        $user = User::factory()->create();
+        $event = Event::create(['name' => 'Youth Conference', 'type' => 'conference']);
+        $eventYear = EventYear::create(['event_id' => $event->id, 'year' => 2026, 'status' => 'open', 'starts_at' => '2026-06-22']);
+        $confirmedSpeaker = Person::create(['first_name' => 'Conrad', 'last_name' => 'Confirmed']);
+        $pendingSpeaker = Person::create(['first_name' => 'Peter', 'last_name' => 'Pending']);
+        $potentialSpeaker = Person::create(['first_name' => 'Paul', 'last_name' => 'Potential']);
+        $declinedSpeaker = Person::create(['first_name' => 'Dan', 'last_name' => 'Declined']);
+        $cancelledSpeaker = Person::create(['first_name' => 'Carl', 'last_name' => 'Cancelled']);
+
+        EventAttendance::create(['event_id' => $event->id, 'event_year_id' => $eventYear->id, 'status' => 'registered', 'source' => 'manual']);
+        EventAttendance::create(['event_id' => $event->id, 'event_year_id' => $eventYear->id, 'status' => 'registered', 'source' => 'manual']);
+        EventAttendance::create(['event_id' => $event->id, 'event_year_id' => $eventYear->id, 'status' => 'attended', 'source' => 'manual']);
+        EventSpeaker::create(['event_id' => $event->id, 'event_year_id' => $eventYear->id, 'person_id' => $confirmedSpeaker->id, 'status' => 'confirmed']);
+        EventSpeaker::create(['event_id' => $event->id, 'event_year_id' => $eventYear->id, 'person_id' => $pendingSpeaker->id, 'status' => 'pending']);
+        EventSpeaker::create(['event_id' => $event->id, 'event_year_id' => $eventYear->id, 'person_id' => $potentialSpeaker->id, 'status' => 'potential']);
+        EventSpeaker::create(['event_id' => $event->id, 'event_year_id' => $eventYear->id, 'person_id' => $declinedSpeaker->id, 'status' => 'declined']);
+        EventSpeaker::create(['event_id' => $event->id, 'event_year_id' => $eventYear->id, 'person_id' => $cancelledSpeaker->id, 'status' => 'cancelled']);
+
+        $this->actingAs($user)
+            ->get(route('events.index'))
+            ->assertOk()
+            ->assertSee('Youth Conference 2026')
+            ->assertSee('Conrad Confirmed')
+            ->assertSee('Peter Pending')
+            ->assertSee('Paul Potential')
+            ->assertSee('Confirmed')
+            ->assertSee('Pending')
+            ->assertSee('Potential')
+            ->assertSee('>2<', false)
+            ->assertSee('>1<', false)
+            ->assertDontSee('Dan Declined')
+            ->assertDontSee('Carl Cancelled');
     }
 
     public function test_event_show_uses_compact_details_with_edit_drawer_link(): void
@@ -324,6 +388,8 @@ class EventManagementTest extends TestCase
             ->assertDontSee('Remove this attendance record?')
             ->assertDontSee('text-red-600')
             ->assertSee('Jane Visitor')
+            ->assertSee('hx-get="'.route('event-speakers.drawer', EventSpeaker::query()->where('person_id', $visitor->id)->first()).'"', false)
+            ->assertDontSee('href="'.route('people.show', $visitor).'"', false)
             ->assertSee('hx-get="'.route('events.attendance-groups.people', [$eventYear, $church]).'"', false)
             ->assertSee('hx-get="'.route('events.attendances.drawer.church', [$eventYear, 'attendance_church_id' => $church->id]).'"', false)
             ->assertDontSee('Andrews, Bob')
@@ -442,7 +508,7 @@ class EventManagementTest extends TestCase
     public function test_event_speaker_drawer_adds_ministry_person_as_guest_speaker(): void
     {
         $user = User::factory()->create();
-        $church = Church::create(['name' => 'Speaker Baptist Church']);
+        $church = Church::create(['name' => 'Speaker Baptist Church', 'address_city' => 'Akron', 'address_state' => 'OH']);
         $speaker = Person::create(['first_name' => 'Evan', 'last_name' => 'Evangelist', 'home_church_id' => $church->id]);
         $speaker->ministryProfile()->create(['primary_role' => 'evangelist']);
         $attendee = Person::create(['first_name' => 'Andy', 'last_name' => 'Attendee', 'home_church_id' => $church->id]);
@@ -454,16 +520,18 @@ class EventManagementTest extends TestCase
             ->assertOk()
             ->assertSee('Add Speaker')
             ->assertSee('Search people...')
-            ->assertSee('hx-get="'.route('search.ministry-people.options').'"', false)
+            ->assertSee('hx-get="'.route('search.event-speaker-people.options').'"', false)
             ->assertSee('hx-trigger="input changed delay:180ms"', false)
+            ->assertSee('autofocus', false)
             ->assertDontSee('Evangelist, Evan')
             ->assertDontSee('Attendee, Andy');
 
         $this->actingAs($user)
-            ->get(route('search.ministry-people.options', ['q' => 'Evan', 'allow_empty' => '0']))
+            ->get(route('search.event-speaker-people.options', ['q' => 'Evan', 'allow_empty' => '0']))
             ->assertOk()
             ->assertSee('Evan Evangelist')
-            ->assertDontSee('Andy Attendee');
+            ->assertDontSee('Andy Attendee')
+            ->assertDontSee('Needs ministry role');
 
         $this->actingAs($user)
             ->withHeader('HX-Request', 'true')
@@ -473,7 +541,10 @@ class EventManagementTest extends TestCase
                 'notes' => 'Waiting on schedule.',
             ])
             ->assertOk()
-            ->assertSee('id="event-attendance-section"', false)
+            ->assertSee('id="event-speakers-card"', false)
+            ->assertSee('hx-swap-oob="outerHTML"', false)
+            ->assertSee('Add Speaker')
+            ->assertSee('hx-post="'.route('events.speakers.store', $eventYear).'"', false)
             ->assertSee('Evan Evangelist')
             ->assertSee('Pending');
 
@@ -485,6 +556,129 @@ class EventManagementTest extends TestCase
             'notes' => 'Waiting on schedule.',
         ]);
         $this->assertDatabaseMissing('event_attendances', ['event_year_id' => $eventYear->id, 'person_id' => $speaker->id]);
+    }
+
+    public function test_event_speaker_search_can_add_existing_person_without_ministry_profile_after_role_is_selected(): void
+    {
+        $user = User::factory()->create();
+        $church = Church::create(['name' => 'Speaker Baptist Church']);
+        $speaker = Person::create(['first_name' => 'Trent', 'last_name' => 'Jamison', 'home_church_id' => $church->id]);
+        $ministrySpeaker = Person::create(['first_name' => 'Trent', 'last_name' => 'Minister', 'home_church_id' => $church->id]);
+        $ministrySpeaker->ministryProfile()->create(['primary_role' => 'pastor']);
+        $event = Event::create(['name' => 'Youth Conference', 'type' => 'conference']);
+        $eventYear = EventYear::create(['event_id' => $event->id, 'year' => 2026, 'status' => 'planned']);
+
+        $this->actingAs($user)
+            ->get(route('search.event-speaker-people.options', ['q' => 'Trent', 'allow_empty' => '0']))
+            ->assertOk()
+            ->assertSee('Trent Minister')
+            ->assertDontSee('Trent Jamison')
+            ->assertDontSee('Needs ministry role');
+
+        $this->actingAs($user)
+            ->get(route('search.event-speaker-people.options', ['q' => 'Jamison', 'allow_empty' => '0']))
+            ->assertOk()
+            ->assertSee('No current ministry-profile speakers found.')
+            ->assertSee('Trent Jamison')
+            ->assertSee('Needs ministry role')
+            ->assertSee('data-needs-ministry-profile="1"', false);
+
+        $this->actingAs($user)
+            ->post(route('events.speakers.store', $eventYear), [
+                'person_id' => $speaker->id,
+                'status' => 'pending',
+                'notes' => 'Waiting on schedule.',
+                'needs_ministry_profile' => '1',
+            ])
+            ->assertSessionHasErrors('ministry_role');
+
+        $this->assertDatabaseMissing('ministry_profiles', ['person_id' => $speaker->id]);
+        $this->assertDatabaseMissing('event_speakers', ['event_year_id' => $eventYear->id, 'person_id' => $speaker->id]);
+
+        $this->actingAs($user)
+            ->post(route('events.speakers.store', $eventYear), [
+                'person_id' => $speaker->id,
+                'status' => 'pending',
+                'notes' => 'Waiting on schedule.',
+                'needs_ministry_profile' => '1',
+                'ministry_role' => 'evangelist',
+            ])
+            ->assertRedirect(route('events.show', $eventYear));
+
+        $this->assertDatabaseHas('ministry_profiles', ['person_id' => $speaker->id, 'primary_role' => 'evangelist']);
+        $this->assertDatabaseHas('guest_speaker_profiles', ['person_id' => $speaker->id]);
+        $this->assertDatabaseHas('event_speakers', [
+            'event_year_id' => $eventYear->id,
+            'person_id' => $speaker->id,
+            'status' => 'pending',
+            'notes' => 'Waiting on schedule.',
+        ]);
+    }
+
+    public function test_event_speaker_name_opens_drawer_for_editing_and_removing(): void
+    {
+        $user = User::factory()->create();
+        $church = Church::create(['name' => 'Speaker Baptist Church', 'address_city' => 'Akron', 'address_state' => 'OH']);
+        $speakerPerson = Person::create(['first_name' => 'Evan', 'last_name' => 'Evangelist', 'home_church_id' => $church->id]);
+        $speakerPerson->ministryProfile()->create(['primary_role' => 'evangelist']);
+        $event = Event::create(['name' => 'Youth Conference', 'type' => 'conference']);
+        $eventYear = EventYear::create(['event_id' => $event->id, 'year' => 2026, 'status' => 'planned']);
+        $speaker = EventSpeaker::create([
+            'event_id' => $event->id,
+            'event_year_id' => $eventYear->id,
+            'person_id' => $speakerPerson->id,
+            'status' => 'pending',
+            'notes' => 'Waiting on schedule.',
+        ]);
+
+        $this->actingAs($user)
+            ->get(route('events.show', $eventYear))
+            ->assertOk()
+            ->assertSee('hx-get="'.route('event-speakers.drawer', $speaker).'"', false)
+            ->assertDontSee('href="'.route('people.show', $speakerPerson).'"', false);
+
+        $this->actingAs($user)
+            ->get(route('event-speakers.drawer', $speaker))
+            ->assertOk()
+            ->assertSee('Edit Speaker')
+            ->assertSee('Evan Evangelist')
+            ->assertSee('Speaker Baptist Church')
+            ->assertSee('Akron, OH')
+            ->assertSee('Waiting on schedule.')
+            ->assertSee('hx-patch="'.route('event-speakers.update', $speaker).'"', false)
+            ->assertSee('hx-delete="'.route('event-speakers.destroy', $speaker).'"', false)
+            ->assertDontSee('autofocus', false);
+
+        $this->actingAs($user)
+            ->withHeader('HX-Request', 'true')
+            ->patch(route('event-speakers.update', $speaker), [
+                'person_id' => $speakerPerson->id,
+                'status' => 'confirmed',
+                'notes' => 'Confirmed for Wednesday.',
+            ])
+            ->assertOk()
+            ->assertSee('id="event-speakers-card"', false)
+            ->assertSee('hx-swap-oob="outerHTML"', false)
+            ->assertSee('id="record-drawer" hx-swap-oob="innerHTML"', false)
+            ->assertDontSee('Edit Speaker')
+            ->assertSee('Confirmed');
+
+        $this->assertDatabaseHas('event_speakers', [
+            'id' => $speaker->id,
+            'status' => 'confirmed',
+            'notes' => 'Confirmed for Wednesday.',
+        ]);
+
+        $this->actingAs($user)
+            ->withHeader('HX-Request', 'true')
+            ->withHeader('HX-Target', 'record-drawer')
+            ->delete(route('event-speakers.destroy', $speaker))
+            ->assertOk()
+            ->assertSee('id="event-speakers-card"', false)
+            ->assertSee('Add Speaker')
+            ->assertSee('No speakers added yet.');
+
+        $this->assertDatabaseMissing('event_speakers', ['id' => $speaker->id]);
     }
 
     private function systemAdmin(): User

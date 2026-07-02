@@ -24,6 +24,7 @@ class EventAttendanceViewData
             'eventYear' => $eventYear,
             'statuses' => EventAttendance::STATUSES,
             'speakerStatuses' => EventSpeaker::STATUSES,
+            'speakerMinistryRoleOptions' => collect(Person::MINISTRY_ROLE_OPTIONS)->except('member')->all(),
             'selectedAttendanceChurch' => $selectedChurch,
             'churchPeople' => $selectedChurch ? self::allPeopleForAttendanceChurch($selectedChurch) : collect(),
             'selectedChurchPersonIds' => $selectedChurchPersonIds,

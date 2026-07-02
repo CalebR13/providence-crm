@@ -56,7 +56,7 @@
                 </div>
             </div>
 
-            <form method="POST" action="{{ route('admin.settings.events.store') }}" class="grid gap-3 border-b border-slate-200 bg-slate-50 px-6 py-5 lg:grid-cols-[minmax(12rem,1fr)_12rem_12rem_minmax(12rem,1fr)_auto]">
+            <form method="POST" action="{{ route('admin.settings.events.store') }}" hx-post="{{ route('admin.settings.events.store') }}" hx-target="#event-settings-rows" hx-swap="beforeend" hx-on::after-request="if (event.detail.successful) this.reset()" class="grid gap-3 border-b border-slate-200 bg-slate-50 px-6 py-5 lg:grid-cols-[minmax(12rem,1fr)_12rem_12rem_minmax(12rem,1fr)_auto]">
                 @csrf
                 <input name="name" value="{{ old('name') }}" class="crm-input-dense" placeholder="Event name" required>
                 <select name="type" class="crm-select-dense" required>
@@ -90,7 +90,7 @@
                             <th class="px-6 py-3 text-right">Actions</th>
                         </tr>
                     </thead>
-                    <tbody class="divide-y divide-slate-100 bg-white">
+                    <tbody id="event-settings-rows" class="divide-y divide-slate-100 bg-white">
                         @forelse ($events as $event)
                             @include('admin.settings.events._row', ['event' => $event, 'editing' => false])
                         @empty

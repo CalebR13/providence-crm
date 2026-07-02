@@ -10,6 +10,8 @@
     'onSelectedHxTarget' => null,
     'searchOnFocus' => true,
     'allowEmpty' => true,
+    'autofocus' => false,
+    'contextChurch' => 'any',
 ])
 
 @php
@@ -18,10 +20,19 @@
     $searchId = $fieldId.'_search_'.substr(md5($valueId), 0, 8);
     $optionsId = $fieldId.'_options_'.substr(md5($searchId), 0, 8);
     $selectedValue = (string) ($selected ?? '');
+    $contextChurch = in_array($contextChurch, ['any', 'home', 'none'], true) ? $contextChurch : 'any';
+    $contextRelations = match ($contextChurch) {
+        'home' => ['homeChurch' => fn ($query) => $query->select(['churches.id', 'name', 'pastor', 'address_city', 'address_state'])],
+        'none' => [],
+        default => [
+            'homeChurch' => fn ($query) => $query->select(['churches.id', 'name', 'pastor', 'address_city', 'address_state']),
+            'recruitedChurch' => fn ($query) => $query->select(['churches.id', 'name', 'pastor', 'address_city', 'address_state']),
+        ],
+    };
     $selectedPerson = $selectedValue !== ''
         ? App\Models\Person::query()
-            ->select(['id', 'first_name', 'last_name', 'home_church_id', 'recruited_church_id'])
-            ->with(['homeChurch:id,name,pastor,address_city,address_state', 'recruitedChurch:id,name,pastor,address_city,address_state'])
+            ->select(['id', 'first_name', 'last_name', 'home_church_id'])
+            ->with($contextRelations)
             ->find($selectedValue)
         : null;
     $searchUrl ??= route('search.people.options');
@@ -47,6 +58,7 @@
             placeholder="Search people..."
             class="{{ $inputClass }}"
             autocomplete="off"
+            @if ($autofocus) autofocus @endif
             data-search-select-input
             data-empty-label="{{ $emptyOption }}"
             data-exclude-id="{{ $excludeId }}"
@@ -58,11 +70,14 @@
         </div>
     </div>
 
-    @if ($selectedPerson)
+    @if ($selectedPerson && $contextChurch !== 'none')
         @php
-            $church = $selectedPerson->homeChurch ?? $selectedPerson->recruitedChurch;
+            $church = $contextChurch === 'home'
+                ? $selectedPerson->homeChurch
+                : ($selectedPerson->homeChurch ?? $selectedPerson->recruitedChurch);
             $location = $church ? collect([$church->address_city, $church->address_state])->filter()->join(', ') : '';
-            $subtitle = collect([$church?->display_name, $church?->pastor ? 'Pastor '.$church->pastor : null, $location])->filter()->join(' · ');
+            $churchLabel = $contextChurch === 'home' ? $church?->name : $church?->display_name;
+            $subtitle = collect([$churchLabel, $church?->pastor ? 'Pastor '.$church->pastor : null, $location])->filter()->join(' · ');
         @endphp
         @if ($subtitle !== '')
             <p class="mt-2 text-xs text-slate-500">{{ $subtitle }}</p>

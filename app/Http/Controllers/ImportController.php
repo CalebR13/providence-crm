@@ -31,6 +31,11 @@ class ImportController extends Controller
                 ->latest()
                 ->limit(10)
                 ->get(),
+            'pipedriveEventAttendanceRuns' => ImportRun::query()
+                ->where('type', 'pipedrive_event_attendance')
+                ->latest()
+                ->limit(10)
+                ->get(),
         ]);
     }
 
@@ -78,9 +83,19 @@ class ImportController extends Controller
         return $this->queuePipedriveImport(false, $request);
     }
 
+    public function pipedriveEventAttendanceDryRun(Request $request): RedirectResponse
+    {
+        return $this->queuePipedriveImport(true, $request, 'pipedrive_event_attendance');
+    }
+
+    public function pipedriveEventAttendanceProcess(Request $request): RedirectResponse
+    {
+        return $this->queuePipedriveImport(false, $request, 'pipedrive_event_attendance');
+    }
+
     public function pipedriveRunDrawer(ImportRun $importRun): View
     {
-        abort_unless($importRun->type === 'pipedrive', 404);
+        abort_unless(in_array($importRun->type, ['pipedrive', 'pipedrive_event_attendance'], true), 404);
 
         return view('import._pipedrive-run-drawer', [
             'run' => $importRun,
@@ -89,14 +104,14 @@ class ImportController extends Controller
 
     public function cancelPipedriveRun(ImportRun $importRun): RedirectResponse
     {
-        abort_unless($importRun->type === 'pipedrive', 404);
+        abort_unless(in_array($importRun->type, ['pipedrive', 'pipedrive_event_attendance'], true), 404);
 
         if (! in_array($importRun->status, ['queued', 'running'], true)) {
             session(['import.result' => [
-                'tab' => 'pipedrive',
+                'tab' => $this->pipedriveImportTab($importRun->type),
                 'mode' => $importRun->mode,
                 'status' => 'error',
-                'output' => 'Pipedrive run #'.$importRun->id.' is already '.str($importRun->status)->title().'.',
+                'output' => $this->pipedriveImportLabel($importRun->type).' run #'.$importRun->id.' is already '.str($importRun->status)->title().'.',
             ]]);
 
             return redirect()->route('import.index');
@@ -117,20 +132,22 @@ class ImportController extends Controller
         $importRun->appendOutput('Canceled manually.');
 
         session(['import.result' => [
-            'tab' => 'pipedrive',
+            'tab' => $this->pipedriveImportTab($importRun->type),
             'mode' => $importRun->mode,
             'status' => 'canceled',
-            'output' => 'Pipedrive run #'.$importRun->id.' was canceled.',
+            'output' => $this->pipedriveImportLabel($importRun->type).' run #'.$importRun->id.' was canceled.',
         ]]);
 
         return redirect()->route('import.index');
     }
 
-    protected function queuePipedriveImport(bool $dryRun, ?Request $request = null): RedirectResponse
+    protected function queuePipedriveImport(bool $dryRun, ?Request $request = null, string $type = 'pipedrive'): RedirectResponse
     {
         $apiKey = (string) config('services.pipedrive.api_key');
         $archivePath = null;
         $source = $request?->hasFile('archive_zip') ? 'archive' : 'api';
+        $tab = $this->pipedriveImportTab($type);
+        $label = $this->pipedriveImportLabel($type);
 
         session()->forget(['import.preview', 'import.result']);
 
@@ -139,7 +156,7 @@ class ImportController extends Controller
                 $archivePath = $this->storeUploadedPipedriveArchive($request);
             } catch (\Throwable $exception) {
                 session(['import.result' => [
-                    'tab' => 'pipedrive',
+                    'tab' => $tab,
                     'mode' => $dryRun ? 'dry-run' : 'import',
                     'status' => 'error',
                     'output' => $exception->getMessage(),
@@ -151,17 +168,17 @@ class ImportController extends Controller
 
         if ($source === 'api' && $apiKey === '') {
             session(['import.result' => [
-                'tab' => 'pipedrive',
+                'tab' => $tab,
                 'mode' => $dryRun ? 'dry-run' : 'import',
                 'status' => 'error',
-                'output' => 'PIPEDRIVE_API_KEY is not configured. Add it to your environment before running the Pipedrive import.',
+                'output' => 'PIPEDRIVE_API_KEY is not configured. Add it to your environment before running the '.$label.' import.',
             ]]);
 
             return redirect()->route('import.index');
         }
 
         $run = ImportRun::create([
-            'type' => 'pipedrive',
+            'type' => $type,
             'mode' => $dryRun ? 'dry-run' : 'import',
             'source' => $source,
             'status' => 'queued',
@@ -171,19 +188,29 @@ class ImportController extends Controller
             'progress_message' => 'Waiting for queue worker.',
             'archive_path' => $source === 'archive' ? $archivePath : null,
             'started_by' => auth()->id(),
-            'output' => 'Queued Pipedrive '.($dryRun ? 'dry run' : 'import').' from '.$source.'.',
+            'output' => 'Queued '.$label.' '.($dryRun ? 'dry run' : 'import').' from '.$source.'.',
         ]);
 
         RunPipedriveImport::dispatch($run->id);
 
         session(['import.result' => [
-            'tab' => 'pipedrive',
+            'tab' => $tab,
             'mode' => $dryRun ? 'dry-run' : 'import',
             'status' => 'queued',
-            'output' => 'Pipedrive '.($dryRun ? 'dry run' : 'import').' queued as run #'.$run->id.'. Refresh this page to follow progress.',
+            'output' => $label.' '.($dryRun ? 'dry run' : 'import').' queued as run #'.$run->id.'. Refresh this page to follow progress.',
         ]]);
 
         return redirect()->route('import.index');
+    }
+
+    protected function pipedriveImportTab(string $type): string
+    {
+        return $type === 'pipedrive_event_attendance' ? 'pipedrive-event-attendance' : 'pipedrive';
+    }
+
+    protected function pipedriveImportLabel(string $type): string
+    {
+        return $type === 'pipedrive_event_attendance' ? 'Pipedrive event attendance' : 'Pipedrive';
     }
 
     protected function storeUploadedPipedriveArchive(Request $request): string

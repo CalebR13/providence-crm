@@ -30,7 +30,8 @@ class RunPipedriveImport implements ShouldQueue
             'started_at' => now(),
             'error' => null,
         ])->save();
-        $run->updateProgress('starting', 0, null, 'Queue worker started Pipedrive '.$run->mode.'.');
+        $label = $run->type === 'pipedrive_event_attendance' ? 'Pipedrive event attendance' : 'Pipedrive';
+        $run->updateProgress('starting', 0, null, 'Queue worker started '.$label.' '.$run->mode.'.');
 
         $arguments = [
             '--import-run-id' => $run->id,
@@ -47,7 +48,7 @@ class RunPipedriveImport implements ShouldQueue
         }
 
         try {
-            $exitCode = Artisan::call('pipedrive:migrate', $arguments);
+            $exitCode = Artisan::call($run->type === 'pipedrive_event_attendance' ? 'pipedrive:import-event-attendance' : 'pipedrive:migrate', $arguments);
 
             if ($run->refresh()->status === 'canceled') {
                 $run->forceFill([
@@ -67,7 +68,7 @@ class RunPipedriveImport implements ShouldQueue
             ])->save();
 
             if ($exitCode !== 0) {
-                $run->updateProgress($run->progress_step ?: 'failed', $run->progress_current ?: 0, $run->progress_total, 'Pipedrive '.$run->mode.' failed.');
+                $run->updateProgress($run->progress_step ?: 'failed', $run->progress_current ?: 0, $run->progress_total, $label.' '.$run->mode.' failed.');
             }
         } catch (\Throwable $exception) {
             $run->refresh()->forceFill([
@@ -76,7 +77,7 @@ class RunPipedriveImport implements ShouldQueue
                 'exit_code' => 1,
                 'error' => $exception->getMessage(),
             ])->save();
-            $run->updateProgress($run->progress_step ?: 'failed', $run->progress_current ?: 0, $run->progress_total, 'Pipedrive '.$run->mode.' failed: '.$exception->getMessage());
+            $run->updateProgress($run->progress_step ?: 'failed', $run->progress_current ?: 0, $run->progress_total, $label.' '.$run->mode.' failed: '.$exception->getMessage());
 
             throw $exception;
         }

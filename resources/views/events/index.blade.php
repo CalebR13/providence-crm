@@ -62,8 +62,29 @@
                             @case('status')<td>{{ str($eventYear->status)->replace('_', ' ')->title() }}</td>@break
                             @case('target_audience')<td>{{ $eventYear->event->target_audience ? str($eventYear->event->target_audience)->replace('_', ' ')->title() : 'N/A' }}</td>@break
                             @case('location')<td>{{ $eventYear->location ?: $eventYear->event->default_location ?: 'N/A' }}</td>@break
-                            @case('registered_count')<td>{{ $eventYear->registered_count }}</td>@break
-                            @case('attended_count')<td>{{ $eventYear->attended_count }}</td>@break
+                            @case('speakers')
+                                <td>
+                                    <div class="flex max-w-sm flex-wrap gap-1.5">
+                                        @forelse ($eventYear->speakers as $speaker)
+                                            @php
+                                                $speakerPillClasses = match ($speaker->status) {
+                                                    'confirmed' => 'border-emerald-200 bg-emerald-50 text-emerald-800',
+                                                    'pending' => 'border-amber-200 bg-amber-50 text-amber-800',
+                                                    default => 'border-slate-200 bg-slate-50 text-slate-500',
+                                                };
+                                            @endphp
+                                            <span class="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-semibold {{ $speakerPillClasses }}">
+                                                <span>{{ $speaker->person?->full_name ?? 'N/A' }}</span>
+                                                <span class="text-[10px] uppercase tracking-[0.12em] opacity-70">{{ str($speaker->status)->replace('_', ' ')->title() }}</span>
+                                            </span>
+                                        @empty
+                                            <span class="text-slate-400">N/A</span>
+                                        @endforelse
+                                    </div>
+                                </td>
+                                @break
+                            @case('registered_count')<td>{{ $eventYear->registered_count ?? 0 }}</td>@break
+                            @case('attended_count')<td>{{ $eventYear->attended_count ?? 0 }}</td>@break
                             @case('churches_count')<td>{{ $eventYear->churches_count }}</td>@break
                             @case('updated_at')<td>{{ $eventYear->updated_at?->format('M j, Y') }}</td>@break
                         @endswitch

@@ -9,7 +9,7 @@ use Illuminate\Validation\Rule;
 
 class SavedViewController extends Controller
 {
-    private const RESOURCES = ['people', 'churches', 'recruiting', 'ministry', 'activities', 'events'];
+    private const RESOURCES = ['people', 'churches', 'recruiting', 'ministry', 'guest-speakers', 'activities', 'events'];
 
     public function store(Request $request): RedirectResponse
     {
@@ -148,6 +148,7 @@ class SavedViewController extends Controller
             'churches' => 'churches.index',
             'recruiting' => 'recruiting.index',
             'ministry' => 'segments.ministry.index',
+            'guest-speakers' => 'segments.guest-speakers.index',
             'activities' => 'activities.index',
             'events' => 'events.index',
         };

@@ -1,5 +1,6 @@
 @php
     $progressPercentage = $run->progressPercentage();
+    $runLabel = $run->type === 'pipedrive_event_attendance' ? 'Pipedrive Event Attendance Run' : 'Pipedrive Run';
 @endphp
 
 <div class="fixed inset-0 z-50 bg-slate-950/30" onclick="document.getElementById('record-drawer').replaceChildren()"></div>
@@ -7,7 +8,7 @@
     <div class="sticky top-0 z-10 border-b border-slate-200 bg-white/95 px-5 py-4 backdrop-blur">
         <div class="flex items-start justify-between gap-4">
             <div class="min-w-0">
-                <p class="text-xs font-semibold uppercase tracking-[0.16em] text-sky-600">Pipedrive Run</p>
+                <p class="text-xs font-semibold uppercase tracking-[0.16em] text-sky-600">{{ $runLabel }}</p>
                 <h3 class="truncate text-xl font-semibold text-slate-950">Run #{{ $run->id }}</h3>
                 <p class="mt-1 text-sm text-slate-500">{{ str($run->mode)->replace('-', ' ')->title() }} from {{ str($run->source)->title() }}</p>
             </div>
@@ -25,7 +26,7 @@
             ])>{{ str($run->status)->title() }}</span>
 
             @if (in_array($run->status, ['queued', 'running'], true))
-                <form method="POST" action="{{ route('import.pipedrive.runs.cancel', $run) }}" onsubmit="return confirm('Cancel Pipedrive run #{{ $run->id }}? A running import will stop at the next safe checkpoint.');">
+                <form method="POST" action="{{ route('import.pipedrive.runs.cancel', $run) }}" onsubmit="return confirm('Cancel {{ strtolower($runLabel) }} #{{ $run->id }}? A running import will stop at the next safe checkpoint.');">
                     @csrf
                     <button type="submit" class="crm-button-secondary border-rose-200 text-rose-700 hover:bg-rose-50">Cancel run</button>
                 </form>

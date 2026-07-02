@@ -58,9 +58,13 @@ class EventController extends Controller
         ]);
     }
 
-    public function store(Request $request): RedirectResponse
+    public function store(Request $request): RedirectResponse|View
     {
-        Event::create($this->validatedData($request));
+        $event = Event::create($this->validatedData($request));
+
+        if ($this->isHtmx($request)) {
+            return $this->eventRow($event);
+        }
 
         return back()->with('status', 'Event created.');
     }

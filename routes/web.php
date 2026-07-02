@@ -10,6 +10,7 @@ use App\Http\Controllers\DataQualityController;
 use App\Http\Controllers\EventAttendanceController;
 use App\Http\Controllers\EventController;
 use App\Http\Controllers\EventYearController;
+use App\Http\Controllers\GuestSpeakerController;
 use App\Http\Controllers\ImportController;
 use App\Http\Controllers\MinistryController;
 use App\Http\Controllers\PersonController;
@@ -30,6 +31,7 @@ Route::middleware(['auth', 'active_user'])->group(function () {
     Route::get('/search/churches/options', [SearchController::class, 'churchOptions'])->name('search.churches.options');
     Route::get('/search/people/options', [SearchController::class, 'personOptions'])->name('search.people.options');
     Route::get('/search/ministry-people/options', [SearchController::class, 'ministryPersonOptions'])->name('search.ministry-people.options');
+    Route::get('/search/event-speaker-people/options', [SearchController::class, 'eventSpeakerPersonOptions'])->name('search.event-speaker-people.options');
     Route::redirect('/recruiting', '/segments/recruiting');
     Route::redirect('/segments', '/segments/recruiting')->name('segments.index');
     Route::get('/segments/recruiting', [RecruitingController::class, 'index'])->name('recruiting.index');
@@ -45,11 +47,10 @@ Route::middleware(['auth', 'active_user'])->group(function () {
     Route::get('/segments/ministry/filters', [MinistryController::class, 'filters'])->name('segments.ministry.filters');
     Route::get('/segments/ministry/bulk/emails', [MinistryController::class, 'bulkEmails'])->name('segments.ministry.bulk-emails');
     Route::post('/segments/ministry/bulk/export', [MinistryController::class, 'bulkExport'])->name('segments.ministry.bulk-export');
-    Route::view('/segments/guest-speakers', 'segments.placeholder', [
-        'segmentKey' => 'guest-speakers',
-        'segmentName' => 'Guest Speakers',
-        'segmentDescription' => 'Potential speakers, prior events, declined events, preferences, and pairing notes.',
-    ])->name('segments.guest-speakers.index');
+    Route::get('/segments/guest-speakers', [GuestSpeakerController::class, 'index'])->name('segments.guest-speakers.index');
+    Route::get('/segments/guest-speakers/filters', [GuestSpeakerController::class, 'filters'])->name('segments.guest-speakers.filters');
+    Route::get('/segments/guest-speakers/bulk/emails', [GuestSpeakerController::class, 'bulkEmails'])->name('segments.guest-speakers.bulk-emails');
+    Route::post('/segments/guest-speakers/bulk/export', [GuestSpeakerController::class, 'bulkExport'])->name('segments.guest-speakers.bulk-export');
     Route::middleware('role:system_admin')->group(function () {
         Route::redirect('/admin/settings', '/admin/settings/general')->name('admin.settings.index');
         Route::get('/admin/settings/general', [GeneralSettingsController::class, 'edit'])->name('admin.settings.general.edit');
@@ -81,6 +82,8 @@ Route::middleware(['auth', 'active_user'])->group(function () {
         Route::post('/import/process', [ImportController::class, 'process'])->name('import.process');
         Route::post('/import/pipedrive/dry-run', [ImportController::class, 'pipedriveDryRun'])->name('import.pipedrive.dry-run');
         Route::post('/import/pipedrive/process', [ImportController::class, 'pipedriveProcess'])->name('import.pipedrive.process');
+        Route::post('/import/pipedrive/event-attendance/dry-run', [ImportController::class, 'pipedriveEventAttendanceDryRun'])->name('import.pipedrive.event-attendance.dry-run');
+        Route::post('/import/pipedrive/event-attendance/process', [ImportController::class, 'pipedriveEventAttendanceProcess'])->name('import.pipedrive.event-attendance.process');
         Route::get('/import/pipedrive/runs/{importRun}/drawer', [ImportController::class, 'pipedriveRunDrawer'])->name('import.pipedrive.runs.drawer');
         Route::post('/import/pipedrive/runs/{importRun}/cancel', [ImportController::class, 'cancelPipedriveRun'])->name('import.pipedrive.runs.cancel');
     });
@@ -108,6 +111,8 @@ Route::middleware(['auth', 'active_user'])->group(function () {
     Route::get('/events/{event}/attendances/person/drawer', [EventAttendanceController::class, 'personDrawer'])->name('events.attendances.drawer.person');
     Route::get('/events/{event}/speakers/drawer', [EventAttendanceController::class, 'speakerDrawer'])->name('events.speakers.drawer');
     Route::post('/events/{event}/speakers', [EventAttendanceController::class, 'storeSpeaker'])->name('events.speakers.store');
+    Route::get('/event-speakers/{eventSpeaker}/drawer', [EventAttendanceController::class, 'speakerEditDrawer'])->name('event-speakers.drawer');
+    Route::patch('/event-speakers/{eventSpeaker}', [EventAttendanceController::class, 'updateSpeaker'])->name('event-speakers.update');
     Route::get('/events/{event}/attendance-groups/{church}/people', [EventAttendanceController::class, 'groupPeople'])->name('events.attendance-groups.people');
     Route::get('/events/{event}/attendance-groups/{church}/available-people', [EventAttendanceController::class, 'availableGroupPeople'])->name('events.attendance-groups.available-people');
     Route::delete('/event-attendances/{eventAttendance}', [EventAttendanceController::class, 'destroy'])->name('event-attendances.destroy');

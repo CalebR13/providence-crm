@@ -23,19 +23,23 @@ class EventController extends Controller
         $currentView = $this->resolveCurrentView($request, $resource);
         $perPage = $this->resolvePerPage($request, $currentView);
         $availableColumns = $this->eventColumns();
-        $defaultColumns = ['name', 'year', 'starts_at', 'status', 'registered_count', 'attended_count'];
+        $defaultColumns = ['name', 'year', 'starts_at', 'status', 'speakers', 'registered_count', 'attended_count'];
         $sortableColumns = $this->eventSortableColumns();
         $filters = $this->resolveFilters($request, $this->eventFilterDefaults(), $currentView);
         $selectedColumns = $this->resolveColumns($request, $availableColumns, $defaultColumns, $currentView);
         $sort = $this->resolveSort($request, $sortableColumns, 'starts_at', 'desc', $currentView);
         $query = EventYear::query()
+            ->select('event_years.*')
             ->with('event')
+            ->with(['speakers' => fn ($query) => $query
+                ->whereNotIn('status', ['declined', 'cancelled'])
+                ->with('person')
+                ->orderBy('status')])
             ->withCount([
                 'attendances',
                 'attendances as registered_count' => fn (Builder $query) => $query->where('status', 'registered'),
                 'attendances as attended_count' => fn (Builder $query) => $query->where('status', 'attended'),
             ])
-            ->select('event_years.*')
             ->selectSub(function ($query): void {
                 $query->from('event_attendances')
                     ->selectRaw('count(distinct church_id)')
@@ -91,6 +95,7 @@ class EventController extends Controller
             'status' => 'Status',
             'target_audience' => 'Audience',
             'location' => 'Location',
+            'speakers' => 'Speakers',
             'registered_count' => 'Registered',
             'attended_count' => 'Attended',
             'churches_count' => 'Churches',

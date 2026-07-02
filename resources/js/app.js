@@ -71,6 +71,7 @@ window.crmDrawers = {
         const templates = {
             people: target?.dataset.peopleDrawerUrlTemplate,
             churches: target?.dataset.churchesDrawerUrlTemplate,
+            'event-speakers': target?.dataset.eventSpeakersDrawerUrlTemplate,
         };
 
         if (!id || !templates[resource]) {
@@ -123,6 +124,7 @@ document.body.addEventListener('click', (event) => {
                     name: field.name,
                     value: field.value,
                     label: input.value,
+                    needsMinistryProfile: option.dataset.needsMinistryProfile ?? '',
                 },
             }));
 
@@ -167,6 +169,7 @@ document.body.addEventListener('htmx:afterSwap', (event) => {
     if (event.detail.target?.id === 'record-drawer') {
         Alpine.initTree(event.detail.target);
         window.crmDrawers?.syncParamFromDrawer(event.detail.target);
+        event.detail.target.querySelector('[autofocus]')?.focus();
     }
 });
 

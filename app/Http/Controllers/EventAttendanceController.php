@@ -35,6 +35,10 @@ class EventAttendanceController extends Controller
         $event->attendances()->create($validated + ['source' => 'manual']);
 
         if ($this->isHtmx($request)) {
+            if ($this->isAttendanceTarget($request)) {
+                return $this->attendanceTargetResponse($event, ! empty($validated['church_id']) ? Church::query()->find($validated['church_id']) : null);
+            }
+
             return $this->attendanceUpdateResponse($event, ! empty($validated['church_id']) ? Church::query()->find($validated['church_id']) : null);
         }
 
@@ -108,6 +112,10 @@ class EventAttendanceController extends Controller
         }
 
         if ($this->isHtmx($request)) {
+            if ($this->isAttendanceTarget($request)) {
+                return $this->attendanceTargetResponse($event, Church::query()->find($churchId));
+            }
+
             return $this->attendanceUpdateResponse($event, Church::query()->find($churchId));
         }
 
@@ -115,14 +123,14 @@ class EventAttendanceController extends Controller
             ->with('status', 'Church attendance updated successfully.');
     }
 
-    public function destroy(Request $request, EventAttendance $eventAttendance): RedirectResponse|View
+    public function destroy(Request $request, EventAttendance $eventAttendance): RedirectResponse|Response|View
     {
         $event = $eventAttendance->eventYear;
         $church = $eventAttendance->church;
         $eventAttendance->delete();
 
         if ($event && $this->isHtmx($request)) {
-            return $this->attendanceSection($event, $church);
+            return $this->attendanceTargetResponse($event, $church);
         }
 
         return $event
@@ -130,13 +138,17 @@ class EventAttendanceController extends Controller
             : redirect()->route('events.index')->with('status', 'Attendance removed successfully.');
     }
 
-    public function destroySpeaker(Request $request, EventSpeaker $eventSpeaker): RedirectResponse|View
+    public function destroySpeaker(Request $request, EventSpeaker $eventSpeaker): RedirectResponse|Response|View
     {
         $event = $eventSpeaker->eventYear;
         $eventSpeaker->delete();
 
         if ($event && $this->isHtmx($request)) {
-            return $this->attendanceSection($event);
+            if ($request->headers->get('HX-Target') === 'record-drawer') {
+                return $this->speakerUpdateResponse($event, closeDrawer: true);
+            }
+
+            return $this->speakersCard($event);
         }
 
         return $event
@@ -180,20 +192,23 @@ class EventAttendanceController extends Controller
         return view('events._speaker-drawer', EventAttendanceViewData::make($event));
     }
 
+    public function speakerEditDrawer(EventSpeaker $eventSpeaker): View
+    {
+        return view('events._speaker-drawer', EventAttendanceViewData::make($eventSpeaker->eventYear) + [
+            'speaker' => $eventSpeaker->load('person'),
+        ]);
+    }
+
     public function storeSpeaker(Request $request, EventYear $event): RedirectResponse|Response
     {
         $validated = $request->validate([
             'person_id' => ['required', 'exists:people,id'],
             'status' => ['required', Rule::in(EventSpeaker::STATUSES)],
             'notes' => ['nullable', 'string'],
+            'ministry_role' => ['nullable', Rule::in($this->speakerMinistryRoleKeys())],
         ]);
 
-        $person = Person::query()
-            ->whereKey($validated['person_id'])
-            ->whereHas('ministryProfile')
-            ->firstOrFail();
-
-        $person->guestSpeakerProfile()->firstOrCreate([]);
+        $person = $this->speakerPerson($validated);
 
         $event->speakers()->updateOrCreate([
             'event_year_id' => $event->id,
@@ -206,11 +221,46 @@ class EventAttendanceController extends Controller
         ]);
 
         if ($this->isHtmx($request)) {
-            return $this->attendanceUpdateResponse($event);
+            return $this->speakerUpdateResponse($event);
         }
 
         return redirect()->route('events.show', $event)
             ->with('status', 'Speaker added successfully.');
+    }
+
+    public function updateSpeaker(Request $request, EventSpeaker $eventSpeaker): RedirectResponse|Response|View
+    {
+        $event = $eventSpeaker->eventYear;
+        $validated = $request->validate([
+            'person_id' => [
+                'required',
+                'exists:people,id',
+                Rule::unique('event_speakers', 'person_id')
+                    ->where('event_year_id', $event->id)
+                    ->ignore($eventSpeaker->id),
+            ],
+            'status' => ['required', Rule::in(EventSpeaker::STATUSES)],
+            'notes' => ['nullable', 'string'],
+            'ministry_role' => ['nullable', Rule::in($this->speakerMinistryRoleKeys())],
+        ]);
+
+        $person = $this->speakerPerson($validated);
+
+        $eventSpeaker->update([
+            'event_id' => $event->event_id,
+            'event_year_id' => $event->id,
+            'person_id' => $person->id,
+            'status' => $validated['status'],
+            'notes' => $validated['notes'] ?? null,
+            'source' => 'manual',
+        ]);
+
+        if ($this->isHtmx($request)) {
+            return $this->speakerUpdateResponse($event, closeDrawer: true);
+        }
+
+        return redirect()->route('events.show', $event)
+            ->with('status', 'Speaker updated successfully.');
     }
 
     private function ensureNotDuplicate(EventYear $event, array $payload): void
@@ -238,13 +288,63 @@ class EventAttendanceController extends Controller
         return view('events._attendance-section', EventAttendanceViewData::make($event->fresh(), $selectedChurch));
     }
 
+    private function attendanceTargetResponse(EventYear $event, ?Church $selectedChurch = null): Response
+    {
+        return response(view('events._attendance-target-response', EventAttendanceViewData::make($event->fresh(), $selectedChurch)));
+    }
+
+    private function speakersCard(EventYear $event): View
+    {
+        return view('events._speakers-card', EventAttendanceViewData::make($event->fresh()));
+    }
+
     private function attendanceUpdateResponse(EventYear $event, ?Church $selectedChurch = null): Response
     {
         return response(view('events._attendance-update-response', EventAttendanceViewData::make($event->fresh(), $selectedChurch)));
     }
 
+    private function speakerUpdateResponse(EventYear $event, bool $closeDrawer = false): Response
+    {
+        return response(view('events._speaker-update-response', EventAttendanceViewData::make($event->fresh()) + [
+            'closeDrawer' => $closeDrawer,
+        ]));
+    }
+
+    private function speakerPerson(array $validated): Person
+    {
+        $person = Person::query()
+            ->with('ministryProfile')
+            ->findOrFail($validated['person_id']);
+
+        if (! $person->ministryProfile) {
+            if (blank($validated['ministry_role'] ?? null)) {
+                throw ValidationException::withMessages([
+                    'ministry_role' => 'Select a ministry role to create this speaker\'s ministry profile.',
+                ]);
+            }
+
+            $person->ministryProfile()->create([
+                'primary_role' => $validated['ministry_role'],
+            ]);
+        }
+
+        $person->guestSpeakerProfile()->firstOrCreate([]);
+
+        return $person;
+    }
+
+    private function speakerMinistryRoleKeys(): array
+    {
+        return array_values(array_diff(array_keys(Person::MINISTRY_ROLE_OPTIONS), ['member']));
+    }
+
     private function isHtmx(Request $request): bool
     {
         return $request->headers->get('HX-Request') === 'true';
+    }
+
+    private function isAttendanceTarget(Request $request): bool
+    {
+        return $request->headers->get('HX-Target') === 'event-attendance-section';
     }
 }

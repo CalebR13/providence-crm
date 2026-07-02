@@ -57,7 +57,10 @@ class SearchController extends Controller
 
         $people = Person::query()
             ->select(['id', 'first_name', 'last_name', 'home_church_id'])
-            ->with(['homeChurch:id,name,pastor,address_city,address_state', 'recruitedChurch:churches.id,name,pastor,address_city,address_state'])
+            ->with([
+                'homeChurch' => fn ($query) => $query->select(['churches.id', 'name', 'pastor', 'address_city', 'address_state']),
+                'recruitedChurch' => fn ($query) => $query->select(['churches.id', 'name', 'pastor', 'address_city', 'address_state']),
+            ])
             ->when($excludeId > 0, fn ($builder) => $builder->whereKeyNot($excludeId))
             ->when(mb_strlen($query) < 2, fn ($builder) => $builder->orderBy('first_name')->orderBy('last_name')->limit(10))
             ->when(mb_strlen($query) >= 2, function ($builder) use ($query) {
@@ -117,6 +120,61 @@ class SearchController extends Controller
             'selected' => $selected,
             'emptyLabel' => (string) $request->query('empty_label', 'No person selected'),
             'allowEmpty' => $request->boolean('allow_empty', true),
+        ]);
+    }
+
+    public function eventSpeakerPersonOptions(Request $request): View
+    {
+        $query = trim((string) $request->query('q', ''));
+        $selected = (string) $request->query('selected', '');
+
+        $ministryPeople = mb_strlen($query) < 2
+            ? collect()
+            : Person::query()
+                ->select(['id', 'first_name', 'last_name', 'home_church_id'])
+                ->with(['homeChurch:id,name,pastor,address_city,address_state', 'ministryProfile:id,person_id,primary_role'])
+                ->whereHas('ministryProfile')
+                ->where(function ($search) use ($query) {
+                    $like = '%'.$query.'%';
+
+                    $search
+                        ->where('first_name', 'like', $like)
+                        ->orWhere('last_name', 'like', $like)
+                        ->orWhereRaw("CONCAT(first_name, ' ', last_name) LIKE ?", [$like])
+                        ->orWhere('email', 'like', $like)
+                        ->orWhere('phone', 'like', $like);
+                })
+                ->orderBy('first_name')
+                ->orderBy('last_name')
+                ->limit(20)
+                ->get();
+
+        $peopleWithoutMinistryProfiles = mb_strlen($query) >= 2 && $ministryPeople->isEmpty()
+            ? Person::query()
+                ->select(['id', 'first_name', 'last_name', 'home_church_id'])
+                ->with(['homeChurch:id,name,pastor,address_city,address_state'])
+                ->whereDoesntHave('ministryProfile')
+                ->where(function ($search) use ($query) {
+                    $like = '%'.$query.'%';
+
+                    $search
+                        ->where('first_name', 'like', $like)
+                        ->orWhere('last_name', 'like', $like)
+                        ->orWhereRaw("CONCAT(first_name, ' ', last_name) LIKE ?", [$like])
+                        ->orWhere('email', 'like', $like)
+                        ->orWhere('phone', 'like', $like);
+                })
+                ->orderBy('first_name')
+                ->orderBy('last_name')
+                ->limit(20)
+                ->get()
+            : collect();
+
+        return view('search._event-speaker-person-options', [
+            'ministryPeople' => $ministryPeople,
+            'peopleWithoutMinistryProfiles' => $peopleWithoutMinistryProfiles,
+            'selected' => $selected,
+            'query' => $query,
         ]);
     }
 

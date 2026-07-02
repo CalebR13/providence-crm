@@ -32,6 +32,18 @@ class ImportTest extends TestCase
             ->assertSee('Import from Pipedrive');
     }
 
+    public function test_import_page_shows_pipedrive_event_attendance_section(): void
+    {
+        config(['services.pipedrive.api_key' => 'test-key']);
+
+        $this->actingAs($this->systemAdmin())
+            ->get('/import')
+            ->assertOk()
+            ->assertSee('Pipedrive Event Attendance')
+            ->assertSee('Run attendance dry run')
+            ->assertSee('Import event attendance');
+    }
+
     public function test_import_page_shows_missing_pipedrive_key_state(): void
     {
         config(['services.pipedrive.api_key' => null]);
@@ -241,6 +253,43 @@ class ImportTest extends TestCase
             'progress_step' => 'queued',
             'progress_message' => 'Waiting for queue worker.',
         ]);
+    }
+
+    public function test_pipedrive_event_attendance_dry_run_queues_separate_run_type(): void
+    {
+        Queue::fake();
+        config(['services.pipedrive.api_key' => 'test-key']);
+
+        $response = $this->actingAs($this->systemAdmin())
+            ->post(route('import.pipedrive.event-attendance.dry-run'));
+
+        $response->assertRedirect(route('import.index'));
+        $response->assertSessionHas('import.result', fn (array $result) => $result['tab'] === 'pipedrive-event-attendance'
+            && $result['mode'] === 'dry-run'
+            && $result['status'] === 'queued'
+            && str_contains($result['output'], 'event attendance dry run'));
+
+        Queue::assertPushed(RunPipedriveImport::class);
+        $this->assertDatabaseHas('import_runs', [
+            'type' => 'pipedrive_event_attendance',
+            'mode' => 'dry-run',
+            'source' => 'api',
+            'status' => 'queued',
+            'progress_step' => 'queued',
+        ]);
+    }
+
+    public function test_pipedrive_event_attendance_missing_key_reports_event_attendance_tab(): void
+    {
+        config(['services.pipedrive.api_key' => null]);
+
+        $response = $this->actingAs($this->systemAdmin())
+            ->post(route('import.pipedrive.event-attendance.dry-run'));
+
+        $response->assertRedirect(route('import.index'));
+        $response->assertSessionHas('import.result', fn (array $result) => $result['tab'] === 'pipedrive-event-attendance'
+            && $result['status'] === 'error'
+            && str_contains($result['output'], 'PIPEDRIVE_API_KEY is not configured'));
     }
 
     public function test_pipedrive_import_can_queue_uploaded_archive_zip_without_api_key(): void
