@@ -29,9 +29,7 @@
                 :class="$store.shell.sidebarCollapsed ? 'absolute -right-4 top-4' : ''"
                 :title="$store.shell.sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'"
             >
-                <svg class="h-4 w-4" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" :class="$store.shell.sidebarCollapsed ? 'rotate-180' : ''">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="m15 19-7-7 7-7" />
-                </svg>
+                <x-lucide-chevron-left class="h-4 w-4" ::class="$store.shell.sidebarCollapsed ? 'rotate-180' : ''" />
             </button>
         </div>
 
@@ -40,9 +38,7 @@
             <div class="mt-2 space-y-1">
                 <a href="{{ route('dashboard') }}" data-crm-sidebar-link class="crm-sidebar-link {{ request()->routeIs('dashboard') ? 'crm-sidebar-link-active' : '' }}" :class="$store.shell.sidebarCollapsed ? '!justify-center !px-0' : ''" :title="$store.shell.sidebarCollapsed ? 'Dashboard' : ''">
                     <span class="crm-sidebar-icon">
-                        <svg class="h-4 w-4" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M3 13.5h6v7H3zm12-10h6v17h-6zM9 8h6v12H9z" />
-                        </svg>
+                        <x-lucide-layout-dashboard class="h-4 w-4" />
                     </span>
                     <span data-crm-sidebar-expanded x-show="!$store.shell.sidebarCollapsed">Dashboard</span>
                 </a>
@@ -54,25 +50,19 @@
                 </a>
                 <a href="{{ route('people.index') }}" data-crm-sidebar-link class="crm-sidebar-link {{ request()->routeIs('people.*') ? 'crm-sidebar-link-active' : '' }}" :class="$store.shell.sidebarCollapsed ? '!justify-center !px-0' : ''" :title="$store.shell.sidebarCollapsed ? 'People' : ''">
                     <span class="crm-sidebar-icon">
-                        <svg class="h-4 w-4" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M15 19a6 6 0 0 0-12 0m15-9a3 3 0 1 1-6 0 3 3 0 0 1 6 0ZM9 10a4 4 0 1 1 0-8 4 4 0 0 1 0 8Zm11 9a5 5 0 0 0-5-5h-1" />
-                        </svg>
+                        <x-lucide-users-round class="h-4 w-4" />
                     </span>
                     <span data-crm-sidebar-expanded x-show="!$store.shell.sidebarCollapsed">People</span>
                 </a>
                 <a href="{{ route('churches.index') }}" data-crm-sidebar-link class="crm-sidebar-link {{ request()->routeIs('churches.*') ? 'crm-sidebar-link-active' : '' }}" :class="$store.shell.sidebarCollapsed ? '!justify-center !px-0' : ''" :title="$store.shell.sidebarCollapsed ? 'Churches' : ''">
                     <span class="crm-sidebar-icon">
-                        <svg class="h-4 w-4" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M12 3 4 7v2h16V7l-8-4Zm-6 8h12v8H6zm3 0V8m6 3V8M4 19h16" />
-                        </svg>
+                        <x-lucide-church class="h-4 w-4" />
                     </span>
                     <span data-crm-sidebar-expanded x-show="!$store.shell.sidebarCollapsed">Churches</span>
                 </a>
                 <a href="{{ route('recruiting-activities.index') }}" data-crm-sidebar-link class="crm-sidebar-link {{ request()->routeIs('recruiting-activities.*') ? 'crm-sidebar-link-active' : '' }}" :class="$store.shell.sidebarCollapsed ? '!justify-center !px-0' : ''" :title="$store.shell.sidebarCollapsed ? 'Activities' : ''">
                     <span class="crm-sidebar-icon">
-                        <svg class="h-4 w-4" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M8 7V3m8 4V3M4 11h16M6 5h12a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2Z" />
-                        </svg>
+                        <x-lucide-calendar-days class="h-4 w-4" />
                     </span>
                     <span data-crm-sidebar-expanded x-show="!$store.shell.sidebarCollapsed">Activities</span>
                 </a>
@@ -83,28 +73,18 @@
             <div class="mt-6">
                 <p data-crm-sidebar-expanded x-show="!$store.shell.sidebarCollapsed" class="px-3 text-xs font-semibold uppercase tracking-[0.3em] text-slate-500">Admin</p>
                 <div class="mt-2 space-y-1">
-                    <a href="{{ route('admin.users.index') }}" data-crm-sidebar-link class="crm-sidebar-link {{ request()->routeIs('admin.users.*') ? 'crm-sidebar-link-active' : '' }}" :class="$store.shell.sidebarCollapsed ? '!justify-center !px-0' : ''" :title="$store.shell.sidebarCollapsed ? 'Users' : ''">
+                    <a href="{{ route('import.index') }}" data-crm-sidebar-link class="crm-sidebar-link {{ request()->routeIs('import.*') ? 'crm-sidebar-link-active' : '' }}" :class="$store.shell.sidebarCollapsed ? '!justify-center !px-0' : ''" :title="$store.shell.sidebarCollapsed ? 'Import' : ''">
                         <span class="crm-sidebar-icon">
-                            <x-lucide-users class="h-4 w-4" />
+                            <x-lucide-import class="h-4 w-4" />
                         </span>
-                        <span data-crm-sidebar-expanded x-show="!$store.shell.sidebarCollapsed">Users</span>
+                        <span data-crm-sidebar-expanded x-show="!$store.shell.sidebarCollapsed">Import</span>
                     </a>
-                <a href="{{ route('import.index') }}" data-crm-sidebar-link class="crm-sidebar-link {{ request()->routeIs('import.*') ? 'crm-sidebar-link-active' : '' }}" :class="$store.shell.sidebarCollapsed ? '!justify-center !px-0' : ''" :title="$store.shell.sidebarCollapsed ? 'Import' : ''">
-                    <span class="crm-sidebar-icon">
-                        <svg class="h-4 w-4" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M12 16V4m0 12 4-4m-4 4-4-4M4 18v1a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-1" />
-                        </svg>
-                    </span>
-                    <span data-crm-sidebar-expanded x-show="!$store.shell.sidebarCollapsed">Import</span>
-                </a>
-                <a href="{{ route('admin.data-quality.index') }}" data-crm-sidebar-link class="crm-sidebar-link {{ request()->routeIs('admin.data-quality.*') ? 'crm-sidebar-link-active' : '' }}" :class="$store.shell.sidebarCollapsed ? '!justify-center !px-0' : ''" :title="$store.shell.sidebarCollapsed ? 'Data Quality' : ''">
-                    <span class="crm-sidebar-icon">
-                        <svg class="h-4 w-4" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M9 17v-5m3 5V7m3 10v-3M5 21h14a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2Z" />
-                        </svg>
-                    </span>
-                    <span data-crm-sidebar-expanded x-show="!$store.shell.sidebarCollapsed">Data Quality</span>
-                </a>
+                    <a href="{{ route('admin.data-quality.index') }}" data-crm-sidebar-link class="crm-sidebar-link {{ request()->routeIs('admin.data-quality.*') ? 'crm-sidebar-link-active' : '' }}" :class="$store.shell.sidebarCollapsed ? '!justify-center !px-0' : ''" :title="$store.shell.sidebarCollapsed ? 'Data Quality' : ''">
+                        <span class="crm-sidebar-icon">
+                            <x-lucide-chart-column-increasing class="h-4 w-4" />
+                        </span>
+                        <span data-crm-sidebar-expanded x-show="!$store.shell.sidebarCollapsed">Data Quality</span>
+                    </a>
                 </div>
             </div>
         @endrole
@@ -132,7 +112,6 @@
                 <x-responsive-nav-link :href="route('churches.index')" :active="request()->routeIs('churches.*')">{{ __('Churches') }}</x-responsive-nav-link>
                 <x-responsive-nav-link :href="route('recruiting-activities.index')" :active="request()->routeIs('recruiting-activities.*')">{{ __('Activities') }}</x-responsive-nav-link>
                 @role('system_admin')
-                    <x-responsive-nav-link :href="route('admin.users.index')" :active="request()->routeIs('admin.users.*')">{{ __('Users') }}</x-responsive-nav-link>
                     <x-responsive-nav-link :href="route('import.index')" :active="request()->routeIs('import.*')">{{ __('Import') }}</x-responsive-nav-link>
                     <x-responsive-nav-link :href="route('admin.data-quality.index')" :active="request()->routeIs('admin.data-quality.*')">{{ __('Data Quality') }}</x-responsive-nav-link>
                 @endrole
@@ -142,6 +121,9 @@
                 <div class="text-base font-medium text-white">{{ Auth::user()->name }}</div>
                 <div class="text-sm font-medium text-slate-400">{{ Auth::user()->email }}</div>
                 <div class="mt-4 space-y-1">
+                    @role('system_admin')
+                        <x-responsive-nav-link :href="route('admin.users.index')" :active="request()->routeIs('admin.users.*')">{{ __('Users') }}</x-responsive-nav-link>
+                    @endrole
                     <x-responsive-nav-link :href="route('profile.edit')">{{ __('Profile') }}</x-responsive-nav-link>
                     <form method="POST" action="{{ route('logout') }}">
                         @csrf

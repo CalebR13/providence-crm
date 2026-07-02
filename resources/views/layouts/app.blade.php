@@ -180,6 +180,13 @@
                                 </div>
 
                                 <div class="p-1">
+                                    @role('system_admin')
+                                        <a href="{{ route('admin.users.index') }}" class="flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium text-slate-200 transition hover:bg-white/10 hover:text-white focus:bg-white/10 focus:outline-none">
+                                            <x-lucide-users class="h-4 w-4 text-slate-400" />
+                                            {{ __('Users') }}
+                                        </a>
+                                    @endrole
+
                                     <a href="{{ route('profile.edit') }}" class="flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium text-slate-200 transition hover:bg-white/10 hover:text-white focus:bg-white/10 focus:outline-none">
                                         <x-lucide-user class="h-4 w-4 text-slate-400" />
                                         {{ __('Profile settings') }}
