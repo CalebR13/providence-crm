@@ -82,7 +82,7 @@
                                         Unassigned
                                     @endif
                                 </td>
-                                <td class="px-4 py-4 text-slate-600">{{ $person->interest_level ?: 'N/A' }}</td>
+                                <td class="px-4 py-4 text-slate-600">{{ $person->effectiveInterestLevel() ?: 'N/A' }}</td>
                             </tr>
                         @empty
                             <tr>

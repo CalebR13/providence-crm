@@ -114,10 +114,10 @@
                     </div>
                 </div>
                 <div class="mt-6 grid gap-6 md:grid-cols-2 xl:grid-cols-4">
-                    @if ($person->relationship_status && $person->relationship_status !== 'never_attended')
+                    @if ($person->effectiveProfileStatus())
                         <div>
                             <p class="crm-muted">Profile status</p>
-                            <p class="mt-2 text-lg font-semibold text-slate-950">{{ str($person->relationship_status)->replace('_', ' ')->title() }}</p>
+                            <p class="mt-2 text-lg font-semibold text-slate-950">{{ str($person->effectiveProfileStatus())->replace('_', ' ')->title() }}</p>
                         </div>
                     @endif
                     @if ($person->recruitedChurch)
@@ -129,28 +129,28 @@
                     @endif
 
                     @if ($person->showsRecruitingProfile())
-                        @if ($person->hs_grad_year)
+                        @if ($person->effectiveHsGradYear())
                             <div>
                                 <p class="crm-muted">HS Grad Year</p>
-                                <p class="mt-2 text-lg font-semibold text-slate-950">{{ $person->hs_grad_year }}</p>
+                                <p class="mt-2 text-lg font-semibold text-slate-950">{{ $person->effectiveHsGradYear() }}</p>
                             </div>
                         @endif
-                        @if ($person->interest_level)
+                        @if ($person->effectiveInterestLevel())
                             <div>
                                 <p class="crm-muted">Interest Level</p>
-                                <p class="mt-2 text-lg font-semibold text-slate-950">{{ $person->interest_level }}</p>
+                                <p class="mt-2 text-lg font-semibold text-slate-950">{{ $person->effectiveInterestLevel() }}</p>
                             </div>
                         @endif
-                        @if ($person->origin)
+                        @if ($person->effectiveOrigin())
                             <div>
                                 <p class="crm-muted">Origin</p>
-                                <p class="mt-2 text-lg font-semibold text-slate-950">{{ str($person->origin)->replace('_', ' ')->title() }}</p>
+                                <p class="mt-2 text-lg font-semibold text-slate-950">{{ str($person->effectiveOrigin())->replace('_', ' ')->title() }}</p>
                             </div>
                         @endif
-                        @if (collect($person->majors_of_interest)->filter()->isNotEmpty())
+                        @if (collect($person->effectiveMajorsOfInterest())->filter()->isNotEmpty())
                             <div class="md:col-span-2 xl:col-span-4">
                                 <p class="crm-muted">Majors of interest</p>
-                                <p class="mt-2 text-slate-700">{{ collect($person->majors_of_interest)->join(', ') }}</p>
+                                <p class="mt-2 text-slate-700">{{ collect($person->effectiveMajorsOfInterest())->join(', ') }}</p>
                             </div>
                         @endif
                     @endif
@@ -160,28 +160,28 @@
                     <details class="mt-8 rounded-2xl border border-slate-200 px-5 py-4">
                         <summary class="cursor-pointer text-sm font-semibold text-sky-700">Earlier Recruiting Details</summary>
                         <div class="mt-5 grid gap-6 md:grid-cols-2 xl:grid-cols-4">
-                            @if ($person->hs_grad_year)
+                            @if ($person->effectiveHsGradYear())
                                 <div>
                                     <p class="crm-muted">HS Grad Year</p>
-                                    <p class="mt-2 text-slate-700">{{ $person->hs_grad_year }}</p>
+                                    <p class="mt-2 text-slate-700">{{ $person->effectiveHsGradYear() }}</p>
                                 </div>
                             @endif
-                            @if ($person->interest_level)
+                            @if ($person->effectiveInterestLevel())
                                 <div>
                                     <p class="crm-muted">Interest Level</p>
-                                    <p class="mt-2 text-slate-700">{{ $person->interest_level }}</p>
+                                    <p class="mt-2 text-slate-700">{{ $person->effectiveInterestLevel() }}</p>
                                 </div>
                             @endif
-                            @if ($person->origin)
+                            @if ($person->effectiveOrigin())
                                 <div>
                                     <p class="crm-muted">Origin</p>
-                                    <p class="mt-2 text-slate-700">{{ str($person->origin)->replace('_', ' ')->title() }}</p>
+                                    <p class="mt-2 text-slate-700">{{ str($person->effectiveOrigin())->replace('_', ' ')->title() }}</p>
                                 </div>
                             @endif
-                            @if (collect($person->majors_of_interest)->filter()->isNotEmpty())
+                            @if (collect($person->effectiveMajorsOfInterest())->filter()->isNotEmpty())
                                 <div class="md:col-span-2 xl:col-span-4">
                                     <p class="crm-muted">Majors of interest</p>
-                                    <p class="mt-2 text-slate-700">{{ collect($person->majors_of_interest)->join(', ') }}</p>
+                                    <p class="mt-2 text-slate-700">{{ collect($person->effectiveMajorsOfInterest())->join(', ') }}</p>
                                 </div>
                             @endif
                         </div>
@@ -194,22 +194,22 @@
             <section class="crm-panel p-6 sm:p-8">
                 <p class="text-sm font-semibold uppercase tracking-[0.2em] text-sky-600">Academic Profile</p>
                 <div class="mt-6 grid gap-6 md:grid-cols-2 xl:grid-cols-4">
-                    @if ($person->completion_status)
+                    @if ($person->effectiveCompletionStatus())
                         <div>
                             <p class="crm-muted">Completion status</p>
-                            <p class="mt-2 text-lg font-semibold text-slate-950">{{ str($person->completion_status)->replace('_', ' ')->title() }}</p>
+                            <p class="mt-2 text-lg font-semibold text-slate-950">{{ str($person->effectiveCompletionStatus())->replace('_', ' ')->title() }}</p>
                         </div>
                     @endif
-                    @if ($person->pbc_grad_year)
+                    @if ($person->effectivePbcGradYear())
                         <div>
                             <p class="crm-muted">PBC grad year</p>
-                            <p class="mt-2 text-lg font-semibold text-slate-950">{{ $person->pbc_grad_year }}</p>
+                            <p class="mt-2 text-lg font-semibold text-slate-950">{{ $person->effectivePbcGradYear() }}</p>
                         </div>
                     @endif
-                    @if ($person->major_studied)
+                    @if ($person->effectiveMajorStudied())
                         <div>
                             <p class="crm-muted">Major studied</p>
-                            <p class="mt-2 text-lg font-semibold text-slate-950">{{ $person->major_studied }}</p>
+                            <p class="mt-2 text-lg font-semibold text-slate-950">{{ $person->effectiveMajorStudied() }}</p>
                         </div>
                     @endif
                 </div>

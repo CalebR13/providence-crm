@@ -40,8 +40,8 @@
                                         Unassigned
                                     @endif
                                 </td>
-                                <td class="px-4 py-4 text-slate-600">{{ $person->hs_grad_year ?: 'N/A' }}</td>
-                                <td class="px-4 py-4 text-slate-600">{{ $person->interest_level ?: 'N/A' }}</td>
+                                <td class="px-4 py-4 text-slate-600">{{ $person->effectiveHsGradYear() ?: 'N/A' }}</td>
+                                <td class="px-4 py-4 text-slate-600">{{ $person->effectiveInterestLevel() ?: 'N/A' }}</td>
                                 <td class="px-4 py-4 text-right"><a href="{{ route('people.show', $person) }}" class="font-semibold text-sky-700">View</a></td>
                             </tr>
                         @empty

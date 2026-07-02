@@ -13,7 +13,7 @@ Phase 1 and Phase 2 are the critical foundation. Phase 3 and Phase 4 build on th
 | Phase | Goal | Reason |
 | --- | --- | --- |
 | Phase 1 | Add foundational tables and backfill existing data with minimal UI disruption | Complete: durable architecture is in place without rewriting every screen |
-| Phase 2 | Move current People/Church behavior onto the new models | Keeps existing workflows working while reducing `people` table overload |
+| Phase 2 | Move current People/Church behavior onto the new models | In progress: dual-writes and profile-backed filters exist; remaining work is to move current reads/sorts/import matching fully to foundation models |
 | Phase 3 | Add timeline, notes, attendance, and campaign primitives | Enables scoring, mailouts, event sync, and history views |
 | Phase 4 | Add scoring, search visibility rules, and legacy cleanup | Depends on profiles, activities, households, and attendance existing first |
 
@@ -511,6 +511,8 @@ Implementation status:
 
 ## Phase 2: Move Existing Behavior Onto New Models
 
+Status: mostly complete as of 2026-07-02; keep Phase 2 open until the remaining legacy compatibility edges below are intentionally closed.
+
 Phase 2 updates the current app to use the new foundation while preserving existing user workflows.
 
 Updated after Phase 1:
@@ -518,6 +520,24 @@ Updated after Phase 1:
 - Schema, models, relationships, and legacy backfills are already complete.
 - Phase 2 should focus on dual-writing and then reading/querying from the new tables, not adding more foundation tables.
 - Keep existing user workflows stable while each controller/import path is moved.
+
+Completed so far:
+
+- Person create/update saves legacy fields and syncs recruiting, academic, ministry, church affiliation, spouse relationship, and Pipedrive external reference records through `Person::syncFoundationFromLegacy()`.
+- Interest-card import syncs recruiting profile data through the same foundation path.
+- People and Recruiting filters query profile tables for recruiting stage, academic status/year, origin, recruited church, and majors where applicable.
+- Current People/Recruiting/dashboard/detail views read profile and affiliation data first, with legacy columns retained as transition fallback.
+- Person forms initialize profile fields from profile rows first so profile-only data can be edited safely.
+- People/Recruiting sorting uses profile/affiliation joins for profile-backed columns.
+- Pipedrive import creates/updates profile rows, roles, spouse relationships, church affiliations, and external references while retaining legacy `pipedrive_id` compatibility.
+- Pipedrive import matching now prefers `external_references` before legacy `pipedrive_id` columns.
+- Phase 2 happy-path coverage exists in `tests/Feature/Phase2ArchitectureTest.php`.
+
+Remaining before Phase 2 is complete:
+
+- Data quality checks should be reviewed for household-specific behavior once household workflows exist.
+- `churches.pastor` remains legacy text until a pastor-to-person matching workflow exists.
+- Legacy columns remain compatibility fallbacks and should not be removed until Phase 3 notes/timeline work and Phase 4 cleanup are ready.
 
 Tasks:
 

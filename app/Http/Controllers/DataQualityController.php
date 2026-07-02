@@ -72,7 +72,7 @@ class DataQualityController extends Controller
         return view('admin.data-quality.people-list', [
             'title' => $title,
             'category' => $category,
-            'people' => $query->with(['homeChurch', 'personRoles'])->orderBy('last_name')->orderBy('first_name')->paginate(50),
+            'people' => $query->with(['homeChurch', 'personRoles', 'recruitingProfile'])->orderBy('last_name')->orderBy('first_name')->paginate(50),
         ]);
     }
 

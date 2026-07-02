@@ -1,11 +1,11 @@
 @csrf
 
 @php
-    $selectedMajors = collect(old('majors_of_interest', $person->majors_of_interest ?? []))->values()->all();
+    $selectedMajors = collect(old('majors_of_interest', $person->effectiveMajorsOfInterest()))->values()->all();
 @endphp
 
 <div
-    x-data="personProfiles(true, @js(old('relationship_status', $person->relationship_status)))"
+    x-data="personProfiles(true, @js(old('relationship_status', $person->effectiveProfileStatus() ?? 'never_attended')))"
     class="space-y-8"
 >
     <section class="space-y-6">
@@ -82,7 +82,7 @@
                 <select id="ministry_role" name="ministry_role" class="crm-select">
                     <option value="">Unknown / No Ministry Role</option>
                     @foreach ($ministryRoleOptions as $value => $label)
-                        <option value="{{ $value }}" @selected(old('ministry_role', $person->ministry_role) === $value)>{{ $label }}</option>
+                        <option value="{{ $value }}" @selected(old('ministry_role', $person->effectiveMinistryRole()) === $value)>{{ $label }}</option>
                     @endforeach
                 </select>
                 <x-input-error :messages="$errors->get('ministry_role')" class="mt-2" />
@@ -150,7 +150,7 @@
                     <option value="never_attended">No recruiting or academic profile</option>
                     @foreach ($relationshipStatuses as $status)
                         @continue($status === 'never_attended')
-                        <option value="{{ $status }}" @selected(old('relationship_status', $person->relationship_status) === $status)>{{ str($status)->replace('_', ' ')->title() }}</option>
+                        <option value="{{ $status }}" @selected(old('relationship_status', $person->effectiveProfileStatus() ?? 'never_attended') === $status)>{{ str($status)->replace('_', ' ')->title() }}</option>
                     @endforeach
                 </select>
                 <x-input-error :messages="$errors->get('relationship_status')" class="mt-2" />
@@ -161,7 +161,7 @@
                     name="recruited_church_id"
                     label="Recruited Church"
                     :churches="$churches"
-                    :selected="old('recruited_church_id', $person->recruited_church_id)"
+                    :selected="old('recruited_church_id', $person->effectiveRecruitedChurchId())"
                     empty-option="No recruited church selected"
                 />
             </div>
@@ -170,7 +170,7 @@
                 <div class="contents">
                     <div>
                         <x-input-label for="hs_grad_year" :value="'HS Grad Year'" />
-                        <input id="hs_grad_year" name="hs_grad_year" type="number" min="1900" max="2100" value="{{ old('hs_grad_year', $person->hs_grad_year) }}" class="crm-input" :disabled="!isRecruitingStatus()">
+                        <input id="hs_grad_year" name="hs_grad_year" type="number" min="1900" max="2100" value="{{ old('hs_grad_year', $person->effectiveHsGradYear()) }}" class="crm-input" :disabled="!isRecruitingStatus()">
                         <x-input-error :messages="$errors->get('hs_grad_year')" class="mt-2" />
                     </div>
 
@@ -179,7 +179,7 @@
                         <select id="interest_level" name="interest_level" class="crm-select" :disabled="!isRecruitingStatus()">
                             <option value="">No interest level</option>
                             @foreach ($interestLevels as $level)
-                                <option value="{{ $level }}" @selected(old('interest_level', $person->interest_level) === $level)>{{ $level }}</option>
+                                <option value="{{ $level }}" @selected(old('interest_level', $person->effectiveInterestLevel()) === $level)>{{ $level }}</option>
                             @endforeach
                         </select>
                         <x-input-error :messages="$errors->get('interest_level')" class="mt-2" />
@@ -190,7 +190,7 @@
                         <select id="origin" name="origin" class="crm-select" :disabled="!isRecruitingStatus()">
                             <option value="">No origin selected</option>
                             @foreach (App\Models\Person::ORIGINS as $origin)
-                                <option value="{{ $origin }}" @selected(old('origin', $person->origin) === $origin)>{{ str($origin)->replace('_', ' ')->title() }}</option>
+                                <option value="{{ $origin }}" @selected(old('origin', $person->effectiveOrigin()) === $origin)>{{ str($origin)->replace('_', ' ')->title() }}</option>
                             @endforeach
                         </select>
                         <x-input-error :messages="$errors->get('origin')" class="mt-2" />
@@ -219,7 +219,7 @@
                         <select id="completion_status" name="completion_status" class="crm-select" :disabled="!isAttendeeStatus()">
                             <option value="">No completion status</option>
                             @foreach ($completionStatuses as $status)
-                                <option value="{{ $status }}" @selected(old('completion_status', $person->completion_status) === $status)>{{ str($status)->replace('_', ' ')->title() }}</option>
+                                <option value="{{ $status }}" @selected(old('completion_status', $person->effectiveCompletionStatus()) === $status)>{{ str($status)->replace('_', ' ')->title() }}</option>
                             @endforeach
                         </select>
                         <x-input-error :messages="$errors->get('completion_status')" class="mt-2" />
@@ -227,7 +227,7 @@
 
                     <div>
                         <x-input-label for="pbc_grad_year" :value="'PBC grad year'" />
-                        <input id="pbc_grad_year" name="pbc_grad_year" type="number" min="1900" max="2100" value="{{ old('pbc_grad_year', $person->pbc_grad_year) }}" class="crm-input" :disabled="!isAttendeeStatus()">
+                        <input id="pbc_grad_year" name="pbc_grad_year" type="number" min="1900" max="2100" value="{{ old('pbc_grad_year', $person->effectivePbcGradYear()) }}" class="crm-input" :disabled="!isAttendeeStatus()">
                         <x-input-error :messages="$errors->get('pbc_grad_year')" class="mt-2" />
                     </div>
 
@@ -236,7 +236,7 @@
                         <select id="major_studied" name="major_studied" class="crm-select" :disabled="!isAttendeeStatus()">
                             <option value="">Select major studied</option>
                             @foreach (App\Models\Person::MAJORS_OF_INTEREST as $major)
-                                <option value="{{ $major }}" @selected(old('major_studied', $person->major_studied) === $major)>{{ $major }}</option>
+                                <option value="{{ $major }}" @selected(old('major_studied', $person->effectiveMajorStudied()) === $major)>{{ $major }}</option>
                             @endforeach
                         </select>
                         <x-input-error :messages="$errors->get('major_studied')" class="mt-2" />

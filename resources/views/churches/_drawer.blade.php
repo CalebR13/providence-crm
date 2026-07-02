@@ -97,7 +97,7 @@
                     <div class="flex items-center justify-between gap-4 py-2 first:pt-0 last:pb-0">
                         <div class="min-w-0">
                             <a href="{{ route('people.show', $person) }}" hx-get="{{ route('people.drawer', $person) }}" hx-target="#record-drawer" hx-swap="innerHTML" data-record-drawer-link data-drawer-key="people:{{ $person->id }}" class="truncate font-semibold text-sky-700">{{ $person->full_name }}</a>
-                            <p class="truncate text-xs text-slate-500">{{ $person->interest_level ?: collect($person->roles)->join(', ') ?: 'No status' }}</p>
+                            <p class="truncate text-xs text-slate-500">{{ $person->effectiveInterestLevel() ?: collect($person->roles)->join(', ') ?: 'No status' }}</p>
                         </div>
                     </div>
                 @empty

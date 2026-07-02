@@ -69,6 +69,43 @@ class Phase2ArchitectureTest extends TestCase
             ->assertSee('Profile Prospect');
     }
 
+    public function test_person_screens_read_profile_values_before_legacy_columns(): void
+    {
+        $person = Person::create([
+            'first_name' => 'Profile',
+            'last_name' => 'Only',
+            'relationship_status' => 'never_attended',
+            'interest_level' => null,
+            'hs_grad_year' => null,
+            'origin' => null,
+            'majors_of_interest' => null,
+        ]);
+        $person->recruitingProfile()->create([
+            'engagement_stage' => 'engaged',
+            'hs_grad_year' => 2029,
+            'origin' => 'website',
+            'majors_of_interest' => ['Missions'],
+        ]);
+
+        $user = User::factory()->create();
+
+        $this->actingAs($user)
+            ->get(route('people.show', $person))
+            ->assertOk()
+            ->assertSee('Engaged')
+            ->assertSee('2029')
+            ->assertSee('Website')
+            ->assertSee('Missions');
+
+        $this->actingAs($user)
+            ->get(route('people.edit', $person))
+            ->assertOk()
+            ->assertSee('value="2029"', false)
+            ->assertSee('<option value="Engaged" selected>Engaged</option>', false)
+            ->assertSee('<option value="website" selected>Website</option>', false)
+            ->assertSee('value="Missions" class="mt-0.5 rounded border-slate-300 text-sky-600 focus:ring-sky-500" checked', false);
+    }
+
     public function test_interest_card_import_dual_writes_recruiting_profile(): void
     {
         $csv = UploadedFile::fake()->createWithContent('interest-cards.csv', implode("\n", [

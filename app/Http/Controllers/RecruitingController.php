@@ -141,9 +141,21 @@ class RecruitingController extends Controller
     {
         return [
             'name' => fn (Builder $query, string $direction) => $query->orderBy('last_name', $direction)->orderBy('first_name', $direction),
-            'stage' => 'interest_level',
-            'hs_grad_year' => 'hs_grad_year',
-            'origin' => 'origin',
+            'stage' => fn (Builder $query, string $direction) => $query
+                ->leftJoin('recruiting_profiles as sort_recruiting_profiles', 'sort_recruiting_profiles.person_id', '=', 'people.id')
+                ->select('people.*')
+                ->orderBy('sort_recruiting_profiles.engagement_stage', $direction)
+                ->orderBy('people.interest_level', $direction),
+            'hs_grad_year' => fn (Builder $query, string $direction) => $query
+                ->leftJoin('recruiting_profiles as sort_recruiting_profiles', 'sort_recruiting_profiles.person_id', '=', 'people.id')
+                ->select('people.*')
+                ->orderBy('sort_recruiting_profiles.hs_grad_year', $direction)
+                ->orderBy('people.hs_grad_year', $direction),
+            'origin' => fn (Builder $query, string $direction) => $query
+                ->leftJoin('recruiting_profiles as sort_recruiting_profiles', 'sort_recruiting_profiles.person_id', '=', 'people.id')
+                ->select('people.*')
+                ->orderBy('sort_recruiting_profiles.origin', $direction)
+                ->orderBy('people.origin', $direction),
             'email' => 'email',
             'phone' => 'phone',
             'last_activity_date' => 'last_activity_date',

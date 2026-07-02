@@ -3,6 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Models\Church;
+use App\Models\ExternalReference;
 use App\Models\ImportRun;
 use App\Models\Person;
 use Illuminate\Console\Command;
@@ -161,8 +162,11 @@ class PipedriveMigrateCommand extends Command
                 $addressState = $parsedName['state']
                     ?? $this->truncate($this->stringValue($this->resolveFieldValue($organization, $fieldMap, ['State'])) ?? $this->stringValue($organization['address_admin_area_level_1'] ?? null), 2);
                 $existing = Church::query()
-                    ->where('pipedrive_id', $pipedriveId)
+                    ->whereHas('externalReferences', fn ($query) => $query
+                        ->where('source', 'pipedrive')
+                        ->where('external_id', (string) $pipedriveId))
                     ->first()
+                    ?? Church::query()->where('pipedrive_id', $pipedriveId)->first()
                     ?? $this->findChurchBySignature($parsedName['name'], $addressCity, $addressState);
 
                 $this->bumpSummary('Churches', $existing ? 'update' : 'create');
@@ -210,8 +214,8 @@ class PipedriveMigrateCommand extends Command
 
     protected function migratePeople(array $fieldMap): array
     {
-        $existingPeople = Person::with('personRoles')->whereNotNull('pipedrive_id')->get()->keyBy('pipedrive_id');
-        $existingChurches = Church::pluck('id', 'pipedrive_id');
+        $existingPeople = $this->existingPeopleByPipedriveId();
+        $existingChurches = $this->existingChurchIdsByPipedriveId();
         $start = 0;
         $limit = 500;
         $page = 1;
@@ -266,6 +270,10 @@ class PipedriveMigrateCommand extends Command
                 $isRecruitingProfile = in_array($classification['relationship_status'], ['prospect', 'applicant', 'did_not_attend'], true);
 
                 $this->bumpSummary('People', $existing ? 'update' : 'create');
+
+                if (! $this->isDryRun() && $existing && ! $existing->pipedrive_id) {
+                    $existing->forceFill(['pipedrive_id' => $person['id']])->save();
+                }
 
                 $payload[] = $this->preparePersonPayload([
                     'first_name' => $nameParts['first_name'],
@@ -348,7 +356,7 @@ class PipedriveMigrateCommand extends Command
 
     protected function resolveSpouses(array $pendingSpouses, array $importedPeople): void
     {
-        $peopleByPipedrive = Person::whereNotNull('pipedrive_id')->pluck('id', 'pipedrive_id');
+        $peopleByPipedrive = $this->existingPersonIdsByPipedriveId();
         $peopleByName = Person::all()->mapWithKeys(fn (Person $person) => [$person->full_name => $person->id])->all();
         $processed = 0;
         $total = count($pendingSpouses);
@@ -397,6 +405,51 @@ class PipedriveMigrateCommand extends Command
         }
 
         $this->reportProgress('spouses', $processed, $total, $this->progressMessage('spouse links', $processed, $total));
+    }
+
+    protected function existingPeopleByPipedriveId()
+    {
+        $people = Person::with('personRoles')->whereNotNull('pipedrive_id')->get()->keyBy('pipedrive_id');
+
+        $externalIds = ExternalReference::query()
+            ->where('referencable_type', Person::class)
+            ->where('source', 'pipedrive')
+            ->pluck('referencable_id', 'external_id');
+
+        if ($externalIds->isEmpty()) {
+            return $people;
+        }
+
+        Person::with('personRoles')
+            ->whereKey($externalIds->values())
+            ->get()
+            ->each(function (Person $person) use ($people, $externalIds) {
+                $externalId = $externalIds->search($person->id);
+
+                if ($externalId !== false) {
+                    $people[(int) $externalId] = $person;
+                }
+            });
+
+        return $people;
+    }
+
+    protected function existingPersonIdsByPipedriveId()
+    {
+        return $this->existingPeopleByPipedriveId()->map(fn (Person $person) => $person->id);
+    }
+
+    protected function existingChurchIdsByPipedriveId()
+    {
+        $churches = Church::whereNotNull('pipedrive_id')->pluck('id', 'pipedrive_id');
+
+        ExternalReference::query()
+            ->where('referencable_type', Church::class)
+            ->where('source', 'pipedrive')
+            ->pluck('referencable_id', 'external_id')
+            ->each(fn (int $churchId, string $externalId) => $churches[(int) $externalId] = $churchId);
+
+        return $churches;
     }
 
     protected function classifyPerson(?string $rawTitle, ?string $studentStatus): array

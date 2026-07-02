@@ -134,13 +134,37 @@ class PersonController extends Controller
     {
         return [
             'name' => fn (Builder $query, string $direction) => $query->orderBy('last_name', $direction)->orderBy('first_name', $direction),
-            'ministry_role' => 'ministry_role',
-            'interest' => 'interest_level',
+            'ministry_role' => fn (Builder $query, string $direction) => $query
+                ->leftJoin('ministry_profiles as sort_ministry_profiles', 'sort_ministry_profiles.person_id', '=', 'people.id')
+                ->leftJoin('church_affiliations as sort_church_affiliations', function ($join) {
+                    $join->on('sort_church_affiliations.person_id', '=', 'people.id')
+                        ->where('sort_church_affiliations.is_current', true)
+                        ->where('sort_church_affiliations.is_primary', true);
+                })
+                ->select('people.*')
+                ->orderByRaw('COALESCE(sort_ministry_profiles.primary_role, sort_church_affiliations.role, people.ministry_role) '.$direction),
+            'interest' => fn (Builder $query, string $direction) => $query
+                ->leftJoin('recruiting_profiles as sort_recruiting_profiles', 'sort_recruiting_profiles.person_id', '=', 'people.id')
+                ->select('people.*')
+                ->orderBy('sort_recruiting_profiles.engagement_stage', $direction)
+                ->orderBy('people.interest_level', $direction),
             'email' => 'email',
             'phone' => 'phone',
-            'hs_grad_year' => 'hs_grad_year',
-            'pbc_grad_year' => 'pbc_grad_year',
-            'origin' => 'origin',
+            'hs_grad_year' => fn (Builder $query, string $direction) => $query
+                ->leftJoin('recruiting_profiles as sort_recruiting_profiles', 'sort_recruiting_profiles.person_id', '=', 'people.id')
+                ->select('people.*')
+                ->orderBy('sort_recruiting_profiles.hs_grad_year', $direction)
+                ->orderBy('people.hs_grad_year', $direction),
+            'pbc_grad_year' => fn (Builder $query, string $direction) => $query
+                ->leftJoin('academic_profiles as sort_academic_profiles', 'sort_academic_profiles.person_id', '=', 'people.id')
+                ->select('people.*')
+                ->orderBy('sort_academic_profiles.pbc_grad_year', $direction)
+                ->orderBy('people.pbc_grad_year', $direction),
+            'origin' => fn (Builder $query, string $direction) => $query
+                ->leftJoin('recruiting_profiles as sort_recruiting_profiles', 'sort_recruiting_profiles.person_id', '=', 'people.id')
+                ->select('people.*')
+                ->orderBy('sort_recruiting_profiles.origin', $direction)
+                ->orderBy('people.origin', $direction),
             'updated_at' => 'updated_at',
             'created_at' => 'created_at',
         ];

@@ -175,6 +175,53 @@ class PipedriveMigrateCommandTest extends TestCase
         File::deleteDirectory($archivePath);
     }
 
+    public function test_import_matches_existing_records_by_external_references(): void
+    {
+        $church = Church::create([
+            'name' => 'Reference Baptist Church',
+            'address_city' => 'Knoxville',
+            'address_state' => 'TN',
+        ]);
+        $church->externalReferences()->create([
+            'source' => 'pipedrive',
+            'external_id' => '301',
+        ]);
+
+        $person = Person::create([
+            'first_name' => 'Existing',
+            'last_name' => 'Reference',
+            'relationship_status' => 'never_attended',
+        ]);
+        $person->externalReferences()->create([
+            'source' => 'pipedrive',
+            'external_id' => '401',
+        ]);
+
+        $this->fakePipedrive([
+            'organizations' => [
+                ['id' => 301, 'name' => 'Reference Baptist Church (Knoxville, TN)'],
+            ],
+            'persons' => [
+                ['id' => 401, 'first_name' => 'Updated', 'last_name' => 'Reference', 'org_id' => 301, 'PBC: Lead Type' => 'A'],
+            ],
+        ]);
+
+        $this->artisan('pipedrive:migrate', ['--api-key' => 'test-key'])
+            ->assertSuccessful();
+
+        $this->assertDatabaseCount('churches', 1);
+        $this->assertDatabaseCount('people', 1);
+        $this->assertDatabaseHas('churches', [
+            'id' => $church->id,
+            'pipedrive_id' => 301,
+        ]);
+        $this->assertDatabaseHas('people', [
+            'id' => $person->id,
+            'first_name' => 'Updated',
+            'pipedrive_id' => 401,
+        ]);
+    }
+
     public function test_import_updates_progress_on_import_run(): void
     {
         $this->fakePipedrive([

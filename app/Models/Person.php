@@ -452,6 +452,45 @@ class Person extends Model
         return $this->recruitingProfile?->engagement_stage ?? self::stageFromInterestLevel($this->interest_level);
     }
 
+    public function effectiveInterestLevel(): ?string
+    {
+        return self::interestLevelFromStage($this->effectiveRecruitingEngagementStage()) ?? $this->interest_level;
+    }
+
+    public function effectiveHsGradYear(): ?int
+    {
+        return $this->recruitingProfile?->hs_grad_year ?? $this->hs_grad_year;
+    }
+
+    public function effectiveOrigin(): ?string
+    {
+        return $this->recruitingProfile?->origin ?? $this->origin;
+    }
+
+    public function effectiveMajorsOfInterest(): array
+    {
+        return collect($this->recruitingProfile?->majors_of_interest ?? $this->majors_of_interest)
+            ->filter()
+            ->values()
+            ->all();
+    }
+
+    public function effectiveRecruitedChurchId(): ?int
+    {
+        return $this->recruitingProfile?->recruited_church_id ?? $this->recruited_church_id;
+    }
+
+    public function effectiveProfileStatus(): ?string
+    {
+        if ($this->recruitingProfile) {
+            return in_array($this->relationship_status, ['prospect', 'applicant', 'did_not_attend'], true)
+                ? $this->relationship_status
+                : 'prospect';
+        }
+
+        return $this->effectiveStudentStatus() ?? ($this->relationship_status !== 'never_attended' ? $this->relationship_status : null);
+    }
+
     public function effectiveStudentStatus(): ?string
     {
         return $this->academicProfile?->student_status ?? match ($this->relationship_status) {
@@ -462,12 +501,27 @@ class Person extends Model
         };
     }
 
+    public function effectivePbcGradYear(): ?int
+    {
+        return $this->academicProfile?->pbc_grad_year ?? $this->pbc_grad_year;
+    }
+
+    public function effectiveMajorStudied(): ?string
+    {
+        return $this->academicProfile?->major_studied ?? $this->major_studied;
+    }
+
+    public function effectiveCompletionStatus(): ?string
+    {
+        return $this->academicProfile?->completion_status ?? $this->completion_status;
+    }
+
     public function hasRecruitingHistory(): bool
     {
-        return (bool) ($this->interest_level
-            || $this->origin
-            || $this->hs_grad_year
-            || collect($this->majors_of_interest)->filter()->isNotEmpty());
+        return (bool) ($this->effectiveInterestLevel()
+            || $this->effectiveOrigin()
+            || $this->effectiveHsGradYear()
+            || collect($this->effectiveMajorsOfInterest())->filter()->isNotEmpty());
     }
 
     public function showsMinistryProfile(): bool
@@ -477,13 +531,18 @@ class Person extends Model
 
     public function getMinistryRoleLabelAttribute(): ?string
     {
-        $role = $this->ministryProfile?->primary_role ?? $this->currentPrimaryChurchAffiliation()?->role ?? $this->ministry_role;
+        $role = $this->effectiveMinistryRole();
 
         if ($role === 'member') {
             return null;
         }
 
         return $role ? self::ministryRoleLabel($role) : null;
+    }
+
+    public function effectiveMinistryRole(): ?string
+    {
+        return $this->ministryProfile?->primary_role ?? $this->currentPrimaryChurchAffiliation()?->role ?? $this->ministry_role;
     }
 
     public function derivedRoles(): array

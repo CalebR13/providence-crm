@@ -263,7 +263,7 @@
                         </thead>
                         <tbody id="people-rows">
                             @forelse ($people as $person)
-                                <tr class="hover:bg-sky-50/40" data-row-id="{{ $person->id }}" data-email="{{ $person->email }}" data-name="{{ $person->full_name }}" data-primary="{{ $person->interest_level ?: App\Models\Person::interestLevelFromStage($person->recruitingProfile?->engagement_stage) ?: ($person->ministry_role_label ?: 'Person') }}" data-secondary="{{ $person->recruitedChurch?->display_name ?: $person->homeChurch?->display_name }}" data-phone="{{ $person->phone }}" data-url="{{ route('people.show', $person) }}">
+                                <tr class="hover:bg-sky-50/40" data-row-id="{{ $person->id }}" data-email="{{ $person->email }}" data-name="{{ $person->full_name }}" data-primary="{{ $person->effectiveInterestLevel() ?: ($person->ministry_role_label ?: 'Person') }}" data-secondary="{{ $person->recruitedChurch?->display_name ?: $person->homeChurch?->display_name }}" data-phone="{{ $person->phone }}" data-url="{{ route('people.show', $person) }}">
                                     <td><input type="checkbox" value="{{ $person->id }}" x-model="selectedRows" class="row-checkbox rounded border-slate-300 text-sky-600 focus:ring-sky-500"></td>
                                     @foreach ($selectedColumns as $key)
                                         @switch($key)
@@ -301,7 +301,7 @@
                                                 </td>
                                                 @break
                                             @case('interest')
-                                                <td>{{ $person->interest_level ?: App\Models\Person::interestLevelFromStage($person->recruitingProfile?->engagement_stage) ?: 'N/A' }}</td>
+                                                <td>{{ $person->effectiveInterestLevel() ?: 'N/A' }}</td>
                                                 @break
                                             @case('email')
                                                 <td>{{ $person->email ?: 'No email' }}</td>
@@ -310,13 +310,13 @@
                                                 <td>{{ $person->phone ?: 'No phone' }}</td>
                                                 @break
                                             @case('hs_grad_year')
-                                                <td>{{ $person->hs_grad_year ?: $person->recruitingProfile?->hs_grad_year ?: 'N/A' }}</td>
+                                                <td>{{ $person->effectiveHsGradYear() ?: 'N/A' }}</td>
                                                 @break
                                             @case('pbc_grad_year')
-                                                <td>{{ $person->pbc_grad_year ?: $person->academicProfile?->pbc_grad_year ?: 'N/A' }}</td>
+                                                <td>{{ $person->effectivePbcGradYear() ?: 'N/A' }}</td>
                                                 @break
                                             @case('origin')
-                                                <td>{{ ($person->origin ?: $person->recruitingProfile?->origin) ? str($person->origin ?: $person->recruitingProfile?->origin)->replace('_', ' ')->title() : 'N/A' }}</td>
+                                                <td>{{ $person->effectiveOrigin() ? str($person->effectiveOrigin())->replace('_', ' ')->title() : 'N/A' }}</td>
                                                 @break
                                             @case('updated_at')
                                                 <td>{{ $person->updated_at?->format('M j, Y') }}</td>

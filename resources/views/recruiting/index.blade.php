@@ -186,7 +186,7 @@
                         </thead>
                         <tbody id="recruiting-rows">
                             @forelse ($people as $person)
-                                <tr class="hover:bg-sky-50/40" data-row-id="{{ $person->id }}" data-email="{{ $person->email }}" data-name="{{ $person->full_name }}" data-primary="{{ $person->interest_level ?: App\Models\Person::interestLevelFromStage($person->recruitingProfile?->engagement_stage) ?: 'N/A' }}" data-secondary="{{ $person->recruitedChurch?->display_name ?: $person->recruitingProfile?->recruitedChurch?->display_name }}" data-phone="{{ $person->phone }}" data-url="{{ route('people.show', $person) }}">
+                                <tr class="hover:bg-sky-50/40" data-row-id="{{ $person->id }}" data-email="{{ $person->email }}" data-name="{{ $person->full_name }}" data-primary="{{ $person->effectiveInterestLevel() ?: 'N/A' }}" data-secondary="{{ $person->recruitedChurch?->display_name ?: $person->recruitingProfile?->recruitedChurch?->display_name }}" data-phone="{{ $person->phone }}" data-url="{{ route('people.show', $person) }}">
                                     <td><input type="checkbox" value="{{ $person->id }}" x-model="selectedRows" class="row-checkbox rounded border-slate-300 text-sky-600 focus:ring-sky-500"></td>
                                     @foreach ($selectedColumns as $key)
                                         @switch($key)
@@ -194,7 +194,7 @@
                                                 <td class="crm-sticky-col font-semibold text-slate-950"><a href="{{ route('people.show', $person) }}" hx-get="{{ route('people.drawer', $person) }}" hx-target="#record-drawer" hx-swap="innerHTML" data-record-drawer-link data-drawer-key="people:{{ $person->id }}" class="hover:text-sky-700">{{ $person->full_name }}</a></td>
                                                 @break
                                             @case('stage')
-                                                <td>{{ $person->interest_level ?: App\Models\Person::interestLevelFromStage($person->recruitingProfile?->engagement_stage) ?: 'N/A' }}</td>
+                                                <td>{{ $person->effectiveInterestLevel() ?: 'N/A' }}</td>
                                                 @break
                                             @case('recruited_church')
                                                 <td title="{{ $person->recruitedChurch?->display_name ?: $person->recruitingProfile?->recruitedChurch?->display_name }}">
@@ -206,13 +206,13 @@
                                                 </td>
                                                 @break
                                             @case('hs_grad_year')
-                                                <td>{{ $person->hs_grad_year ?: $person->recruitingProfile?->hs_grad_year ?: 'N/A' }}</td>
+                                                <td>{{ $person->effectiveHsGradYear() ?: 'N/A' }}</td>
                                                 @break
                                             @case('origin')
-                                                <td>{{ ($person->origin ?: $person->recruitingProfile?->origin) ? str($person->origin ?: $person->recruitingProfile?->origin)->replace('_', ' ')->title() : 'N/A' }}</td>
+                                                <td>{{ $person->effectiveOrigin() ? str($person->effectiveOrigin())->replace('_', ' ')->title() : 'N/A' }}</td>
                                                 @break
                                             @case('majors')
-                                                <td title="{{ collect($person->majors_of_interest ?: $person->recruitingProfile?->majors_of_interest)->join(', ') }}">{{ str(collect($person->majors_of_interest ?: $person->recruitingProfile?->majors_of_interest)->join(', ') ?: 'N/A')->limit(44) }}</td>
+                                                <td title="{{ collect($person->effectiveMajorsOfInterest())->join(', ') }}">{{ str(collect($person->effectiveMajorsOfInterest())->join(', ') ?: 'N/A')->limit(44) }}</td>
                                                 @break
                                             @case('email')
                                                 <td>{{ $person->email ?: 'No email' }}</td>
