@@ -13,9 +13,10 @@ Phase 1 and Phase 2 are the critical foundation. Phase 3 and Phase 4 build on th
 | Phase | Goal | Reason |
 | --- | --- | --- |
 | Phase 1 | Add foundational tables and backfill existing data with minimal UI disruption | Complete: durable architecture is in place without rewriting every screen |
-| Phase 2 | Move current People/Church behavior onto the new models | In progress: dual-writes and profile-backed filters exist; remaining work is to move current reads/sorts/import matching fully to foundation models |
-| Phase 3 | Add timeline, notes, attendance, and campaign primitives | Enables scoring, mailouts, event sync, and history views |
-| Phase 4 | Add scoring, search visibility rules, and legacy cleanup | Depends on profiles, activities, households, and attendance existing first |
+| Phase 2 | Move current People/Church behavior onto the new models | Mostly complete: dual-writes, profile-backed reads/filters/sorts, and import matching exist; remaining work is data quality and household/pastor-specific workflows |
+| Phase 3 | Add timeline, notes, attendance, and campaign primitives | Complete: notes, person timeline, events, attendance, and recruiting activity bridging are implemented; campaigns/audit remain deferred until needed |
+| Import parity bridge | Move activity and remaining import fields onto foundation models | Next milestone before Phase 4; required so scoring has complete raw facts instead of only manually entered/timeline data |
+| Phase 4 | Add scoring, search visibility rules, and legacy cleanup | Not ready yet; wait until import parity covers activities and other score/visibility-relevant fields |
 
 ## Core Modeling Principles
 
@@ -624,15 +625,47 @@ Verification:
 - `ddev php artisan test` passes.
 - Phase 3 coverage lives in `tests/Feature/Phase3ArchitectureTest.php`.
 
+## Import Parity Bridge: Required Before Phase 4
+
+Status: next milestone before Phase 4.
+
+Phase 3 added the visible CRM primitives, but Phase 4 scoring would be premature if imported activity history and remaining import fields are incomplete. This bridge makes imports produce the same durable facts that manual screens now produce.
+
+Tasks:
+
+| Area | Work |
+| --- | --- |
+| Recruiting activity import parity | Ensure any imported recruiting visits/presentations/events create or update `recruiting_activities` and bridge to generic `activities` with correct `activity_targets` |
+| Pipedrive activity import | Import Pipedrive notes/activities where available into `activities` and/or `notes`, preserving external IDs in `external_references` or `source_reference` |
+| Event import parity | Map external event attendance data into `events`, `event_attendances`, and timeline-visible activity facts when source data is available |
+| Profile field parity | Audit interest-card and Pipedrive imports for fields still written only to legacy `people` columns and move them to profile/affiliation/reference models |
+| Source identity | Prefer `external_references` for imported people, churches, events, activities, and attendance records so reruns update instead of duplicate |
+| Import idempotency | Add tests that re-running imports updates existing foundation records without duplicating notes, activities, attendance, or references |
+| Import coverage | Add feature tests for imported activities/notes/events appearing in person timelines and being available as score inputs |
+
+Validation checkpoints:
+
+- Imported activities appear in person/church timelines through `activities` and `activity_targets`.
+- Imported notes are first-class `notes` records, not new writes to legacy text fields.
+- Imported event attendance creates durable `event_attendances` and remains linked to external source IDs.
+- Re-running the same import does not duplicate timeline facts.
+- Score-relevant imported facts have dates, source metadata, categories, and stable references.
+- Legacy fields are not the only destination for any field needed by Phase 4 scoring, search visibility, or cleanup.
+
+After this bridge is complete, Phase 4 can start with confidence that scoring is not biased toward only manually entered records.
+
 ## Phase 4: Scoring, Visibility, And Cleanup
 
-Phase 4 builds the scoring layer and removes legacy fields after the app has been migrated.
+Status: planned after the import parity bridge.
 
-Updated after Phase 1:
+Phase 4 builds the scoring layer and removes legacy fields after the app has been migrated and imports populate equivalent foundation facts.
+
+Updated after Phase 3:
 
 - `activities` already include `score_weight`, `score_category`, `decays`, and `decay_floor`.
+- Person timelines already display notes, person-targeted activities, and event attendance.
 - `people.visibility`, `people.is_minor`, and `people.searchable` already exist, but search/index behavior has not been changed.
-- Legacy cleanup should wait until Phase 2 and Phase 3 have moved readers/writers off old columns.
+- Scoring should use both manually entered and imported foundation facts.
 
 Tasks:
 
@@ -643,14 +676,15 @@ Tasks:
 | Score snapshots | Cache current score totals and category breakdowns if query performance requires it |
 | Church score | Derive from explicit church activities, attendance, affiliations, pastor score, and member scores |
 | Search visibility | Apply existing `visibility`, `is_minor`, and `searchable` fields to default global search and People index |
-| Legacy cleanup | Drop old `people` profile/status columns after all screens/imports use new tables |
+| Legacy cleanup | Drop old `people` profile/status columns only after all screens and imports use new tables |
 
 Validation checkpoints:
 
 - Score can be recalculated from raw facts.
 - Score breakdowns explain the final number.
 - Child records do not appear in default search.
-- Legacy columns are unused before removal.
+- Imported and manually entered activity facts contribute consistently to scores.
+- Legacy columns are unused by screens and imports before removal.
 
 ## Suggested Implementation Order
 
@@ -659,12 +693,13 @@ Validation checkpoints:
 3. Complete: add migrations and models for external references.
 4. Complete: backfill existing people/church data into profile and external reference tables.
 5. Complete: add migrations and models for activities, activity targets, notes, events, and event attendance.
-6. Next: update `Person`, `Church`, and related controllers to use new relationships while preserving current UI.
-7. Next: update import paths to populate new models.
+6. Mostly complete: update `Person`, `Church`, and related controllers to use new relationships while preserving current UI.
+7. Partially complete: update import paths to populate new models; next work is activity/import parity before Phase 4.
 8. Complete: add timeline and first-class notes UI.
-9. Add search visibility behavior.
-10. Add score rules/calculation/snapshots.
-11. Remove legacy fields only after verification.
+9. Next: improve import parity for activities, notes, event attendance, source identity, and remaining profile fields.
+10. Add search visibility behavior.
+11. Add score rules/calculation/snapshots.
+12. Remove legacy fields only after verification.
 
 ## Testing Plan
 
@@ -674,16 +709,16 @@ Validation checkpoints:
 | Person create/edit | New profile data is saved to profile tables |
 | Person show/index | Existing displays and filters still work |
 | Recruiting Central | Prospect filters and pipeline counts match expected data |
-| Pipedrive import | Upserts people, churches, profiles, roles, spouse links, and external references |
+| Pipedrive import | Upserts people, churches, profiles, roles, spouse links, and external references; activity/note parity still needed before Phase 4 |
 | Interest-card import | Creates/updates prospects and their profile data |
 | Household linking | Phase 1 table/model coverage exists; add workflow tests when spouse/children UI writes households |
 | Person relationships | Covered for spouse backfill and bidirectional querying in `Phase1ArchitectureTest`; expand for family/ministry UI |
 | Church affiliations | Covered for current home church/ministry role backfill; add pastor matching tests when implemented |
-| Notes | Covered for legacy backfill and relation behavior; add UI/timeline ordering tests in Phase 3 |
-| Activities | Covered for targets and score fields; add bridge tests when recruiting activities write generic activities |
-| Event attendance | Covered for person/church/event links; add import/screen tests in Phase 3 |
+| Notes | Covered for legacy backfill, relation behavior, first-class UI writes, and person timeline display |
+| Activities | Covered for targets, score fields, and recruiting activity bridge; add import parity tests before Phase 4 |
+| Event attendance | Covered for person/church/event links and manual attendance screens; add import parity tests before Phase 4 |
 | Search visibility | Fields are covered; add default search/index exclusion tests when behavior is implemented |
-| Score inputs | Activity score input fields are covered; add scoring rule/calculation tests in Phase 4 |
+| Score inputs | Activity score input fields are covered; add import parity tests before scoring and scoring rule/calculation tests in Phase 4 |
 
 ## Deferrable Work That Depends On This Foundation
 
@@ -712,7 +747,8 @@ Resolved for Phase 1:
 Still open for future phases:
 
 - Whether to add an audit package or build a small internal changelog table before heavy timeline/profile editing.
-- Whether campaign/mailout models are needed in Phase 3 or can wait until the first mailout feature.
+- Campaign/mailout models are deferred until the first concrete mailout workflow requires them.
 - When to stop dual-writing legacy `people` profile fields and treat profile tables as the only write target.
 - When to remove or rename `people.notes` so `$person->notes` no longer conflicts conceptually with `$person->notes()`.
 - How to match legacy `churches.pastor` text to real `people` records for current pastor affiliations.
+- Which imported activity/note/event sources need parity before Phase 4 scoring can start.
