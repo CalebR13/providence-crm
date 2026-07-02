@@ -180,15 +180,14 @@ class Phase3ArchitectureTest extends TestCase
         ]);
 
         $this->actingAs($user)
-            ->post(route('events.attendances.store', $event), [
-                'event_year_id' => $eventYear->id,
+            ->post(route('events.attendances.store', $eventYear), [
                 'person_id' => $person->id,
                 'church_id' => $church->id,
                 'status' => 'attended',
                 'role' => 'student',
                 'occurred_at' => '2026-07-02 10:30:00',
             ])
-            ->assertRedirect(route('events.show', $event));
+            ->assertRedirect(route('events.show', $eventYear));
 
         $this->assertDatabaseHas('event_attendances', [
             'event_id' => $event->id,
@@ -201,7 +200,7 @@ class Phase3ArchitectureTest extends TestCase
         ]);
 
         $this->actingAs($user)
-            ->get(route('events.show', $event))
+            ->get(route('events.show', $eventYear))
             ->assertOk()
             ->assertSee('Event Attendee')
             ->assertSee('Event Baptist Church');

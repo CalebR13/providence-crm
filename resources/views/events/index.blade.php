@@ -3,9 +3,9 @@
         <div class="flex items-center justify-between gap-4">
             <div>
                 <h2 class="text-xl font-semibold text-white">Events</h2>
-                <p class="mt-1 text-xs text-slate-300">Recurring ministry events with yearly attendance history.</p>
+                <p class="mt-1 text-xs text-slate-300">Dated event occurrences for registration, attendance, and follow-up.</p>
             </div>
-            <a href="{{ route('events.create') }}" class="crm-button-primary gap-2"><x-lucide-calendar-plus class="h-4 w-4" /><span>New Event</span></a>
+            <a href="{{ route('events.create') }}" hx-get="{{ route('events.drawer.create') }}" hx-target="#record-drawer" hx-swap="innerHTML" data-record-drawer-link data-drawer-key="events.create" class="crm-button-primary gap-2"><x-lucide-calendar-plus class="h-4 w-4" /><span>New Event</span></a>
         </div>
     </x-slot>
 
@@ -15,9 +15,8 @@
             $filters['type'] !== '' ? 'Type: '.str($filters['type'])->replace('_', ' ')->title() : null,
             $filters['target_audience'] !== '' ? 'Audience: '.str($filters['target_audience'])->replace('_', ' ')->title() : null,
             $filters['year'] !== '' ? 'Year: '.$filters['year'] : null,
+            $filters['status'] !== '' ? 'Status: '.str($filters['status'])->replace('_', ' ')->title() : null,
             $filters['timing'] !== '' ? 'Timing: '.str($filters['timing'])->title() : null,
-            $filters['active'] === 'yes' ? 'Active' : null,
-            $filters['active'] === 'no' ? 'Inactive' : null,
         ])->filter()->values();
     @endphp
 
@@ -28,7 +27,7 @@
             rows-id="event-rows"
             resource="events"
             route-name="events.index"
-            :paginator="$events"
+            :paginator="$eventYears"
             result-label="events"
             all-label="All events"
             search-placeholder="Search events..."
@@ -48,33 +47,39 @@
             :current-view="$currentView"
             :system-views="$systemViews"
             :create-url="route('events.create')"
+            :create-drawer-url="route('events.drawer.create')"
+            create-drawer-key="events.create"
             filter-heading="Event directory"
         >
-            @foreach ($events as $event)
-                <tr class="hover:bg-sky-50/40" data-row-id="{{ $event->id }}" data-name="{{ $event->name }}" data-primary="{{ str($event->type)->replace('_', ' ')->title() }}" data-secondary="{{ $event->default_location }}" data-url="{{ route('events.show', $event) }}">
+            @foreach ($eventYears as $eventYear)
+                <tr class="hover:bg-sky-50/40" data-row-id="{{ $eventYear->id }}" data-name="{{ $eventYear->display_name }}" data-primary="{{ $eventYear->year }}" data-secondary="{{ $eventYear->event->name }}" data-url="{{ route('events.show', $eventYear) }}">
                     @foreach ($selectedColumns as $key)
                         @switch($key)
-                            @case('name')<td class="crm-sticky-col font-semibold text-slate-950"><a href="{{ route('events.show', $event) }}" class="hover:text-sky-700">{{ $event->name }}</a></td>@break
-                            @case('type')<td>{{ str($event->type)->replace('_', ' ')->title() }}</td>@break
-                            @case('target_audience')<td>{{ $event->target_audience ? str($event->target_audience)->replace('_', ' ')->title() : 'N/A' }}</td>@break
-                            @case('years_count')<td>{{ $event->years_count }}</td>@break
-                            @case('year_attendances_count')<td>{{ $event->year_attendances_count }}</td>@break
-                            @case('active')<td>{{ $event->active ? 'Yes' : 'No' }}</td>@break
-                            @case('updated_at')<td>{{ $event->updated_at?->format('M j, Y') }}</td>@break
+                            @case('name')<td class="crm-sticky-col font-semibold text-slate-950"><a href="{{ route('events.show', $eventYear) }}" class="hover:text-sky-700">{{ $eventYear->display_name }}</a></td>@break
+                            @case('year')<td>{{ $eventYear->year }}</td>@break
+                            @case('starts_at')<td>{{ $eventYear->starts_at?->format('M j, Y') ?: 'N/A' }}</td>@break
+                            @case('ends_at')<td>{{ $eventYear->ends_at?->format('M j, Y') ?: 'N/A' }}</td>@break
+                            @case('status')<td>{{ str($eventYear->status)->replace('_', ' ')->title() }}</td>@break
+                            @case('target_audience')<td>{{ $eventYear->event->target_audience ? str($eventYear->event->target_audience)->replace('_', ' ')->title() : 'N/A' }}</td>@break
+                            @case('location')<td>{{ $eventYear->location ?: $eventYear->event->default_location ?: 'N/A' }}</td>@break
+                            @case('registered_count')<td>{{ $eventYear->registered_count }}</td>@break
+                            @case('attended_count')<td>{{ $eventYear->attended_count }}</td>@break
+                            @case('churches_count')<td>{{ $eventYear->churches_count }}</td>@break
+                            @case('updated_at')<td>{{ $eventYear->updated_at?->format('M j, Y') }}</td>@break
                         @endswitch
                     @endforeach
                 </tr>
             @endforeach
 
-            <x-slot name="empty">No events match the current filters.</x-slot>
+            <x-slot name="empty">No event occurrences match the current filters.</x-slot>
 
             <x-slot name="filtersDrawer">
                 <div class="sm:col-span-2"><x-input-label for="drawer_search" :value="'Search'" /><input id="drawer_search" name="search" value="{{ $filters['search'] }}" class="crm-input-dense mt-1" placeholder="Name, audience, year, or location"></div>
                 <div><x-input-label for="type" :value="'Type'" /><select id="type" name="type" class="crm-select-dense mt-1"><option value="">All types</option>@foreach ($types as $type)<option value="{{ $type }}" @selected($filters['type'] === $type)>{{ str($type)->replace('_', ' ')->title() }}</option>@endforeach</select></div>
                 <div><x-input-label for="target_audience" :value="'Audience'" /><select id="target_audience" name="target_audience" class="crm-select-dense mt-1"><option value="">All audiences</option>@foreach ($targetAudiences as $audience)<option value="{{ $audience }}" @selected($filters['target_audience'] === $audience)>{{ str($audience)->replace('_', ' ')->title() }}</option>@endforeach</select></div>
                 <div><x-input-label for="year" :value="'Year'" /><select id="year" name="year" class="crm-select-dense mt-1"><option value="">All years</option>@foreach ($years as $year)<option value="{{ $year }}" @selected((string) $filters['year'] === (string) $year)>{{ $year }}</option>@endforeach</select></div>
+                <div><x-input-label for="status" :value="'Status'" /><select id="status" name="status" class="crm-select-dense mt-1"><option value="">All statuses</option>@foreach ($statuses as $status)<option value="{{ $status }}" @selected($filters['status'] === $status)>{{ str($status)->replace('_', ' ')->title() }}</option>@endforeach</select></div>
                 <div><x-input-label for="timing" :value="'Timing'" /><select id="timing" name="timing" class="crm-select-dense mt-1"><option value="">All events</option><option value="upcoming" @selected($filters['timing'] === 'upcoming')>Upcoming</option><option value="past" @selected($filters['timing'] === 'past')>Past</option></select></div>
-                <div><x-input-label for="active" :value="'Active'" /><select id="active" name="active" class="crm-select-dense mt-1"><option value="">All events</option><option value="yes" @selected($filters['active'] === 'yes')>Active</option><option value="no" @selected($filters['active'] === 'no')>Inactive</option></select></div>
             </x-slot>
         </x-power-table>
     </div>

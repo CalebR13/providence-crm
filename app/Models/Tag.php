@@ -13,7 +13,7 @@ class Tag extends Model
 
     public const STATUS_INACTIVE = 'inactive';
 
-    protected $fillable = ['name', 'slug', 'type', 'status'];
+    protected $fillable = ['name', 'description', 'slug', 'type', 'status'];
 
     public static function statuses(): array
     {

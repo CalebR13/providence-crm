@@ -22,7 +22,7 @@ class TagController extends Controller
         ]);
 
         $search = trim($filters['search'] ?? '');
-        $status = $filters['status'] ?? '';
+        $status = $request->has('status') ? ($filters['status'] ?? '') : Tag::STATUS_ACTIVE;
         $sort = $filters['sort'] ?? 'name';
         $direction = $filters['direction'] ?? 'asc';
 
@@ -36,7 +36,8 @@ class TagController extends Controller
             ->when($search !== '', function ($query) use ($search): void {
                 $query->where(function ($query) use ($search): void {
                     $query->where('name', 'like', "%{$search}%")
-                        ->orWhere('type', 'like', "%{$search}%");
+                        ->orWhere('type', 'like', "%{$search}%")
+                        ->orWhere('description', 'like', "%{$search}%");
                 });
             })
             ->when($status !== '', fn ($query) => $query->where('status', $status))
@@ -79,14 +80,26 @@ class TagController extends Controller
     {
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255'],
+            'description' => ['nullable', 'string', 'max:500'],
+            'status' => ['nullable', Rule::in(Tag::statuses())],
+            'close_drawer' => ['nullable', 'boolean'],
         ]);
 
-        $tag->update([
+        $updates = [
             'name' => trim($validated['name']),
-        ]);
+            'description' => filled($validated['description'] ?? null) ? trim($validated['description']) : null,
+        ];
+
+        if (isset($validated['status'])) {
+            $updates['status'] = $validated['status'];
+        }
+
+        $tag->update($updates);
 
         if ($this->isHtmx($request)) {
-            return $this->tagRow($tag);
+            return view('admin.settings.tags._update-response', [
+                'tag' => $this->tagWithRecordCount($tag),
+            ]);
         }
 
         return back()->with('status', 'Tag renamed.');
@@ -97,9 +110,12 @@ class TagController extends Controller
         return $this->tagRow($tag);
     }
 
-    public function editRow(Tag $tag): View
+    public function drawerEdit(Tag $tag): View
     {
-        return $this->tagRow($tag, true);
+        return view('admin.settings.tags._drawer-edit', [
+            'tag' => $this->tagWithRecordCount($tag),
+            'statuses' => Tag::statuses(),
+        ]);
     }
 
     public function destroy(Tag $tag): RedirectResponse
@@ -113,9 +129,16 @@ class TagController extends Controller
         return back()->with('status', 'Tag deleted.');
     }
 
-    private function tagRow(Tag $tag, bool $editing = false): View
+    private function tagRow(Tag $tag): View
     {
-        $tag = Tag::query()
+        return view('admin.settings.tags._row', [
+            'tag' => $this->tagWithRecordCount($tag),
+        ]);
+    }
+
+    private function tagWithRecordCount(Tag $tag): Tag
+    {
+        return Tag::query()
             ->select('tags.*')
             ->selectSub(function ($query): void {
                 $query->from('taggables')
@@ -123,11 +146,6 @@ class TagController extends Controller
                     ->whereColumn('taggables.tag_id', 'tags.id');
             }, 'records_count')
             ->findOrFail($tag->id);
-
-        return view('admin.settings.tags._row', [
-            'tag' => $tag,
-            'editing' => $editing,
-        ]);
     }
 
     private function isHtmx(Request $request): bool

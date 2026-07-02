@@ -7,6 +7,7 @@
         <div class="crm-panel p-6 sm:p-8">
             <form method="POST" action="{{ route('events.store') }}">
                 @include('events._form', [
+                    'eventYear' => $eventYear,
                     'submitLabel' => 'Create event',
                     'cancelRoute' => route('events.index'),
                 ])

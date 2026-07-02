@@ -8,7 +8,10 @@ use App\Models\EventYear;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
+use Illuminate\Support\ViewErrorBag;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 class EventController extends Controller
@@ -19,15 +22,28 @@ class EventController extends Controller
         $currentView = $this->resolveCurrentView($request, $resource);
         $perPage = $this->resolvePerPage($request, $currentView);
         $availableColumns = $this->eventColumns();
-        $defaultColumns = ['name', 'type', 'target_audience', 'years_count', 'year_attendances_count'];
+        $defaultColumns = ['name', 'year', 'starts_at', 'status', 'registered_count', 'attended_count'];
         $sortableColumns = $this->eventSortableColumns();
         $filters = $this->resolveFilters($request, $this->eventFilterDefaults(), $currentView);
         $selectedColumns = $this->resolveColumns($request, $availableColumns, $defaultColumns, $currentView);
-        $sort = $this->resolveSort($request, $sortableColumns, 'name', 'asc', $currentView);
-        $query = Event::query()->withCount(['years', 'yearAttendances']);
+        $sort = $this->resolveSort($request, $sortableColumns, 'starts_at', 'desc', $currentView);
+        $query = EventYear::query()
+            ->with('event')
+            ->withCount([
+                'attendances',
+                'attendances as registered_count' => fn (Builder $query) => $query->where('status', 'registered'),
+                'attendances as attended_count' => fn (Builder $query) => $query->where('status', 'attended'),
+            ])
+            ->select('event_years.*')
+            ->selectSub(function ($query): void {
+                $query->from('event_attendances')
+                    ->selectRaw('count(distinct church_id)')
+                    ->whereColumn('event_attendances.event_year_id', 'event_years.id')
+                    ->whereNotNull('church_id');
+            }, 'churches_count');
 
         return view('events.index', [
-            'events' => $this->applySort($this->applyIndexFilters($query, $filters), $sort, $sortableColumns)
+            'eventYears' => $this->applySort($this->applyIndexFilters($query, $filters), $sort, $sortableColumns)
                 ->paginate($perPage)
                 ->withQueryString(),
             'filters' => $filters,
@@ -47,10 +63,8 @@ class EventController extends Controller
             'systemViews' => $this->eventSystemViews(),
             'types' => Event::TYPES,
             'targetAudiences' => Event::TARGET_AUDIENCES,
-            'years' => EventYear::query()
-                ->distinct()
-                ->orderByDesc('year')
-                ->pluck('year'),
+            'years' => EventYear::query()->distinct()->orderByDesc('year')->pluck('year'),
+            'statuses' => EventYear::STATUSES,
         ]);
     }
 
@@ -61,20 +75,24 @@ class EventController extends Controller
             'type' => '',
             'target_audience' => '',
             'year' => '',
+            'status' => '',
             'timing' => '',
-            'active' => '',
         ];
     }
 
     protected function eventColumns(): array
     {
         return [
-            'name' => 'Name',
-            'type' => 'Type',
+            'name' => 'Event',
+            'year' => 'Year',
+            'starts_at' => 'Starts',
+            'ends_at' => 'Ends',
+            'status' => 'Status',
             'target_audience' => 'Audience',
-            'years_count' => 'Years',
-            'year_attendances_count' => 'Attendance',
-            'active' => 'Active',
+            'location' => 'Location',
+            'registered_count' => 'Registered',
+            'attended_count' => 'Attended',
+            'churches_count' => 'Churches',
             'updated_at' => 'Updated',
         ];
     }
@@ -82,12 +100,14 @@ class EventController extends Controller
     protected function eventSortableColumns(): array
     {
         return [
-            'name' => 'name',
-            'type' => 'type',
-            'target_audience' => 'target_audience',
-            'years_count' => 'years_count',
-            'year_attendances_count' => 'year_attendances_count',
-            'active' => 'active',
+            'year' => 'year',
+            'starts_at' => 'starts_at',
+            'ends_at' => 'ends_at',
+            'status' => 'status',
+            'location' => 'location',
+            'registered_count' => 'registered_count',
+            'attended_count' => 'attended_count',
+            'churches_count' => 'churches_count',
             'updated_at' => 'updated_at',
             'created_at' => 'created_at',
         ];
@@ -96,11 +116,11 @@ class EventController extends Controller
     protected function eventSystemViews(): array
     {
         return [
-            ['name' => 'All events', 'url' => route('events.index')],
-            ['name' => 'Upcoming events', 'url' => route('events.index', ['timing' => 'upcoming'])],
-            ['name' => 'Past events', 'url' => route('events.index', ['timing' => 'past'])],
+            ['name' => 'All occurrences', 'url' => route('events.index')],
+            ['name' => 'Upcoming', 'url' => route('events.index', ['timing' => 'upcoming'])],
+            ['name' => 'Past', 'url' => route('events.index', ['timing' => 'past'])],
+            ['name' => 'Open registration', 'url' => route('events.index', ['status' => 'open'])],
             ['name' => 'Teen events', 'url' => route('events.index', ['target_audience' => 'teens'])],
-            ['name' => 'Active events', 'url' => route('events.index', ['active' => 'yes'])],
         ];
     }
 
@@ -111,87 +131,109 @@ class EventController extends Controller
                 $search = $filters['search'];
 
                 $query->where(function (Builder $query) use ($search) {
-                    $query->where('name', 'like', "%{$search}%")
-                        ->orWhere('type', 'like', "%{$search}%")
-                        ->orWhere('target_audience', 'like', "%{$search}%")
-                        ->orWhere('default_location', 'like', "%{$search}%")
-                        ->orWhereHas('years', function (Builder $query) use ($search) {
-                            $query->where('year', 'like', "%{$search}%")
-                                ->orWhere('name', 'like', "%{$search}%")
-                                ->orWhere('location', 'like', "%{$search}%");
+                    $query->where('event_years.name', 'like', "%{$search}%")
+                        ->orWhere('event_years.year', 'like', "%{$search}%")
+                        ->orWhere('event_years.location', 'like', "%{$search}%")
+                        ->orWhereHas('event', function (Builder $query) use ($search) {
+                            $query->where('name', 'like', "%{$search}%")
+                                ->orWhere('type', 'like', "%{$search}%")
+                                ->orWhere('target_audience', 'like', "%{$search}%");
                         });
                 });
             })
-            ->when($filters['type'] !== '', fn (Builder $query) => $query->where('type', $filters['type']))
-            ->when($filters['target_audience'] !== '', fn (Builder $query) => $query->where('target_audience', $filters['target_audience']))
-            ->when($filters['year'] !== '', fn (Builder $query) => $query->whereHas('years', fn (Builder $query) => $query->where('year', $filters['year'])))
-            ->when($filters['timing'] === 'upcoming', fn (Builder $query) => $query->whereHas('years', fn (Builder $query) => $query->whereDate('starts_at', '>=', now()->toDateString())))
-            ->when($filters['timing'] === 'past', fn (Builder $query) => $query->whereHas('years', fn (Builder $query) => $query->whereDate('starts_at', '<', now()->toDateString())))
-            ->when($filters['active'] === 'yes', fn (Builder $query) => $query->where('active', true))
-            ->when($filters['active'] === 'no', fn (Builder $query) => $query->where('active', false));
+            ->when($filters['type'] !== '', fn (Builder $query) => $query->whereHas('event', fn (Builder $query) => $query->where('type', $filters['type'])))
+            ->when($filters['target_audience'] !== '', fn (Builder $query) => $query->whereHas('event', fn (Builder $query) => $query->where('target_audience', $filters['target_audience'])))
+            ->when($filters['year'] !== '', fn (Builder $query) => $query->where('year', $filters['year']))
+            ->when($filters['status'] !== '', fn (Builder $query) => $query->where('status', $filters['status']))
+            ->when($filters['timing'] === 'upcoming', fn (Builder $query) => $query->whereDate('starts_at', '>=', now()->toDateString()))
+            ->when($filters['timing'] === 'past', fn (Builder $query) => $query->whereDate('starts_at', '<', now()->toDateString()));
     }
 
     public function create(): View
     {
-        return view('events.create', [
-            'event' => new Event,
-            'types' => Event::TYPES,
-            'targetAudiences' => Event::TARGET_AUDIENCES,
-        ]);
+        return view('events.create', $this->createData());
     }
 
-    public function store(Request $request): RedirectResponse
+    public function drawerCreate(): View
     {
-        $event = Event::create($this->validatedData($request));
-
-        return redirect()->route('events.show', $event)
-            ->with('status', 'Event created successfully.');
+        return view('events._drawer-create', $this->createData());
     }
 
-    public function show(Event $event): View
+    protected function createData(): array
+    {
+        return [
+            'eventYear' => new EventYear,
+            'events' => Event::query()->where('active', true)->orderBy('name')->get(),
+            'statuses' => EventYear::STATUSES,
+        ];
+    }
+
+    public function store(Request $request): RedirectResponse|Response
+    {
+        try {
+            $eventYear = EventYear::create($this->validatedData($request));
+        } catch (ValidationException $exception) {
+            if ($this->isHtmx($request)) {
+                $request->flash();
+
+                return response(view('events._drawer-create', array_merge($this->createData(), [
+                    'errors' => (new ViewErrorBag)->put('default', $exception->validator->errors()),
+                ])), 422);
+            }
+
+            throw $exception;
+        }
+
+        if ($this->isHtmx($request)) {
+            return response('', 204)->header('HX-Redirect', route('events.show', $eventYear));
+        }
+
+        return redirect()->route('events.show', $eventYear)
+            ->with('status', 'Event occurrence created successfully.');
+    }
+
+    public function show(EventYear $event): View
     {
         return view('events.show', [
-            'event' => $event->load(['years.attendances.person', 'years.attendances.church']),
+            'eventYear' => $event->load(['event', 'attendances.person', 'attendances.church']),
             'statuses' => EventAttendance::STATUSES,
             'roles' => EventAttendance::ROLES,
-            'yearStatuses' => EventYear::STATUSES,
         ]);
     }
 
-    public function edit(Event $event): View
+    public function destroy(EventYear $event): RedirectResponse
     {
-        return view('events.edit', [
-            'event' => $event,
-            'types' => Event::TYPES,
-            'targetAudiences' => Event::TARGET_AUDIENCES,
-        ]);
-    }
+        if ($event->attendances()->exists()) {
+            return redirect()->route('events.show', $event)
+                ->with('status', 'Event occurrences with attendance cannot be deleted.');
+        }
 
-    public function update(Request $request, Event $event): RedirectResponse
-    {
-        $event->update($this->validatedData($request));
-
-        return redirect()->route('events.show', $event)
-            ->with('status', 'Event updated successfully.');
-    }
-
-    public function destroy(Event $event): RedirectResponse
-    {
         $event->delete();
 
         return redirect()->route('events.index')
-            ->with('status', 'Event deleted successfully.');
+            ->with('status', 'Event occurrence deleted successfully.');
     }
 
     protected function validatedData(Request $request): array
     {
-        return $request->validate([
-            'name' => ['required', 'string', 'max:255'],
-            'type' => ['required', Rule::in(Event::TYPES)],
-            'target_audience' => ['nullable', Rule::in(Event::TARGET_AUDIENCES)],
-            'default_location' => ['nullable', 'string', 'max:255'],
-            'active' => ['nullable', 'boolean'],
+        $validated = $request->validate([
+            'event_id' => ['required', 'exists:events,id'],
+            'year' => ['required', 'integer', 'min:1900', 'max:2100', Rule::unique('event_years')->where('event_id', $request->input('event_id'))],
+            'name' => ['nullable', 'string', 'max:255'],
+            'starts_at' => ['nullable', 'date'],
+            'ends_at' => ['nullable', 'date', 'after_or_equal:starts_at'],
+            'location' => ['nullable', 'string', 'max:255'],
+            'status' => ['required', Rule::in(EventYear::STATUSES)],
             'source' => ['nullable', 'string', 'max:255'],
-        ]) + ['active' => $request->boolean('active')];
+        ]);
+
+        $validated['source'] ??= 'manual';
+
+        return $validated;
+    }
+
+    private function isHtmx(Request $request): bool
+    {
+        return $request->headers->get('HX-Request') === 'true';
     }
 }

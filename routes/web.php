@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Admin\EventController as AdminEventController;
 use App\Http\Controllers\Admin\TagController as AdminTagController;
 use App\Http\Controllers\Admin\UserController as AdminUserController;
 use App\Http\Controllers\ChurchController;
@@ -51,10 +52,17 @@ Route::middleware(['auth', 'active_user'])->group(function () {
         Route::redirect('/admin/settings', '/admin/settings/tags')->name('admin.settings.index');
         Route::get('/admin/settings/tags', [AdminTagController::class, 'index'])->name('admin.settings.tags.index');
         Route::get('/admin/settings/tags/{tag}/row', [AdminTagController::class, 'row'])->name('admin.settings.tags.row');
-        Route::get('/admin/settings/tags/{tag}/edit', [AdminTagController::class, 'editRow'])->name('admin.settings.tags.edit-row');
+        Route::get('/admin/settings/tags/{tag}/drawer/edit', [AdminTagController::class, 'drawerEdit'])->name('admin.settings.tags.drawer.edit');
         Route::patch('/admin/settings/tags/{tag}', [AdminTagController::class, 'update'])->name('admin.settings.tags.update');
         Route::patch('/admin/settings/tags/{tag}/status', [AdminTagController::class, 'updateStatus'])->name('admin.settings.tags.status.update');
         Route::delete('/admin/settings/tags/{tag}', [AdminTagController::class, 'destroy'])->name('admin.settings.tags.destroy');
+        Route::get('/admin/settings/events', [AdminEventController::class, 'index'])->name('admin.settings.events.index');
+        Route::post('/admin/settings/events', [AdminEventController::class, 'store'])->name('admin.settings.events.store');
+        Route::get('/admin/settings/events/{event}/row', [AdminEventController::class, 'row'])->name('admin.settings.events.row');
+        Route::get('/admin/settings/events/{event}/edit', [AdminEventController::class, 'editRow'])->name('admin.settings.events.edit-row');
+        Route::patch('/admin/settings/events/{event}', [AdminEventController::class, 'update'])->name('admin.settings.events.update');
+        Route::patch('/admin/settings/events/{event}/status', [AdminEventController::class, 'updateStatus'])->name('admin.settings.events.status.update');
+        Route::delete('/admin/settings/events/{event}', [AdminEventController::class, 'destroy'])->name('admin.settings.events.destroy');
         Route::get('/admin/settings/users', [AdminUserController::class, 'index'])->name('admin.settings.users.index');
         Route::get('/admin/users', [AdminUserController::class, 'index'])->name('admin.users.index');
         Route::post('/admin/users/invitations', [AdminUserController::class, 'invite'])->name('admin.users.invitations.store');
@@ -84,9 +92,9 @@ Route::middleware(['auth', 'active_user'])->group(function () {
     Route::get('/people/{person}/drawer/edit', [PersonController::class, 'drawerEdit'])->name('people.drawer.edit');
     Route::post('/people/{person}/notes', [PersonNoteController::class, 'store'])->name('people.notes.store');
     Route::get('/activities/create/drawer', [RecruitingActivityController::class, 'drawerCreate'])->name('activities.drawer.create');
+    Route::get('/events/create/drawer', [EventController::class, 'drawerCreate'])->name('events.drawer.create');
     Route::resource('churches', ChurchController::class);
-    Route::resource('events', EventController::class);
-    Route::post('/events/{event}/years', [EventYearController::class, 'store'])->name('events.years.store');
+    Route::resource('events', EventController::class)->except(['edit', 'update']);
     Route::delete('/event-years/{eventYear}', [EventYearController::class, 'destroy'])->name('event-years.destroy');
     Route::post('/events/{event}/attendances', [EventAttendanceController::class, 'store'])->name('events.attendances.store');
     Route::delete('/event-attendances/{eventAttendance}', [EventAttendanceController::class, 'destroy'])->name('event-attendances.destroy');

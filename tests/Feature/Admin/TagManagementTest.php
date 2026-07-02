@@ -28,6 +28,7 @@ class TagManagementTest extends TestCase
         $person = $this->person();
         $tag = Tag::create([
             'name' => 'College Recruiting',
+            'description' => 'Used for college recruiting follow-up.',
             'slug' => 'college-recruiting',
             'status' => Tag::STATUS_ACTIVE,
         ]);
@@ -38,7 +39,93 @@ class TagManagementTest extends TestCase
             ->get(route('admin.settings.tags.index'))
             ->assertOk()
             ->assertSee('College Recruiting')
+            ->assertSee('Used for college recruiting follow-up.')
             ->assertSee('1 record');
+    }
+
+    public function test_tag_settings_default_to_active_tags(): void
+    {
+        $admin = $this->systemAdmin();
+        Tag::create([
+            'name' => 'Visible Tag',
+            'slug' => 'visible-tag',
+            'status' => Tag::STATUS_ACTIVE,
+        ]);
+        Tag::create([
+            'name' => 'Inactive Tag',
+            'slug' => 'inactive-tag',
+            'status' => Tag::STATUS_INACTIVE,
+        ]);
+
+        $this->actingAs($admin)
+            ->get(route('admin.settings.tags.index'))
+            ->assertOk()
+            ->assertSee('Visible Tag')
+            ->assertDontSee('Inactive Tag')
+            ->assertSee('value="active"', false)
+            ->assertSee('aria-pressed="true"', false)
+            ->assertDontSee('Clear');
+    }
+
+    public function test_tag_settings_can_explicitly_show_all_statuses(): void
+    {
+        $admin = $this->systemAdmin();
+        Tag::create([
+            'name' => 'Visible Tag',
+            'slug' => 'visible-tag',
+            'status' => Tag::STATUS_ACTIVE,
+        ]);
+        Tag::create([
+            'name' => 'Inactive Tag',
+            'slug' => 'inactive-tag',
+            'status' => Tag::STATUS_INACTIVE,
+        ]);
+
+        $this->actingAs($admin)
+            ->get(route('admin.settings.tags.index', ['status' => '']))
+            ->assertOk()
+            ->assertSee('Visible Tag')
+            ->assertSee('Inactive Tag')
+            ->assertSee('Clear');
+    }
+
+    public function test_tag_settings_show_clear_when_search_filter_is_active(): void
+    {
+        $admin = $this->systemAdmin();
+        Tag::create([
+            'name' => 'Searchable Tag',
+            'slug' => 'searchable-tag',
+            'status' => Tag::STATUS_ACTIVE,
+        ]);
+
+        $this->actingAs($admin)
+            ->get(route('admin.settings.tags.index', ['search' => 'Searchable']))
+            ->assertOk()
+            ->assertSee('Searchable Tag')
+            ->assertSee('Clear');
+    }
+
+    public function test_system_admin_can_search_tags_by_description(): void
+    {
+        $admin = $this->systemAdmin();
+        Tag::create([
+            'name' => 'Alpha Tag',
+            'description' => 'Used for scholarship prospects.',
+            'slug' => 'alpha-tag',
+            'status' => Tag::STATUS_ACTIVE,
+        ]);
+        Tag::create([
+            'name' => 'Beta Tag',
+            'description' => 'Used for event guests.',
+            'slug' => 'beta-tag',
+            'status' => Tag::STATUS_ACTIVE,
+        ]);
+
+        $this->actingAs($admin)
+            ->get(route('admin.settings.tags.index', ['search' => 'scholarship']))
+            ->assertOk()
+            ->assertSee('Alpha Tag')
+            ->assertDontSee('Beta Tag');
     }
 
     public function test_system_admin_can_sort_tags_by_records(): void
@@ -133,30 +220,37 @@ class TagManagementTest extends TestCase
         $this->actingAs($admin)
             ->patch(route('admin.settings.tags.update', $tag), [
                 'name' => 'New Display Name',
+                'description' => 'Explains the renamed tag.',
             ])
             ->assertRedirect();
 
         $tag->refresh();
 
         $this->assertSame('New Display Name', $tag->name);
+        $this->assertSame('Explains the renamed tag.', $tag->description);
         $this->assertSame('old-display-name', $tag->slug);
     }
 
-    public function test_system_admin_can_load_inline_tag_edit_row(): void
+    public function test_system_admin_can_load_tag_edit_drawer(): void
     {
         $admin = $this->systemAdmin();
         $tag = Tag::create([
             'name' => 'Editable Tag',
+            'description' => 'Editable description.',
             'slug' => 'editable-tag',
             'status' => Tag::STATUS_ACTIVE,
         ]);
 
         $this->actingAs($admin)
             ->withHeader('HX-Request', 'true')
-            ->get(route('admin.settings.tags.edit-row', $tag))
+            ->get(route('admin.settings.tags.drawer.edit', $tag))
             ->assertOk()
+            ->assertSee('Edit Tag')
             ->assertSee('name="name"', false)
+            ->assertSee('name="description"', false)
+            ->assertSee('name="status"', false)
             ->assertSee('Editable Tag')
+            ->assertSee('Editable description.')
             ->assertSee('Cancel');
     }
 
@@ -173,13 +267,22 @@ class TagManagementTest extends TestCase
             ->withHeader('HX-Request', 'true')
             ->patch(route('admin.settings.tags.update', $tag), [
                 'name' => 'New Htmx Name',
+                'description' => 'New htmx description.',
+                'status' => Tag::STATUS_INACTIVE,
+                'close_drawer' => true,
             ])
             ->assertOk()
             ->assertSee('id="tag-row-'.$tag->id.'"', false)
+            ->assertSee('id="record-drawer" hx-swap-oob="innerHTML"', false)
             ->assertSee('New Htmx Name')
+            ->assertSee('New htmx description.')
             ->assertDontSee('name="name"', false);
 
-        $this->assertSame('New Htmx Name', $tag->fresh()->name);
+        $tag->refresh();
+
+        $this->assertSame('New Htmx Name', $tag->name);
+        $this->assertSame('New htmx description.', $tag->description);
+        $this->assertSame(Tag::STATUS_INACTIVE, $tag->status);
     }
 
     public function test_htmx_status_update_returns_refreshed_row(): void

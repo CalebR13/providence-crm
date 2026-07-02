@@ -16,6 +16,14 @@
                     <x-lucide-tags class="h-4 w-4" />
                     <span>Tags</span>
                 </a>
+                <a href="{{ route('admin.settings.events.index') }}" @class([
+                    'flex items-center gap-3 rounded-xl px-3 py-2 text-sm font-semibold transition',
+                    'bg-sky-50 text-sky-800 ring-1 ring-sky-100' => $active === 'events',
+                    'text-slate-600 hover:bg-slate-50 hover:text-slate-950' => $active !== 'events',
+                ])>
+                    <x-lucide-calendar-days class="h-4 w-4" />
+                    <span>Events</span>
+                </a>
                 <a href="{{ route('admin.settings.users.index') }}" @class([
                     'flex items-center gap-3 rounded-xl px-3 py-2 text-sm font-semibold transition',
                     'bg-sky-50 text-sky-800 ring-1 ring-sky-100' => $active === 'users',

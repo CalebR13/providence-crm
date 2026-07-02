@@ -1,54 +1,66 @@
 @csrf
 
 <div class="grid gap-6 md:grid-cols-2">
+    <div class="md:col-span-2">
+        <x-input-label for="event_id" :value="'Event'" />
+        <select id="event_id" name="event_id" class="crm-select" required>
+            <option value="">Select event</option>
+            @foreach ($events as $event)
+                <option value="{{ $event->id }}" @selected((string) old('event_id', $eventYear->event_id) === (string) $event->id)>{{ $event->name }}</option>
+            @endforeach
+        </select>
+        <x-input-error :messages="$errors->get('event_id')" class="mt-2" />
+        <p class="mt-2 text-xs text-slate-500">Base events are managed in Settings > Events.</p>
+    </div>
+
     <div>
-        <x-input-label for="name" :value="'Event name'" />
-        <input id="name" name="name" type="text" value="{{ old('name', $event->name) }}" class="crm-input" required>
+        <x-input-label for="year" :value="'Year'" />
+        <input id="year" name="year" type="number" min="1900" max="2100" value="{{ old('year', $eventYear->year ?: now()->year) }}" class="crm-input" required>
+        <x-input-error :messages="$errors->get('year')" class="mt-2" />
+    </div>
+
+    <div>
+        <x-input-label for="status" :value="'Status'" />
+        <select id="status" name="status" class="crm-select" required>
+            @foreach ($statuses as $status)
+                <option value="{{ $status }}" @selected(old('status', $eventYear->status ?: 'planned') === $status)>{{ str($status)->replace('_', ' ')->title() }}</option>
+            @endforeach
+        </select>
+        <x-input-error :messages="$errors->get('status')" class="mt-2" />
+    </div>
+
+    <div class="md:col-span-2">
+        <x-input-label for="name" :value="'Display name'" />
+        <input id="name" name="name" type="text" value="{{ old('name', $eventYear->name) }}" class="crm-input" placeholder="Optional override, e.g. Youth Conference '26">
         <x-input-error :messages="$errors->get('name')" class="mt-2" />
     </div>
 
     <div>
-        <x-input-label for="type" :value="'Type'" />
-        <select id="type" name="type" class="crm-select" required>
-            <option value="">Select type</option>
-            @foreach ($types as $type)
-                <option value="{{ $type }}" @selected(old('type', $event->type) === $type)>{{ str($type)->replace('_', ' ')->title() }}</option>
-            @endforeach
-        </select>
-        <x-input-error :messages="$errors->get('type')" class="mt-2" />
+        <x-input-label for="starts_at" :value="'Starts at'" />
+        <input id="starts_at" name="starts_at" type="datetime-local" value="{{ old('starts_at', optional($eventYear->starts_at)->format('Y-m-d\TH:i')) }}" class="crm-input">
+        <x-input-error :messages="$errors->get('starts_at')" class="mt-2" />
     </div>
 
     <div>
-        <x-input-label for="target_audience" :value="'Target audience'" />
-        <select id="target_audience" name="target_audience" class="crm-select">
-            <option value="">Select audience</option>
-            @foreach ($targetAudiences as $audience)
-                <option value="{{ $audience }}" @selected(old('target_audience', $event->target_audience) === $audience)>{{ str($audience)->replace('_', ' ')->title() }}</option>
-            @endforeach
-        </select>
-        <x-input-error :messages="$errors->get('target_audience')" class="mt-2" />
+        <x-input-label for="ends_at" :value="'Ends at'" />
+        <input id="ends_at" name="ends_at" type="datetime-local" value="{{ old('ends_at', optional($eventYear->ends_at)->format('Y-m-d\TH:i')) }}" class="crm-input">
+        <x-input-error :messages="$errors->get('ends_at')" class="mt-2" />
     </div>
 
-    <div>
-        <x-input-label for="default_location" :value="'Default location'" />
-        <input id="default_location" name="default_location" type="text" value="{{ old('default_location', $event->default_location) }}" class="crm-input">
-        <x-input-error :messages="$errors->get('default_location')" class="mt-2" />
+    <div class="md:col-span-2">
+        <x-input-label for="location" :value="'Location'" />
+        <input id="location" name="location" type="text" value="{{ old('location', $eventYear->location) }}" class="crm-input" placeholder="Optional; can be added later">
+        <x-input-error :messages="$errors->get('location')" class="mt-2" />
     </div>
 
-    <div>
-        <x-input-label for="source" :value="'Source'" />
-        <input id="source" name="source" type="text" value="{{ old('source', $event->source ?? 'manual') }}" class="crm-input">
-        <x-input-error :messages="$errors->get('source')" class="mt-2" />
-    </div>
-
-    <label class="flex items-center gap-3 rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3">
-        <input type="hidden" name="active" value="0">
-        <input type="checkbox" name="active" value="1" class="rounded border-slate-300 text-sky-600 shadow-sm focus:ring-sky-500" @checked(old('active', $event->active ?? true))>
-        <span class="text-sm font-semibold text-slate-700">Active event</span>
-    </label>
+    <input type="hidden" name="source" value="{{ old('source', $eventYear->source ?: 'manual') }}">
 </div>
 
 <div class="mt-8 flex items-center gap-3">
     <button type="submit" class="crm-button-primary">{{ $submitLabel }}</button>
-    <a href="{{ $cancelRoute }}" class="crm-button-secondary">Cancel</a>
+    @if ($cancelDrawerClose ?? false)
+        <button type="button" class="crm-button-secondary" onclick="window.crmDrawers?.closeRecordDrawer()">Cancel</button>
+    @else
+        <a href="{{ $cancelRoute }}" class="crm-button-secondary">Cancel</a>
+    @endif
 </div>
