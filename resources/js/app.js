@@ -394,7 +394,7 @@ Alpine.data('infiniteTable', (rowsId, initialNextUrl = '') => ({
     },
 }));
 
-Alpine.data('powerTable', ({ rowsId, initialNextUrl = '', resource = 'table', createUrl = '', initialDensity = 'compact', densityCookieName = '', perPageCookieName = '', preferenceCookieScope = 'guest' }) => ({
+Alpine.data('powerTable', ({ rowsId, initialNextUrl = '', resource = 'table', createUrl = '', initialDensity = 'compact', densityCookieName = '', perPageCookieName = '', preferenceCookieScope = 'guest', filterDrawerUrl = '', filterDrawerTarget = '#filter-drawer' }) => ({
     rowsId,
     resource,
     createUrl,
@@ -413,6 +413,8 @@ Alpine.data('powerTable', ({ rowsId, initialNextUrl = '', resource = 'table', cr
     densityCookieName,
     perPageCookieName,
     preferenceCookieScope,
+    filterDrawerUrl,
+    filterDrawerTarget,
 
     init() {
         this.$nextTick(() => {
@@ -500,7 +502,7 @@ Alpine.data('powerTable', ({ rowsId, initialNextUrl = '', resource = 'table', cr
 
         if (event.key.toLowerCase() === 'f') {
             event.preventDefault();
-            this.filtersOpen = true;
+            this.openFilters();
         }
 
         if (event.key.toLowerCase() === 'v') {
@@ -526,6 +528,27 @@ Alpine.data('powerTable', ({ rowsId, initialNextUrl = '', resource = 'table', cr
         this.columnsOpen = false;
         this.viewsOpen = false;
         this.settingsOpen = false;
+
+        if (this.filterDrawerUrl) {
+            document.querySelector(this.filterDrawerTarget)?.replaceChildren();
+        }
+    },
+
+    openFilters() {
+        if (!this.filterDrawerUrl) {
+            this.filtersOpen = true;
+
+            return;
+        }
+
+        this.filtersOpen = true;
+
+        if (window.htmx) {
+            window.htmx.ajax('GET', this.filterDrawerUrl, {
+                target: this.filterDrawerTarget,
+                swap: 'innerHTML',
+            });
+        }
     },
 
     toggleDensity() {

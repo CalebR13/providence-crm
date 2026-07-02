@@ -5,7 +5,7 @@
                 <h2 class="text-xl font-semibold text-white">Churches</h2>
                 <p class="mt-1 text-xs text-slate-300">Dense organization directory for outreach and reporting.</p>
             </div>
-            <a href="{{ route('churches.create') }}" class="crm-button-primary">Add church</a>
+            <x-new-record-button :href="route('churches.create')" type="church" />
         </div>
     </x-slot>
 

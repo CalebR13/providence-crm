@@ -67,7 +67,7 @@
                     <h3 class="text-xl font-semibold text-slate-950">Home Church People</h3>
                     <p class="mt-1 text-sm text-slate-500">All people whose Home Church is this church.</p>
                 </div>
-                <a href="{{ route('people.create') }}" class="text-sm font-semibold text-sky-700">Add person</a>
+                <x-new-record-button :href="route('people.create')" variant="link" />
             </div>
 
             <div class="mt-6 space-y-4">

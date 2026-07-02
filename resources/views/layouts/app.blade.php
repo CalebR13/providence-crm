@@ -149,11 +149,44 @@
                         </div>
                     </div>
 
-                    <div class="flex w-44 justify-end">
+                    <div class="flex w-72 items-center justify-end gap-2">
+                        <x-dropdown align="right" width="w-56" contentClasses="overflow-hidden rounded-2xl border border-white/10 bg-slate-900/95 p-1 shadow-2xl shadow-slate-950/35 backdrop-blur-xl">
+                            <x-slot name="trigger">
+                                <button type="button" class="inline-flex h-9 items-center gap-1.5 rounded-xl bg-gradient-to-br from-cyan-300 via-sky-400 to-indigo-500 px-2.5 text-sm font-semibold text-slate-950 shadow-lg shadow-cyan-950/20 ring-1 ring-white/20 transition hover:brightness-105 focus:outline-none focus:ring-2 focus:ring-cyan-400/40">
+                                    <x-lucide-plus class="h-4 w-4" />
+                                    <span>New</span>
+                                    <x-lucide-chevron-down class="h-3.5 w-3.5 text-slate-800/70" />
+                                </button>
+                            </x-slot>
+
+                            <x-slot name="content">
+                                <div class="p-1">
+                                    <a href="{{ route('people.create') }}" class="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-slate-200 transition hover:bg-white/10 hover:text-white focus:bg-white/10 focus:outline-none">
+                                        <span class="flex h-8 w-8 items-center justify-center rounded-lg bg-cyan-400/15 text-cyan-100">
+                                            <x-lucide-user-plus class="h-4 w-4" />
+                                        </span>
+                                        <span>Person</span>
+                                    </a>
+                                    <a href="{{ route('churches.create') }}" class="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-slate-200 transition hover:bg-white/10 hover:text-white focus:bg-white/10 focus:outline-none">
+                                        <span class="flex h-8 w-8 items-center justify-center rounded-lg bg-cyan-400/15 text-cyan-100">
+                                            <x-lucide-church class="h-4 w-4" />
+                                        </span>
+                                        <span>Church</span>
+                                    </a>
+                                    <a href="{{ route('recruiting-activities.create') }}" class="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-slate-200 transition hover:bg-white/10 hover:text-white focus:bg-white/10 focus:outline-none">
+                                        <span class="flex h-8 w-8 items-center justify-center rounded-lg bg-cyan-400/15 text-cyan-100">
+                                            <x-lucide-calendar-plus class="h-4 w-4" />
+                                        </span>
+                                        <span>Activity</span>
+                                    </a>
+                                </div>
+                            </x-slot>
+                        </x-dropdown>
+
                         <x-dropdown align="right" width="w-72" contentClasses="overflow-hidden rounded-2xl border border-white/10 bg-slate-900/95 p-1 shadow-2xl shadow-slate-950/35 backdrop-blur-xl">
                             <x-slot name="trigger">
                                 <button type="button" class="group inline-flex max-w-full items-center gap-2 rounded-xl border border-white/10 bg-white/5 px-2.5 py-1.5 text-left text-sm font-medium text-slate-200 shadow-sm transition hover:border-cyan-300/30 hover:bg-white/10 hover:text-white focus:outline-none focus:ring-2 focus:ring-cyan-400/40">
-                                    <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-cyan-300 via-sky-400 to-indigo-500 text-[11px] font-black tracking-tight text-slate-950 shadow-lg shadow-cyan-950/20 ring-1 ring-white/20">
+                                    <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-white/10 bg-white/10 text-[11px] font-black tracking-tight text-slate-200 ring-1 ring-white/5">
                                         {{ $crmUserInitials }}
                                     </span>
                                     <span class="min-w-0">

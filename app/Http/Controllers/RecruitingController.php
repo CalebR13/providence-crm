@@ -47,7 +47,7 @@ class RecruitingController extends Controller
 
     public function filters(Request $request): View
     {
-        return view('recruiting._filters-drawer', $this->tableState($request));
+        return view('recruiting._filters-drawer', array_merge($this->tableState($request), $this->filterOptions()));
     }
 
     protected function tableState(Request $request): array
@@ -85,6 +85,12 @@ class RecruitingController extends Controller
             'currentView' => $currentView,
             'systemViews' => $this->recruitingSystemViews(),
             'selectedChurches' => $this->selectedFilterChurches($filters),
+        ];
+    }
+
+    protected function filterOptions(): array
+    {
+        return [
             'churchSearchUrl' => route('search.churches'),
             'hsGradYears' => Person::query()
                 ->join('recruiting_profiles', 'recruiting_profiles.person_id', '=', 'people.id')

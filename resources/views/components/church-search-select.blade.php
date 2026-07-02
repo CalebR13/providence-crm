@@ -103,7 +103,7 @@
 
             @if ($createUrl)
                 <a href="{{ $createUrl }}" target="_blank" rel="noopener noreferrer" class="block border-t border-slate-100 px-4 py-3 text-sm font-semibold text-sky-700 hover:bg-sky-50">
-                    Add new church
+                    New Church
                 </a>
             @endif
         </div>

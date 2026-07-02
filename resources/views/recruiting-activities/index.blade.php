@@ -5,7 +5,7 @@
                 <h2 class="text-3xl font-semibold text-white">Recruiting activities</h2>
                 <p class="mt-2 text-sm text-slate-300">Capture visits, presentations, info sessions, and events.</p>
             </div>
-            <a href="{{ route('recruiting-activities.create') }}" class="crm-button-primary">Log activity</a>
+            <x-new-record-button :href="route('recruiting-activities.create')" type="activity" />
         </div>
     </x-slot>
 

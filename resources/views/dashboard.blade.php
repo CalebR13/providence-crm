@@ -7,8 +7,8 @@
                 <p class="mt-2 max-w-2xl text-sm text-slate-300">Track church relationships, monitor recruiting activity, and keep the prospect pipeline visible in one place.</p>
             </div>
             <div class="flex flex-wrap gap-3">
-                <a href="{{ route('people.create') }}" class="crm-button-primary">Add person</a>
-                <a href="{{ route('recruiting-activities.create') }}" class="crm-button-secondary bg-white/10 text-white hover:bg-white/15">Log activity</a>
+                <x-new-record-button :href="route('people.create')" />
+                <x-new-record-button :href="route('recruiting-activities.create')" type="activity" variant="dark-secondary" />
             </div>
         </div>
     </x-slot>
@@ -56,7 +56,7 @@
                     <p class="text-sm font-semibold uppercase tracking-[0.2em] text-sky-600">Recent</p>
                     <h3 class="mt-2 text-2xl font-semibold text-slate-950">Recently added people</h3>
                 </div>
-                <a href="{{ route('people.create') }}" class="text-sm font-semibold text-sky-700">Add new</a>
+                <x-new-record-button :href="route('people.create')" variant="link" />
             </div>
 
             <div class="mt-6 overflow-hidden rounded-2xl border border-slate-200">

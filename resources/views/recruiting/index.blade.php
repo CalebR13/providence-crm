@@ -6,7 +6,7 @@
                 <h2 class="mt-2 text-3xl font-semibold text-white">Recruiting</h2>
                 <p class="mt-2 text-sm text-slate-300">Prospect pipeline workspace optimized for scanning and follow-up.</p>
             </div>
-            <div class="flex gap-2"><a href="{{ route('people.create') }}" class="crm-button-primary">Add person</a><a href="{{ route('people.index') }}" class="crm-button-secondary bg-white/10 text-white hover:bg-white/15">Full directory</a></div>
+            <div class="flex gap-2"><x-new-record-button :href="route('people.create')" /><a href="{{ route('people.index') }}" class="crm-button-secondary bg-white/10 text-white hover:bg-white/15">Full directory</a></div>
         </div>
     </x-slot>
 
@@ -14,7 +14,7 @@
         $activeFilters = collect([
             $filters['search'] !== '' ? 'Search: '.$filters['search'] : null,
             $filters['interest_level'] !== '' ? 'Stage: '.$filters['interest_level'] : null,
-            $filters['recruited_church_id'] !== '' ? 'Church: '.optional($churches->firstWhere('id', (int) $filters['recruited_church_id']))->display_name : null,
+            $filters['recruited_church_id'] !== '' ? 'Church: '.optional($selectedChurches->get((int) $filters['recruited_church_id']))->display_name : null,
             $filters['hs_grad_year'] !== '' ? 'HS: '.$filters['hs_grad_year'] : null,
             $filters['origin'] !== '' ? 'Origin: '.str($filters['origin'])->replace('_', ' ')->title() : null,
             $filters['major'] !== '' ? 'Major: '.$filters['major'] : null,
@@ -39,7 +39,7 @@
         <x-flash-message />
 
         <section
-            x-data='powerTable({ rowsId: "recruiting-rows", initialNextUrl: @json($people->nextPageUrl()), resource: "recruiting", createUrl: @json(route('people.create')), initialDensity: @json($density), densityCookieName: @json($densityCookieName), perPageCookieName: @json($perPageCookieName), preferenceCookieScope: @json($preferenceCookieScope) })'
+            x-data='powerTable({ rowsId: "recruiting-rows", initialNextUrl: @json($people->nextPageUrl()), resource: "recruiting", createUrl: @json(route('people.create')), initialDensity: @json($density), densityCookieName: @json($densityCookieName), perPageCookieName: @json($perPageCookieName), preferenceCookieScope: @json($preferenceCookieScope), filterDrawerUrl: @json(route('recruiting.filters', request()->query())) })'
             x-effect="syncBulkCheckbox(selectedRows.length)"
             @keydown.window="handleShortcut($event)"
             data-density="{{ $density }}"
@@ -101,7 +101,7 @@
                         <input x-ref="quickSearch" name="search" value="{{ $filters['search'] }}" class="crm-input-dense pl-9" placeholder="Search prospects..."><span class="pointer-events-none absolute inset-y-0 left-3 flex items-center text-slate-400">/</span>
                     </form>
 
-                    <button type="button" class="crm-toolbar-button" :class="filtersOpen ? 'crm-toolbar-button-active' : ''" @click="filtersOpen = true">Filters <span class="text-xs text-slate-400">F</span></button>
+                    <button type="button" class="crm-toolbar-button" :class="filtersOpen ? 'crm-toolbar-button-active' : ''" @click="openFilters()">Filters <span class="text-xs text-slate-400">F</span></button>
                     <button type="button" class="crm-toolbar-button" :class="columnsOpen ? 'crm-toolbar-button-active' : ''" @click="columnsOpen = !columnsOpen">Columns <span class="text-xs text-slate-400">C</span></button>
                 </div>
 
@@ -239,23 +239,7 @@
                 </div>
             </div>
 
-            <div x-show="filtersOpen" x-transition.opacity class="fixed inset-0 z-40 bg-slate-950/30" style="display: none;" @click="filtersOpen = false"></div>
-            <aside x-show="filtersOpen" x-transition class="crm-drawer" style="display: none;">
-                <form method="GET" action="{{ route('recruiting.index') }}" class="flex min-h-full flex-col">
-                    @foreach ($selectedColumns as $column)<input type="hidden" name="columns[]" value="{{ $column }}">@endforeach
-                    <input type="hidden" name="sort" value="{{ $sort['column'] }}"><input type="hidden" name="direction" value="{{ $sort['direction'] }}"><input type="hidden" name="per_page" value="{{ $perPage }}">
-                    <div class="flex items-center justify-between border-b border-slate-200 px-4 py-3"><div><p class="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">Filters</p><h3 class="text-lg font-semibold text-slate-950">Prospect list</h3></div><button type="button" class="crm-toolbar-button" @click="filtersOpen = false">Esc</button></div>
-                    <div class="grid flex-1 gap-4 overflow-y-auto p-4 sm:grid-cols-2">
-                        <div class="sm:col-span-2"><x-input-label for="drawer_search" :value="'Search'" /><input id="drawer_search" name="search" value="{{ $filters['search'] }}" class="crm-input-dense mt-1" placeholder="Name, email, or phone"></div>
-                        <div><x-input-label for="interest_level" :value="'Interest Level'" /><select id="interest_level" name="interest_level" class="crm-select-dense mt-1"><option value="">All interest levels</option>@foreach (App\Models\Person::INTEREST_LEVELS as $level)<option value="{{ $level }}" @selected($filters['interest_level'] === $level)>{{ $level }}</option>@endforeach</select></div>
-                        <div><x-input-label for="recruited_church_id" :value="'Recruited church'" /><select id="recruited_church_id" name="recruited_church_id" class="crm-select-dense mt-1"><option value="">All recruited churches</option>@foreach ($churches as $church)<option value="{{ $church->id }}" @selected($filters['recruited_church_id'] === (string) $church->id)>{{ $church->display_name }}</option>@endforeach</select></div>
-                        <div><x-input-label for="hs_grad_year" :value="'HS grad year'" /><select id="hs_grad_year" name="hs_grad_year" class="crm-select-dense mt-1"><option value="">All years</option>@foreach ($hsGradYears as $year)<option value="{{ $year }}" @selected($filters['hs_grad_year'] === (string) $year)>{{ $year }}</option>@endforeach</select></div>
-                        <div><x-input-label for="origin" :value="'Origin'" /><select id="origin" name="origin" class="crm-select-dense mt-1"><option value="">All origins</option>@foreach ($origins as $origin)<option value="{{ $origin }}" @selected($filters['origin'] === $origin)>{{ str($origin)->replace('_', ' ')->title() }}</option>@endforeach</select></div>
-                        <div class="sm:col-span-2"><x-input-label for="major" :value="'Major of interest'" /><select id="major" name="major" class="crm-select-dense mt-1"><option value="">All majors</option>@foreach ($majors as $major)<option value="{{ $major }}" @selected($filters['major'] === $major)>{{ $major }}</option>@endforeach</select></div>
-                    </div>
-                    <div class="flex items-center justify-between border-t border-slate-200 p-4"><a href="{{ route('recruiting.index', ['per_page' => $perPage, 'columns' => $selectedColumns]) }}" class="text-sm font-semibold text-slate-600">Clear filters</a><button class="crm-button-primary" type="submit">Apply filters</button></div>
-                </form>
-            </aside>
+            <div id="filter-drawer"></div>
 
         </section>
     </div>

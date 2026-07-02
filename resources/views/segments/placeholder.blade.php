@@ -6,7 +6,7 @@
                 <h2 class="mt-2 text-3xl font-semibold text-white">{{ $segmentName }}</h2>
                 <p class="mt-2 max-w-2xl text-sm text-slate-300">{{ $segmentDescription }}</p>
             </div>
-            <a href="{{ route('people.create') }}" class="crm-button-primary">Add person</a>
+            <x-new-record-button :href="route('people.create')" />
         </div>
     </x-slot>
 
