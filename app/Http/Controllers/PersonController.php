@@ -6,6 +6,7 @@ use App\Models\ActivityTarget;
 use App\Models\Church;
 use App\Models\EventAttendance;
 use App\Models\Person;
+use App\Models\Tag;
 use App\Support\PhoneNumber;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
@@ -66,25 +67,23 @@ class PersonController extends Controller
             'currentView' => $currentView,
             'systemViews' => $this->peopleSystemViews(),
             'selectedChurches' => $selectedChurches,
-            'relationshipStatuses' => collect(Person::RELATIONSHIP_STATUSES)
-                ->reject(fn (string $status) => $status === 'never_attended')
-                ->values()
-                ->all(),
-            'interestLevels' => Person::INTEREST_LEVELS,
-            'ministryRoleOptions' => Person::MINISTRY_ROLE_OPTIONS,
+            'homeChurchOptions' => Church::query()
+                ->whereHas('homePeople')
+                ->orderBy('name')
+                ->get(['id', 'name', 'address_city', 'address_state']),
+            'tagOptions' => Tag::query()
+                ->active()
+                ->orderBy('name')
+                ->get(['id', 'name']),
+            'profileOptions' => $this->peopleProfileOptions(),
             'origins' => Person::ORIGINS,
-            'hsGradYears' => Person::query()
-                ->join('recruiting_profiles', 'recruiting_profiles.person_id', '=', 'people.id')
-                ->whereNotNull('recruiting_profiles.hs_grad_year')
+            'states' => Church::query()
+                ->whereHas('homePeople')
+                ->whereNotNull('address_state')
+                ->where('address_state', '!=', '')
                 ->distinct()
-                ->orderBy('recruiting_profiles.hs_grad_year')
-                ->pluck('recruiting_profiles.hs_grad_year'),
-            'pbcGradYears' => Person::query()
-                ->join('academic_profiles', 'academic_profiles.person_id', '=', 'people.id')
-                ->whereNotNull('academic_profiles.pbc_grad_year')
-                ->distinct()
-                ->orderBy('academic_profiles.pbc_grad_year')
-                ->pluck('academic_profiles.pbc_grad_year'),
+                ->orderBy('address_state')
+                ->pluck('address_state'),
         ]);
     }
 
@@ -159,13 +158,10 @@ class PersonController extends Controller
     {
         return [
             'search' => '',
-            'relationship_status' => '',
-            'interest_level' => '',
-            'ministry_role' => '',
-            'home_church_id' => '',
-            'recruited_church_id' => '',
-            'hs_grad_year' => '',
-            'pbc_grad_year' => '',
+            'tag_ids' => [],
+            'profiles' => [],
+            'home_church_ids' => [],
+            'states' => [],
             'origin' => '',
             'has_email' => '',
             'has_phone' => '',
@@ -174,7 +170,7 @@ class PersonController extends Controller
 
     protected function selectedFilterChurches(array $filters)
     {
-        $ids = collect([$filters['home_church_id'], $filters['recruited_church_id']])
+        $ids = collect($filters['home_church_ids'])
             ->map(fn (mixed $id) => (int) $id)
             ->filter()
             ->unique()
@@ -188,6 +184,17 @@ class PersonController extends Controller
             ->whereKey($ids)
             ->get(['id', 'name', 'address_city', 'address_state'])
             ->keyBy('id');
+    }
+
+    protected function peopleProfileOptions(): array
+    {
+        return [
+            'recruiting' => ['label' => 'Recruiting', 'tone' => 'recruiting'],
+            'ministry' => ['label' => 'Ministry', 'tone' => 'ministry'],
+            'academic' => ['label' => 'Academic', 'tone' => 'academic'],
+            'guest_speaker' => ['label' => 'Guest Speaker', 'tone' => 'speaker'],
+            'none' => ['label' => 'No Profile', 'tone' => 'none'],
+        ];
     }
 
     protected function selectedIds(Request $request, string $key): Collection
@@ -252,7 +259,7 @@ class PersonController extends Controller
     {
         return [
             ['name' => 'All people', 'url' => route('people.index')],
-            ['name' => 'Prospects', 'url' => route('people.index', ['relationship_status' => 'prospect'])],
+            ['name' => 'Recruiting', 'url' => route('people.index', ['profiles' => ['recruiting']])],
             ['name' => 'Missing email', 'url' => route('people.index', ['has_email' => 'no'])],
             ['name' => 'Missing phone', 'url' => route('people.index', ['has_phone' => 'no'])],
         ];
@@ -601,22 +608,10 @@ class PersonController extends Controller
                     }
                 });
             })
-            ->when($filters['relationship_status'] !== '', fn (Builder $query) => $this->applyProfileStatusFilter($query, $filters['relationship_status']))
-            ->when($filters['interest_level'] !== '', fn (Builder $query) => $query->whereHas('recruitingProfile', fn (Builder $profileQuery) => $profileQuery->where('engagement_stage', Person::stageFromInterestLevel($filters['interest_level']))))
-            ->when($filters['ministry_role'] !== '', function (Builder $query) use ($filters) {
-                $query->where(function (Builder $roleQuery) use ($filters) {
-                    $roleQuery
-                        ->whereHas('ministryProfile', fn (Builder $profileQuery) => $profileQuery->where('primary_role', $filters['ministry_role']))
-                        ->orWhereHas('churchAffiliations', fn (Builder $affiliationQuery) => $affiliationQuery
-                            ->where('is_current', true)
-                            ->where('is_primary', true)
-                            ->where('role', $filters['ministry_role']));
-                });
-            })
-            ->when($filters['home_church_id'] !== '', fn (Builder $query) => $query->where('home_church_id', $filters['home_church_id']))
-            ->when($filters['recruited_church_id'] !== '', fn (Builder $query) => $query->whereHas('recruitingProfile', fn (Builder $profileQuery) => $profileQuery->where('recruited_church_id', $filters['recruited_church_id'])))
-            ->when($filters['hs_grad_year'] !== '', fn (Builder $query) => $query->whereHas('recruitingProfile', fn (Builder $profileQuery) => $profileQuery->where('hs_grad_year', $filters['hs_grad_year'])))
-            ->when($filters['pbc_grad_year'] !== '', fn (Builder $query) => $query->whereHas('academicProfile', fn (Builder $profileQuery) => $profileQuery->where('pbc_grad_year', $filters['pbc_grad_year'])))
+            ->when($filters['tag_ids'] !== [], fn (Builder $query) => $query->whereHas('tags', fn (Builder $tagQuery) => $tagQuery->active()->whereIn('tags.id', collect($filters['tag_ids'])->map(fn (mixed $id) => (int) $id)->filter()->all())))
+            ->when($filters['profiles'] !== [], fn (Builder $query) => $this->applyProfileFilter($query, $filters['profiles']))
+            ->when($filters['home_church_ids'] !== [], fn (Builder $query) => $query->whereIn('home_church_id', collect($filters['home_church_ids'])->map(fn (mixed $id) => (int) $id)->filter()->all()))
+            ->when($filters['states'] !== [], fn (Builder $query) => $query->whereHas('homeChurch', fn (Builder $churchQuery) => $churchQuery->whereIn('address_state', $filters['states'])))
             ->when($filters['origin'] !== '', fn (Builder $query) => $query->whereHas('recruitingProfile', fn (Builder $profileQuery) => $profileQuery->where('origin', $filters['origin'])))
             ->when($filters['has_email'] !== '', function (Builder $query) use ($filters) {
                 $filters['has_email'] === 'yes'
@@ -634,18 +629,34 @@ class PersonController extends Controller
             });
     }
 
-    protected function applyProfileStatusFilter(Builder $query, string $status): Builder
+    protected function applyProfileFilter(Builder $query, array $profiles): Builder
     {
-        return match ($status) {
-            'prospect' => $query->whereHas('recruitingProfile', fn (Builder $profileQuery) => $profileQuery
-                ->where(function (Builder $statusQuery) {
-                    $statusQuery->whereNull('profile_status')->orWhere('profile_status', 'prospect');
-                })),
-            'applicant', 'did_not_attend' => $query->whereHas('recruitingProfile', fn (Builder $profileQuery) => $profileQuery->where('profile_status', $status)),
-            'current_student', 'alumni', 'former_student' => $query->whereHas('academicProfile', fn (Builder $profileQuery) => $profileQuery->where('student_status', $status)),
-            'never_attended' => $query->whereDoesntHave('recruitingProfile')->whereDoesntHave('academicProfile'),
-            default => $query,
-        };
+        $profiles = collect($profiles)
+            ->intersect(array_keys($this->peopleProfileOptions()))
+            ->values();
+
+        if ($profiles->isEmpty()) {
+            return $query;
+        }
+
+        return $query->where(function (Builder $profileQuery) use ($profiles) {
+            foreach ($profiles as $profile) {
+                match ($profile) {
+                    'recruiting' => $profileQuery->orWhereHas('recruitingProfile'),
+                    'ministry' => $profileQuery->orWhereHas('ministryProfile'),
+                    'academic' => $profileQuery->orWhereHas('academicProfile'),
+                    'guest_speaker' => $profileQuery->orWhereHas('guestSpeakerProfile'),
+                    'none' => $profileQuery
+                        ->orWhere(function (Builder $noneQuery) {
+                            $noneQuery
+                                ->whereDoesntHave('recruitingProfile')
+                                ->whereDoesntHave('ministryProfile')
+                                ->whereDoesntHave('academicProfile')
+                                ->whereDoesntHave('guestSpeakerProfile');
+                        }),
+                };
+            }
+        });
     }
 
     protected function resolveRelationshipStatus(?string $selectedStatus, ?string $currentStatus = null): string

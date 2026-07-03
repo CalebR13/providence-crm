@@ -166,8 +166,11 @@ document.body.addEventListener('htmx:beforeSwap', (event) => {
 });
 
 document.body.addEventListener('htmx:afterSwap', (event) => {
-    if (event.detail.target?.id === 'record-drawer') {
+    if (event.detail.target?.id === 'record-drawer' || event.detail.target?.id === 'filter-drawer') {
         Alpine.initTree(event.detail.target);
+    }
+
+    if (event.detail.target?.id === 'record-drawer') {
         window.crmDrawers?.syncParamFromDrawer(event.detail.target);
         event.detail.target.querySelector('[autofocus]')?.focus();
     }
@@ -429,6 +432,62 @@ Alpine.data('phoneInput', (initialValue = '', initialInternational = false) => (
         } else {
             this.phone = `${digits.slice(0, 3)}-${digits.slice(3, 6)}-${digits.slice(6)}`;
         }
+    },
+}));
+
+Alpine.data('multiSelectCombobox', (options = [], initialSelected = []) => ({
+    options: Array.isArray(options) ? options : [],
+    selected: Array.isArray(initialSelected) ? initialSelected.map(String) : [],
+    query: '',
+    open: false,
+
+    filteredOptions() {
+        const term = this.query.trim().toLowerCase();
+
+        if (!term) {
+            return this.options;
+        }
+
+        return this.options.filter((option) => option.label.toLowerCase().includes(term));
+    },
+
+    selectedOptions() {
+        return this.selected
+            .map((value) => this.options.find((option) => option.value === value) ?? { value, label: value, tone: 'default' })
+            .filter((option) => option.value);
+    },
+
+    isSelected(value) {
+        return this.selected.includes(String(value));
+    },
+
+    toggle(value) {
+        const selectedValue = String(value);
+
+        this.selected = this.isSelected(selectedValue)
+            ? this.selected.filter((item) => item !== selectedValue)
+            : [...this.selected, selectedValue];
+
+        this.$dispatch('multi-select-change');
+    },
+
+    remove(value) {
+        this.selected = this.selected.filter((item) => item !== String(value));
+        this.$dispatch('multi-select-change');
+    },
+
+    pillClass(tone) {
+        const base = 'inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold ring-1';
+        const classes = {
+            recruiting: 'bg-cyan-50 text-cyan-800 ring-cyan-200',
+            ministry: 'bg-emerald-50 text-emerald-800 ring-emerald-200',
+            academic: 'bg-violet-50 text-violet-800 ring-violet-200',
+            speaker: 'bg-amber-50 text-amber-800 ring-amber-200',
+            none: 'bg-slate-100 text-slate-700 ring-slate-200',
+            default: 'bg-sky-100 text-sky-700 ring-sky-200',
+        };
+
+        return `${base} ${classes[tone] ?? classes.default}`;
     },
 }));
 
@@ -861,11 +920,7 @@ Alpine.data('powerTable', ({ rowsId, initialNextUrl = '', resource = 'table', cr
     async copyFilteredEmails() {
         const requestUrl = new URL(this.bulkEmailUrl, window.location.origin);
 
-        Object.entries(this.bulkFilters ?? {}).forEach(([key, value]) => {
-            if (value !== null && value !== undefined && value !== '') {
-                requestUrl.searchParams.append(key, value);
-            }
-        });
+        Object.entries(this.bulkFilters ?? {}).forEach(([key, value]) => this.appendFilterParam(requestUrl, key, value));
 
         this.excludedRows.forEach((id) => {
             requestUrl.searchParams.append('exclude_ids[]', id);
@@ -919,11 +974,7 @@ Alpine.data('powerTable', ({ rowsId, initialNextUrl = '', resource = 'table', cr
         this.appendHiddenInput(form, 'selection_mode', this.selectionMode);
 
         if (this.selectionMode === 'all') {
-            Object.entries(this.bulkFilters ?? {}).forEach(([key, value]) => {
-                if (value !== null && value !== undefined && value !== '') {
-                    this.appendHiddenInput(form, key, value);
-                }
-            });
+            Object.entries(this.bulkFilters ?? {}).forEach(([key, value]) => this.appendFilterInput(form, key, value));
 
             this.excludedRows.forEach((id) => this.appendHiddenInput(form, 'exclude_ids[]', id));
         } else {
@@ -941,6 +992,28 @@ Alpine.data('powerTable', ({ rowsId, initialNextUrl = '', resource = 'table', cr
         input.name = name;
         input.value = value;
         form.appendChild(input);
+    },
+
+    appendFilterParam(url, key, value) {
+        if (Array.isArray(value)) {
+            value.forEach((item) => this.appendFilterParam(url, `${key}[]`, item));
+            return;
+        }
+
+        if (value !== null && value !== undefined && value !== '') {
+            url.searchParams.append(key, value);
+        }
+    },
+
+    appendFilterInput(form, key, value) {
+        if (Array.isArray(value)) {
+            value.forEach((item) => this.appendFilterInput(form, `${key}[]`, item));
+            return;
+        }
+
+        if (value !== null && value !== undefined && value !== '') {
+            this.appendHiddenInput(form, key, value);
+        }
     },
 
     showBulkCopyMessage(message) {

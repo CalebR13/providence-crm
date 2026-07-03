@@ -113,7 +113,11 @@
                         @csrf
                         <input type="hidden" name="resource" value="{{ $resource }}">
                         @foreach ($filters as $key => $value)
-                            <input type="hidden" name="filters[{{ $key }}]" value="{{ $value }}">
+                            @foreach ((array) $value as $item)
+                                @if ($item !== '')
+                                    <input type="hidden" name="filters[{{ $key }}]{{ is_array($value) ? '[]' : '' }}" value="{{ $item }}">
+                                @endif
+                            @endforeach
                         @endforeach
                         @foreach ($selectedColumns as $column)
                             <input type="hidden" name="columns[]" value="{{ $column }}">
@@ -144,7 +148,13 @@
                                     <input type="hidden" name="resource" value="{{ $resource }}">
                                     <input type="hidden" name="name" value="{{ $currentView->name }}">
                                     <input type="hidden" name="visibility" value="{{ $currentView->visibility }}">
-                                    @foreach ($filters as $key => $value)<input type="hidden" name="filters[{{ $key }}]" value="{{ $value }}">@endforeach
+                                    @foreach ($filters as $key => $value)
+                                        @foreach ((array) $value as $item)
+                                            @if ($item !== '')
+                                                <input type="hidden" name="filters[{{ $key }}]{{ is_array($value) ? '[]' : '' }}" value="{{ $item }}">
+                                            @endif
+                                        @endforeach
+                                    @endforeach
                                     @foreach ($selectedColumns as $column)<input type="hidden" name="columns[]" value="{{ $column }}">@endforeach
                                     <input type="hidden" name="sort[column]" value="{{ $sort['column'] }}"><input type="hidden" name="sort[direction]" value="{{ $sort['direction'] }}"><input type="hidden" name="per_page" value="{{ $perPage }}">
                                     <button type="submit" class="crm-toolbar-button w-full justify-center">Update</button>
@@ -162,8 +172,12 @@
 
             <form method="GET" action="{{ route($routeName) }}" class="relative min-w-64 flex-1 lg:max-w-md">
                 @foreach ($filters as $key => $value)
-                    @if ($key !== 'search' && $value !== '')
-                        <input type="hidden" name="{{ $key }}" value="{{ $value }}">
+                    @if ($key !== 'search')
+                        @foreach ((array) $value as $item)
+                            @if ($item !== '')
+                                <input type="hidden" name="{{ $key }}{{ is_array($value) ? '[]' : '' }}" value="{{ $item }}">
+                            @endif
+                        @endforeach
                     @endif
                 @endforeach
                 @foreach ($selectedColumns as $column)
@@ -199,9 +213,11 @@
 
                         <form method="GET" action="{{ route($routeName) }}" class="space-y-2">
                             @foreach ($filters as $key => $value)
-                                @if ($value !== '')
-                                    <input type="hidden" name="{{ $key }}" value="{{ $value }}">
-                                @endif
+                                @foreach ((array) $value as $item)
+                                    @if ($item !== '')
+                                        <input type="hidden" name="{{ $key }}{{ is_array($value) ? '[]' : '' }}" value="{{ $item }}">
+                                    @endif
+                                @endforeach
                             @endforeach
                             @foreach ($selectedColumns as $column)
                                 <input type="hidden" name="columns[]" value="{{ $column }}">
@@ -248,9 +264,11 @@
         <div x-show="columnsOpen" x-transition @click.outside="columnsOpen = false" class="crm-popover right-3 top-2 w-72" style="display: none;">
             <form method="GET" action="{{ route($routeName) }}" class="p-3">
                 @foreach ($filters as $key => $value)
-                    @if ($value !== '')
-                        <input type="hidden" name="{{ $key }}" value="{{ $value }}">
-                    @endif
+                    @foreach ((array) $value as $item)
+                        @if ($item !== '')
+                            <input type="hidden" name="{{ $key }}{{ is_array($value) ? '[]' : '' }}" value="{{ $item }}">
+                        @endif
+                    @endforeach
                 @endforeach
                 <input type="hidden" name="sort" value="{{ $sort['column'] }}">
                 <input type="hidden" name="direction" value="{{ $sort['direction'] }}">

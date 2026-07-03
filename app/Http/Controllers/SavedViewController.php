@@ -124,7 +124,7 @@ class SavedViewController extends Controller
 
     protected function resourceUrl(SavedView $savedView): string
     {
-        $query = array_filter($savedView->filters ?? [], fn (mixed $value) => $value !== null && $value !== '');
+        $query = array_filter($savedView->filters ?? [], fn (mixed $value) => $value !== null && $value !== '' && $value !== []);
         $sort = $savedView->sort ?? [];
 
         $query['view'] = $savedView->id;

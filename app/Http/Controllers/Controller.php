@@ -51,10 +51,23 @@ abstract class Controller
 
         return collect($defaults)
             ->mapWithKeys(fn (mixed $default, string $key) => [
-                $key => $request->has($key)
-                    ? trim((string) $request->string($key))
-                    : (string) ($viewFilters[$key] ?? $default),
+                $key => is_array($default)
+                    ? $this->resolveArrayFilter($request->has($key) ? $request->input($key) : ($viewFilters[$key] ?? $default))
+                    : ($request->has($key)
+                        ? trim((string) $request->string($key))
+                        : (string) ($viewFilters[$key] ?? $default)),
             ])
+            ->all();
+    }
+
+    protected function resolveArrayFilter(mixed $value): array
+    {
+        return collect((array) $value)
+            ->flatten()
+            ->map(fn (mixed $item) => trim((string) $item))
+            ->filter(fn (string $item) => $item !== '')
+            ->unique()
+            ->values()
             ->all();
     }
 

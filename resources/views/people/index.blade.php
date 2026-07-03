@@ -10,15 +10,19 @@
     </x-slot>
 
     @php
+        $selectedTags = $tagOptions->whereIn('id', collect($filters['tag_ids'])->map(fn ($id) => (int) $id));
+        $selectedProfiles = collect($filters['profiles'])
+            ->map(fn ($profile) => $profileOptions[$profile]['label'] ?? null)
+            ->filter();
+        $selectedHomeChurches = collect($filters['home_church_ids'])
+            ->map(fn ($id) => optional($selectedChurches->get((int) $id))->display_name)
+            ->filter();
         $activeFilters = collect([
             $filters['search'] !== '' ? 'Search: '.$filters['search'] : null,
-            $filters['relationship_status'] !== '' ? 'Status: '.str($filters['relationship_status'])->replace('_', ' ')->title() : null,
-            $filters['interest_level'] !== '' ? 'Interest: '.$filters['interest_level'] : null,
-            $filters['ministry_role'] !== '' ? 'Role: '.($ministryRoleOptions[$filters['ministry_role']] ?? $filters['ministry_role']) : null,
-            $filters['home_church_id'] !== '' ? 'Home: '.optional($selectedChurches->get((int) $filters['home_church_id']))->display_name : null,
-            $filters['recruited_church_id'] !== '' ? 'Recruited: '.optional($selectedChurches->get((int) $filters['recruited_church_id']))->display_name : null,
-            $filters['hs_grad_year'] !== '' ? 'HS: '.$filters['hs_grad_year'] : null,
-            $filters['pbc_grad_year'] !== '' ? 'PBC: '.$filters['pbc_grad_year'] : null,
+            $selectedTags->isNotEmpty() ? 'Tags: '.$selectedTags->pluck('name')->join(', ') : null,
+            $selectedProfiles->isNotEmpty() ? 'Profile: '.$selectedProfiles->join(', ') : null,
+            $selectedHomeChurches->isNotEmpty() ? 'Home Church: '.$selectedHomeChurches->join(', ') : null,
+            $filters['states'] !== [] ? 'State: '.collect($filters['states'])->join(', ') : null,
             $filters['origin'] !== '' ? 'Origin: '.str($filters['origin'])->replace('_', ' ')->title() : null,
             $filters['has_email'] === 'yes' ? 'Has email' : null,
             $filters['has_email'] === 'no' ? 'Missing email' : null,
@@ -136,14 +140,17 @@
             <x-slot name="empty">No people match the current filters.</x-slot>
 
             <x-slot name="filtersDrawer">
+                @php
+                    $tagFilterOptions = $tagOptions->map(fn ($tag) => ['value' => (string) $tag->id, 'label' => $tag->name])->values();
+                    $profileFilterOptions = collect($profileOptions)->map(fn ($profile, $key) => ['value' => $key, 'label' => $profile['label'], 'tone' => $profile['tone']])->values();
+                    $homeChurchFilterOptions = $homeChurchOptions->map(fn ($church) => ['value' => (string) $church->id, 'label' => $church->display_name])->values();
+                    $stateFilterOptions = collect($states)->map(fn ($state) => ['value' => $state, 'label' => $state])->values();
+                @endphp
                 <div class="sm:col-span-2"><x-input-label for="drawer_search" :value="'Search'" /><input id="drawer_search" name="search" value="{{ $filters['search'] }}" class="crm-input-dense mt-1" placeholder="Name, email, or phone"></div>
-                <div><x-input-label for="relationship_status" :value="'Profile status'" /><select id="relationship_status" name="relationship_status" class="crm-select-dense mt-1"><option value="">All statuses</option>@foreach ($relationshipStatuses as $status)<option value="{{ $status }}" @selected($filters['relationship_status'] === $status)>{{ str($status)->replace('_', ' ')->title() }}</option>@endforeach</select></div>
-                <div><x-input-label for="interest_level" :value="'Interest Level'" /><select id="interest_level" name="interest_level" class="crm-select-dense mt-1"><option value="">All interest levels</option>@foreach ($interestLevels as $level)<option value="{{ $level }}" @selected($filters['interest_level'] === $level)>{{ $level }}</option>@endforeach</select></div>
-                <div><x-input-label for="ministry_role" :value="'Ministry role'" /><select id="ministry_role" name="ministry_role" class="crm-select-dense mt-1"><option value="">All ministry roles</option>@foreach ($ministryRoleOptions as $value => $label)<option value="{{ $value }}" @selected($filters['ministry_role'] === $value)>{{ $label }}</option>@endforeach</select></div>
-                <div><x-church-search-select name="home_church_id" label="Home Church" :selected="$filters['home_church_id']" empty-option="All home churches" dense /></div>
-                <div><x-church-search-select name="recruited_church_id" label="Recruited Church" :selected="$filters['recruited_church_id']" empty-option="All recruited churches" dense /></div>
-                <div><x-input-label for="hs_grad_year" :value="'HS grad year'" /><select id="hs_grad_year" name="hs_grad_year" class="crm-select-dense mt-1"><option value="">All years</option>@foreach ($hsGradYears as $year)<option value="{{ $year }}" @selected($filters['hs_grad_year'] === (string) $year)>{{ $year }}</option>@endforeach</select></div>
-                <div><x-input-label for="pbc_grad_year" :value="'PBC grad year'" /><select id="pbc_grad_year" name="pbc_grad_year" class="crm-select-dense mt-1"><option value="">All years</option>@foreach ($pbcGradYears as $year)<option value="{{ $year }}" @selected($filters['pbc_grad_year'] === (string) $year)>{{ $year }}</option>@endforeach</select></div>
+                <div class="sm:col-span-2"><x-multi-select-combobox name="tag_ids" label="Tags" :options="$tagFilterOptions" :selected="$filters['tag_ids']" placeholder="Search tags..." empty-text="No tags match this search." /></div>
+                <div class="sm:col-span-2"><x-multi-select-combobox name="profiles" label="Profile" :options="$profileFilterOptions" :selected="$filters['profiles']" placeholder="Search profiles..." /></div>
+                <div class="sm:col-span-2"><x-multi-select-combobox name="home_church_ids" label="Home Church" :options="$homeChurchFilterOptions" :selected="$filters['home_church_ids']" placeholder="Search churches..." empty-text="No churches match this search." /></div>
+                <div><x-multi-select-combobox name="states" label="State" :options="$stateFilterOptions" :selected="$filters['states']" placeholder="Search states..." /></div>
                 <div><x-input-label for="origin" :value="'Origin'" /><select id="origin" name="origin" class="crm-select-dense mt-1"><option value="">All origins</option>@foreach ($origins as $origin)<option value="{{ $origin }}" @selected($filters['origin'] === $origin)>{{ str($origin)->replace('_', ' ')->title() }}</option>@endforeach</select></div>
                 <div><x-input-label for="has_email" :value="'Email'" /><select id="has_email" name="has_email" class="crm-select-dense mt-1"><option value="">All</option><option value="yes" @selected($filters['has_email'] === 'yes')>Has email</option><option value="no" @selected($filters['has_email'] === 'no')>Missing email</option></select></div>
                 <div><x-input-label for="has_phone" :value="'Phone'" /><select id="has_phone" name="has_phone" class="crm-select-dense mt-1"><option value="">All</option><option value="yes" @selected($filters['has_phone'] === 'yes')>Has phone</option><option value="no" @selected($filters['has_phone'] === 'no')>Missing phone</option></select></div>

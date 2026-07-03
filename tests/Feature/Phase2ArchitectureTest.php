@@ -4,9 +4,11 @@ namespace Tests\Feature;
 
 use App\Models\Church;
 use App\Models\Person;
+use App\Models\Tag;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Carbon;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
@@ -59,7 +61,7 @@ class Phase2ArchitectureTest extends TestCase
         ]);
 
         $this->actingAs(User::factory()->create())
-            ->get(route('people.index', ['interest_level' => 'Engaged']))
+            ->get(route('people.index', ['profiles' => ['recruiting']]))
             ->assertOk()
             ->assertSee('Profile Prospect');
 
@@ -69,7 +71,89 @@ class Phase2ArchitectureTest extends TestCase
             ->assertSee('Profile Prospect');
     }
 
-    public function test_people_profile_summary_uses_lifecycle_priority(): void
+    public function test_recruiting_index_filters_by_contact_demographics_tags_grade_age_and_majors(): void
+    {
+        Carbon::setTestNow('2026-09-01 12:00:00');
+
+        try {
+            $tag = Tag::create(['name' => 'Tour Lead', 'slug' => 'tour-lead', 'status' => Tag::STATUS_ACTIVE]);
+
+            $match = Person::create([
+                'first_name' => 'Filtered',
+                'last_name' => 'Prospect',
+                'email' => null,
+                'phone' => null,
+                'gender' => 'female',
+                'birthday' => '2009-09-01',
+            ]);
+            $match->recruitingProfile()->create([
+                'engagement_stage' => 'engaged',
+                'hs_grad_year' => 2027,
+                'origin' => 'website',
+                'majors_of_interest' => ['Missions'],
+            ]);
+            $match->tags()->attach($tag);
+
+            $missingEmailOnly = Person::create([
+                'first_name' => 'Phone',
+                'last_name' => 'Present',
+                'email' => null,
+                'phone' => '5555551212',
+                'gender' => 'female',
+                'birthday' => '2009-09-01',
+            ]);
+            $missingEmailOnly->recruitingProfile()->create([
+                'engagement_stage' => 'engaged',
+                'hs_grad_year' => 2027,
+                'origin' => 'website',
+                'majors_of_interest' => ['Missions'],
+            ]);
+            $missingEmailOnly->tags()->attach($tag);
+
+            $otherMajor = Person::create([
+                'first_name' => 'Other',
+                'last_name' => 'Major',
+                'email' => null,
+                'phone' => null,
+                'gender' => 'female',
+                'birthday' => '2009-09-01',
+            ]);
+            $otherMajor->recruitingProfile()->create([
+                'engagement_stage' => 'engaged',
+                'hs_grad_year' => 2027,
+                'origin' => 'website',
+                'majors_of_interest' => ['Graphic Design'],
+            ]);
+            $otherMajor->tags()->attach($tag);
+
+            $response = $this->actingAs(User::factory()->create())
+                ->get(route('recruiting.index', [
+                    'interest_level' => 'Engaged',
+                    'has_email' => 'no',
+                    'has_phone' => 'no',
+                    'gender' => 'female',
+                    'tag_ids' => [$tag->id],
+                    'grade_min' => 12,
+                    'grade_max' => 12,
+                    'age_min' => 17,
+                    'age_max' => 17,
+                    'origin' => 'website',
+                    'majors' => ['Missions'],
+                ]));
+
+            $response->assertOk()
+                ->assertSee('Filtered Prospect')
+                ->assertDontSee('Phone Present')
+                ->assertDontSee('Other Major')
+                ->assertSee('Missing contact')
+                ->assertSee('has_email=no')
+                ->assertSee('has_phone=no');
+        } finally {
+            Carbon::setTestNow();
+        }
+    }
+
+    public function test_people_profile_summary_lists_segment_profiles(): void
     {
         $person = Person::create([
             'first_name' => 'Lifecycle',
@@ -94,12 +178,15 @@ class Phase2ArchitectureTest extends TestCase
 
         $this->assertSame([
             ['label' => 'Academic', 'detail' => 'Former Student / PBC 2026', 'tone' => 'academic'],
+            ['label' => 'Recruiting', 'detail' => 'Engaged / HS 2028', 'tone' => 'recruiting'],
         ], $person->fresh(['recruitingProfile', 'academicProfile'])->profileSummaries());
 
         $person->ministryProfile()->create(['primary_role' => 'pastor']);
 
         $this->assertSame([
             ['label' => 'Ministry', 'detail' => 'Pastor', 'tone' => 'ministry'],
+            ['label' => 'Academic', 'detail' => 'Former Student / PBC 2026', 'tone' => 'academic'],
+            ['label' => 'Recruiting', 'detail' => 'Engaged / HS 2028', 'tone' => 'recruiting'],
         ], $person->fresh(['recruitingProfile', 'academicProfile', 'ministryProfile'])->profileSummaries());
 
         $speaker = Person::create([
@@ -109,7 +196,65 @@ class Phase2ArchitectureTest extends TestCase
         ]);
         $speaker->guestSpeakerProfile()->create(['bio' => 'Guest speaker']);
 
-        $this->assertSame([], $speaker->fresh(['guestSpeakerProfile'])->profileSummaries());
+        $this->assertSame([
+            ['label' => 'Guest Speaker', 'detail' => null, 'tone' => 'speaker'],
+        ], $speaker->fresh(['guestSpeakerProfile'])->profileSummaries());
+    }
+
+    public function test_people_index_filters_by_new_multi_select_directory_filters(): void
+    {
+        $washingtonChurch = Church::create(['name' => 'Washington Baptist', 'address_state' => 'WA']);
+        $oregonChurch = Church::create(['name' => 'Oregon Baptist', 'address_state' => 'OR']);
+        $idahoChurch = Church::create(['name' => 'Idaho Baptist', 'address_state' => 'ID']);
+        $tag = Tag::create(['name' => 'Camp Worker', 'slug' => 'camp-worker', 'status' => Tag::STATUS_ACTIVE]);
+
+        $recruit = Person::create(['first_name' => 'Recruiting', 'last_name' => 'Match', 'home_church_id' => $washingtonChurch->id, 'address_state' => 'OR']);
+        $recruit->recruitingProfile()->create(['profile_status' => 'prospect']);
+
+        $speaker = Person::create(['first_name' => 'Speaker', 'last_name' => 'Match', 'home_church_id' => $oregonChurch->id]);
+        $speaker->guestSpeakerProfile()->create(['bio' => 'Speaker']);
+
+        $tagged = Person::create(['first_name' => 'Tagged', 'last_name' => 'Match', 'home_church_id' => $idahoChurch->id]);
+        $tagged->tags()->attach($tag);
+
+        Person::create(['first_name' => 'Outside', 'last_name' => 'Person', 'home_church_id' => $idahoChurch->id]);
+
+        $user = User::factory()->create();
+
+        $this->actingAs($user)
+            ->get(route('people.index', ['tag_ids' => [$tag->id]]))
+            ->assertOk()
+            ->assertSee('Tagged Match')
+            ->assertDontSee('Recruiting Match');
+
+        $this->actingAs($user)
+            ->get(route('people.index', ['profiles' => ['recruiting', 'guest_speaker']]))
+            ->assertOk()
+            ->assertSee('Recruiting Match')
+            ->assertSee('Speaker Match')
+            ->assertDontSee('Tagged Match');
+
+        $this->actingAs($user)
+            ->get(route('people.index', ['profiles' => ['none']]))
+            ->assertOk()
+            ->assertSee('Tagged Match')
+            ->assertSee('Outside Person')
+            ->assertDontSee('Recruiting Match')
+            ->assertDontSee('Speaker Match');
+
+        $this->actingAs($user)
+            ->get(route('people.index', ['home_church_ids' => [$washingtonChurch->id, $oregonChurch->id]]))
+            ->assertOk()
+            ->assertSee('Recruiting Match')
+            ->assertSee('Speaker Match')
+            ->assertDontSee('Tagged Match');
+
+        $this->actingAs($user)
+            ->get(route('people.index', ['states' => ['WA']]))
+            ->assertOk()
+            ->assertSee('Recruiting Match')
+            ->assertDontSee('Speaker Match')
+            ->assertDontSee('Tagged Match');
     }
 
     public function test_people_bulk_emails_uses_filtered_query_with_exclusions(): void

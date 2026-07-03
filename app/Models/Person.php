@@ -549,12 +549,14 @@ class Person extends Model
 
     public function profileSummaries(): array
     {
+        $summaries = [];
+
         if ($ministryRoleLabel = $this->ministry_role_label) {
-            return [[
+            $summaries[] = [
                 'label' => 'Ministry',
                 'detail' => $ministryRoleLabel,
                 'tone' => 'ministry',
-            ]];
+            ];
         }
 
         if ($this->academicProfile) {
@@ -566,11 +568,11 @@ class Person extends Model
                 $detail .= ' / PBC '.$this->effectivePbcGradYear();
             }
 
-            return [[
+            $summaries[] = [
                 'label' => 'Academic',
                 'detail' => $detail,
                 'tone' => 'academic',
-            ]];
+            ];
         }
 
         if ($this->recruitingProfile) {
@@ -584,14 +586,22 @@ class Person extends Model
                 $detail .= ' / HS '.$this->effectiveHsGradYear();
             }
 
-            return [[
+            $summaries[] = [
                 'label' => 'Recruiting',
                 'detail' => $detail,
                 'tone' => 'recruiting',
-            ]];
+            ];
         }
 
-        return [];
+        if ($this->guestSpeakerProfile) {
+            $summaries[] = [
+                'label' => 'Guest Speaker',
+                'detail' => null,
+                'tone' => 'speaker',
+            ];
+        }
+
+        return $summaries;
     }
 
     public function getMinistryRoleLabelAttribute(): ?string

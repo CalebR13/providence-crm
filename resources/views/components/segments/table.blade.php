@@ -50,7 +50,7 @@
                     <form method="POST" action="{{ route('saved-views.store') }}" class="space-y-2 border-t border-slate-200 p-3">
                         @csrf
                         <input type="hidden" name="resource" value="{{ $resource }}">
-                        @foreach ($filters as $key => $value)<input type="hidden" name="filters[{{ $key }}]" value="{{ $value }}">@endforeach
+                        @foreach ($filters as $key => $value)@foreach ((array) $value as $item)@if ($item !== '')<input type="hidden" name="filters[{{ $key }}]{{ is_array($value) ? '[]' : '' }}" value="{{ $item }}">@endif @endforeach @endforeach
                         @foreach ($selectedColumns as $column)<input type="hidden" name="columns[]" value="{{ $column }}">@endforeach
                         <input type="hidden" name="sort[column]" value="{{ $sort['column'] }}"><input type="hidden" name="sort[direction]" value="{{ $sort['direction'] }}"><input type="hidden" name="per_page" value="{{ $perPage }}">
                         <input name="name" class="crm-input-dense" placeholder="Save current view as...">
@@ -64,7 +64,7 @@
                                 <form method="POST" action="{{ route('saved-views.update', $currentView) }}">
                                     @csrf @method('PATCH')
                                     <input type="hidden" name="resource" value="{{ $resource }}"><input type="hidden" name="name" value="{{ $currentView->name }}"><input type="hidden" name="visibility" value="{{ $currentView->visibility }}">
-                                    @foreach ($filters as $key => $value)<input type="hidden" name="filters[{{ $key }}]" value="{{ $value }}">@endforeach
+                                    @foreach ($filters as $key => $value)@foreach ((array) $value as $item)@if ($item !== '')<input type="hidden" name="filters[{{ $key }}]{{ is_array($value) ? '[]' : '' }}" value="{{ $item }}">@endif @endforeach @endforeach
                                     @foreach ($selectedColumns as $column)<input type="hidden" name="columns[]" value="{{ $column }}">@endforeach
                                     <input type="hidden" name="sort[column]" value="{{ $sort['column'] }}"><input type="hidden" name="sort[direction]" value="{{ $sort['direction'] }}"><input type="hidden" name="per_page" value="{{ $perPage }}">
                                     <button type="submit" class="crm-toolbar-button w-full justify-center">Update</button>
@@ -82,8 +82,12 @@
 
             <form method="GET" action="{{ route($routeName) }}" class="relative min-w-64 flex-1 lg:max-w-md">
                 @foreach ($filters as $key => $value)
-                    @if ($key !== 'search' && $value !== '')
-                        <input type="hidden" name="{{ $key }}" value="{{ $value }}">
+                    @if ($key !== 'search')
+                        @foreach ((array) $value as $item)
+                            @if ($item !== '')
+                                <input type="hidden" name="{{ $key }}{{ is_array($value) ? '[]' : '' }}" value="{{ $item }}">
+                            @endif
+                        @endforeach
                     @endif
                 @endforeach
                 @foreach ($selectedColumns as $column)<input type="hidden" name="columns[]" value="{{ $column }}">@endforeach
@@ -91,7 +95,9 @@
                 <input x-ref="quickSearch" name="search" value="{{ $filters['search'] }}" class="crm-input-dense pl-9" placeholder="{{ $searchPlaceholder }}"><span class="pointer-events-none absolute inset-y-0 left-3 flex items-center text-slate-400">/</span>
             </form>
 
-            <button type="button" class="crm-toolbar-button" :class="filtersOpen ? 'crm-toolbar-button-active' : ''" @click="openFilters()">Filters <span class="text-xs text-slate-400">F</span></button>
+            @unless (isset($filtersBar))
+                <button type="button" class="crm-toolbar-button" :class="filtersOpen ? 'crm-toolbar-button-active' : ''" @click="openFilters()">Filters <span class="text-xs text-slate-400">F</span></button>
+            @endunless
             <button type="button" class="crm-toolbar-button" :class="columnsOpen ? 'crm-toolbar-button-active' : ''" @click="columnsOpen = !columnsOpen">Columns <span class="text-xs text-slate-400">C</span></button>
         </div>
 
@@ -111,9 +117,7 @@
 
                         <form method="GET" action="{{ route($routeName) }}" class="space-y-2">
                             @foreach ($filters as $key => $value)
-                                @if ($value !== '')
-                                    <input type="hidden" name="{{ $key }}" value="{{ $value }}">
-                                @endif
+                                @foreach ((array) $value as $item)@if ($item !== '')<input type="hidden" name="{{ $key }}{{ is_array($value) ? '[]' : '' }}" value="{{ $item }}">@endif @endforeach
                             @endforeach
                             @foreach ($selectedColumns as $column)<input type="hidden" name="columns[]" value="{{ $column }}">@endforeach
                             <input type="hidden" name="sort" value="{{ $sort['column'] }}"><input type="hidden" name="direction" value="{{ $sort['direction'] }}">
@@ -126,6 +130,12 @@
         </div>
     </div>
 
+    @isset($filtersBar)
+        <div class="border-b border-slate-200 bg-slate-50/80 px-3 py-3">
+            {{ $filtersBar }}
+        </div>
+    @endisset
+
     @if ($activeFilters->isNotEmpty())
         <div class="flex gap-2 overflow-x-auto border-b border-slate-200 bg-slate-50 px-3 py-2">@foreach ($activeFilters as $filter)<span class="crm-chip shrink-0">{{ $filter }}</span>@endforeach<a href="{{ route($routeName, ['per_page' => $perPage, 'columns' => $selectedColumns, 'sort' => $sort['column'], 'direction' => $sort['direction']]) }}" class="crm-chip shrink-0 hover:bg-white">Clear</a></div>
     @endif
@@ -136,9 +146,7 @@
         <div x-show="columnsOpen" x-transition @click.outside="columnsOpen = false" class="crm-popover right-3 top-2 w-72" style="display: none;">
             <form method="GET" action="{{ route($routeName) }}" class="p-3">
                 @foreach ($filters as $key => $value)
-                    @if ($value !== '')
-                        <input type="hidden" name="{{ $key }}" value="{{ $value }}">
-                    @endif
+                    @foreach ((array) $value as $item)@if ($item !== '')<input type="hidden" name="{{ $key }}{{ is_array($value) ? '[]' : '' }}" value="{{ $item }}">@endif @endforeach
                 @endforeach
                 <input type="hidden" name="sort" value="{{ $sort['column'] }}"><input type="hidden" name="direction" value="{{ $sort['direction'] }}"><input type="hidden" name="per_page" value="{{ $perPage }}">
                 <div class="mb-2 text-xs font-semibold uppercase tracking-[0.14em] text-slate-500">Visible columns</div>

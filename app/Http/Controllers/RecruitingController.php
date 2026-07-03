@@ -2,8 +2,10 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\AppSetting;
 use App\Models\Church;
 use App\Models\Person;
+use App\Models\Tag;
 use App\Support\PhoneNumber;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
@@ -27,11 +29,11 @@ class RecruitingController extends Controller
             ]);
 
         $people = $this->applySort($this->applyFilters((clone $baseQuery), $data['filters']), $data['sort'], $data['sortableColumns'])
-            ->with(['recruitedChurch', 'personRoles', 'recruitingProfile.recruitedChurch'])
+            ->with(['recruitedChurch', 'personRoles', 'recruitingProfile.recruitedChurch', 'tags' => fn ($query) => $query->active()->select('tags.id', 'name', 'slug', 'type', 'status')])
             ->paginate($data['perPage'])
             ->withQueryString();
 
-        return view('recruiting.index', array_merge($data, [
+        return view('recruiting.index', array_merge($data, $this->filterOptions(), [
             'pipeline' => $pipeline,
             'people' => $people,
             'stats' => [
@@ -158,6 +160,10 @@ class RecruitingController extends Controller
                 ->pluck('recruiting_profiles.hs_grad_year'),
             'origins' => Person::ORIGINS,
             'majors' => Person::MAJORS_OF_INTEREST,
+            'tagOptions' => Tag::query()
+                ->active()
+                ->orderBy('name')
+                ->get(['id', 'name']),
         ];
     }
 
@@ -168,8 +174,17 @@ class RecruitingController extends Controller
             'interest_level' => '',
             'recruited_church_id' => '',
             'hs_grad_year' => '',
+            'grade_min' => '',
+            'grade_max' => '',
+            'age_min' => '',
+            'age_max' => '',
+            'gender' => '',
             'origin' => '',
             'major' => '',
+            'majors' => [],
+            'tag_ids' => [],
+            'has_email' => '',
+            'has_phone' => '',
         ];
     }
 
@@ -207,8 +222,11 @@ class RecruitingController extends Controller
             'stage' => 'Stage',
             'recruited_church' => 'Recruited Church',
             'hs_grad_year' => 'HS Grad',
+            'grade' => 'Grade',
+            'gender' => 'Gender',
             'origin' => 'Origin',
             'majors' => 'Majors',
+            'tags' => 'Tags',
             'email' => 'Email',
             'phone' => 'Phone',
             'last_activity_date' => 'Last Activity',
@@ -261,6 +279,7 @@ class RecruitingController extends Controller
                     $searchQuery
                         ->where('first_name', 'like', $term)
                         ->orWhere('last_name', 'like', $term)
+                        ->orWhereRaw("CONCAT(first_name, ' ', last_name) LIKE ?", [$term])
                         ->orWhere('email', 'like', $term)
                         ->orWhere('phone', 'like', $term);
 
@@ -272,7 +291,94 @@ class RecruitingController extends Controller
             ->when($filters['interest_level'] !== '', fn (Builder $query) => $query->whereHas('recruitingProfile', fn (Builder $profileQuery) => $profileQuery->where('engagement_stage', Person::stageFromInterestLevel($filters['interest_level']))))
             ->when($filters['recruited_church_id'] !== '', fn (Builder $query) => $query->whereHas('recruitingProfile', fn (Builder $profileQuery) => $profileQuery->where('recruited_church_id', $filters['recruited_church_id'])))
             ->when($filters['hs_grad_year'] !== '', fn (Builder $query) => $query->whereHas('recruitingProfile', fn (Builder $profileQuery) => $profileQuery->where('hs_grad_year', $filters['hs_grad_year'])))
+            ->when($this->hasGradeRange($filters), fn (Builder $query) => $this->applyGradeRangeFilter($query, $filters))
+            ->when($this->hasAgeRange($filters), fn (Builder $query) => $this->applyAgeRangeFilter($query, $filters))
+            ->when($filters['gender'] !== '', fn (Builder $query) => $query->where('gender', $filters['gender']))
+            ->when($filters['tag_ids'] !== [], fn (Builder $query) => $query->whereHas('tags', fn (Builder $tagQuery) => $tagQuery->active()->whereIn('tags.id', collect($filters['tag_ids'])->map(fn (mixed $id) => (int) $id)->filter()->all())))
             ->when($filters['origin'] !== '', fn (Builder $query) => $query->whereHas('recruitingProfile', fn (Builder $profileQuery) => $profileQuery->where('origin', $filters['origin'])))
-            ->when($filters['major'] !== '', fn (Builder $query) => $query->whereHas('recruitingProfile', fn (Builder $profileQuery) => $profileQuery->whereJsonContains('majors_of_interest', $filters['major'])));
+            ->when($this->selectedMajorFilters($filters)->isNotEmpty(), fn (Builder $query) => $query->whereHas('recruitingProfile', function (Builder $profileQuery) use ($filters) {
+                $profileQuery->where(function (Builder $majorQuery) use ($filters) {
+                    $this->selectedMajorFilters($filters)->each(fn (string $major) => $majorQuery->orWhereJsonContains('majors_of_interest', $major));
+                });
+            }))
+            ->when($filters['has_email'] !== '', function (Builder $query) use ($filters) {
+                $filters['has_email'] === 'yes'
+                    ? $query->whereNotNull('email')->where('email', '!=', '')
+                    : $query->where(function (Builder $emailQuery) {
+                        $emailQuery->whereNull('email')->orWhere('email', '');
+                    });
+            })
+            ->when($filters['has_phone'] !== '', function (Builder $query) use ($filters) {
+                $filters['has_phone'] === 'yes'
+                    ? $query->whereNotNull('phone')->where('phone', '!=', '')
+                    : $query->where(function (Builder $phoneQuery) {
+                        $phoneQuery->whereNull('phone')->orWhere('phone', '');
+                    });
+            });
+    }
+
+    protected function selectedMajorFilters(array $filters): Collection
+    {
+        return collect($filters['majors'])
+            ->push($filters['major'])
+            ->filter()
+            ->unique()
+            ->values();
+    }
+
+    protected function hasGradeRange(array $filters): bool
+    {
+        return $this->positiveInteger($filters['grade_min']) !== null || $this->positiveInteger($filters['grade_max']) !== null;
+    }
+
+    protected function applyGradeRangeFilter(Builder $query, array $filters): Builder
+    {
+        $min = max(1, min(12, $this->positiveInteger($filters['grade_min']) ?? 1));
+        $max = max(1, min(12, $this->positiveInteger($filters['grade_max']) ?? 12));
+
+        if ($min > $max) {
+            [$min, $max] = [$max, $min];
+        }
+
+        $schoolYearEnd = $this->schoolYearEnd();
+        $minGradYear = $schoolYearEnd + 12 - $max;
+        $maxGradYear = $schoolYearEnd + 12 - $min;
+
+        return $query->whereHas('recruitingProfile', fn (Builder $profileQuery) => $profileQuery->whereBetween('hs_grad_year', [$minGradYear, $maxGradYear]));
+    }
+
+    protected function hasAgeRange(array $filters): bool
+    {
+        return $this->positiveInteger($filters['age_min']) !== null || $this->positiveInteger($filters['age_max']) !== null;
+    }
+
+    protected function applyAgeRangeFilter(Builder $query, array $filters): Builder
+    {
+        $min = $this->positiveInteger($filters['age_min']);
+        $max = $this->positiveInteger($filters['age_max']);
+
+        return $query
+            ->whereNotNull('birthday')
+            ->when($min !== null, fn (Builder $query) => $query->whereDate('birthday', '<=', now()->subYears($min)->toDateString()))
+            ->when($max !== null, fn (Builder $query) => $query->whereDate('birthday', '>=', now()->subYears($max + 1)->addDay()->toDateString()));
+    }
+
+    protected function positiveInteger(mixed $value): ?int
+    {
+        if ($value === '' || $value === null || ! ctype_digit((string) $value)) {
+            return null;
+        }
+
+        return (int) $value;
+    }
+
+    protected function schoolYearEnd(): int
+    {
+        [$startMonth, $startDay] = array_map('intval', explode('-', AppSetting::schoolYearStartsOn()));
+        $today = now();
+
+        return $today->copy()->month($startMonth)->day($startDay)->startOfDay()->lte($today)
+            ? $today->year + 1
+            : $today->year;
     }
 }

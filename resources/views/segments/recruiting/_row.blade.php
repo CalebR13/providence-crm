@@ -20,11 +20,28 @@
             @case('hs_grad_year')
                 <td>{{ $person->effectiveHsGradYear() ?: 'N/A' }}</td>
                 @break
+            @case('grade')
+                <td>{{ $person->recruitingProfile?->grade ?: 'N/A' }}</td>
+                @break
+            @case('gender')
+                <td>{{ $person->gender ? str($person->gender)->title() : 'N/A' }}</td>
+                @break
             @case('origin')
                 <td>{{ $person->effectiveOrigin() ? str($person->effectiveOrigin())->replace('_', ' ')->title() : 'N/A' }}</td>
                 @break
             @case('majors')
                 <td title="{{ collect($person->effectiveMajorsOfInterest())->join(', ') }}">{{ str(collect($person->effectiveMajorsOfInterest())->join(', ') ?: 'N/A')->limit(44) }}</td>
+                @break
+            @case('tags')
+                <td>
+                    <div class="flex gap-1">
+                        @forelse ($person->tags->take(3) as $tag)
+                            <span class="rounded bg-sky-100 px-1.5 py-0.5 text-[11px] font-semibold text-sky-700">{{ $tag->name }}</span>
+                        @empty
+                            <span class="text-slate-400">N/A</span>
+                        @endforelse
+                    </div>
+                </td>
                 @break
             @case('email')
                 <td>{{ $person->email ?: 'No email' }}</td>
