@@ -2,6 +2,33 @@
     @php
         $selectedMajors = collect($filters['majors'])->push($filters['major'])->filter()->unique()->values();
         $selectedTagNames = $tagOptions->whereIn('id', collect($filters['tag_ids'])->map(fn ($id) => (int) $id))->pluck('name');
+        $majorLabel = $selectedMajors->isNotEmpty()
+            ? $selectedMajors->take(1)->join(', ').($selectedMajors->count() > 1 ? ' +'.($selectedMajors->count() - 1) : '')
+            : null;
+        $tagLabel = $selectedTagNames->isNotEmpty()
+            ? $selectedTagNames->take(1)->join(', ').($selectedTagNames->count() > 1 ? ' +'.($selectedTagNames->count() - 1) : '')
+            : null;
+        $selectedStages = collect($filters['interest_levels']);
+        $selectedGradYears = collect($filters['hs_grad_years'])->sortDesc()->values();
+        $selectedOrigins = collect($filters['origins']);
+        $selectedChurchNames = collect($filters['recruited_church_ids'])
+            ->map(fn ($id) => optional($selectedChurches->get((int) $id))->display_name)
+            ->filter()
+            ->values();
+        $churchLabel = $selectedChurchNames->isNotEmpty()
+            ? str($selectedChurchNames->first())->limit(24).($selectedChurchNames->count() > 1 ? ' +'.($selectedChurchNames->count() - 1) : '')
+            : null;
+        $selectedGradeLabels = $selectedGradYears->map(function ($year) use ($gradYearGradeHints) {
+            $hint = $gradYearGradeHints[(int) $year] ?? null;
+
+            return $hint ? $hint.' ('.$year.')' : 'HS '.$year;
+        });
+        $gradeLabel = $selectedGradeLabels->isNotEmpty()
+            ? $selectedGradeLabels->take(1)->join(', ').($selectedGradeLabels->count() > 1 ? ' +'.($selectedGradeLabels->count() - 1) : '')
+            : null;
+        $originLabel = $selectedOrigins->isNotEmpty()
+            ? str($selectedOrigins->first())->replace('_', ' ')->title().($selectedOrigins->count() > 1 ? ' +'.($selectedOrigins->count() - 1) : '')
+            : null;
         $contactFilter = match (true) {
             $filters['has_email'] === 'yes' && $filters['has_phone'] === 'yes' => 'complete_contact',
             $filters['has_email'] === 'no' && $filters['has_phone'] === 'no' => 'missing_both',
@@ -13,13 +40,12 @@
         };
         $activeFilters = collect([
             $filters['search'] !== '' ? 'Search: '.$filters['search'] : null,
-            $filters['interest_level'] !== '' ? 'Stage: '.$filters['interest_level'] : null,
-            $filters['recruited_church_id'] !== '' ? 'Church: '.optional($selectedChurches->get((int) $filters['recruited_church_id']))->display_name : null,
-            $filters['hs_grad_year'] !== '' ? 'HS: '.$filters['hs_grad_year'] : null,
-            $filters['grade_min'] !== '' || $filters['grade_max'] !== '' ? 'Grade: '.($filters['grade_min'] ?: '1').' - '.($filters['grade_max'] ?: '12') : null,
+            $selectedStages->isNotEmpty() ? 'Stage: '.$selectedStages->join(', ') : null,
+            $selectedChurchNames->isNotEmpty() ? 'Church: '.$selectedChurchNames->join(', ') : null,
+            $selectedGradeLabels->isNotEmpty() ? 'Grade: '.$selectedGradeLabels->join(', ') : null,
             $filters['age_min'] !== '' || $filters['age_max'] !== '' ? 'Age: '.($filters['age_min'] ?: '0').' - '.($filters['age_max'] ?: 'any') : null,
             $filters['gender'] !== '' ? 'Gender: '.str($filters['gender'])->title() : null,
-            $filters['origin'] !== '' ? 'Origin: '.str($filters['origin'])->replace('_', ' ')->title() : null,
+            $selectedOrigins->isNotEmpty() ? 'Origin: '.$selectedOrigins->map(fn ($origin) => str($origin)->replace('_', ' ')->title())->join(', ') : null,
             $selectedMajors->isNotEmpty() ? 'Majors: '.$selectedMajors->join(', ') : null,
             $selectedTagNames->isNotEmpty() ? 'Tags: '.$selectedTagNames->join(', ') : null,
             $contactFilter === 'complete_contact' ? 'Has email and phone' : null,
@@ -82,39 +108,40 @@
                 method="GET"
                 action="{{ route('recruiting.index') }}"
                 x-data='{
-                    timer: null,
                     open: null,
-                    contact: @json($contactFilter),
                     toggle(panel) {
                         this.open = this.open === panel ? null : panel;
-                    },
-                    submitSoon() {
-                        clearTimeout(this.timer);
-                        this.timer = setTimeout(() => this.$el.requestSubmit(), 180);
                     }
                 }'
-                @change="submitSoon()"
-                @multi-select-change="submitSoon()"
-                @search-select-selected="submitSoon()"
                 @keydown.escape.window="open = null"
                 class="flex flex-wrap items-center gap-2"
             >
                 <input type="hidden" name="search" value="{{ $filters['search'] }}">
                 @foreach ($selectedColumns as $column)<input type="hidden" name="columns[]" value="{{ $column }}">@endforeach
                 <input type="hidden" name="sort" value="{{ $sort['column'] }}"><input type="hidden" name="direction" value="{{ $sort['direction'] }}"><input type="hidden" name="per_page" value="{{ $perPage }}">
-                <input type="hidden" name="has_email" :value="contact === 'complete_contact' || contact === 'has_email' ? 'yes' : (contact === 'missing_both' || contact === 'missing_email' ? 'no' : '')">
-                <input type="hidden" name="has_phone" :value="contact === 'complete_contact' || contact === 'has_phone' ? 'yes' : (contact === 'missing_both' || contact === 'missing_phone' ? 'no' : '')">
 
                 <div class="relative" @click.outside="open === 'stage' && (open = null)">
-                    <button type="button" @click="toggle('stage')" @class(['crm-chip h-9 border transition hover:border-sky-300 hover:bg-white', 'border-sky-300 bg-sky-50 text-sky-800' => $filters['interest_level'] !== ''])>
-                        Stage{{ $filters['interest_level'] !== '' ? ': '.$filters['interest_level'] : '' }}
+                    <button type="button" @click="toggle('stage')" @class(['crm-chip h-9 border transition hover:border-sky-300 hover:bg-white', 'border-sky-300 bg-sky-50 text-sky-800' => $selectedStages->isNotEmpty()])>
+                        Stage{{ $selectedStages->isNotEmpty() ? ': '.$selectedStages->take(1)->join(', ').($selectedStages->count() > 1 ? ' +'.($selectedStages->count() - 1) : '') : '' }}
                     </button>
-                    <div x-show="open === 'stage'" x-transition class="crm-popover w-64 p-3" style="display: none;">
-                        <x-input-label for="recruiting_stage_filter" :value="'Stage'" />
-                        <select id="recruiting_stage_filter" name="interest_level" class="crm-select-dense mt-1">
-                            <option value="">Any stage</option>
-                            @foreach (App\Models\Person::INTEREST_LEVELS as $level)<option value="{{ $level }}" @selected($filters['interest_level'] === $level)>{{ $level }}</option>@endforeach
-                        </select>
+                    <div x-show="open === 'stage'" x-transition x-data='{ selectedStages: @json($selectedStages->values()) }' class="crm-popover w-72 p-0" style="display: none;">
+                        <div class="max-h-[26rem] overflow-y-auto p-3">
+                            <div class="flex items-center justify-between gap-3">
+                                <span id="recruiting-stage-filter-label" class="text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">Stage</span>
+                                <span class="flex items-center gap-2">
+                                    <button type="button" class="text-xs font-semibold text-slate-500 transition hover:text-sky-700 disabled:cursor-not-allowed disabled:text-slate-300" :disabled="selectedStages.length === 0" @click="selectedStages = []">Clear</button>
+                                    <button type="submit" class="crm-button-primary px-3 py-1.5 text-xs">Apply</button>
+                                </span>
+                            </div>
+                            <div role="group" aria-labelledby="recruiting-stage-filter-label" class="mt-3 overflow-hidden rounded-xl border border-slate-200 bg-white">
+                                @foreach (App\Models\Person::INTEREST_LEVELS as $stage)
+                                    <label class="flex cursor-pointer items-center gap-2 px-3 py-2.5 text-sm font-medium transition hover:bg-sky-50" :class="selectedStages.includes(@json($stage)) ? 'bg-sky-50 text-sky-900' : 'text-slate-700'">
+                                        <input type="checkbox" name="interest_levels[]" value="{{ $stage }}" x-model="selectedStages" @checked($selectedStages->contains($stage)) class="rounded border-slate-300 text-sky-600 focus:ring-sky-500">
+                                        <span>{{ $stage }}</span>
+                                    </label>
+                                @endforeach
+                            </div>
+                        </div>
                     </div>
                 </div>
 
@@ -130,65 +157,104 @@
                             @default Contact
                         @endswitch
                     </button>
-                    <div x-show="open === 'contact'" x-transition class="crm-popover w-72 p-3" style="display: none;">
-                        <x-input-label for="recruiting_contact_filter" :value="'Contact info'" />
-                        <select id="recruiting_contact_filter" x-model="contact" class="crm-select-dense mt-1">
-                            <option value="">Any contact info</option>
-                            <option value="complete_contact">Has email and phone</option>
-                            <option value="missing_both">Missing email and phone</option>
-                            <option value="has_email">Has email</option>
-                            <option value="missing_email">Missing email</option>
-                            <option value="has_phone">Has phone</option>
-                            <option value="missing_phone">Missing phone</option>
-                        </select>
-                    </div>
-                </div>
-
-                <div class="relative" @click.outside="open === 'school' && (open = null)">
-                    <button type="button" @click="toggle('school')" @class(['crm-chip h-9 border transition hover:border-sky-300 hover:bg-white', 'border-sky-300 bg-sky-50 text-sky-800' => $filters['hs_grad_year'] !== '' || $filters['grade_min'] !== '' || $filters['grade_max'] !== ''])>
-                        School{{ $filters['grade_min'] !== '' || $filters['grade_max'] !== '' ? ': Grade '.($filters['grade_min'] ?: '1').'-'.($filters['grade_max'] ?: '12') : ($filters['hs_grad_year'] !== '' ? ': HS '.$filters['hs_grad_year'] : '') }}
-                    </button>
-                    <div x-show="open === 'school'" x-transition class="crm-popover w-80 p-3" style="display: none;">
-                        <div class="grid grid-cols-2 gap-3">
+                    <div x-show="open === 'contact'" x-transition x-data='{ hasEmail: @json($filters['has_email']), hasPhone: @json($filters['has_phone']) }' class="crm-popover w-72 p-0" style="display: none;">
+                        <div class="grid max-h-[26rem] gap-3 overflow-y-auto p-3">
+                            <div class="flex items-center justify-between gap-3">
+                                <span class="text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">Contact</span>
+                                <span class="flex items-center gap-2">
+                                    <button type="button" class="text-xs font-semibold text-slate-500 transition hover:text-sky-700 disabled:cursor-not-allowed disabled:text-slate-300" :disabled="hasEmail === '' && hasPhone === ''" @click="hasEmail = ''; hasPhone = ''">Clear</button>
+                                    <button type="submit" class="crm-button-primary px-3 py-1.5 text-xs">Apply</button>
+                                </span>
+                            </div>
                             <label class="block">
-                                <span class="text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">Grade from</span>
-                                <select name="grade_min" class="crm-select-dense mt-1">
-                                    <option value="">Any</option>
-                                    @foreach (range(1, 12) as $grade)<option value="{{ $grade }}" @selected($filters['grade_min'] === (string) $grade)>{{ $grade }}</option>@endforeach
+                                <span class="text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">Email</span>
+                                <select name="has_email" x-model="hasEmail" class="crm-select-dense mt-1">
+                                    <option value="">Any email status</option>
+                                    <option value="yes" @selected($filters['has_email'] === 'yes')>Has email</option>
+                                    <option value="no" @selected($filters['has_email'] === 'no')>Missing email</option>
                                 </select>
                             </label>
                             <label class="block">
-                                <span class="text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">Grade to</span>
-                                <select name="grade_max" class="crm-select-dense mt-1">
-                                    <option value="">Any</option>
-                                    @foreach (range(1, 12) as $grade)<option value="{{ $grade }}" @selected($filters['grade_max'] === (string) $grade)>{{ $grade }}</option>@endforeach
-                                </select>
-                            </label>
-                            <label class="col-span-2 block">
-                                <span class="text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">HS grad year</span>
-                                <select name="hs_grad_year" class="crm-select-dense mt-1">
-                                    <option value="">Any year</option>
-                                    @foreach ($hsGradYears as $year)<option value="{{ $year }}" @selected($filters['hs_grad_year'] === (string) $year)>{{ $year }}</option>@endforeach
+                                <span class="text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">Phone</span>
+                                <select name="has_phone" x-model="hasPhone" class="crm-select-dense mt-1">
+                                    <option value="">Any phone status</option>
+                                    <option value="yes" @selected($filters['has_phone'] === 'yes')>Has phone</option>
+                                    <option value="no" @selected($filters['has_phone'] === 'no')>Missing phone</option>
                                 </select>
                             </label>
                         </div>
                     </div>
                 </div>
 
-                <div class="relative" @click.outside="open === 'source' && (open = null)">
-                    <button type="button" @click="toggle('source')" @class(['crm-chip h-9 border transition hover:border-sky-300 hover:bg-white', 'border-sky-300 bg-sky-50 text-sky-800' => $filters['origin'] !== '' || $filters['recruited_church_id'] !== ''])>
-                        Source{{ $filters['origin'] !== '' ? ': '.str($filters['origin'])->replace('_', ' ')->title() : ($filters['recruited_church_id'] !== '' ? ': Church' : '') }}
+                <div class="relative" @click.outside="open === 'grade' && (open = null)">
+                    <button type="button" @click="toggle('grade')" @class(['crm-chip h-9 border transition hover:border-sky-300 hover:bg-white', 'border-sky-300 bg-sky-50 text-sky-800' => $selectedGradYears->isNotEmpty()])>
+                        Grade{{ $gradeLabel ? ': '.$gradeLabel : '' }}
                     </button>
-                    <div x-show="open === 'source'" x-transition class="crm-popover w-96 p-3" style="display: none;">
-                        <div class="space-y-3">
-                            <label class="block">
-                                <span class="text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">Origin</span>
-                                <select name="origin" class="crm-select-dense mt-1">
-                                    <option value="">Any origin</option>
-                                    @foreach ($origins as $origin)<option value="{{ $origin }}" @selected($filters['origin'] === $origin)>{{ str($origin)->replace('_', ' ')->title() }}</option>@endforeach
-                                </select>
-                            </label>
-                            <x-church-search-select name="recruited_church_id" label="Recruited church" :selected="$filters['recruited_church_id']" empty-option="All churches" dense />
+                    <div x-show="open === 'grade'" x-transition x-data='{ selectedGradYears: @json($selectedGradYears->map(fn ($year) => (string) $year)->values()) }' class="crm-popover w-80 p-0" style="display: none;">
+                        <div class="max-h-[26rem] overflow-y-auto p-3">
+                            <div class="flex items-center justify-between gap-3">
+                                <span id="recruiting-grade-filter-label" class="text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">Grade</span>
+                                <span class="flex items-center gap-2">
+                                    <button type="button" class="text-xs font-semibold text-slate-500 transition hover:text-sky-700 disabled:cursor-not-allowed disabled:text-slate-300" :disabled="selectedGradYears.length === 0" @click="selectedGradYears = []">Clear</button>
+                                    <button type="submit" class="crm-button-primary px-3 py-1.5 text-xs">Apply</button>
+                                </span>
+                            </div>
+                            <div role="group" aria-labelledby="recruiting-grade-filter-label" class="mt-3 max-h-72 overflow-y-auto rounded-xl border border-slate-200 bg-white">
+                                @forelse ($hsGradYears as $year)
+                                    @php($gradeHint = $gradYearGradeHints[(int) $year] ?? null)
+                                    <label class="flex cursor-pointer items-center justify-between gap-3 px-3 py-2.5 text-sm font-medium transition hover:bg-sky-50" :class="selectedGradYears.includes(@json((string) $year)) ? 'bg-sky-50 text-sky-900' : 'text-slate-700'">
+                                        <span class="flex min-w-0 items-center gap-2">
+                                            <input type="checkbox" name="hs_grad_years[]" value="{{ $year }}" x-model="selectedGradYears" @checked($selectedGradYears->contains((int) $year)) class="rounded border-slate-300 text-sky-600 focus:ring-sky-500">
+                                            <span>{{ $year }}</span>
+                                        </span>
+                                        @if ($gradeHint)
+                                            <span class="shrink-0 text-xs font-semibold text-slate-500">{{ $gradeHint }}</span>
+                                        @endif
+                                    </label>
+                                @empty
+                                    <p class="px-3 py-2.5 text-sm text-slate-500">No grad years available.</p>
+                                @endforelse
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="relative" @click.outside="open === 'origin' && (open = null)">
+                    <button type="button" @click="toggle('origin')" @class(['crm-chip h-9 border transition hover:border-sky-300 hover:bg-white', 'border-sky-300 bg-sky-50 text-sky-800' => $selectedOrigins->isNotEmpty()])>
+                        Origin{{ $originLabel ? ': '.$originLabel : '' }}
+                    </button>
+                    <div x-show="open === 'origin'" x-transition x-data='{ selectedOrigins: @json($selectedOrigins->values()) }' class="crm-popover w-72 p-0" style="display: none;">
+                        <div class="p-3">
+                            <div class="flex items-center justify-between gap-3">
+                                <span id="recruiting-origin-filter-label" class="text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">Origin</span>
+                                <span class="flex items-center gap-2">
+                                    <button type="button" class="text-xs font-semibold text-slate-500 transition hover:text-sky-700 disabled:cursor-not-allowed disabled:text-slate-300" :disabled="selectedOrigins.length === 0" @click="selectedOrigins = []">Clear</button>
+                                    <button type="submit" class="crm-button-primary px-3 py-1.5 text-xs">Apply</button>
+                                </span>
+                            </div>
+                            <div role="group" aria-labelledby="recruiting-origin-filter-label" class="mt-3 max-h-72 overflow-y-auto rounded-xl border border-slate-200 bg-white">
+                                @foreach ($origins as $origin)
+                                    <label class="flex cursor-pointer items-center gap-2 px-3 py-2.5 text-sm font-medium transition hover:bg-sky-50" :class="selectedOrigins.includes(@json($origin)) ? 'bg-sky-50 text-sky-900' : 'text-slate-700'">
+                                        <input type="checkbox" name="origins[]" value="{{ $origin }}" x-model="selectedOrigins" @checked($selectedOrigins->contains($origin)) class="rounded border-slate-300 text-sky-600 focus:ring-sky-500">
+                                        <span>{{ str($origin)->replace('_', ' ')->title() }}</span>
+                                    </label>
+                                @endforeach
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="relative" @click.outside="open === 'church' && (open = null)">
+                    <button type="button" @click="toggle('church')" @class(['crm-chip h-9 border transition hover:border-sky-300 hover:bg-white', 'border-sky-300 bg-sky-50 text-sky-800' => $selectedChurchNames->isNotEmpty()])>
+                        Church{{ $churchLabel ? ': '.$churchLabel : '' }}
+                    </button>
+                    <div x-show="open === 'church'" x-transition class="crm-popover w-[30rem] p-0" style="display: none;">
+                        <div class="max-h-[26rem] overflow-y-auto p-3">
+                            <x-multi-select-combobox mode="inline" name="recruited_church_ids" label="Church" :options="$recruitedChurchOptions->map(fn ($church) => ['value' => (string) $church->id, 'label' => $church->display_name])->values()" :selected="$filters['recruited_church_ids']" placeholder="Any church" empty-text="No churches match this search." clear-event="clear-recruiting-churches" />
+                        </div>
+                        <div class="flex items-center justify-between border-t border-slate-100 bg-slate-50 px-4 py-3">
+                            <button type="button" class="text-sm font-semibold text-slate-500 transition hover:text-sky-700" @click="window.dispatchEvent(new CustomEvent('clear-recruiting-churches'))">Clear</button>
+                            <button type="submit" class="crm-button-primary px-3 py-1.5 text-xs">Apply</button>
                         </div>
                     </div>
                 </div>
@@ -197,41 +263,91 @@
                     <button type="button" @click="toggle('person')" @class(['crm-chip h-9 border transition hover:border-sky-300 hover:bg-white', 'border-sky-300 bg-sky-50 text-sky-800' => $filters['gender'] !== '' || $filters['age_min'] !== '' || $filters['age_max'] !== ''])>
                         Person{{ $filters['gender'] !== '' ? ': '.str($filters['gender'])->title() : ($filters['age_min'] !== '' || $filters['age_max'] !== '' ? ': Age' : '') }}
                     </button>
-                    <div x-show="open === 'person'" x-transition class="crm-popover w-80 p-3" style="display: none;">
-                        <div class="grid grid-cols-2 gap-3">
+                    <div x-show="open === 'person'" x-transition x-data='{ gender: @json($filters['gender']), ageMin: @json($filters['age_min']), ageMax: @json($filters['age_max']) }' class="crm-popover w-80 p-0" style="display: none;">
+                        <div class="grid max-h-[26rem] grid-cols-2 gap-3 overflow-y-auto p-3">
+                            <div class="col-span-2 flex items-center justify-between gap-3">
+                                <span class="text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">Person</span>
+                                <span class="flex items-center gap-2">
+                                    <button type="button" class="text-xs font-semibold text-slate-500 transition hover:text-sky-700 disabled:cursor-not-allowed disabled:text-slate-300" :disabled="gender === '' && ageMin === '' && ageMax === ''" @click="gender = ''; ageMin = ''; ageMax = ''">Clear</button>
+                                    <button type="submit" class="crm-button-primary px-3 py-1.5 text-xs">Apply</button>
+                                </span>
+                            </div>
                             <label class="col-span-2 block">
                                 <span class="text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">Gender</span>
-                                <select name="gender" class="crm-select-dense mt-1">
+                                <select name="gender" x-model="gender" class="crm-select-dense mt-1">
                                     <option value="">Any gender</option>
                                     @foreach (App\Models\Person::GENDERS as $gender)<option value="{{ $gender }}" @selected($filters['gender'] === $gender)>{{ str($gender)->title() }}</option>@endforeach
                                 </select>
                             </label>
                             <label class="block">
                                 <span class="text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">Age min</span>
-                                <input type="number" name="age_min" min="0" max="120" value="{{ $filters['age_min'] }}" class="crm-input-dense mt-1" placeholder="Any" @input.debounce.600ms="submitSoon()">
+                                <input type="number" name="age_min" min="0" max="120" x-model="ageMin" class="crm-input-dense mt-1" placeholder="Any">
                             </label>
                             <label class="block">
                                 <span class="text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">Age max</span>
-                                <input type="number" name="age_max" min="0" max="120" value="{{ $filters['age_max'] }}" class="crm-input-dense mt-1" placeholder="Any" @input.debounce.600ms="submitSoon()">
+                                <input type="number" name="age_max" min="0" max="120" x-model="ageMax" class="crm-input-dense mt-1" placeholder="Any">
                             </label>
                         </div>
                     </div>
                 </div>
 
-                <div class="relative" @click.outside="open === 'interests' && (open = null)">
-                    <button type="button" @click="toggle('interests')" @class(['crm-chip h-9 border transition hover:border-sky-300 hover:bg-white', 'border-sky-300 bg-sky-50 text-sky-800' => $selectedMajors->isNotEmpty() || $selectedTagNames->isNotEmpty()])>
-                        Interests{{ $selectedMajors->isNotEmpty() ? ': '.$selectedMajors->take(1)->join(', ').($selectedMajors->count() > 1 ? ' +'.($selectedMajors->count() - 1) : '') : ($selectedTagNames->isNotEmpty() ? ': Tags '.$selectedTagNames->count() : '') }}
+                <div class="relative" @click.outside="open === 'majors' && (open = null)">
+                    <button type="button" @click="toggle('majors')" @class(['crm-chip h-9 border transition hover:border-sky-300 hover:bg-white', 'border-sky-300 bg-sky-50 text-sky-800' => $selectedMajors->isNotEmpty()])>
+                        Majors{{ $majorLabel ? ': '.$majorLabel : '' }}
                     </button>
-                    <div x-show="open === 'interests'" x-transition class="crm-popover w-[28rem] p-3" style="display: none;">
-                        <div class="grid gap-3">
-                            <x-multi-select-combobox name="majors" label="Majors" :options="$majors" :selected="$selectedMajors" placeholder="Any major" />
-                            <x-multi-select-combobox name="tag_ids" label="Tags" :options="$tagOptions->map(fn ($tag) => ['value' => $tag->id, 'label' => $tag->name])->all()" :selected="$filters['tag_ids']" placeholder="Any tag" />
+                    <div x-show="open === 'majors'" x-transition x-data='{ selectedMajors: @json($selectedMajors->values()) }' class="crm-popover w-[28rem] p-0" style="display: none;">
+                        <div class="max-h-[26rem] overflow-y-auto p-3">
+                            <div class="flex items-center justify-between gap-3">
+                                <span id="recruiting-majors-filter-label" class="text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">Majors</span>
+                                <span class="flex items-center gap-2">
+                                    <button type="button" class="text-xs font-semibold text-slate-500 transition hover:text-sky-700 disabled:cursor-not-allowed disabled:text-slate-300" :disabled="selectedMajors.length === 0" @click="selectedMajors = []">Clear</button>
+                                    <button type="submit" class="crm-button-primary px-3 py-1.5 text-xs">Apply</button>
+                                </span>
+                            </div>
+                            <div role="group" aria-labelledby="recruiting-majors-filter-label" class="mt-3 max-h-72 overflow-y-auto rounded-xl border border-slate-200 bg-white">
+                                @foreach ($majors as $major)
+                                    <label class="flex cursor-pointer items-center gap-2 px-3 py-2.5 text-sm font-medium transition hover:bg-sky-50" :class="selectedMajors.includes(@json($major)) ? 'bg-sky-50 text-sky-900' : 'text-slate-700'">
+                                        <input type="checkbox" name="majors[]" value="{{ $major }}" x-model="selectedMajors" @checked($selectedMajors->contains($major)) class="rounded border-slate-300 text-sky-600 focus:ring-sky-500">
+                                        <span>{{ $major }}</span>
+                                    </label>
+                                @endforeach
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="relative" @click.outside="open === 'tags' && (open = null)">
+                    <button type="button" @click="toggle('tags')" @class(['crm-chip h-9 border transition hover:border-sky-300 hover:bg-white', 'border-sky-300 bg-sky-50 text-sky-800' => $selectedTagNames->isNotEmpty()])>
+                        Tags{{ $tagLabel ? ': '.$tagLabel : '' }}
+                    </button>
+                    <div x-show="open === 'tags'" x-transition x-data='{ selectedTags: @json(collect($filters['tag_ids'])->map(fn ($id) => (string) $id)->values()) }' class="crm-popover w-[28rem] p-0" style="display: none;">
+                        <div class="max-h-[26rem] overflow-y-auto p-3">
+                            <div class="flex items-center justify-between gap-3">
+                                <span id="recruiting-tags-filter-label" class="text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">Tags</span>
+                                <span class="flex items-center gap-2">
+                                    <button type="button" class="text-xs font-semibold text-slate-500 transition hover:text-sky-700 disabled:cursor-not-allowed disabled:text-slate-300" :disabled="selectedTags.length === 0" @click="selectedTags = []">Clear</button>
+                                    <button type="submit" class="crm-button-primary px-3 py-1.5 text-xs">Apply</button>
+                                </span>
+                            </div>
+                            <div role="group" aria-labelledby="recruiting-tags-filter-label" class="mt-3 max-h-72 overflow-y-auto rounded-xl border border-slate-200 bg-white">
+                                @forelse ($tagOptions as $tag)
+                                    <label class="flex cursor-pointer items-center gap-2 px-3 py-2.5 text-sm font-medium transition hover:bg-sky-50" :class="selectedTags.includes(@json((string) $tag->id)) ? 'bg-sky-50 text-sky-900' : 'text-slate-700'">
+                                        <input type="checkbox" name="tag_ids[]" value="{{ $tag->id }}" x-model="selectedTags" @checked(collect($filters['tag_ids'])->map(fn ($id) => (string) $id)->contains((string) $tag->id)) class="rounded border-slate-300 text-sky-600 focus:ring-sky-500">
+                                        <span>{{ $tag->name }}</span>
+                                    </label>
+                                @empty
+                                    <p class="px-3 py-2.5 text-sm text-slate-500">No tags available.</p>
+                                @endforelse
+                            </div>
                         </div>
                     </div>
                 </div>
 
                 @if ($activeFilters->isNotEmpty())
-                    <a href="{{ route('recruiting.index', ['per_page' => $perPage, 'columns' => $selectedColumns, 'sort' => $sort['column'], 'direction' => $sort['direction']]) }}" class="crm-chip h-9 border transition hover:border-slate-300 hover:bg-white">Clear</a>
+                    <a href="{{ route('recruiting.index', ['per_page' => $perPage, 'columns' => $selectedColumns, 'sort' => $sort['column'], 'direction' => $sort['direction']]) }}" class="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-slate-600 shadow-sm shadow-slate-950/5 transition hover:border-slate-400 hover:bg-slate-50 hover:text-slate-900">
+                        <x-lucide-x class="h-3.5 w-3.5 text-slate-400" />
+                        Clear
+                    </a>
                 @endif
             </form>
         </x-slot>

@@ -1,4 +1,4 @@
-<button type="button" class="block w-full border-b border-slate-100 px-4 py-3 text-left hover:bg-slate-50" data-search-select-option data-value="" data-label="">
+<button type="button" class="block w-full border-b border-slate-100 px-4 py-3 text-left transition hover:bg-slate-50" data-search-select-option data-value="" data-label="">
     <p class="text-sm font-medium text-slate-700">{{ $emptyLabel }}</p>
     <p class="mt-1 text-xs text-slate-500">Use this when a church is unknown or not applicable.</p>
 </button>
@@ -8,8 +8,8 @@
         $location = collect([$church->address_city, $church->address_state])->filter()->join(', ');
         $subtitle = collect([$church->pastor ? 'Pastor '.$church->pastor : null, $location])->filter()->join(' · ');
     @endphp
-    <button type="button" class="block w-full px-4 py-3 text-left hover:bg-sky-50 {{ (string) $church->id === (string) $selected ? 'bg-sky-50 text-sky-700' : '' }}" data-search-select-option data-value="{{ $church->id }}" data-label="{{ $church->display_name }}">
-        <p class="text-sm font-medium {{ (string) $church->id === (string) $selected ? 'text-sky-700' : 'text-slate-700' }}">{{ $church->display_name }}</p>
+    <button type="button" class="block w-full border-b border-slate-100 px-4 py-3 text-left transition last:border-b-0 hover:bg-sky-50 {{ (string) $church->id === (string) $selected ? 'bg-sky-50 text-sky-700' : '' }}" data-search-select-option data-value="{{ $church->id }}" data-label="{{ $church->display_name }}">
+        <p class="text-sm font-semibold {{ (string) $church->id === (string) $selected ? 'text-sky-700' : 'text-slate-800' }}">{{ $church->display_name }}</p>
         @if ($subtitle !== '')
             <p class="mt-1 text-xs {{ (string) $church->id === (string) $selected ? 'text-sky-600' : 'text-slate-500' }}">{{ $subtitle }}</p>
         @endif

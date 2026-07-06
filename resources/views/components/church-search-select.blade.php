@@ -8,6 +8,9 @@
     'dense' => false,
     'onSelectedHxGet' => null,
     'onSelectedHxTarget' => null,
+    'searchOnFocus' => true,
+    'showLabel' => true,
+    'inlineResults' => false,
 ])
 
 @php
@@ -21,12 +24,18 @@
         : null;
     $searchUrl ??= route('search.churches.options');
     $inputClass = $dense ? 'crm-input-dense' : 'crm-input';
+    $trigger = $searchOnFocus ? 'focus, input changed delay:180ms' : 'input changed delay:180ms';
+    $optionsClass = $inlineResults
+        ? 'relative mt-2 max-h-72 w-full overflow-y-auto rounded-2xl border border-slate-200 bg-white shadow-sm'
+        : 'absolute z-30 mt-2 max-h-80 w-full overflow-y-auto rounded-2xl border border-slate-200 bg-white shadow-xl shadow-slate-950/10';
 @endphp
 
 <div class="relative" x-data="{ open: false }" @search-select-selected="open = false" @if ($onSelectedHxGet) data-search-select-hx-get="{{ $onSelectedHxGet }}" @endif @if ($onSelectedHxTarget) data-search-select-hx-target="{{ $onSelectedHxTarget }}" @endif>
-    <x-input-label :for="$searchId" :value="$label" />
+    @if ($showLabel)
+        <x-input-label :for="$searchId" :value="$label" />
+    @endif
     <input id="{{ $valueId }}" type="hidden" name="{{ $name }}" value="{{ $selectedValue }}">
-    <div class="relative mt-2" @click.outside="open = false">
+    <div @class(['relative', 'mt-2' => $showLabel]) @click.outside="open = false">
         <input
             id="{{ $searchId }}"
             type="text"
@@ -34,7 +43,7 @@
             @focus="open = true"
             @input="document.getElementById('{{ $valueId }}').value = ''; open = true"
             hx-get="{{ $searchUrl }}"
-            hx-trigger="focus, input changed delay:180ms"
+            hx-trigger="{{ $trigger }}"
             hx-target="#{{ $optionsId }}"
             hx-swap="innerHTML"
             hx-vals='js:{q: this.value, selected: document.getElementById("{{ $valueId }}").value, empty_label: this.dataset.emptyLabel}'
@@ -45,7 +54,7 @@
             data-empty-label="{{ $emptyOption }}"
         >
 
-        <div x-show="open" x-transition id="{{ $optionsId }}" class="absolute z-30 mt-2 max-h-72 w-full overflow-y-auto rounded-2xl border border-slate-200 bg-white shadow-xl shadow-slate-950/10" style="display: none;">
+        <div x-show="open" x-transition id="{{ $optionsId }}" class="{{ $optionsClass }}" style="display: none;">
             <div class="px-4 py-3 text-sm text-slate-500">Type to search churches.</div>
         </div>
     </div>

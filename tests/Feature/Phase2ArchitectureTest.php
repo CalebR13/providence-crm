@@ -71,12 +71,14 @@ class Phase2ArchitectureTest extends TestCase
             ->assertSee('Profile Prospect');
     }
 
-    public function test_recruiting_index_filters_by_contact_demographics_tags_grade_age_and_majors(): void
+    public function test_recruiting_index_filters_by_contact_demographics_tags_grad_year_age_and_majors(): void
     {
         Carbon::setTestNow('2026-09-01 12:00:00');
 
         try {
             $tag = Tag::create(['name' => 'Tour Lead', 'slug' => 'tour-lead', 'status' => Tag::STATUS_ACTIVE]);
+            $church = Church::create(['name' => 'Filter Baptist Church']);
+            $otherChurch = Church::create(['name' => 'Other Baptist Church']);
 
             $match = Person::create([
                 'first_name' => 'Filtered',
@@ -90,6 +92,7 @@ class Phase2ArchitectureTest extends TestCase
                 'engagement_stage' => 'engaged',
                 'hs_grad_year' => 2027,
                 'origin' => 'website',
+                'recruited_church_id' => $church->id,
                 'majors_of_interest' => ['Missions'],
             ]);
             $match->tags()->attach($tag);
@@ -106,9 +109,27 @@ class Phase2ArchitectureTest extends TestCase
                 'engagement_stage' => 'engaged',
                 'hs_grad_year' => 2027,
                 'origin' => 'website',
+                'recruited_church_id' => $church->id,
                 'majors_of_interest' => ['Missions'],
             ]);
             $missingEmailOnly->tags()->attach($tag);
+
+            $otherChurchMatch = Person::create([
+                'first_name' => 'Second',
+                'last_name' => 'Church',
+                'email' => null,
+                'phone' => null,
+                'gender' => 'female',
+                'birthday' => '2009-09-01',
+            ]);
+            $otherChurchMatch->recruitingProfile()->create([
+                'engagement_stage' => 'engaged',
+                'hs_grad_year' => 2027,
+                'origin' => 'website',
+                'recruited_church_id' => $otherChurch->id,
+                'majors_of_interest' => ['Missions'],
+            ]);
+            $otherChurchMatch->tags()->attach($tag);
 
             $otherMajor = Person::create([
                 'first_name' => 'Other',
@@ -122,9 +143,27 @@ class Phase2ArchitectureTest extends TestCase
                 'engagement_stage' => 'engaged',
                 'hs_grad_year' => 2027,
                 'origin' => 'website',
+                'recruited_church_id' => $church->id,
                 'majors_of_interest' => ['Graphic Design'],
             ]);
             $otherMajor->tags()->attach($tag);
+
+            $arrayFilterMiss = Person::create([
+                'first_name' => 'Array',
+                'last_name' => 'Miss',
+                'email' => null,
+                'phone' => null,
+                'gender' => 'female',
+                'birthday' => '2009-09-01',
+            ]);
+            $arrayFilterMiss->recruitingProfile()->create([
+                'engagement_stage' => 'aware',
+                'hs_grad_year' => 2028,
+                'origin' => 'referral',
+                'recruited_church_id' => $otherChurch->id,
+                'majors_of_interest' => ['Missions'],
+            ]);
+            $arrayFilterMiss->tags()->attach($tag);
 
             $response = $this->actingAs(User::factory()->create())
                 ->get(route('recruiting.index', [
@@ -133,8 +172,7 @@ class Phase2ArchitectureTest extends TestCase
                     'has_phone' => 'no',
                     'gender' => 'female',
                     'tag_ids' => [$tag->id],
-                    'grade_min' => 12,
-                    'grade_max' => 12,
+                    'hs_grad_years' => [2027],
                     'age_min' => 17,
                     'age_max' => 17,
                     'origin' => 'website',
@@ -148,6 +186,36 @@ class Phase2ArchitectureTest extends TestCase
                 ->assertSee('Missing contact')
                 ->assertSee('has_email=no')
                 ->assertSee('has_phone=no');
+
+            $this->actingAs(User::factory()->create())
+                ->get(route('recruiting.index', [
+                    'interest_levels' => ['Engaged'],
+                    'recruited_church_id' => $church->id,
+                    'hs_grad_years' => [2027],
+                    'origins' => ['website'],
+                    'majors' => ['Missions'],
+                ]))
+                ->assertOk()
+                ->assertSee('Filtered Prospect')
+                ->assertSee('Phone Present')
+                ->assertDontSee('Second Church')
+                ->assertDontSee('Other Major')
+                ->assertDontSee('Array Miss');
+
+            $this->actingAs(User::factory()->create())
+                ->get(route('recruiting.index', [
+                    'interest_levels' => ['Engaged'],
+                    'recruited_church_ids' => [$church->id, $otherChurch->id],
+                    'hs_grad_years' => [2027],
+                    'origins' => ['website'],
+                    'majors' => ['Missions'],
+                ]))
+                ->assertOk()
+                ->assertSee('Filtered Prospect')
+                ->assertSee('Phone Present')
+                ->assertSee('Second Church')
+                ->assertDontSee('Other Major')
+                ->assertDontSee('Array Miss');
         } finally {
             Carbon::setTestNow();
         }

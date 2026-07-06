@@ -467,13 +467,15 @@ Alpine.data('multiSelectCombobox', (options = [], initialSelected = []) => ({
         this.selected = this.isSelected(selectedValue)
             ? this.selected.filter((item) => item !== selectedValue)
             : [...this.selected, selectedValue];
-
-        this.$dispatch('multi-select-change');
     },
 
     remove(value) {
         this.selected = this.selected.filter((item) => item !== String(value));
-        this.$dispatch('multi-select-change');
+    },
+
+    clear() {
+        this.selected = [];
+        this.query = '';
     },
 
     pillClass(tone) {

@@ -5,6 +5,9 @@
     'selected' => [],
     'placeholder' => 'Search...',
     'emptyText' => 'No options match this search.',
+    'mode' => 'dropdown',
+    'clearEvent' => null,
+    'showLabel' => true,
 ])
 
 @php
@@ -25,16 +28,19 @@
         ];
     })->filter(fn (array $option) => $option['value'] !== '')->values();
     $selectedValues = collect($selected)->map(fn (mixed $value) => (string) $value)->filter()->values();
+    $inline = $mode === 'inline';
 @endphp
 
-<div x-data='multiSelectCombobox(@json($items), @json($selectedValues))' class="relative" @click.outside="open = false">
-    <x-input-label :for="$fieldId" :value="$label" />
+<div x-data='multiSelectCombobox(@json($items), @json($selectedValues))' class="relative" @click.outside="open = false" @if ($clearEvent) x-on:{{ $clearEvent }}.window="clear()" @endif>
+    @if ($showLabel)
+        <x-input-label :for="$fieldId" :value="$label" />
+    @endif
 
     <template x-for="value in selected" :key="value">
         <input type="hidden" name="{{ $name }}[]" :value="value">
     </template>
 
-    <div class="mt-1 rounded-xl border border-slate-300 bg-white px-2 py-2 shadow-sm focus-within:border-sky-500 focus-within:ring-1 focus-within:ring-sky-500">
+    <div @class(['rounded-xl border border-slate-300 bg-white px-2 py-2 shadow-sm focus-within:border-sky-500 focus-within:ring-1 focus-within:ring-sky-500', 'mt-1' => $showLabel])>
         <div class="flex min-h-8 flex-wrap items-center gap-1.5">
             <template x-for="option in selectedOptions()" :key="option.value">
                 <span :class="pillClass(option.tone)">
@@ -52,19 +58,35 @@
                 placeholder="{{ $placeholder }}"
                 autocomplete="off"
                 role="combobox"
-                :aria-expanded="open.toString()"
+                :aria-expanded="{{ $inline ? 'true' : 'open.toString()' }}"
             >
         </div>
     </div>
 
-    <div x-show="open" x-transition class="absolute z-30 mt-2 max-h-72 w-full overflow-y-auto rounded-2xl border border-slate-200 bg-white shadow-xl shadow-slate-950/10" style="display: none;">
-        <template x-for="option in filteredOptions()" :key="option.value">
-            <button type="button" class="flex w-full items-center justify-between gap-3 px-4 py-3 text-left text-sm hover:bg-sky-50" @click="toggle(option.value)">
-                <span :class="option.tone === 'default' ? 'font-medium text-slate-700' : pillClass(option.tone)" x-text="option.label"></span>
-                <span class="text-xs font-semibold text-sky-700" x-show="isSelected(option.value)">Selected</span>
-            </button>
-        </template>
+    @if ($inline)
+        <div class="mt-2 max-h-48 overflow-y-auto rounded-xl border border-slate-200 bg-white shadow-inner shadow-slate-950/5">
+            <template x-for="option in filteredOptions()" :key="option.value">
+                <button type="button" class="flex w-full items-center justify-between gap-3 px-3 py-2.5 text-left text-sm hover:bg-sky-50" :class="isSelected(option.value) ? 'bg-sky-50 text-sky-900' : 'text-slate-700'" @click="toggle(option.value)">
+                    <span class="flex min-w-0 items-center gap-2">
+                        <span class="flex h-4 w-4 shrink-0 items-center justify-center rounded border" :class="isSelected(option.value) ? 'border-sky-600 bg-sky-600 text-white' : 'border-slate-300 bg-white text-transparent'">✓</span>
+                        <span class="truncate" x-text="option.label"></span>
+                    </span>
+                    <span class="shrink-0 text-xs font-semibold text-sky-700" x-show="isSelected(option.value)">Selected</span>
+                </button>
+            </template>
 
-        <p x-show="filteredOptions().length === 0" class="px-4 py-3 text-sm text-slate-500">{{ $emptyText }}</p>
-    </div>
+            <p x-show="filteredOptions().length === 0" class="px-3 py-2.5 text-sm text-slate-500">{{ $emptyText }}</p>
+        </div>
+    @else
+        <div x-show="open" x-transition class="absolute z-30 mt-2 max-h-72 w-full overflow-y-auto rounded-2xl border border-slate-200 bg-white shadow-xl shadow-slate-950/10" style="display: none;">
+            <template x-for="option in filteredOptions()" :key="option.value">
+                <button type="button" class="flex w-full items-center justify-between gap-3 px-4 py-3 text-left text-sm hover:bg-sky-50" @click="toggle(option.value)">
+                    <span :class="option.tone === 'default' ? 'font-medium text-slate-700' : pillClass(option.tone)" x-text="option.label"></span>
+                    <span class="text-xs font-semibold text-sky-700" x-show="isSelected(option.value)">Selected</span>
+                </button>
+            </template>
+
+            <p x-show="filteredOptions().length === 0" class="px-4 py-3 text-sm text-slate-500">{{ $emptyText }}</p>
+        </div>
+    @endif
 </div>

@@ -57,7 +57,7 @@ class RecruitingController extends Controller
 
     public function bulkEmails(Request $request): JsonResponse
     {
-        $filters = $this->resolveFilters($request, $this->filterDefaults());
+        $filters = $this->resolveRecruitingFilters($request);
         $excludedIds = $this->selectedIds($request, 'exclude_ids');
 
         $emails = $this->applyFilters(Person::query()->whereHas('recruitingProfile'), $filters)
@@ -78,7 +78,7 @@ class RecruitingController extends Controller
 
     public function bulkExport(Request $request)
     {
-        $filters = $this->resolveFilters($request, $this->filterDefaults());
+        $filters = $this->resolveRecruitingFilters($request);
         $ids = $this->selectedIds($request, 'ids');
         $excludedIds = $this->selectedIds($request, 'exclude_ids');
         $query = Person::query()
@@ -126,7 +126,7 @@ class RecruitingController extends Controller
         $availableColumns = $this->recruitingColumns();
         $defaultColumns = ['name', 'stage', 'recruited_church', 'hs_grad_year', 'origin', 'majors', 'email', 'phone'];
         $sortableColumns = $this->recruitingSortableColumns();
-        $filters = $this->resolveFilters($request, $this->filterDefaults(), $currentView);
+        $filters = $this->resolveRecruitingFilters($request, $currentView);
         $selectedColumns = $this->resolveColumns($request, $availableColumns, $defaultColumns, $currentView);
 
         return [
@@ -149,6 +149,29 @@ class RecruitingController extends Controller
         ];
     }
 
+    protected function resolveRecruitingFilters(Request $request, mixed $view = null): array
+    {
+        $filters = $this->resolveFilters($request, $this->filterDefaults(), $view);
+
+        $filters['interest_levels'] = $this->normalizedStringSet(
+            array_merge($filters['interest_levels'], [$filters['interest_level']]),
+            Person::INTEREST_LEVELS
+        );
+        $filters['recruited_church_id'] = $this->positiveInteger($filters['recruited_church_id']) ?: '';
+        $filters['recruited_church_ids'] = $this->normalizedIntegerSet(
+            collect([$filters['recruited_church_ids'], $filters['recruited_church_id']])->flatten()->all()
+        );
+        $filters['hs_grad_years'] = $this->normalizedIntegerSet(
+            array_merge($filters['hs_grad_years'], [$filters['hs_grad_year']])
+        );
+        $filters['origins'] = $this->normalizedStringSet(
+            array_merge($filters['origins'], [$filters['origin']]),
+            Person::ORIGINS
+        );
+
+        return $filters;
+    }
+
     protected function filterOptions(): array
     {
         return [
@@ -156,10 +179,17 @@ class RecruitingController extends Controller
                 ->join('recruiting_profiles', 'recruiting_profiles.person_id', '=', 'people.id')
                 ->whereNotNull('recruiting_profiles.hs_grad_year')
                 ->distinct()
-                ->orderBy('recruiting_profiles.hs_grad_year')
+                ->orderByDesc('recruiting_profiles.hs_grad_year')
                 ->pluck('recruiting_profiles.hs_grad_year'),
+            'gradYearGradeHints' => collect(range(5, 12))
+                ->mapWithKeys(fn (int $grade) => [$this->gradYearForGrade($grade) => $this->gradeLabel($grade)])
+                ->all(),
             'origins' => Person::ORIGINS,
             'majors' => Person::MAJORS_OF_INTEREST,
+            'recruitedChurchOptions' => Church::query()
+                ->whereHas('recruitedPeople')
+                ->orderBy('name')
+                ->get(['id', 'name', 'address_city', 'address_state']),
             'tagOptions' => Tag::query()
                 ->active()
                 ->orderBy('name')
@@ -172,14 +202,16 @@ class RecruitingController extends Controller
         return [
             'search' => '',
             'interest_level' => '',
+            'interest_levels' => [],
             'recruited_church_id' => '',
+            'recruited_church_ids' => [],
             'hs_grad_year' => '',
-            'grade_min' => '',
-            'grade_max' => '',
+            'hs_grad_years' => [],
             'age_min' => '',
             'age_max' => '',
             'gender' => '',
             'origin' => '',
+            'origins' => [],
             'major' => '',
             'majors' => [],
             'tag_ids' => [],
@@ -199,7 +231,7 @@ class RecruitingController extends Controller
 
     protected function selectedFilterChurches(array $filters)
     {
-        $ids = collect([$filters['recruited_church_id']])
+        $ids = collect($filters['recruited_church_ids'])
             ->map(fn (mixed $id) => (int) $id)
             ->filter()
             ->unique()
@@ -288,14 +320,13 @@ class RecruitingController extends Controller
                     }
                 });
             })
-            ->when($filters['interest_level'] !== '', fn (Builder $query) => $query->whereHas('recruitingProfile', fn (Builder $profileQuery) => $profileQuery->where('engagement_stage', Person::stageFromInterestLevel($filters['interest_level']))))
-            ->when($filters['recruited_church_id'] !== '', fn (Builder $query) => $query->whereHas('recruitingProfile', fn (Builder $profileQuery) => $profileQuery->where('recruited_church_id', $filters['recruited_church_id'])))
-            ->when($filters['hs_grad_year'] !== '', fn (Builder $query) => $query->whereHas('recruitingProfile', fn (Builder $profileQuery) => $profileQuery->where('hs_grad_year', $filters['hs_grad_year'])))
-            ->when($this->hasGradeRange($filters), fn (Builder $query) => $this->applyGradeRangeFilter($query, $filters))
+            ->when($filters['interest_levels'] !== [], fn (Builder $query) => $query->whereHas('recruitingProfile', fn (Builder $profileQuery) => $profileQuery->whereIn('engagement_stage', collect($filters['interest_levels'])->map(fn (string $level) => Person::stageFromInterestLevel($level))->filter()->all())))
+            ->when($filters['recruited_church_ids'] !== [], fn (Builder $query) => $query->whereHas('recruitingProfile', fn (Builder $profileQuery) => $profileQuery->whereIn('recruited_church_id', $filters['recruited_church_ids'])))
+            ->when($this->hasSchoolYearFilter($filters), fn (Builder $query) => $this->applySchoolYearFilter($query, $filters))
             ->when($this->hasAgeRange($filters), fn (Builder $query) => $this->applyAgeRangeFilter($query, $filters))
             ->when($filters['gender'] !== '', fn (Builder $query) => $query->where('gender', $filters['gender']))
             ->when($filters['tag_ids'] !== [], fn (Builder $query) => $query->whereHas('tags', fn (Builder $tagQuery) => $tagQuery->active()->whereIn('tags.id', collect($filters['tag_ids'])->map(fn (mixed $id) => (int) $id)->filter()->all())))
-            ->when($filters['origin'] !== '', fn (Builder $query) => $query->whereHas('recruitingProfile', fn (Builder $profileQuery) => $profileQuery->where('origin', $filters['origin'])))
+            ->when($filters['origins'] !== [], fn (Builder $query) => $query->whereHas('recruitingProfile', fn (Builder $profileQuery) => $profileQuery->whereIn('origin', $filters['origins'])))
             ->when($this->selectedMajorFilters($filters)->isNotEmpty(), fn (Builder $query) => $query->whereHas('recruitingProfile', function (Builder $profileQuery) use ($filters) {
                 $profileQuery->where(function (Builder $majorQuery) use ($filters) {
                     $this->selectedMajorFilters($filters)->each(fn (string $major) => $majorQuery->orWhereJsonContains('majors_of_interest', $major));
@@ -326,25 +357,36 @@ class RecruitingController extends Controller
             ->values();
     }
 
-    protected function hasGradeRange(array $filters): bool
+    protected function hasSchoolYearFilter(array $filters): bool
     {
-        return $this->positiveInteger($filters['grade_min']) !== null || $this->positiveInteger($filters['grade_max']) !== null;
+        return $filters['hs_grad_years'] !== [];
     }
 
-    protected function applyGradeRangeFilter(Builder $query, array $filters): Builder
+    protected function applySchoolYearFilter(Builder $query, array $filters): Builder
     {
-        $min = max(1, min(12, $this->positiveInteger($filters['grade_min']) ?? 1));
-        $max = max(1, min(12, $this->positiveInteger($filters['grade_max']) ?? 12));
+        $exactYears = $this->normalizedIntegerSet($filters['hs_grad_years']);
 
-        if ($min > $max) {
-            [$min, $max] = [$max, $min];
-        }
+        return $query->whereHas('recruitingProfile', fn (Builder $profileQuery) => $profileQuery->whereIn('hs_grad_year', $exactYears));
+    }
 
-        $schoolYearEnd = $this->schoolYearEnd();
-        $minGradYear = $schoolYearEnd + 12 - $max;
-        $maxGradYear = $schoolYearEnd + 12 - $min;
+    protected function gradYearForGrade(int $grade): int
+    {
+        return $this->schoolYearEnd() + 12 - $grade;
+    }
 
-        return $query->whereHas('recruitingProfile', fn (Builder $profileQuery) => $profileQuery->whereBetween('hs_grad_year', [$minGradYear, $maxGradYear]));
+    protected function gradeLabel(int $grade): string
+    {
+        $suffix = match ($grade) {
+            11, 12, 13 => 'th',
+            default => match ($grade % 10) {
+                1 => 'st',
+                2 => 'nd',
+                3 => 'rd',
+                default => 'th',
+            },
+        };
+
+        return $grade.$suffix.' grade';
     }
 
     protected function hasAgeRange(array $filters): bool
@@ -370,6 +412,26 @@ class RecruitingController extends Controller
         }
 
         return (int) $value;
+    }
+
+    protected function normalizedStringSet(array $values, array $allowed): array
+    {
+        return collect($values)
+            ->map(fn (mixed $value) => trim((string) $value))
+            ->filter(fn (string $value) => $value !== '' && in_array($value, $allowed, true))
+            ->unique()
+            ->values()
+            ->all();
+    }
+
+    protected function normalizedIntegerSet(array $values, ?array $allowed = null): array
+    {
+        return collect($values)
+            ->map(fn (mixed $value) => $this->positiveInteger($value))
+            ->filter(fn (?int $value) => $value !== null && ($allowed === null || in_array($value, $allowed, true)))
+            ->unique()
+            ->values()
+            ->all();
     }
 
     protected function schoolYearEnd(): int
