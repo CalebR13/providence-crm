@@ -3,19 +3,40 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Casts\Attribute;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Carbon;
 
 class RecruitingProfile extends Model
 {
-    protected $fillable = ['person_id', 'profile_status', 'engagement_stage', 'hs_grad_year', 'majors_of_interest', 'origin', 'recruited_church_id', 'recruiter_id'];
+    public const INACTIVE_REASONS = [
+        'aged_out' => 'Aged out',
+        'converted_to_academic' => 'Moved to Academic',
+        'not_pursuing' => 'Not pursuing anymore',
+        'no_response' => 'No response',
+        'duplicate' => 'Duplicate record',
+        'other' => 'Other',
+    ];
+
+    protected $fillable = ['person_id', 'profile_status', 'engagement_stage', 'hs_grad_year', 'majors_of_interest', 'origin', 'recruited_church_id', 'recruiter_id', 'inactive_at', 'inactive_reason'];
 
     protected function casts(): array
     {
         return [
             'majors_of_interest' => 'array',
+            'inactive_at' => 'datetime',
         ];
+    }
+
+    public function scopeActive(Builder $query): Builder
+    {
+        return $query->whereNull('inactive_at');
+    }
+
+    public function scopeInactive(Builder $query): Builder
+    {
+        return $query->whereNotNull('inactive_at');
     }
 
     public function person(): BelongsTo

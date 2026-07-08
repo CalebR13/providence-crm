@@ -160,7 +160,7 @@ return new class extends Migration
             'Engaged' => 'engaged',
             'Committed' => 'committed',
             'Not Interested' => 'not_interested',
-            'Declined' => 'declined',
+            'Declined' => 'not_interested',
             default => null,
         };
     }

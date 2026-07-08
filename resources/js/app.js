@@ -577,7 +577,7 @@ Alpine.data('infiniteTable', (rowsId, initialNextUrl = '') => ({
     },
 }));
 
-Alpine.data('powerTable', ({ rowsId, initialNextUrl = '', resource = 'table', createUrl = '', createDrawerUrl = '', createDrawerKey = '', initialDensity = 'compact', densityCookieName = '', perPageCookieName = '', preferenceCookieScope = 'guest', filterDrawerUrl = '', filterDrawerTarget = '#filter-drawer', initialTotal = 0, initialFrom = 0, initialTo = 0, resultLabel = 'records', bulkEmailUrl = '', bulkExportUrl = '', bulkRecruiterUrl = '', bulkFilters = {} }) => ({
+Alpine.data('powerTable', ({ rowsId, initialNextUrl = '', resource = 'table', createUrl = '', createDrawerUrl = '', createDrawerKey = '', initialDensity = 'compact', densityCookieName = '', perPageCookieName = '', preferenceCookieScope = 'guest', filterDrawerUrl = '', filterDrawerTarget = '#filter-drawer', initialTotal = 0, initialFrom = 0, initialTo = 0, resultLabel = 'records', bulkEmailUrl = '', bulkExportUrl = '', bulkRecruiterUrl = '', bulkDeactivateUrl = '', bulkFilters = {} }) => ({
     rowsId,
     resource,
     createUrl,
@@ -596,6 +596,7 @@ Alpine.data('powerTable', ({ rowsId, initialNextUrl = '', resource = 'table', cr
     excludedRows: [],
     bulkActionsOpen: false,
     bulkRecruiterOpen: false,
+    bulkDeactivateOpen: false,
     bulkCopyMessage: '',
     bulkCopyMessageTimeout: null,
     density: initialDensity === 'comfortable' ? 'comfortable' : 'compact',
@@ -611,6 +612,7 @@ Alpine.data('powerTable', ({ rowsId, initialNextUrl = '', resource = 'table', cr
     bulkEmailUrl,
     bulkExportUrl,
     bulkRecruiterUrl,
+    bulkDeactivateUrl,
     bulkFilters,
 
     init() {
@@ -747,6 +749,7 @@ Alpine.data('powerTable', ({ rowsId, initialNextUrl = '', resource = 'table', cr
         this.settingsOpen = false;
         this.bulkActionsOpen = false;
         this.bulkRecruiterOpen = false;
+        this.bulkDeactivateOpen = false;
 
         if (this.filterDrawerUrl) {
             document.querySelector(this.filterDrawerTarget)?.replaceChildren();
@@ -870,7 +873,7 @@ Alpine.data('powerTable', ({ rowsId, initialNextUrl = '', resource = 'table', cr
     },
 
     hasVirtualBulkActions() {
-        return Boolean(this.bulkEmailUrl || this.bulkExportUrl || this.bulkRecruiterUrl);
+        return Boolean(this.bulkEmailUrl || this.bulkExportUrl || this.bulkRecruiterUrl || this.bulkDeactivateUrl);
     },
 
     syncBulkCheckbox() {
@@ -893,6 +896,7 @@ Alpine.data('powerTable', ({ rowsId, initialNextUrl = '', resource = 'table', cr
         this.selectionMode = 'explicit';
         this.bulkActionsOpen = false;
         this.bulkRecruiterOpen = false;
+        this.bulkDeactivateOpen = false;
         this.bulkCopyMessage = '';
         this.syncBulkCheckbox();
     },
@@ -1019,6 +1023,41 @@ Alpine.data('powerTable', ({ rowsId, initialNextUrl = '', resource = 'table', cr
 
         this.appendHiddenInput(form, 'selection_mode', this.selectionMode);
         this.appendHiddenInput(form, 'bulk_recruiter_id', normalizedRecruiterId);
+
+        if (this.selectionMode === 'all') {
+            Object.entries(this.bulkFilters ?? {}).forEach(([key, value]) => this.appendFilterInput(form, key, value));
+
+            this.excludedRows.forEach((id) => this.appendHiddenInput(form, 'exclude_ids[]', id));
+        } else {
+            this.selectedRows.forEach((id) => this.appendHiddenInput(form, 'ids[]', id));
+        }
+
+        document.body.appendChild(form);
+        form.submit();
+        form.remove();
+    },
+
+    submitBulkDeactivate(reason) {
+        this.bulkActionsOpen = false;
+        this.bulkDeactivateOpen = false;
+
+        if (!this.bulkDeactivateUrl || this.selectionCount() === 0 || !reason) {
+            return;
+        }
+
+        const form = document.createElement('form');
+        form.method = 'POST';
+        form.action = this.bulkDeactivateUrl;
+        form.className = 'hidden';
+
+        const token = document.querySelector('meta[name="csrf-token"]')?.content;
+
+        if (token) {
+            this.appendHiddenInput(form, '_token', token);
+        }
+
+        this.appendHiddenInput(form, 'selection_mode', this.selectionMode);
+        this.appendHiddenInput(form, 'inactive_reason', reason);
 
         if (this.selectionMode === 'all') {
             Object.entries(this.bulkFilters ?? {}).forEach(([key, value]) => this.appendFilterInput(form, key, value));

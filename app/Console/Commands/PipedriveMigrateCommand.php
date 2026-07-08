@@ -42,9 +42,9 @@ class PipedriveMigrateCommand extends Command
     protected array $leadTypeSummary = [
         'Aware' => 0,
         'Engaged' => 0,
+        'Applied' => 0,
         'Committed' => 0,
         'Not Interested' => 0,
-        'Declined' => 0,
     ];
 
     protected array $fallbacks = [
@@ -446,7 +446,6 @@ class PipedriveMigrateCommand extends Command
                             $person->recruitingProfile->update(['origin' => $this->limitString($leadSource, 255)]);
                         } else {
                             $person->recruitingProfile()->create([
-                                'profile_status' => 'prospect',
                                 'origin' => $this->limitString($leadSource, 255),
                             ]);
                         }
@@ -964,7 +963,8 @@ class PipedriveMigrateCommand extends Command
         $mappedStatus = match ($normalizedLeadType) {
             'acoldlead', 'a', 'ffuturelead', 'futurelead', 'f' => 'Aware',
             'uinterestednoconnection', 'u', 'winterestedconnected', 'w' => 'Engaged',
-            'ycommittedtoapply', 'y', 'yspcommittedspring', 'ysp', 'rapplicationreceived', 'r', 'rspapplicationreceivedspring', 'rsp', 'xaccepted', 'x', 'xspacceptedspring', 'xsp', 'rtreturningstudent', 'rt', 'rtspreturningspring', 'rtsp' => 'Committed',
+            'rapplicationreceived', 'r', 'rspapplicationreceivedspring', 'rsp' => 'Applied',
+            'ycommittedtoapply', 'y', 'yspcommittedspring', 'ysp', 'xaccepted', 'x', 'xspacceptedspring', 'xsp', 'rtreturningstudent', 'rt', 'rtspreturningspring', 'rtsp' => 'Committed',
             'ddeadlead', 'd' => 'Not Interested',
             default => null,
         };

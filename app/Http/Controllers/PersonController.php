@@ -39,7 +39,7 @@ class PersonController extends Controller
         $query = Person::query()->with([
             'homeChurch:id,name,address_city,address_state',
             'personRoles:id,person_id,role',
-            'recruitingProfile:id,person_id,profile_status,engagement_stage,hs_grad_year,origin,recruited_church_id',
+            'recruitingProfile:id,person_id,engagement_stage,hs_grad_year,origin,recruited_church_id,inactive_at,inactive_reason',
             'academicProfile:id,person_id,student_status,pbc_grad_year',
             'ministryProfile:id,person_id,primary_role',
             'guestSpeakerProfile:id,person_id',

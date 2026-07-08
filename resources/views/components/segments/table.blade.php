@@ -24,6 +24,8 @@
     'bulkEmailUrl',
     'bulkExportUrl',
     'bulkRecruiterUrl' => null,
+    'bulkDeactivateUrl' => null,
+    'bulkInactiveReasons' => [],
     'bulkRecruiterOptions' => collect(),
     'filterDrawerUrl',
     'loadingLabel',
@@ -31,7 +33,7 @@
 ])
 
 <section
-    x-data='powerTable({ rowsId: @json($rowsId), initialNextUrl: @json($records->nextPageUrl()), resource: @json($resource), createUrl: @json(route('people.create')), createDrawerUrl: @json(route('people.drawer.create')), createDrawerKey: "people.create", initialDensity: @json($density), densityCookieName: @json($densityCookieName), perPageCookieName: @json($perPageCookieName), preferenceCookieScope: @json($preferenceCookieScope), filterDrawerUrl: @json($filterDrawerUrl), initialTotal: @json($records->total()), initialFrom: @json($records->firstItem() ?? 0), initialTo: @json($records->lastItem() ?? 0), resultLabel: @json($resultLabel), bulkEmailUrl: @json($bulkEmailUrl), bulkExportUrl: @json($bulkExportUrl), bulkRecruiterUrl: @json($bulkRecruiterUrl), bulkFilters: @json($filters) })'
+    x-data='powerTable({ rowsId: @json($rowsId), initialNextUrl: @json($records->nextPageUrl()), resource: @json($resource), createUrl: @json(route('people.create')), createDrawerUrl: @json(route('people.drawer.create')), createDrawerKey: "people.create", initialDensity: @json($density), densityCookieName: @json($densityCookieName), perPageCookieName: @json($perPageCookieName), preferenceCookieScope: @json($preferenceCookieScope), filterDrawerUrl: @json($filterDrawerUrl), initialTotal: @json($records->total()), initialFrom: @json($records->firstItem() ?? 0), initialTo: @json($records->lastItem() ?? 0), resultLabel: @json($resultLabel), bulkEmailUrl: @json($bulkEmailUrl), bulkExportUrl: @json($bulkExportUrl), bulkRecruiterUrl: @json($bulkRecruiterUrl), bulkDeactivateUrl: @json($bulkDeactivateUrl), bulkFilters: @json($filters) })'
     x-effect="syncBulkCheckbox(selectionCount())"
     @keydown.window="handleShortcut($event)"
     data-density="{{ $density }}"
@@ -165,6 +167,32 @@
             </div>
         @endif
 
+        @if ($bulkDeactivateUrl)
+            <div x-show="selectionCount() > 0 && bulkDeactivateOpen" x-transition.opacity class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/30 p-4" style="display: none;" @click.self="bulkDeactivateOpen = false">
+                <div class="w-full max-w-sm rounded-2xl border border-red-200 bg-white p-4 text-sm text-slate-700 shadow-2xl shadow-slate-950/20">
+                    <form class="space-y-3" @submit.prevent="submitBulkDeactivate($refs.bulkInactiveReason.value)">
+                        <div>
+                            <p class="text-xs font-semibold uppercase tracking-[0.14em] text-red-600">Deactivate Recruits</p>
+                            <p class="mt-1 text-xs text-slate-500"><span x-text="selectionCountText()"></span> selected recruits will be hidden from active Recruiting.</p>
+                        </div>
+                        <label class="block">
+                            <span class="text-xs font-semibold uppercase tracking-[0.14em] text-slate-500">Reason</span>
+                            <select x-ref="bulkInactiveReason" class="crm-select-dense mt-1" required>
+                                <option value="" disabled selected>Choose reason</option>
+                                @foreach ($bulkInactiveReasons as $value => $label)
+                                    <option value="{{ $value }}">{{ $label }}</option>
+                                @endforeach
+                            </select>
+                        </label>
+                        <div class="flex items-center justify-between gap-2">
+                            <button type="button" class="text-sm font-semibold text-slate-500 hover:text-slate-900" @click="bulkDeactivateOpen = false">Cancel</button>
+                            <button type="submit" class="rounded-lg bg-red-600 px-3 py-1.5 text-xs font-semibold text-white shadow-sm shadow-red-950/10 transition hover:bg-red-700">Deactivate</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        @endif
+
         <div x-show="selectionCount() > 0" x-transition.opacity.scale @click.outside="bulkActionsOpen = false" class="absolute inset-x-3 bottom-5 z-30 flex items-center justify-between gap-3 rounded-2xl border border-cyan-300/40 bg-slate-950 px-3 py-2 text-sm text-white shadow-2xl shadow-slate-950/30 ring-1 ring-cyan-300/30 sm:inset-x-auto sm:left-1/2 sm:-translate-x-1/2 sm:rounded-full" style="display: none;">
             <span class="inline-flex items-center gap-2 whitespace-nowrap font-semibold"><span class="rounded-full bg-cyan-400 px-2 py-0.5 text-xs text-slate-950" x-text="selectionCountText()"></span> selected</span>
             <div class="relative flex items-center gap-3 whitespace-nowrap" aria-live="polite">
@@ -172,6 +200,9 @@
                 <div x-show="bulkActionsOpen" x-transition class="absolute bottom-full right-0 mb-2 w-52 overflow-hidden rounded-xl border border-slate-200 bg-white py-1 text-left text-sm text-slate-700 shadow-xl" style="display: none;">
                     @if ($bulkRecruiterUrl)
                         <button type="button" class="block w-full px-3 py-2 text-left font-semibold hover:bg-slate-50" @click="bulkRecruiterOpen = true; bulkActionsOpen = false">Assign recruiter</button>
+                    @endif
+                    @if ($bulkDeactivateUrl)
+                        <button type="button" class="block w-full px-3 py-2 text-left font-semibold text-red-700 hover:bg-red-50" @click="bulkDeactivateOpen = true; bulkActionsOpen = false">Deactivate recruits</button>
                     @endif
                     <button type="button" class="block w-full px-3 py-2 text-left font-semibold hover:bg-slate-50" @click="copySelectedEmails()" x-text="bulkCopyMessage || 'Copy emails'"></button>
                     <button type="button" class="block w-full px-3 py-2 text-left font-semibold hover:bg-slate-50" @click="exportSelectedCsv()">Export CSV</button>

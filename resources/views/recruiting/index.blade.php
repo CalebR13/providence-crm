@@ -130,6 +130,8 @@
         bulk-email-url="{{ route('recruiting.bulk-emails') }}"
         bulk-export-url="{{ route('recruiting.bulk-export') }}"
         bulk-recruiter-url="{{ route('recruiting.bulk-recruiter') }}"
+        bulk-deactivate-url="{{ route('recruiting.bulk-deactivate') }}"
+        :bulk-inactive-reasons="App\Models\RecruitingProfile::INACTIVE_REASONS"
         :bulk-recruiter-options="$recruiterOptions"
         filter-drawer-url="{{ route('recruiting.filters', request()->query()) }}"
         loading-label="prospects"

@@ -42,7 +42,7 @@
                 </div>
                 <div class="rounded-2xl border border-slate-200 p-4">
                     <p class="text-sm font-semibold text-slate-950">Lead Pipeline</p>
-                    <p class="mt-2 text-sm text-slate-500">Pipedrive lead types map into Aware, Engaged, Committed, and Not Interested.</p>
+                    <p class="mt-2 text-sm text-slate-500">Pipedrive lead types map into Aware, Engaged, Applied, Committed, and Not Interested.</p>
                 </div>
             </div>
 

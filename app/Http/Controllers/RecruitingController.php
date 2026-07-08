@@ -27,7 +27,7 @@ class RecruitingController extends Controller
         $currentUserId = $request->user()->id;
 
         $baseQuery = Person::query()
-            ->whereHas('recruitingProfile');
+            ->activeRecruiting();
 
         $pipeline = collect(Person::INTEREST_LEVELS)
             ->map(fn (string $level) => [
@@ -73,7 +73,7 @@ class RecruitingController extends Controller
         $filters = $this->resolveRecruitingFilters($request);
         $excludedIds = $this->selectedIds($request, 'exclude_ids');
 
-        $emails = $this->applyFilters(Person::query()->whereHas('recruitingProfile'), $filters)
+        $emails = $this->applyFilters(Person::query()->activeRecruiting(), $filters)
             ->when($excludedIds->isNotEmpty(), fn (Builder $query) => $query->whereKeyNot($excludedIds->all()))
             ->whereNotNull('email')
             ->where('email', '!=', '')
@@ -95,7 +95,7 @@ class RecruitingController extends Controller
         $ids = $this->selectedIds($request, 'ids');
         $excludedIds = $this->selectedIds($request, 'exclude_ids');
         $query = Person::query()
-            ->whereHas('recruitingProfile')
+            ->activeRecruiting()
             ->with(['homeChurch', 'recruitingProfile.recruiter']);
 
         if ($request->input('selection_mode') === 'all') {
@@ -159,7 +159,7 @@ class RecruitingController extends Controller
 
         $ids = $this->selectedIds($request, 'ids');
         $excludedIds = $this->selectedIds($request, 'exclude_ids');
-        $query = Person::query()->whereHas('recruitingProfile');
+        $query = Person::query()->activeRecruiting();
 
         if ($validated['selection_mode'] === 'all') {
             $query = $this->applyFilters($query, $filters)
@@ -183,6 +183,55 @@ class RecruitingController extends Controller
         }
 
         return back()->with('status', ($recruiterId ? 'Recruiter assigned' : 'Recruiter cleared').' for '.number_format($updated).' recruits.');
+    }
+
+    public function bulkDeactivate(Request $request): RedirectResponse
+    {
+        $filters = $this->resolveRecruitingFilters($request);
+
+        $validated = $request->validate([
+            'selection_mode' => ['required', Rule::in(['explicit', 'all'])],
+            'inactive_reason' => ['required', Rule::in(array_keys(RecruitingProfile::INACTIVE_REASONS))],
+            'ids' => ['nullable', 'array'],
+            'ids.*' => ['integer'],
+            'exclude_ids' => ['nullable', 'array'],
+            'exclude_ids.*' => ['integer'],
+        ]);
+
+        $ids = $this->selectedIds($request, 'ids');
+        $excludedIds = $this->selectedIds($request, 'exclude_ids');
+        $query = Person::query()->activeRecruiting();
+
+        if ($validated['selection_mode'] === 'all') {
+            $query = $this->applyFilters($query, $filters)
+                ->when($excludedIds->isNotEmpty(), fn (Builder $query) => $query->whereKeyNot($excludedIds->all()));
+        } else {
+            if ($ids->isEmpty()) {
+                return back()->withErrors(['selection' => 'Select at least one recruit.']);
+            }
+
+            $query->whereKey($ids->all());
+        }
+
+        $personIds = $query->pluck('people.id')->map(fn (mixed $id) => (int) $id)->all();
+        $updated = count($personIds);
+
+        if ($personIds !== []) {
+            RecruitingProfile::query()
+                ->active()
+                ->whereIn('person_id', $personIds)
+                ->update([
+                    'inactive_at' => now(),
+                    'inactive_reason' => $validated['inactive_reason'],
+                ]);
+
+            Person::query()
+                ->with(['recruitingProfile', 'academicProfile', 'ministryProfile', 'churchAffiliations'])
+                ->whereKey($personIds)
+                ->chunkById(200, fn ($people) => $people->each(fn (Person $person) => $person->syncRoles($person->derivedRoles())));
+        }
+
+        return back()->with('status', 'Deactivated '.number_format($updated).' recruits.');
     }
 
     protected function tableState(Request $request): array
@@ -222,10 +271,12 @@ class RecruitingController extends Controller
     {
         $filters = $this->resolveFilters($request, $this->filterDefaults(), $view);
 
-        $filters['interest_levels'] = $this->normalizedStringSet(
-            array_merge($filters['interest_levels'], [$filters['interest_level']]),
-            Person::INTEREST_LEVELS
-        );
+        $filters['interest_levels'] = collect(array_merge($filters['interest_levels'], [$filters['interest_level']]))
+            ->map(fn (mixed $level) => Person::normalizeInterestLevel((string) $level))
+            ->filter()
+            ->unique()
+            ->values()
+            ->all();
         $filters['recruited_church_id'] = $this->positiveInteger($filters['recruited_church_id']) ?: '';
         $filters['recruited_church_ids'] = $this->normalizedIntegerSet(
             collect([$filters['recruited_church_ids'], $filters['recruited_church_id']])->flatten()->all()
@@ -263,6 +314,7 @@ class RecruitingController extends Controller
         return [
             'hsGradYears' => Person::query()
                 ->join('recruiting_profiles', 'recruiting_profiles.person_id', '=', 'people.id')
+                ->whereNull('recruiting_profiles.inactive_at')
                 ->whereNotNull('recruiting_profiles.hs_grad_year')
                 ->distinct()
                 ->orderByDesc('recruiting_profiles.hs_grad_year')
@@ -273,7 +325,7 @@ class RecruitingController extends Controller
             'origins' => Person::ORIGINS,
             'majors' => Person::MAJORS_OF_INTEREST,
             'recruitedChurchOptions' => Church::query()
-                ->whereHas('homePeople', fn (Builder $query) => $query->whereHas('recruitingProfile'))
+                ->whereHas('homePeople', fn (Builder $query) => $query->activeRecruiting())
                 ->orderBy('name')
                 ->get(['id', 'name', 'address_city', 'address_state']),
             'tagOptions' => Tag::query()
@@ -382,7 +434,7 @@ class RecruitingController extends Controller
             'stage' => fn (Builder $query, string $direction) => $query
                 ->leftJoin('recruiting_profiles as sort_recruiting_profiles', 'sort_recruiting_profiles.person_id', '=', 'people.id')
                 ->select('people.*')
-                ->orderBy('sort_recruiting_profiles.engagement_stage', $direction),
+                ->orderByRaw($this->stageOrderCaseSql('sort_recruiting_profiles.engagement_stage').' '.$direction),
             'recruiter' => fn (Builder $query, string $direction) => $query
                 ->leftJoin('recruiting_profiles as sort_recruiting_profiles', 'sort_recruiting_profiles.person_id', '=', 'people.id')
                 ->leftJoin('users as sort_recruiters', 'sort_recruiters.id', '=', 'sort_recruiting_profiles.recruiter_id')
@@ -406,12 +458,26 @@ class RecruitingController extends Controller
 
     protected function recruitingSystemViews(): array
     {
-        return [
-            ['name' => 'All prospects', 'url' => route('recruiting.index')],
-            ['name' => 'Aware', 'url' => route('recruiting.index', ['interest_level' => 'Aware'])],
-            ['name' => 'Engaged', 'url' => route('recruiting.index', ['interest_level' => 'Engaged'])],
-            ['name' => 'Committed', 'url' => route('recruiting.index', ['interest_level' => 'Committed'])],
-        ];
+        return collect([['name' => 'All prospects', 'url' => route('recruiting.index')]])
+            ->merge(collect(Person::INTEREST_LEVELS)->map(fn (string $level) => [
+                'name' => $level,
+                'url' => route('recruiting.index', ['interest_level' => $level]),
+            ]))
+            ->all();
+    }
+
+    protected function stageOrderCaseSql(string $column): string
+    {
+        $cases = collect(Person::INTEREST_LEVELS)
+            ->map(fn (string $level, int $index) => "when '{$this->stageSqlValue($level)}' then ".($index + 1))
+            ->join(' ');
+
+        return "case {$column} {$cases} else 999 end";
+    }
+
+    protected function stageSqlValue(string $level): string
+    {
+        return str_replace("'", "''", Person::stageFromInterestLevel($level) ?? '');
     }
 
     protected function applyFilters(Builder $query, array $filters): Builder

@@ -95,19 +95,19 @@ class Person extends Model
     ];
 
     public const INTEREST_LEVELS = [
+        'Not Interested',
         'Aware',
         'Engaged',
         'Committed',
-        'Not Interested',
-        'Declined',
+        'Applied',
     ];
 
     public const RECRUITING_ENGAGEMENT_STAGES = [
+        'Not Interested' => 'not_interested',
         'Aware' => 'aware',
         'Engaged' => 'engaged',
         'Committed' => 'committed',
-        'Not Interested' => 'not_interested',
-        'Declined' => 'declined',
+        'Applied' => 'applied',
     ];
 
     public const ORIGINS = [
@@ -218,6 +218,16 @@ class Person extends Model
         return $this->hasOne(RecruitingProfile::class);
     }
 
+    public function activeRecruitingProfile(): HasOne
+    {
+        return $this->hasOne(RecruitingProfile::class)->active();
+    }
+
+    public function scopeActiveRecruiting(Builder $query): Builder
+    {
+        return $query->whereHas('recruitingProfile', fn (Builder $profileQuery) => $profileQuery->active());
+    }
+
     public function academicProfile(): HasOne
     {
         return $this->hasOne(AcademicProfile::class);
@@ -298,6 +308,10 @@ class Person extends Model
         $interestLevel = $data['interest_level'] ?? null;
         $studentStatus = $data['student_status'] ?? $this->studentStatusFromProfileStatus($profileStatus);
         $recruitingMajors = collect($data['majors_of_interest'] ?? [])->filter()->values()->all();
+        $shouldHaveAcademicProfile = in_array($studentStatus, ['current_student', 'alumni', 'former_student'], true)
+            || filled($data['pbc_grad_year'] ?? null)
+            || filled($data['major_studied'] ?? null)
+            || filled($data['completion_status'] ?? null);
         $shouldHaveRecruitingProfile = in_array($profileStatus, ['prospect', 'applicant', 'did_not_attend'], true)
             || filled($interestLevel)
             || filled($data['hs_grad_year'] ?? null)
@@ -308,8 +322,7 @@ class Person extends Model
 
         if ($shouldHaveRecruitingProfile) {
             $recruitingAttributes = [
-                'profile_status' => in_array($profileStatus, ['prospect', 'applicant', 'did_not_attend'], true) ? $profileStatus : 'prospect',
-                'engagement_stage' => self::stageFromInterestLevel($interestLevel) ?? ($data['engagement_stage'] ?? null),
+                'engagement_stage' => self::stageFromInterestLevel($interestLevel) ?? self::normalizeRecruitingEngagementStage($data['engagement_stage'] ?? null),
                 'hs_grad_year' => $data['hs_grad_year'] ?? null,
                 'majors_of_interest' => $recruitingMajors ?: null,
                 'origin' => $data['origin'] ?? null,
@@ -324,14 +337,9 @@ class Person extends Model
             }
 
             $this->recruitingProfile()->updateOrCreate([], $recruitingAttributes);
-        } else {
+        } elseif (! $existingRecruitingProfile?->inactive_at && ! $shouldHaveAcademicProfile) {
             $this->recruitingProfile()->delete();
         }
-
-        $shouldHaveAcademicProfile = in_array($studentStatus, ['current_student', 'alumni', 'former_student'], true)
-            || filled($data['pbc_grad_year'] ?? null)
-            || filled($data['major_studied'] ?? null)
-            || filled($data['completion_status'] ?? null);
 
         if ($shouldHaveAcademicProfile) {
             $this->academicProfile()->updateOrCreate([], [
@@ -340,6 +348,13 @@ class Person extends Model
                 'major_studied' => $data['major_studied'] ?? null,
                 'completion_status' => $data['completion_status'] ?? null,
             ]);
+
+            $this->recruitingProfile()
+                ->active()
+                ->update([
+                    'inactive_at' => now(),
+                    'inactive_reason' => 'converted_to_academic',
+                ]);
         } else {
             $this->academicProfile()->delete();
         }
@@ -493,6 +508,15 @@ class Person extends Model
         return $this->recruitingProfile !== null;
     }
 
+    public function hasActiveRecruitingProfile(): bool
+    {
+        if ($this->relationLoaded('recruitingProfile')) {
+            return $this->recruitingProfile !== null && $this->recruitingProfile->inactive_at === null;
+        }
+
+        return $this->activeRecruitingProfile()->exists();
+    }
+
     public function showsAcademicProfile(): bool
     {
         return $this->academicProfile !== null;
@@ -539,7 +563,7 @@ class Person extends Model
     public function effectiveProfileStatus(): ?string
     {
         if ($this->recruitingProfile) {
-            return $this->recruitingProfile->profile_status ?: 'prospect';
+            return 'prospect';
         }
 
         return $this->effectiveStudentStatus();
@@ -607,11 +631,7 @@ class Person extends Model
         }
 
         if ($this->recruitingProfile) {
-            $detail = $this->effectiveInterestLevel() ?: match ($this->recruitingProfile->profile_status ?: 'prospect') {
-                'applicant' => 'Applicant',
-                'did_not_attend' => 'Did not attend',
-                default => 'Prospect',
-            };
+            $detail = $this->effectiveInterestLevel() ?: ($this->recruitingProfile->inactive_at ? 'Inactive recruiting' : 'Recruiting');
 
             if ($this->effectiveHsGradYear()) {
                 $detail .= ' / HS '.$this->effectiveHsGradYear();
@@ -655,7 +675,7 @@ class Person extends Model
     {
         $roles = [];
 
-        if ($this->recruitingProfile) {
+        if ($this->hasActiveRecruitingProfile()) {
             $roles[] = 'Prospect';
         }
 
@@ -677,12 +697,38 @@ class Person extends Model
 
     public static function stageFromInterestLevel(?string $interestLevel): ?string
     {
-        return self::RECRUITING_ENGAGEMENT_STAGES[$interestLevel] ?? null;
+        $interestLevel = self::normalizeInterestLevel($interestLevel);
+
+        return $interestLevel ? self::RECRUITING_ENGAGEMENT_STAGES[$interestLevel] : null;
     }
 
     public static function interestLevelFromStage(?string $stage): ?string
     {
-        return array_flip(self::RECRUITING_ENGAGEMENT_STAGES)[$stage] ?? null;
+        $stage = self::normalizeRecruitingEngagementStage($stage);
+
+        return $stage ? array_flip(self::RECRUITING_ENGAGEMENT_STAGES)[$stage] : null;
+    }
+
+    public static function normalizeInterestLevel(?string $interestLevel): ?string
+    {
+        $interestLevel = trim((string) $interestLevel);
+
+        if ($interestLevel === 'Declined') {
+            return 'Not Interested';
+        }
+
+        return in_array($interestLevel, self::INTEREST_LEVELS, true) ? $interestLevel : null;
+    }
+
+    public static function normalizeRecruitingEngagementStage(?string $stage): ?string
+    {
+        $stage = trim((string) $stage);
+
+        if ($stage === 'declined') {
+            return 'not_interested';
+        }
+
+        return in_array($stage, array_values(self::RECRUITING_ENGAGEMENT_STAGES), true) ? $stage : null;
     }
 
     public static function ministryRoleLabel(string $role): string

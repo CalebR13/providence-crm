@@ -2,10 +2,13 @@
 
 @php
     $selectedMajors = collect(old('majors_of_interest', $person->effectiveMajorsOfInterest()))->values()->all();
+    $selectedProfile = old('relationship_status', $person->showsAcademicProfile()
+        ? $person->effectiveStudentStatus()
+        : ($person->showsRecruitingProfile() ? 'prospect' : 'never_attended'));
 @endphp
 
 <div
-    x-data="personProfiles(true, @js(old('relationship_status', $person->effectiveProfileStatus() ?? 'never_attended')))"
+    x-data="personProfiles(true, @js($selectedProfile))"
     class="space-y-8"
 >
     <section class="space-y-6">
@@ -133,7 +136,7 @@
         <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
             <div>
                 <p class="text-sm font-semibold uppercase tracking-[0.2em] text-sky-600">Recruiting And Academic Profiles</p>
-                <p class="mt-2 text-sm text-slate-600">Select the person’s recruiting or academic status. The matching profile fields are saved to durable profile tables.</p>
+                <p class="mt-2 text-sm text-slate-600">Select the person’s active recruiting or academic profile. Recruiting stage and academic status are saved separately.</p>
             </div>
             <div class="sm:text-right">
                 <p class="text-xs font-semibold uppercase tracking-[0.18em] text-slate-400">Last activity</p>
@@ -143,13 +146,13 @@
 
         <div class="grid gap-6 md:grid-cols-2 xl:grid-cols-4">
             <div>
-                <x-input-label for="relationship_status" :value="'Profile status'" />
+                <x-input-label for="relationship_status" :value="'Active profile'" />
                 <select id="relationship_status" name="relationship_status" class="crm-select" x-model="profileStatus">
-                    <option value="never_attended">No recruiting or academic profile</option>
-                    @foreach ($relationshipStatuses as $status)
-                        @continue($status === 'never_attended')
-                        <option value="{{ $status }}" @selected(old('relationship_status', $person->effectiveProfileStatus() ?? 'never_attended') === $status)>{{ str($status)->replace('_', ' ')->title() }}</option>
-                    @endforeach
+                    <option value="never_attended">No active recruiting or academic profile</option>
+                    <option value="prospect" @selected($selectedProfile === 'prospect')>Recruiting profile</option>
+                    <option value="current_student" @selected($selectedProfile === 'current_student')>Current student</option>
+                    <option value="alumni" @selected($selectedProfile === 'alumni')>Alumni</option>
+                    <option value="former_student" @selected($selectedProfile === 'former_student')>Former student</option>
                 </select>
                 <x-input-error :messages="$errors->get('relationship_status')" class="mt-2" />
             </div>

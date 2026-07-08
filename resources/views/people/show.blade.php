@@ -114,10 +114,13 @@
                     </div>
                 </div>
                 <div class="mt-6 grid gap-6 md:grid-cols-2 xl:grid-cols-4">
-                    @if ($person->effectiveProfileStatus())
+                    @if ($person->recruitingProfile?->inactive_at)
                         <div>
-                            <p class="crm-muted">Profile status</p>
-                            <p class="mt-2 text-lg font-semibold text-slate-950">{{ str($person->effectiveProfileStatus())->replace('_', ' ')->title() }}</p>
+                            <p class="crm-muted">Recruiting state</p>
+                            <p class="mt-2 text-lg font-semibold text-slate-950">Inactive</p>
+                            @if ($person->recruitingProfile->inactive_reason)
+                                <p class="mt-1 text-sm text-slate-500">{{ App\Models\RecruitingProfile::INACTIVE_REASONS[$person->recruitingProfile->inactive_reason] ?? str($person->recruitingProfile->inactive_reason)->replace('_', ' ')->title() }}</p>
+                            @endif
                         </div>
                     @endif
                     <div>

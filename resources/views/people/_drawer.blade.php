@@ -159,10 +159,15 @@
                     <div class="mt-4 border-t border-slate-100 pt-4 first:mt-0 first:border-t-0 first:pt-0">
                         <p class="mb-3 flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.14em] text-slate-500"><x-lucide-target class="h-3.5 w-3.5" /> Recruiting</p>
                         <div class="grid gap-3 sm:grid-cols-2">
-                            <div>
-                                <p class="crm-muted">Status</p>
-                                <p class="mt-1 font-semibold text-slate-950">{{ $person->effectiveProfileStatus() ? str($person->effectiveProfileStatus())->replace('_', ' ')->title() : 'N/A' }}</p>
-                            </div>
+                            @if ($person->recruitingProfile?->inactive_at)
+                                <div>
+                                    <p class="crm-muted">Recruiting state</p>
+                                    <p class="mt-1 font-semibold text-slate-950">Inactive</p>
+                                    @if ($person->recruitingProfile->inactive_reason)
+                                        <p class="mt-0.5 text-xs text-slate-500">{{ App\Models\RecruitingProfile::INACTIVE_REASONS[$person->recruitingProfile->inactive_reason] ?? str($person->recruitingProfile->inactive_reason)->replace('_', ' ')->title() }}</p>
+                                    @endif
+                                </div>
+                            @endif
                             <div>
                                 <p class="crm-muted">Interest</p>
                                 <p class="mt-1 font-semibold text-slate-950">{{ $person->effectiveInterestLevel() ?: 'N/A' }}</p>

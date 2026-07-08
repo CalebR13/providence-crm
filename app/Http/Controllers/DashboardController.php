@@ -11,7 +11,7 @@ class DashboardController extends Controller
 {
     public function __invoke(Request $request): View
     {
-        $recruitingPeople = Person::query()->whereHas('recruitingProfile');
+        $recruitingPeople = Person::query()->activeRecruiting();
         $currentUserId = $request->user()->id;
 
         $pipeline = collect(Person::INTEREST_LEVELS)
