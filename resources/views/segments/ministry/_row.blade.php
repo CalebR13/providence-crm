@@ -1,5 +1,5 @@
 <tr class="hover:bg-sky-50/40" data-row-id="{{ $person->id }}" data-email="{{ $person->email }}" data-name="{{ $person->full_name }}" data-primary="{{ $person->ministry_role_label ?: 'N/A' }}" data-secondary="{{ $person->homeChurch?->display_name }}" data-phone="{{ $person->formatted_phone }}" data-url="{{ route('people.show', $person) }}">
-    <td><input type="checkbox" value="{{ $person->id }}" :checked="isRowSelected('{{ $person->id }}')" @change="toggleRow('{{ $person->id }}', $event.target.checked)" class="row-checkbox rounded border-slate-300 text-sky-600 focus:ring-sky-500"></td>
+    <td><input type="checkbox" value="{{ $person->id }}" :checked="isRowSelected('{{ $person->id }}')" @click="toggleRow('{{ $person->id }}', $event.target.checked, $event)" class="row-checkbox rounded border-slate-300 text-sky-600 focus:ring-sky-500"></td>
     @foreach ($selectedColumns as $key)
         @switch($key)
             @case('name')

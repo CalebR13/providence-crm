@@ -30,6 +30,12 @@
             </div>
 
             <div class="mt-4">
+                <x-input-label for="tag_type_{{ $tag->id }}" :value="'Type optional'" />
+                <input id="tag_type_{{ $tag->id }}" name="type" value="{{ old('type', $tag->type) }}" class="crm-input" placeholder="General">
+                <p class="mt-2 text-xs text-slate-500">Leave blank to show this tag as General.</p>
+            </div>
+
+            <div class="mt-4">
                 <x-input-label for="tag_status_{{ $tag->id }}" :value="'Status'" />
                 <select id="tag_status_{{ $tag->id }}" name="status" class="crm-select">
                     @foreach ($statuses as $status)
@@ -45,10 +51,6 @@
                 <div>
                     <dt class="text-xs font-semibold uppercase tracking-[0.14em] text-slate-400">Slug</dt>
                     <dd class="mt-1 font-medium text-slate-950">{{ $tag->slug }}</dd>
-                </div>
-                <div>
-                    <dt class="text-xs font-semibold uppercase tracking-[0.14em] text-slate-400">Type</dt>
-                    <dd class="mt-1 font-medium text-slate-950">{{ $tag->type ?: 'General' }}</dd>
                 </div>
                 <div>
                     <dt class="text-xs font-semibold uppercase tracking-[0.14em] text-slate-400">Records</dt>

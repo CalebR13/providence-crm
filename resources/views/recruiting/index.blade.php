@@ -143,7 +143,12 @@
                 x-data='{
                     open: null,
                     toggle(panel) {
-                        this.open = this.open === panel ? null : panel;
+                        const opening = this.open !== panel;
+                        this.open = opening ? panel : null;
+
+                        if (opening && panel === "church") {
+                            this.$nextTick(() => document.body.dispatchEvent(new CustomEvent("load-recruiting-church-options")));
+                        }
                     }
                 }'
                 @keydown.escape.window="open = null"
@@ -168,7 +173,7 @@
                             </div>
                             <div role="group" aria-labelledby="recruiting-stage-filter-label" class="mt-3 overflow-hidden rounded-xl border border-slate-200 bg-white">
                                 @foreach (App\Models\Person::INTEREST_LEVELS as $stage)
-                                    <label class="flex cursor-pointer items-center gap-2 px-3 py-2.5 text-sm font-medium transition hover:bg-sky-50" :class="selectedStages.includes(@json($stage)) ? 'bg-sky-50 text-sky-900' : 'text-slate-700'">
+                                    <label data-value="{{ $stage }}" class="flex cursor-pointer items-center gap-2 px-3 py-2.5 text-sm font-medium transition hover:bg-sky-50" :class="selectedStages.includes($el.dataset.value) ? 'bg-sky-50 text-sky-900' : 'text-slate-700'">
                                         <input type="checkbox" name="interest_levels[]" value="{{ $stage }}" x-model="selectedStages" @checked($selectedStages->contains($stage)) class="rounded border-slate-300 text-sky-600 focus:ring-sky-500">
                                         <span>{{ $stage }}</span>
                                     </label>
@@ -235,7 +240,7 @@
                             <div role="group" aria-labelledby="recruiting-grade-filter-label" class="mt-3 max-h-72 overflow-y-auto rounded-xl border border-slate-200 bg-white">
                                 @forelse ($hsGradYears as $year)
                                     @php($gradeHint = $gradYearGradeHints[(int) $year] ?? null)
-                                    <label class="flex cursor-pointer items-center justify-between gap-3 px-3 py-2.5 text-sm font-medium transition hover:bg-sky-50" :class="selectedGradYears.includes(@json((string) $year)) ? 'bg-sky-50 text-sky-900' : 'text-slate-700'">
+                                    <label data-value="{{ $year }}" class="flex cursor-pointer items-center justify-between gap-3 px-3 py-2.5 text-sm font-medium transition hover:bg-sky-50" :class="selectedGradYears.includes($el.dataset.value) ? 'bg-sky-50 text-sky-900' : 'text-slate-700'">
                                         <span class="flex min-w-0 items-center gap-2">
                                             <input type="checkbox" name="hs_grad_years[]" value="{{ $year }}" x-model="selectedGradYears" @checked($selectedGradYears->contains((int) $year)) class="rounded border-slate-300 text-sky-600 focus:ring-sky-500">
                                             <span>{{ $year }}</span>
@@ -267,7 +272,7 @@
                             </div>
                             <div role="group" aria-labelledby="recruiting-origin-filter-label" class="mt-3 max-h-72 overflow-y-auto rounded-xl border border-slate-200 bg-white">
                                 @foreach ($origins as $origin)
-                                    <label class="flex cursor-pointer items-center gap-2 px-3 py-2.5 text-sm font-medium transition hover:bg-sky-50" :class="selectedOrigins.includes(@json($origin)) ? 'bg-sky-50 text-sky-900' : 'text-slate-700'">
+                                    <label data-value="{{ $origin }}" class="flex cursor-pointer items-center gap-2 px-3 py-2.5 text-sm font-medium transition hover:bg-sky-50" :class="selectedOrigins.includes($el.dataset.value) ? 'bg-sky-50 text-sky-900' : 'text-slate-700'">
                                         <input type="checkbox" name="origins[]" value="{{ $origin }}" x-model="selectedOrigins" @checked($selectedOrigins->contains($origin)) class="rounded border-slate-300 text-sky-600 focus:ring-sky-500">
                                         <span>{{ str($origin)->replace('_', ' ')->title() }}</span>
                                     </label>
@@ -283,7 +288,16 @@
                     </button>
                     <div x-show="open === 'church'" x-transition class="crm-popover w-[30rem] p-0" style="display: none;">
                         <div class="max-h-[26rem] overflow-y-auto p-3">
-                            <x-multi-select-combobox mode="inline" name="recruited_church_ids" label="Church" :options="$recruitedChurchOptions->map(fn ($church) => ['value' => (string) $church->id, 'label' => $church->display_name])->values()" :selected="$filters['recruited_church_ids']" placeholder="Any church" empty-text="No churches match this search." clear-event="clear-recruiting-churches" />
+                            <div
+                                hx-get="{{ route('recruiting.church-options', request()->query()) }}"
+                                hx-trigger="load-recruiting-church-options from:body once"
+                                hx-swap="innerHTML"
+                            >
+                                @foreach ($filters['recruited_church_ids'] as $churchId)
+                                    <input type="hidden" name="recruited_church_ids[]" value="{{ $churchId }}">
+                                @endforeach
+                                <p class="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-500">Open the church filter to load churches with active recruits.</p>
+                            </div>
                         </div>
                         <div class="flex items-center justify-between border-t border-slate-100 bg-slate-50 px-4 py-3">
                             <button type="button" class="text-sm font-semibold text-slate-500 transition hover:text-sky-700" @click="window.dispatchEvent(new CustomEvent('clear-recruiting-churches'))">Clear</button>
@@ -307,7 +321,7 @@
                             </div>
                             <div role="group" aria-labelledby="recruiting-recruiter-filter-label" class="mt-3 max-h-72 overflow-y-auto rounded-xl border border-slate-200 bg-white">
                                 @foreach ($recruiterFilterOptions as $recruiterOption)
-                                    <label class="flex cursor-pointer items-center gap-2 px-3 py-2.5 text-sm font-medium transition hover:bg-sky-50" :class="selectedRecruiters.includes(@json($recruiterOption['value'])) ? 'bg-sky-50 text-sky-900' : 'text-slate-700'">
+                                    <label data-value="{{ $recruiterOption['value'] }}" class="flex cursor-pointer items-center gap-2 px-3 py-2.5 text-sm font-medium transition hover:bg-sky-50" :class="selectedRecruiters.includes($el.dataset.value) ? 'bg-sky-50 text-sky-900' : 'text-slate-700'">
                                         <input type="checkbox" name="recruiter_ids[]" value="{{ $recruiterOption['value'] }}" x-model="selectedRecruiters" @checked($selectedRecruiterValues->contains($recruiterOption['value'])) class="rounded border-slate-300 text-sky-600 focus:ring-sky-500">
                                         <span class="truncate">{{ $recruiterOption['label'] }}</span>
                                     </label>
@@ -364,7 +378,7 @@
                             </div>
                             <div role="group" aria-labelledby="recruiting-majors-filter-label" class="mt-3 max-h-72 overflow-y-auto rounded-xl border border-slate-200 bg-white">
                                 @foreach ($majors as $major)
-                                    <label class="flex cursor-pointer items-center gap-2 px-3 py-2.5 text-sm font-medium transition hover:bg-sky-50" :class="selectedMajors.includes(@json($major)) ? 'bg-sky-50 text-sky-900' : 'text-slate-700'">
+                                    <label data-value="{{ $major }}" class="flex cursor-pointer items-center gap-2 px-3 py-2.5 text-sm font-medium transition hover:bg-sky-50" :class="selectedMajors.includes($el.dataset.value) ? 'bg-sky-50 text-sky-900' : 'text-slate-700'">
                                         <input type="checkbox" name="majors[]" value="{{ $major }}" x-model="selectedMajors" @checked($selectedMajors->contains($major)) class="rounded border-slate-300 text-sky-600 focus:ring-sky-500">
                                         <span>{{ $major }}</span>
                                     </label>
@@ -389,7 +403,7 @@
                             </div>
                             <div role="group" aria-labelledby="recruiting-tags-filter-label" class="mt-3 max-h-72 overflow-y-auto rounded-xl border border-slate-200 bg-white">
                                 @forelse ($tagOptions as $tag)
-                                    <label class="flex cursor-pointer items-center gap-2 px-3 py-2.5 text-sm font-medium transition hover:bg-sky-50" :class="selectedTags.includes(@json((string) $tag->id)) ? 'bg-sky-50 text-sky-900' : 'text-slate-700'">
+                                    <label data-value="{{ $tag->id }}" class="flex cursor-pointer items-center gap-2 px-3 py-2.5 text-sm font-medium transition hover:bg-sky-50" :class="selectedTags.includes($el.dataset.value) ? 'bg-sky-50 text-sky-900' : 'text-slate-700'">
                                         <input type="checkbox" name="tag_ids[]" value="{{ $tag->id }}" x-model="selectedTags" @checked(collect($filters['tag_ids'])->map(fn ($id) => (string) $id)->contains((string) $tag->id)) class="rounded border-slate-300 text-sky-600 focus:ring-sky-500">
                                         <span>{{ $tag->name }}</span>
                                     </label>

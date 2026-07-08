@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Church;
 use App\Models\Person;
 use App\Models\RecruitingProfile;
 use App\Models\User;
@@ -162,6 +163,67 @@ class RecruitingDeactivateTest extends TestCase
         $this->assertSame('not_pursuing', $active->recruitingProfile()->firstOrFail()->inactive_reason);
         $this->assertNull($excluded->recruitingProfile()->firstOrFail()->inactive_at);
         $this->assertNotNull($inactive->recruitingProfile()->firstOrFail()->inactive_at);
+    }
+
+    public function test_recruiting_church_filter_options_are_lazy_loaded_active_home_churches_with_counts(): void
+    {
+        $activeChurch = Church::create(['name' => 'Active Filter Church']);
+        $inactiveOnlyChurch = Church::create(['name' => 'Inactive Only Church']);
+        $emptyChurch = Church::create(['name' => 'Empty Filter Church']);
+
+        collect(['Alpha', 'Beta'])->each(function (string $firstName) use ($activeChurch): void {
+            $person = Person::create([
+                'first_name' => $firstName,
+                'last_name' => 'Recruit',
+                'home_church_id' => $activeChurch->id,
+            ]);
+
+            $person->recruitingProfile()->create(['engagement_stage' => 'engaged']);
+        });
+
+        $inactiveAtActiveChurch = Person::create([
+            'first_name' => 'Inactive',
+            'last_name' => 'Same Church',
+            'home_church_id' => $activeChurch->id,
+        ]);
+        $inactiveAtActiveChurch->recruitingProfile()->create([
+            'engagement_stage' => 'engaged',
+            'inactive_at' => now(),
+            'inactive_reason' => 'no_response',
+        ]);
+
+        $inactiveOnly = Person::create([
+            'first_name' => 'Inactive',
+            'last_name' => 'Only',
+            'home_church_id' => $inactiveOnlyChurch->id,
+        ]);
+        $inactiveOnly->recruitingProfile()->create([
+            'engagement_stage' => 'engaged',
+            'inactive_at' => now(),
+            'inactive_reason' => 'no_response',
+        ]);
+
+        $this->actingAs(User::factory()->create())
+            ->get(route('recruiting.index'))
+            ->assertOk()
+            ->assertSee('load-recruiting-church-options', false)
+            ->assertDontSee('name="recruited_church_ids[]"', false);
+
+        $this->actingAs(User::factory()->create())
+            ->get(route('recruiting.index', ['recruited_church_ids' => [$activeChurch->id]]))
+            ->assertOk()
+            ->assertSee('name="recruited_church_ids[]"', false)
+            ->assertSee('value="'.$activeChurch->id.'"', false);
+
+        $this->actingAs(User::factory()->create())
+            ->get(route('recruiting.church-options', ['recruited_church_ids' => [$activeChurch->id]]))
+            ->assertOk()
+            ->assertSee('Active Filter Church')
+            ->assertSee('2 prospects')
+            ->assertSee('value="'.$activeChurch->id.'"', false)
+            ->assertSee('checked', false)
+            ->assertDontSee('Inactive Only Church')
+            ->assertDontSee('Empty Filter Church');
     }
 
     public function test_academic_profile_activation_deactivates_active_recruiting_profile(): void

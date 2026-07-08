@@ -59,6 +59,19 @@ class TagController extends Controller
         ]);
     }
 
+    public function store(Request $request): RedirectResponse|View
+    {
+        $tag = Tag::create($this->validatedData($request));
+
+        if ($this->isHtmx($request)) {
+            return view('admin.settings.tags._store-response', [
+                'tag' => $this->tagWithRecordCount($tag),
+            ]);
+        }
+
+        return back()->with('status', 'Tag created.');
+    }
+
     public function updateStatus(Request $request, Tag $tag): RedirectResponse|View
     {
         $validated = $request->validate([
@@ -81,6 +94,7 @@ class TagController extends Controller
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255'],
             'description' => ['nullable', 'string', 'max:500'],
+            'type' => ['nullable', 'string', 'max:255'],
             'status' => ['nullable', Rule::in(Tag::statuses())],
             'close_drawer' => ['nullable', 'boolean'],
         ]);
@@ -89,6 +103,10 @@ class TagController extends Controller
             'name' => trim($validated['name']),
             'description' => filled($validated['description'] ?? null) ? trim($validated['description']) : null,
         ];
+
+        if (array_key_exists('type', $validated)) {
+            $updates['type'] = filled($validated['type']) ? trim($validated['type']) : null;
+        }
 
         if (isset($validated['status'])) {
             $updates['status'] = $validated['status'];
@@ -110,6 +128,14 @@ class TagController extends Controller
         return $this->tagRow($tag);
     }
 
+    public function drawerCreate(): View
+    {
+        return view('admin.settings.tags._drawer-create', [
+            'tag' => new Tag(['status' => Tag::STATUS_ACTIVE]),
+            'statuses' => Tag::statuses(),
+        ]);
+    }
+
     public function drawerEdit(Tag $tag): View
     {
         return view('admin.settings.tags._drawer-edit', [
@@ -127,6 +153,47 @@ class TagController extends Controller
         $tag->delete();
 
         return back()->with('status', 'Tag deleted.');
+    }
+
+    private function validatedData(Request $request): array
+    {
+        if ($request->filled('slug')) {
+            $request->merge([
+                'slug' => str((string) $request->input('slug'))->trim()->lower()->toString(),
+            ]);
+        }
+
+        $validated = $request->validate([
+            'name' => ['required', 'string', 'max:255'],
+            'slug' => ['nullable', 'string', 'max:255', 'alpha_dash:ascii', Rule::unique('tags', 'slug')],
+            'description' => ['nullable', 'string', 'max:500'],
+            'type' => ['nullable', 'string', 'max:255'],
+            'status' => ['nullable', Rule::in(Tag::statuses())],
+        ]);
+
+        return [
+            'name' => trim($validated['name']),
+            'slug' => filled($validated['slug'] ?? null)
+                ? str($validated['slug'])->lower()->toString()
+                : $this->uniqueSlugForName($validated['name']),
+            'description' => filled($validated['description'] ?? null) ? trim($validated['description']) : null,
+            'type' => filled($validated['type'] ?? null) ? trim($validated['type']) : null,
+            'status' => $validated['status'] ?? Tag::STATUS_ACTIVE,
+        ];
+    }
+
+    private function uniqueSlugForName(string $name): string
+    {
+        $base = str($name)->slug()->limit(240, '')->toString() ?: 'tag';
+        $slug = $base;
+        $suffix = 2;
+
+        while (Tag::query()->where('slug', $slug)->exists()) {
+            $slug = $base.'-'.$suffix;
+            $suffix++;
+        }
+
+        return $slug;
     }
 
     private function tagRow(Tag $tag): View

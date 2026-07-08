@@ -59,7 +59,7 @@
         >
             @foreach ($churches as $church)
                 <tr class="hover:bg-sky-50/40" data-row-id="{{ $church->id }}" data-email="{{ $church->email }}" data-name="{{ $church->shortened_name }}" data-primary="{{ $church->pastor ?: 'No pastor' }}" data-secondary="{{ collect([$church->address_city, $church->address_state])->filter()->join(', ') }}" data-phone="{{ $church->formatted_phone }}" data-url="{{ route('churches.show', $church) }}">
-                    <td><input type="checkbox" value="{{ $church->id }}" :checked="isRowSelected('{{ $church->id }}')" @change="toggleRow('{{ $church->id }}', $event.target.checked)" class="row-checkbox rounded border-slate-300 text-sky-600 focus:ring-sky-500"></td>
+                    <td><input type="checkbox" value="{{ $church->id }}" :checked="isRowSelected('{{ $church->id }}')" @click="toggleRow('{{ $church->id }}', $event.target.checked, $event)" class="row-checkbox rounded border-slate-300 text-sky-600 focus:ring-sky-500"></td>
                     @foreach ($selectedColumns as $key)
                         @switch($key)
                             @case('name')<td class="crm-sticky-col font-semibold text-slate-950" title="{{ $church->display_name }}"><a href="{{ route('churches.show', $church) }}" hx-get="{{ route('churches.drawer', $church) }}" hx-target="#record-drawer" hx-swap="innerHTML" data-record-drawer-link data-drawer-key="churches:{{ $church->id }}" class="hover:text-sky-700">{{ $church->shortened_name }}</a></td>@break

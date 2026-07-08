@@ -47,57 +47,60 @@
                         <h3 class="mt-2 text-xl font-semibold text-slate-950">Manage tags</h3>
                         <p class="mt-1 max-w-2xl text-sm text-slate-500">Inactive tags are kept for history, but hidden from crowded tables and lists.</p>
                     </div>
-                    <form
-                        method="GET"
-                        action="{{ route('admin.settings.tags.index') }}"
-                        hx-get="{{ route('admin.settings.tags.index') }}"
-                        hx-target="#tag-settings-panel"
-                        hx-select="#tag-settings-panel"
-                        hx-swap="outerHTML"
-                        hx-push-url="true"
-                        hx-trigger="submit, input changed delay:300ms from:input[name='search']"
-                        class="grid gap-3 sm:grid-cols-[minmax(12rem,20rem)_auto]"
-                    >
-                        <input type="hidden" name="sort" value="{{ $sort }}">
-                        <input type="hidden" name="direction" value="{{ $direction }}">
-                        <input type="hidden" name="status" value="{{ $filters['status'] }}">
-                        <input name="search" value="{{ $filters['search'] }}" class="crm-input-dense" placeholder="Search tags or type" autocomplete="off">
-                        <div class="flex flex-wrap items-center gap-2">
-                            @foreach ([\App\Models\Tag::STATUS_ACTIVE, \App\Models\Tag::STATUS_INACTIVE] as $status)
+                    <div class="flex flex-col gap-3 lg:items-end">
+                        <button type="button" hx-get="{{ route('admin.settings.tags.drawer.create') }}" hx-target="#record-drawer" hx-swap="innerHTML" class="crm-button-primary justify-center">Add Tag</button>
+                        <form
+                            method="GET"
+                            action="{{ route('admin.settings.tags.index') }}"
+                            hx-get="{{ route('admin.settings.tags.index') }}"
+                            hx-target="#tag-settings-panel"
+                            hx-select="#tag-settings-panel"
+                            hx-swap="outerHTML"
+                            hx-push-url="true"
+                            hx-trigger="submit, input changed delay:300ms from:input[name='search']"
+                            class="grid gap-3 sm:grid-cols-[minmax(12rem,20rem)_auto]"
+                        >
+                            <input type="hidden" name="sort" value="{{ $sort }}">
+                            <input type="hidden" name="direction" value="{{ $direction }}">
+                            <input type="hidden" name="status" value="{{ $filters['status'] }}">
+                            <input name="search" value="{{ $filters['search'] }}" class="crm-input-dense" placeholder="Search tags or type" autocomplete="off">
+                            <div class="flex flex-wrap items-center gap-2">
+                                @foreach ([\App\Models\Tag::STATUS_ACTIVE, \App\Models\Tag::STATUS_INACTIVE] as $status)
+                                    <button
+                                        type="submit"
+                                        name="status"
+                                        value="{{ $status }}"
+                                        class="crm-chip h-9 border transition hover:border-sky-300 hover:bg-sky-50 {{ $filters['status'] === $status ? 'border-sky-200 bg-sky-50 text-sky-700' : '' }}"
+                                        aria-pressed="{{ $filters['status'] === $status ? 'true' : 'false' }}"
+                                    >
+                                        {{ str($status)->headline() }}
+                                    </button>
+                                @endforeach
                                 <button
                                     type="submit"
                                     name="status"
-                                    value="{{ $status }}"
-                                    class="crm-chip h-9 border transition hover:border-sky-300 hover:bg-sky-50 {{ $filters['status'] === $status ? 'border-sky-200 bg-sky-50 text-sky-700' : '' }}"
-                                    aria-pressed="{{ $filters['status'] === $status ? 'true' : 'false' }}"
+                                    value=""
+                                    class="crm-chip h-9 border transition hover:border-sky-300 hover:bg-sky-50 {{ $filters['status'] === '' ? 'border-sky-200 bg-sky-50 text-sky-700' : '' }}"
+                                    aria-pressed="{{ $filters['status'] === '' ? 'true' : 'false' }}"
                                 >
-                                    {{ str($status)->headline() }}
+                                    All
                                 </button>
-                            @endforeach
-                            <button
-                                type="submit"
-                                name="status"
-                                value=""
-                                class="crm-chip h-9 border transition hover:border-sky-300 hover:bg-sky-50 {{ $filters['status'] === '' ? 'border-sky-200 bg-sky-50 text-sky-700' : '' }}"
-                                aria-pressed="{{ $filters['status'] === '' ? 'true' : 'false' }}"
-                            >
-                                All
-                            </button>
-                            @if ($hasActiveFilter)
-                                <a
-                                    href="{{ $clearUrl }}"
-                                    hx-get="{{ $clearUrl }}"
-                                    hx-target="#tag-settings-panel"
-                                    hx-select="#tag-settings-panel"
-                                    hx-swap="outerHTML"
-                                    hx-push-url="true"
-                                    class="crm-chip h-9 border transition hover:border-slate-300 hover:bg-white"
-                                >
-                                    Clear
-                                </a>
-                            @endif
-                        </div>
-                    </form>
+                                @if ($hasActiveFilter)
+                                    <a
+                                        href="{{ $clearUrl }}"
+                                        hx-get="{{ $clearUrl }}"
+                                        hx-target="#tag-settings-panel"
+                                        hx-select="#tag-settings-panel"
+                                        hx-swap="outerHTML"
+                                        hx-push-url="true"
+                                        class="crm-chip h-9 border transition hover:border-slate-300 hover:bg-white"
+                                    >
+                                        Clear
+                                    </a>
+                                @endif
+                            </div>
+                        </form>
+                    </div>
                 </div>
             </div>
 
@@ -124,7 +127,7 @@
                             <th class="px-6 py-3 text-right">Actions</th>
                         </tr>
                     </thead>
-                    <tbody class="divide-y divide-slate-100 bg-white">
+                    <tbody id="tag-settings-rows" class="divide-y divide-slate-100 bg-white">
                         @forelse ($tags as $tag)
                             @include('admin.settings.tags._row', ['tag' => $tag])
                         @empty

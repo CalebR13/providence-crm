@@ -37,6 +37,7 @@ Route::middleware(['auth', 'active_user'])->group(function () {
     Route::redirect('/segments', '/segments/recruiting')->name('segments.index');
     Route::get('/segments/recruiting', [RecruitingController::class, 'index'])->name('recruiting.index');
     Route::get('/segments/recruiting/filters', [RecruitingController::class, 'filters'])->name('recruiting.filters');
+    Route::get('/segments/recruiting/church-options', [RecruitingController::class, 'churchOptions'])->name('recruiting.church-options');
     Route::get('/segments/recruiting/bulk/emails', [RecruitingController::class, 'bulkEmails'])->name('recruiting.bulk-emails');
     Route::post('/segments/recruiting/bulk/export', [RecruitingController::class, 'bulkExport'])->name('recruiting.bulk-export');
     Route::post('/segments/recruiting/bulk/recruiter', [RecruitingController::class, 'bulkRecruiter'])->name('recruiting.bulk-recruiter');
@@ -59,6 +60,8 @@ Route::middleware(['auth', 'active_user'])->group(function () {
         Route::get('/admin/settings/general', [GeneralSettingsController::class, 'edit'])->name('admin.settings.general.edit');
         Route::patch('/admin/settings/general', [GeneralSettingsController::class, 'update'])->name('admin.settings.general.update');
         Route::get('/admin/settings/tags', [AdminTagController::class, 'index'])->name('admin.settings.tags.index');
+        Route::post('/admin/settings/tags', [AdminTagController::class, 'store'])->name('admin.settings.tags.store');
+        Route::get('/admin/settings/tags/create', [AdminTagController::class, 'drawerCreate'])->name('admin.settings.tags.drawer.create');
         Route::get('/admin/settings/tags/{tag}/row', [AdminTagController::class, 'row'])->name('admin.settings.tags.row');
         Route::get('/admin/settings/tags/{tag}/drawer/edit', [AdminTagController::class, 'drawerEdit'])->name('admin.settings.tags.drawer.edit');
         Route::patch('/admin/settings/tags/{tag}', [AdminTagController::class, 'update'])->name('admin.settings.tags.update');

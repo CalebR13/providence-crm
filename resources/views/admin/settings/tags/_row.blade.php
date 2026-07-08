@@ -27,6 +27,14 @@
     <td @class(['px-6 py-4', 'text-slate-700' => $tag->isActive(), 'text-slate-400' => ! $tag->isActive()])>{{ $tag->updated_at?->format('M j, Y') }}</td>
     <td class="px-6 py-4">
         <div class="flex flex-wrap justify-end gap-3">
+            @if ($tag->isActive())
+                <a href="{{ route('people.index', ['tag_ids' => [$tag->id]]) }}" class="inline-flex items-center rounded-md border border-sky-200 px-4 py-2 text-xs font-semibold uppercase tracking-widest text-sky-700 transition hover:bg-sky-50">
+                    View People
+                </a>
+            @else
+                <span class="inline-flex items-center rounded-md border border-slate-200 px-4 py-2 text-xs font-semibold uppercase tracking-widest text-slate-400" title="People filters only use active tags.">View People</span>
+            @endif
+
             <form method="POST" action="{{ route('admin.settings.tags.status.update', $tag) }}" hx-patch="{{ route('admin.settings.tags.status.update', $tag) }}" hx-target="#tag-row-{{ $tag->id }}" hx-swap="outerHTML">
                 @csrf
                 @method('PATCH')

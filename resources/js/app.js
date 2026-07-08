@@ -592,6 +592,7 @@ Alpine.data('powerTable', ({ rowsId, initialNextUrl = '', resource = 'table', cr
     viewsOpen: false,
     settingsOpen: false,
     selectedRows: [],
+    lastSelectedRowId: null,
     selectionMode: 'explicit',
     excludedRows: [],
     bulkActionsOpen: false,
@@ -808,8 +809,9 @@ Alpine.data('powerTable', ({ rowsId, initialNextUrl = '', resource = 'table', cr
 
     toggleVisibleRows(event) {
         const checked = event.target.checked;
-        const checkboxes = Array.from(this.$root.querySelectorAll(`#${this.rowsId} .row-checkbox`));
-        const visibleIds = checkboxes.map((checkbox) => checkbox.value);
+        const visibleIds = this.visibleRowIds();
+
+        this.lastSelectedRowId = null;
 
         if (checked && this.hasVirtualBulkActions()) {
             this.selectionMode = 'all';
@@ -830,6 +832,29 @@ Alpine.data('powerTable', ({ rowsId, initialNextUrl = '', resource = 'table', cr
         }
     },
 
+    visibleRowIds() {
+        const rows = document.getElementById(this.rowsId);
+
+        return rows
+            ? Array.from(rows.querySelectorAll('.row-checkbox')).map((checkbox) => String(checkbox.value))
+            : [];
+    },
+
+    rowRangeIds(anchorId, rowId) {
+        const visibleIds = this.visibleRowIds();
+        const anchorIndex = visibleIds.indexOf(String(anchorId));
+        const rowIndex = visibleIds.indexOf(String(rowId));
+
+        if (anchorIndex === -1 || rowIndex === -1) {
+            return [];
+        }
+
+        const start = Math.min(anchorIndex, rowIndex);
+        const end = Math.max(anchorIndex, rowIndex);
+
+        return visibleIds.slice(start, end + 1);
+    },
+
     isRowSelected(id) {
         const rowId = String(id);
 
@@ -840,24 +865,32 @@ Alpine.data('powerTable', ({ rowsId, initialNextUrl = '', resource = 'table', cr
         return this.selectedRows.includes(rowId);
     },
 
-    toggleRow(id, checked) {
+    toggleRow(id, checked, event = null) {
         const rowId = String(id);
+        const rangeIds = event?.shiftKey && this.lastSelectedRowId
+            ? this.rowRangeIds(this.lastSelectedRowId, rowId)
+            : [];
+        const rowIds = rangeIds.length > 0 ? rangeIds : [rowId];
 
         if (this.selectionMode === 'all') {
             this.excludedRows = checked
-                ? this.excludedRows.filter((excludedId) => excludedId !== rowId)
-                : Array.from(new Set([...this.excludedRows, rowId]));
+                ? this.excludedRows.filter((excludedId) => !rowIds.includes(excludedId))
+                : Array.from(new Set([...this.excludedRows, ...rowIds]));
 
             if (this.selectionCount() === 0) {
                 this.clearSelection();
             }
 
+            this.lastSelectedRowId = rowId;
+
             return;
         }
 
         this.selectedRows = checked
-            ? Array.from(new Set([...this.selectedRows, rowId]))
-            : this.selectedRows.filter((selectedId) => selectedId !== rowId);
+            ? Array.from(new Set([...this.selectedRows, ...rowIds]))
+            : this.selectedRows.filter((selectedId) => !rowIds.includes(selectedId));
+
+        this.lastSelectedRowId = rowId;
     },
 
     selectionCount() {
@@ -877,8 +910,7 @@ Alpine.data('powerTable', ({ rowsId, initialNextUrl = '', resource = 'table', cr
     },
 
     syncBulkCheckbox() {
-        const checkboxes = Array.from(this.$root.querySelectorAll(`#${this.rowsId} .row-checkbox`));
-        const visibleIds = checkboxes.map((checkbox) => checkbox.value);
+        const visibleIds = this.visibleRowIds();
         const selectedVisibleCount = visibleIds.filter((id) => this.isRowSelected(id)).length;
         const bulkCheckbox = this.$root.querySelector('.bulk-select-checkbox');
 
@@ -893,6 +925,7 @@ Alpine.data('powerTable', ({ rowsId, initialNextUrl = '', resource = 'table', cr
     clearSelection() {
         this.selectedRows = [];
         this.excludedRows = [];
+        this.lastSelectedRowId = null;
         this.selectionMode = 'explicit';
         this.bulkActionsOpen = false;
         this.bulkRecruiterOpen = false;

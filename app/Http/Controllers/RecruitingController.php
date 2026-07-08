@@ -68,6 +68,16 @@ class RecruitingController extends Controller
         return view('recruiting._filters-drawer', array_merge($this->tableState($request), $this->filterOptions()));
     }
 
+    public function churchOptions(Request $request): View
+    {
+        $filters = $this->resolveRecruitingFilters($request);
+
+        return view('recruiting._church-filter-options', [
+            'churches' => $this->activeRecruitingChurchOptions(),
+            'selectedChurchIds' => collect($filters['recruited_church_ids'])->map(fn (mixed $id) => (string) $id),
+        ]);
+    }
+
     public function bulkEmails(Request $request): JsonResponse
     {
         $filters = $this->resolveRecruitingFilters($request);
@@ -324,10 +334,6 @@ class RecruitingController extends Controller
                 ->all(),
             'origins' => Person::ORIGINS,
             'majors' => Person::MAJORS_OF_INTEREST,
-            'recruitedChurchOptions' => Church::query()
-                ->whereHas('homePeople', fn (Builder $query) => $query->activeRecruiting())
-                ->orderBy('name')
-                ->get(['id', 'name', 'address_city', 'address_state']),
             'tagOptions' => Tag::query()
                 ->active()
                 ->orderBy('name')
@@ -405,6 +411,21 @@ class RecruitingController extends Controller
             ->whereKey($ids)
             ->get(['id', 'name', 'email'])
             ->keyBy('id');
+    }
+
+    protected function activeRecruitingChurchOptions(): Collection
+    {
+        return Church::query()
+            ->select(['churches.id', 'churches.name', 'churches.address_city', 'churches.address_state'])
+            ->selectRaw('COUNT(people.id) as active_prospect_count')
+            ->join('people', 'people.home_church_id', '=', 'churches.id')
+            ->join('recruiting_profiles', function ($join) {
+                $join->on('recruiting_profiles.person_id', '=', 'people.id')
+                    ->whereNull('recruiting_profiles.inactive_at');
+            })
+            ->groupBy('churches.id', 'churches.name', 'churches.address_city', 'churches.address_state')
+            ->orderBy('churches.name')
+            ->get();
     }
 
     protected function recruitingColumns(): array

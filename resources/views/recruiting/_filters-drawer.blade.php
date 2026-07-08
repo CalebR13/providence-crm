@@ -3,7 +3,6 @@
     $selectedStages = collect($filters['interest_levels']);
     $selectedGradYears = collect($filters['hs_grad_years'])->sortDesc()->values();
     $selectedOrigins = collect($filters['origins']);
-    $recruitedChurchFilterOptions = $recruitedChurchOptions->map(fn ($church) => ['value' => (string) $church->id, 'label' => $church->display_name])->values();
     $selectedRecruiterValues = collect($filters['recruiter_ids'])->map(fn ($id) => (string) $id)->values();
     $recruiterFilterOptions = collect([['value' => $unassignedRecruiterFilterValue, 'label' => 'Unassigned']])
         ->merge($recruiterOptions->map(fn ($recruiter) => ['value' => (string) $recruiter->id, 'label' => $recruiter->name]))
@@ -36,7 +35,17 @@
                 </div>
             </div>
             <div class="sm:col-span-2">
-                <x-multi-select-combobox mode="inline" name="recruited_church_ids" label="Church" :options="$recruitedChurchFilterOptions" :selected="$filters['recruited_church_ids']" placeholder="All churches" empty-text="No churches match this search." />
+                <div
+                    hx-get="{{ route('recruiting.church-options', request()->query()) }}"
+                    hx-trigger="load once"
+                    hx-swap="innerHTML"
+                >
+                    @foreach ($filters['recruited_church_ids'] as $churchId)
+                        <input type="hidden" name="recruited_church_ids[]" value="{{ $churchId }}">
+                    @endforeach
+                    <x-input-label for="drawer_churches_loading" :value="'Church'" />
+                    <p id="drawer_churches_loading" class="mt-1 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-500">Loading churches with active recruits...</p>
+                </div>
             </div>
             <div class="sm:col-span-2">
                 <x-input-label for="drawer_recruiters" :value="'Recruiter'" />

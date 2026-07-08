@@ -105,6 +105,90 @@ class TagManagementTest extends TestCase
             ->assertSee('Clear');
     }
 
+    public function test_system_admin_can_create_tag(): void
+    {
+        $admin = $this->systemAdmin();
+
+        $this->actingAs($admin)
+            ->post(route('admin.settings.tags.store'), [
+                'name' => 'Camp Follow Up',
+                'description' => 'Used for camp follow-up lists.',
+                'type' => 'supporter',
+                'status' => Tag::STATUS_ACTIVE,
+            ])
+            ->assertRedirect();
+
+        $this->assertDatabaseHas('tags', [
+            'name' => 'Camp Follow Up',
+            'slug' => 'camp-follow-up',
+            'description' => 'Used for camp follow-up lists.',
+            'type' => 'supporter',
+            'status' => Tag::STATUS_ACTIVE,
+        ]);
+    }
+
+    public function test_system_admin_can_load_tag_create_drawer(): void
+    {
+        $admin = $this->systemAdmin();
+
+        $this->actingAs($admin)
+            ->withHeader('HX-Request', 'true')
+            ->get(route('admin.settings.tags.drawer.create'))
+            ->assertOk()
+            ->assertSee('Add Tag')
+            ->assertSee('name="name"', false)
+            ->assertSee('name="slug"', false)
+            ->assertSee('name="description"', false)
+            ->assertSee('name="type"', false)
+            ->assertSee('name="status"', false)
+            ->assertSee('Cancel');
+    }
+
+    public function test_htmx_tag_create_returns_new_row_and_closes_drawer(): void
+    {
+        $admin = $this->systemAdmin();
+
+        $response = $this->actingAs($admin)
+            ->withHeader('HX-Request', 'true')
+            ->post(route('admin.settings.tags.store'), [
+                'name' => 'Htmx Created Tag',
+                'slug' => 'htmx-created-tag',
+                'description' => 'Created from the drawer.',
+                'status' => Tag::STATUS_ACTIVE,
+            ]);
+
+        $tag = Tag::where('slug', 'htmx-created-tag')->firstOrFail();
+
+        $response->assertOk()
+            ->assertSee('id="tag-row-'.$tag->id.'"', false)
+            ->assertSee('id="record-drawer" hx-swap-oob="innerHTML"', false)
+            ->assertSee('Htmx Created Tag')
+            ->assertSee('Created from the drawer.')
+            ->assertSee('View People');
+    }
+
+    public function test_tag_rows_link_active_tags_to_people_filter(): void
+    {
+        $admin = $this->systemAdmin();
+        $activeTag = Tag::create([
+            'name' => 'Active People Link',
+            'slug' => 'active-people-link',
+            'status' => Tag::STATUS_ACTIVE,
+        ]);
+        $inactiveTag = Tag::create([
+            'name' => 'Inactive People Link',
+            'slug' => 'inactive-people-link',
+            'status' => Tag::STATUS_INACTIVE,
+        ]);
+
+        $this->actingAs($admin)
+            ->get(route('admin.settings.tags.index', ['status' => '']))
+            ->assertOk()
+            ->assertSee(route('people.index', ['tag_ids' => [$activeTag->id]]), false)
+            ->assertDontSee(route('people.index', ['tag_ids' => [$inactiveTag->id]]), false)
+            ->assertSee('People filters only use active tags.');
+    }
+
     public function test_system_admin_can_search_tags_by_description(): void
     {
         $admin = $this->systemAdmin();
