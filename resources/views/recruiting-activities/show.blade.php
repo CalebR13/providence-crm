@@ -3,7 +3,7 @@
         <div class="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
             <div>
                 <h2 class="text-3xl font-semibold text-white">{{ $activity->title }}</h2>
-                <p class="mt-2 text-sm text-slate-300">{{ str($activity->type)->replace('_', ' ')->title() }} · {{ $activity->occurred_at->format('M j, Y g:i A') }}</p>
+                <p class="mt-2 text-sm text-slate-300">{{ $typeLabels[$activity->type] ?? str($activity->type)->replace('_', ' ')->title() }} · {{ $activity->occurred_at->format('M j, Y g:i A') }}</p>
             </div>
             <div class="flex gap-3">
                 <a href="{{ route('activities.edit', $activity) }}" class="crm-button-secondary bg-white/10 text-white hover:bg-white/15">Edit</a>
@@ -23,7 +23,7 @@
             <div class="grid gap-6 md:grid-cols-2 xl:grid-cols-4">
                 <div>
                     <p class="crm-muted">Type</p>
-                    <p class="mt-2 text-lg font-semibold text-slate-950">{{ str($activity->type)->replace('_', ' ')->title() }}</p>
+                    <p class="mt-2 text-lg font-semibold text-slate-950">{{ $typeLabels[$activity->type] ?? str($activity->type)->replace('_', ' ')->title() }}</p>
                 </div>
                 <div>
                     <p class="crm-muted">Category</p>

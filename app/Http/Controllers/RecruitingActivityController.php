@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Activity;
+use App\Models\ActivityType;
 use App\Models\Church;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
@@ -14,24 +15,6 @@ use Illuminate\View\View;
 
 class RecruitingActivityController extends Controller
 {
-    public const TYPES = [
-        'campus_visit' => 'Campus Visit',
-        'church_presentation' => 'Church Presentation',
-        'info_session' => 'Info Session',
-        'event' => 'Event',
-        'meeting' => 'Meeting',
-        'pbc_tour' => 'PBC Tour',
-        'tour_stop' => 'Tour Stop',
-        'call' => 'Call',
-        'email' => 'Email',
-        'text_sms' => 'Text Message',
-        'mailing' => 'Mailing',
-        'pbc_card' => 'PBC Card',
-        'web_touch' => 'Web Touch',
-        'activity' => 'Activity',
-        'other' => 'Other',
-    ];
-
     public function index(Request $request): View
     {
         $resource = 'activities';
@@ -64,7 +47,8 @@ class RecruitingActivityController extends Controller
             'savedViews' => $this->savedViewsFor($request, $resource),
             'currentView' => $currentView,
             'systemViews' => $this->activitySystemViews(),
-            'types' => self::TYPES,
+            'types' => $this->typeOptions(),
+            'typeLabels' => $this->typeOptions(false),
             'selectedChurch' => $this->selectedFilterChurch($filters),
         ]);
     }
@@ -166,7 +150,7 @@ class RecruitingActivityController extends Controller
     {
         return [
             'activity' => new Activity,
-            'types' => self::TYPES,
+            'types' => $this->typeOptions(),
             'selectedChurchId' => null,
         ];
     }
@@ -209,6 +193,7 @@ class RecruitingActivityController extends Controller
     {
         return view('recruiting-activities.show', [
             'activity' => $activity->load('targets.target'),
+            'typeLabels' => $this->typeOptions(false),
         ]);
     }
 
@@ -216,7 +201,7 @@ class RecruitingActivityController extends Controller
     {
         return view('recruiting-activities.edit', [
             'activity' => $activity->load('targets.target'),
-            'types' => self::TYPES,
+            'types' => $this->typeOptions(),
             'selectedChurchId' => $this->churchTargetId($activity),
         ]);
     }
@@ -284,12 +269,23 @@ class RecruitingActivityController extends Controller
 
     protected function categoryFor(string $type): string
     {
+        $activityType = ActivityType::query()->where('slug', $type)->first();
+
+        if ($activityType) {
+            return $activityType->category;
+        }
+
         return match ($type) {
             'call', 'email', 'text_sms' => 'communication',
             'meeting', 'tour_stop', 'pbc_tour', 'event', 'campus_visit', 'church_presentation', 'info_session' => 'visit',
             'mailing', 'pbc_card', 'web_touch' => 'outreach',
             default => 'activity',
         };
+    }
+
+    protected function typeOptions(bool $activeOnly = true): array
+    {
+        return ActivityType::options($activeOnly);
     }
 
     protected function isHtmx(Request $request): bool

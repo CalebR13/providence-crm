@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Admin\ActivityTypeController as AdminActivityTypeController;
 use App\Http\Controllers\Admin\EventController as AdminEventController;
 use App\Http\Controllers\Admin\GeneralSettingsController;
 use App\Http\Controllers\Admin\TagController as AdminTagController;
@@ -61,6 +62,14 @@ Route::middleware(['auth', 'active_user'])->group(function () {
         Route::patch('/admin/settings/tags/{tag}', [AdminTagController::class, 'update'])->name('admin.settings.tags.update');
         Route::patch('/admin/settings/tags/{tag}/status', [AdminTagController::class, 'updateStatus'])->name('admin.settings.tags.status.update');
         Route::delete('/admin/settings/tags/{tag}', [AdminTagController::class, 'destroy'])->name('admin.settings.tags.destroy');
+        Route::get('/admin/settings/activities', [AdminActivityTypeController::class, 'index'])->name('admin.settings.activity-types.index');
+        Route::post('/admin/settings/activities', [AdminActivityTypeController::class, 'store'])->name('admin.settings.activity-types.store');
+        Route::get('/admin/settings/activities/create', [AdminActivityTypeController::class, 'drawerCreate'])->name('admin.settings.activity-types.drawer.create');
+        Route::get('/admin/settings/activities/{activityType}/row', [AdminActivityTypeController::class, 'row'])->name('admin.settings.activity-types.row');
+        Route::get('/admin/settings/activities/{activityType}/drawer/edit', [AdminActivityTypeController::class, 'drawerEdit'])->name('admin.settings.activity-types.drawer.edit');
+        Route::patch('/admin/settings/activities/{activityType}', [AdminActivityTypeController::class, 'update'])->name('admin.settings.activity-types.update');
+        Route::patch('/admin/settings/activities/{activityType}/status', [AdminActivityTypeController::class, 'updateStatus'])->name('admin.settings.activity-types.status.update');
+        Route::delete('/admin/settings/activities/{activityType}', [AdminActivityTypeController::class, 'destroy'])->name('admin.settings.activity-types.destroy');
         Route::get('/admin/settings/events', [AdminEventController::class, 'index'])->name('admin.settings.events.index');
         Route::post('/admin/settings/events', [AdminEventController::class, 'store'])->name('admin.settings.events.store');
         Route::get('/admin/settings/events/{event}/row', [AdminEventController::class, 'row'])->name('admin.settings.events.row');

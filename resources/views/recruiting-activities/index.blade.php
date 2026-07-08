@@ -12,7 +12,7 @@
     @php
         $activeFilters = collect([
             $filters['search'] !== '' ? 'Search: '.$filters['search'] : null,
-            $filters['type'] !== '' ? 'Type: '.($types[$filters['type']] ?? str($filters['type'])->replace('_', ' ')->title()) : null,
+            $filters['type'] !== '' ? 'Type: '.($typeLabels[$filters['type']] ?? str($filters['type'])->replace('_', ' ')->title()) : null,
             $filters['church_id'] !== '' ? 'Church: '.($selectedChurch?->display_name ?? $filters['church_id']) : null,
             $filters['timing'] !== '' ? 'Timing: '.str($filters['timing'])->title() : null,
             $filters['has_targets'] === 'yes' ? 'Has targets' : null,
@@ -67,11 +67,11 @@
                         })
                         ->filter();
                 @endphp
-                <tr class="hover:bg-sky-50/40" data-row-id="{{ $activity->id }}" data-name="{{ $activity->title }}" data-primary="{{ $types[$activity->type] ?? str($activity->type)->replace('_', ' ')->title() }}" data-secondary="{{ $targetLabels->first() }}" data-url="{{ route('activities.show', $activity) }}">
+                <tr class="hover:bg-sky-50/40" data-row-id="{{ $activity->id }}" data-name="{{ $activity->title }}" data-primary="{{ $typeLabels[$activity->type] ?? str($activity->type)->replace('_', ' ')->title() }}" data-secondary="{{ $targetLabels->first() }}" data-url="{{ route('activities.show', $activity) }}">
                     @foreach ($selectedColumns as $key)
                         @switch($key)
                             @case('name')<td class="crm-sticky-col font-semibold text-slate-950"><a href="{{ route('activities.show', $activity) }}" class="hover:text-sky-700">{{ $activity->title }}</a></td>@break
-                            @case('type')<td><p>{{ $types[$activity->type] ?? str($activity->type)->replace('_', ' ')->title() }}</p><p class="mt-1 text-xs text-slate-500">{{ str($activity->category)->replace('_', ' ')->title() }}</p></td>@break
+                            @case('type')<td><p>{{ $typeLabels[$activity->type] ?? str($activity->type)->replace('_', ' ')->title() }}</p><p class="mt-1 text-xs text-slate-500">{{ str($activity->category)->replace('_', ' ')->title() }}</p></td>@break
                             @case('occurred_at')<td>{{ $activity->occurred_at?->format('M j, Y g:i A') ?: 'N/A' }}</td>@break
                             @case('targets')
                                 <td>
