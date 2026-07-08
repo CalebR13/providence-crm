@@ -19,7 +19,7 @@
             <div><x-input-label for="pbc_grad" :value="'PBC Grad'" /><select id="pbc_grad" name="pbc_grad" class="crm-select-dense mt-1"><option value="">Any PBC status</option><option value="yes" @selected($filters['pbc_grad'] === 'yes')>PBC grad</option><option value="no" @selected($filters['pbc_grad'] === 'no')>Not PBC grad</option></select></div>
             <div><x-input-label for="pbc_grad_year" :value="'PBC Grad Year'" /><select id="pbc_grad_year" name="pbc_grad_year" class="crm-select-dense mt-1"><option value="">All PBC years</option>@foreach ($pbcGradYears as $year)<option value="{{ $year }}" @selected((string) $filters['pbc_grad_year'] === (string) $year)>{{ $year }}</option>@endforeach</select></div>
             <div>
-                <x-church-search-select name="home_church_id" label="Home church" :selected="$filters['home_church_id']" empty-option="All home churches" dense />
+                <x-church-search-select name="home_church_id" label="Church" :selected="$filters['home_church_id']" empty-option="All churches" dense />
             </div>
             <div><x-input-label for="missing_contact" :value="'Contact'" /><select id="missing_contact" name="missing_contact" class="crm-select-dense mt-1"><option value="">All guest speakers</option><option value="yes" @selected($filters['missing_contact'] === 'yes')>Missing email and phone</option></select></div>
         </div>

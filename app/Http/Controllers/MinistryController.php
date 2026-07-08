@@ -107,7 +107,7 @@ class MinistryController extends Controller
         return response()->streamDownload(function () use ($query) {
             $output = fopen('php://output', 'w');
 
-            fputcsv($output, ['Name', 'Home Church', 'Ministry Role', 'Tags', 'Email', 'Phone', 'Updated']);
+            fputcsv($output, ['Name', 'Church', 'Ministry Role', 'Tags', 'Email', 'Phone', 'Updated']);
 
             $query->orderBy('last_name')->orderBy('first_name')->chunk(500, function ($people) use ($output) {
                 foreach ($people as $person) {
@@ -173,7 +173,7 @@ class MinistryController extends Controller
     {
         return [
             'name' => 'Name',
-            'home_church' => 'Home Church',
+            'home_church' => 'Church',
             'ministry_role' => 'Ministry Role',
             'tags' => 'Tags',
             'phone' => 'Phone',

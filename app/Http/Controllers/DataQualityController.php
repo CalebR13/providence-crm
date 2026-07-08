@@ -26,7 +26,7 @@ class DataQualityController extends Controller
                 ],
                 [
                     'key' => 'people-without-church',
-                    'label' => 'People with no home church',
+                    'label' => 'People with no church',
                     'count' => $this->peopleWithoutChurchQuery()->count(),
                 ],
                 [
@@ -46,7 +46,7 @@ class DataQualityController extends Controller
                 ],
                 [
                     'key' => 'churches-without-people',
-                    'label' => 'Churches with no home church people',
+                    'label' => 'Churches with no people',
                     'count' => $this->churchesWithoutPeopleQuery()->count(),
                 ],
             ],
@@ -58,11 +58,11 @@ class DataQualityController extends Controller
         return match ($category) {
             'people-without-roles' => $this->peopleListView($category, 'People with no roles assigned', $this->peopleWithoutRolesQuery()),
             'people-without-contact' => $this->peopleListView($category, 'People with no email and no phone', $this->peopleWithoutContactQuery()),
-            'people-without-church' => $this->peopleListView($category, 'People with no home church', $this->peopleWithoutChurchQuery()),
+            'people-without-church' => $this->peopleListView($category, 'People with no church', $this->peopleWithoutChurchQuery()),
             'recruiting-without-hs-grad-year' => $this->peopleListView($category, 'People with recruiting status but no HS grad year', $this->recruitingWithoutHsGradYearQuery()),
             'possible-duplicates' => $this->peopleListView($category, 'Possible duplicates by matching first and last name', $this->possibleDuplicatesQuery()),
             'churches-without-pastor' => $this->churchListView($category, 'Churches with no pastor name', $this->churchesWithoutPastorQuery()),
-            'churches-without-people' => $this->churchListView($category, 'Churches with no home church people', $this->churchesWithoutPeopleQuery()),
+            'churches-without-people' => $this->churchListView($category, 'Churches with no people', $this->churchesWithoutPeopleQuery()),
             default => abort(404),
         };
     }

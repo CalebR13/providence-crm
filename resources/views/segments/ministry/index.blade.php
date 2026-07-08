@@ -3,7 +3,7 @@
         $activeFilters = collect([
             $filters['search'] !== '' ? 'Search: '.$filters['search'] : null,
             $filters['ministry_role'] !== '' ? 'Role: '.(App\Models\Person::MINISTRY_ROLE_OPTIONS[$filters['ministry_role']] ?? $filters['ministry_role']) : null,
-            $filters['home_church_id'] !== '' ? 'Home: '.optional($selectedChurches->get((int) $filters['home_church_id']))->display_name : null,
+            $filters['home_church_id'] !== '' ? 'Church: '.optional($selectedChurches->get((int) $filters['home_church_id']))->display_name : null,
             $filters['missing_home_church'] === 'yes' ? 'Missing church' : null,
             $filters['missing_contact'] === 'yes' ? 'Missing contact' : null,
         ])->filter()->values();

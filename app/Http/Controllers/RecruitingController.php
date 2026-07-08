@@ -273,7 +273,7 @@ class RecruitingController extends Controller
             'origins' => Person::ORIGINS,
             'majors' => Person::MAJORS_OF_INTEREST,
             'recruitedChurchOptions' => Church::query()
-                ->whereHas('homePeople')
+                ->whereHas('homePeople', fn (Builder $query) => $query->whereHas('recruitingProfile'))
                 ->orderBy('name')
                 ->get(['id', 'name', 'address_city', 'address_state']),
             'tagOptions' => Tag::query()

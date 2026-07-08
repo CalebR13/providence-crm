@@ -103,7 +103,7 @@ class ChurchController extends Controller
         return response()->streamDownload(function () use ($query) {
             $output = fopen('php://output', 'w');
 
-            fputcsv($output, ['Name', 'Pastor', 'Email', 'Phone', 'Street', 'City', 'State', 'Zip', 'Christian School', 'Home People', 'Updated']);
+            fputcsv($output, ['Name', 'Pastor', 'Email', 'Phone', 'Street', 'City', 'State', 'Zip', 'Christian School', 'People', 'Updated']);
 
             $query->orderBy('name')->chunk(500, function ($churches) use ($output) {
                 foreach ($churches as $church) {
@@ -157,7 +157,7 @@ class ChurchController extends Controller
             'email' => 'Email',
             'phone' => 'Phone',
             'christian_school' => 'Christian School',
-            'home_people_count' => 'Home People',
+            'home_people_count' => 'People',
             'updated_at' => 'Updated',
         ];
     }
@@ -339,17 +339,10 @@ class ChurchController extends Controller
 
     protected function loadChurchForDrawer(Church $church): Church
     {
-        $church->loadCount(['homePeople', 'recruitedPeople']);
+        $church->loadCount('homePeople');
 
         $church->setRelation('homePeople', $church->homePeople()
             ->with('personRoles')
-            ->orderBy('last_name')
-            ->orderBy('first_name')
-            ->limit(12)
-            ->get());
-
-        $church->setRelation('recruitedPeople', $church->recruitedPeople()
-            ->with(['personRoles', 'recruitingProfile'])
             ->orderBy('last_name')
             ->orderBy('first_name')
             ->limit(12)

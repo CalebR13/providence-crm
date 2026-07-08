@@ -18,7 +18,7 @@
                             <th class="px-4 py-3 font-semibold">Name</th>
                             <th class="px-4 py-3 font-semibold">Pastor</th>
                             <th class="px-4 py-3 font-semibold">Location</th>
-                            <th class="px-4 py-3 font-semibold">Home Church People</th>
+                            <th class="px-4 py-3 font-semibold">People</th>
                             <th class="px-4 py-3"></th>
                         </tr>
                     </thead>

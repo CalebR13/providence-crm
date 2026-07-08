@@ -97,7 +97,7 @@ class GuestSpeakerController extends Controller
         return response()->streamDownload(function () use ($query) {
             $output = fopen('php://output', 'w');
 
-            fputcsv($output, ['Name', 'Home Church', 'Ministry Role', 'Gender', 'PBC Grad', 'Used Count', 'Years Spoken', 'Most Recent Year', 'Most Recent Event', 'Events', 'Email', 'Phone', 'Updated']);
+            fputcsv($output, ['Name', 'Church', 'Ministry Role', 'Gender', 'PBC Grad', 'Used Count', 'Years Spoken', 'Most Recent Year', 'Most Recent Event', 'Events', 'Email', 'Phone', 'Updated']);
 
             $query->orderBy('last_name')->orderBy('first_name')->chunk(500, function ($people) use ($output) {
                 foreach ($people as $person) {
@@ -203,7 +203,7 @@ class GuestSpeakerController extends Controller
         return [
             'name' => 'Name',
             'ministry_role' => 'Ministry Role',
-            'home_church' => 'Home Church',
+            'home_church' => 'Church',
             'gender' => 'Gender',
             'pbc_grad_year' => 'PBC Grad',
             'event_count' => 'Used Count',

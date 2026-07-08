@@ -65,7 +65,7 @@
                         <tr>
                             <th class="px-4 py-3 font-semibold">Name</th>
                             <th class="px-4 py-3 font-semibold">Roles</th>
-                            <th class="px-4 py-3 font-semibold">Recruited Church</th>
+                            <th class="px-4 py-3 font-semibold">Church</th>
                             <th class="px-4 py-3 font-semibold">Status</th>
                         </tr>
                     </thead>
@@ -75,9 +75,9 @@
                                 <td class="px-4 py-4 font-medium text-slate-950">{{ $person->full_name }}</td>
                                 <td class="px-4 py-4 text-slate-600">{{ collect($person->roles)->join(', ') ?: 'N/A' }}</td>
                                 <td class="px-4 py-4 text-slate-600">
-                                    @if ($person->recruitedChurch)
-                                        <p title="{{ $person->recruitedChurch->display_name }}">{{ $person->recruitedChurch->shortened_name }}</p>
-                                        <p class="mt-1 text-xs text-slate-500">{{ collect([$person->recruitedChurch->pastor ? 'Pastor '.$person->recruitedChurch->pastor : null, collect([$person->recruitedChurch->address_city, $person->recruitedChurch->address_state])->filter()->join(', ')])->filter()->join(' · ') }}</p>
+                                    @if ($person->homeChurch)
+                                        <p title="{{ $person->homeChurch->display_name }}">{{ $person->homeChurch->shortened_name }}</p>
+                                        <p class="mt-1 text-xs text-slate-500">{{ collect([$person->homeChurch->pastor ? 'Pastor '.$person->homeChurch->pastor : null, collect([$person->homeChurch->address_city, $person->homeChurch->address_state])->filter()->join(', ')])->filter()->join(' · ') }}</p>
                                     @else
                                         Unassigned
                                     @endif

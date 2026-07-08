@@ -64,8 +64,8 @@
         <section class="crm-panel p-6 sm:p-8">
             <div class="flex items-center justify-between">
                 <div>
-                    <h3 class="text-xl font-semibold text-slate-950">Home Church People</h3>
-                    <p class="mt-1 text-sm text-slate-500">All people whose Home Church is this church.</p>
+                    <h3 class="text-xl font-semibold text-slate-950">People</h3>
+                    <p class="mt-1 text-sm text-slate-500">All people whose church is this church.</p>
                 </div>
                 <x-new-record-button :href="route('people.create')" variant="link" />
             </div>

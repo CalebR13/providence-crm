@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Church;
+use App\Models\Person;
 use App\Support\GlobalSearch;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -98,5 +99,31 @@ class ChurchSearchTest extends TestCase
         $results = app(GlobalSearch::class)->search('Berean Zion', 0, 5);
 
         $this->assertTrue($results->contains(fn (array $result) => $result['type'] === 'church' && $result['id'] === $church->id));
+    }
+
+    public function test_global_search_does_not_expose_recruited_church_for_people(): void
+    {
+        $currentChurch = Church::create(['name' => 'Current Baptist Church']);
+        $recruitedChurch = Church::create(['name' => 'Hidden Recruited Baptist Church']);
+        $person = Person::create([
+            'first_name' => 'Searchable',
+            'last_name' => 'Recruit',
+            'home_church_id' => $currentChurch->id,
+        ]);
+        $person->recruitingProfile()->create(['recruited_church_id' => $recruitedChurch->id]);
+
+        $this->assertFalse(
+            app(GlobalSearch::class)
+                ->search('Hidden Recruited', 5, 0)
+                ->contains(fn (array $result) => $result['type'] === 'person' && $result['id'] === $person->id)
+        );
+
+        $personResult = app(GlobalSearch::class)
+            ->search('Searchable Recruit', 5, 0)
+            ->first(fn (array $result) => $result['type'] === 'person' && $result['id'] === $person->id);
+
+        $this->assertNotNull($personResult);
+        $this->assertStringContainsString('Current Baptist Church', $personResult['subtitle']);
+        $this->assertStringNotContainsString('Hidden Recruited Baptist Church', $personResult['subtitle']);
     }
 }

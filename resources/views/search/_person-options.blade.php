@@ -7,7 +7,7 @@
 
 @forelse ($people as $person)
     @php
-        $church = $person->homeChurch ?? $person->recruitedChurch;
+        $church = $person->homeChurch;
         $location = $church ? collect([$church->address_city, $church->address_state])->filter()->join(', ') : '';
         $subtitle = collect([$church?->display_name, $church?->pastor ? 'Pastor '.$church->pastor : null, $location])->filter()->join(' · ');
     @endphp

@@ -9,9 +9,9 @@
             <div class="sm:col-span-2"><x-input-label for="drawer_search" :value="'Search'" /><input id="drawer_search" name="search" value="{{ $filters['search'] }}" class="crm-input-dense mt-1" placeholder="Name, email, or phone"></div>
             <div><x-input-label for="ministry_role" :value="'Ministry Role'" /><select id="ministry_role" name="ministry_role" class="crm-select-dense mt-1"><option value="">All ministry roles</option>@foreach ($ministryRoleOptions as $value => $label)<option value="{{ $value }}" @selected($filters['ministry_role'] === $value)>{{ $label }}</option>@endforeach</select></div>
             <div>
-                <x-church-search-select name="home_church_id" label="Home church" :selected="$filters['home_church_id']" empty-option="All home churches" dense />
+                <x-church-search-select name="home_church_id" label="Church" :selected="$filters['home_church_id']" empty-option="All churches" dense />
             </div>
-            <div><x-input-label for="missing_home_church" :value="'Home Church'" /><select id="missing_home_church" name="missing_home_church" class="crm-select-dense mt-1"><option value="">All ministry people</option><option value="yes" @selected($filters['missing_home_church'] === 'yes')>Missing home church</option></select></div>
+            <div><x-input-label for="missing_home_church" :value="'Church'" /><select id="missing_home_church" name="missing_home_church" class="crm-select-dense mt-1"><option value="">All ministry people</option><option value="yes" @selected($filters['missing_home_church'] === 'yes')>Missing church</option></select></div>
             <div><x-input-label for="missing_contact" :value="'Contact'" /><select id="missing_contact" name="missing_contact" class="crm-select-dense mt-1"><option value="">All ministry people</option><option value="yes" @selected($filters['missing_contact'] === 'yes')>Missing email and phone</option></select></div>
         </div>
         <div class="flex items-center justify-between border-t border-slate-200 p-4"><a href="{{ route('segments.ministry.index', ['per_page' => $perPage, 'columns' => $selectedColumns]) }}" class="text-sm font-semibold text-slate-600">Clear filters</a><button class="crm-button-primary" type="submit">Apply filters</button></div>

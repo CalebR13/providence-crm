@@ -14,7 +14,7 @@
             $filters['pbc_grad_year'] !== '' ? 'PBC: '.$filters['pbc_grad_year'] : null,
             $filters['pbc_grad'] === 'yes' ? 'PBC grad' : null,
             $filters['pbc_grad'] === 'no' ? 'Not PBC grad' : null,
-            $filters['home_church_id'] !== '' ? 'Home: '.optional($selectedChurches->get((int) $filters['home_church_id']))->display_name : null,
+            $filters['home_church_id'] !== '' ? 'Church: '.optional($selectedChurches->get((int) $filters['home_church_id']))->display_name : null,
             $filters['missing_contact'] === 'yes' ? 'Missing contact' : null,
         ])->filter()->values();
     @endphp

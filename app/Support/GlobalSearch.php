@@ -29,7 +29,7 @@ class GlobalSearch
         $phoneLike = PhoneNumber::normalizeUs($query);
 
         return Person::query()
-            ->with(['homeChurch', 'recruitedChurch', 'personRoles'])
+            ->with(['homeChurch', 'personRoles'])
             ->where(function ($builder) use ($like, $phoneLike) {
                 $builder
                     ->where('first_name', 'like', $like)
@@ -38,9 +38,6 @@ class GlobalSearch
                     ->orWhere('email', 'like', $like)
                     ->orWhere('phone', 'like', $like)
                     ->orWhereHas('homeChurch', function ($churchQuery) use ($like) {
-                        $churchQuery->where('name', 'like', $like);
-                    })
-                    ->orWhereHas('recruitedChurch', function ($churchQuery) use ($like) {
                         $churchQuery->where('name', 'like', $like);
                     });
 
@@ -77,8 +74,7 @@ class GlobalSearch
             'name' => $fullName,
             'email' => $person->email,
             'phone' => $person->formatted_phone,
-            'recruited church' => $person->recruitedChurch?->display_name,
-            'home church' => $person->homeChurch?->display_name,
+            'church' => $person->homeChurch?->display_name,
         ]);
 
         if (! $match) {
@@ -88,7 +84,6 @@ class GlobalSearch
         $subtitleParts = collect([
             collect($person->roles)->join(', ') ?: null,
             $person->homeChurch?->display_name,
-            $person->recruitedChurch?->display_name,
             $person->email,
         ])->filter()->values();
 

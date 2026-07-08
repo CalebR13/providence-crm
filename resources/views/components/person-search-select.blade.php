@@ -24,10 +24,7 @@
     $contextRelations = match ($contextChurch) {
         'home' => ['homeChurch' => fn ($query) => $query->select(['churches.id', 'name', 'pastor', 'address_city', 'address_state'])],
         'none' => [],
-        default => [
-            'homeChurch' => fn ($query) => $query->select(['churches.id', 'name', 'pastor', 'address_city', 'address_state']),
-            'recruitedChurch' => fn ($query) => $query->select(['churches.id', 'name', 'pastor', 'address_city', 'address_state']),
-        ],
+        default => ['homeChurch' => fn ($query) => $query->select(['churches.id', 'name', 'pastor', 'address_city', 'address_state'])],
     };
     $selectedPerson = $selectedValue !== ''
         ? App\Models\Person::query()
@@ -72,9 +69,7 @@
 
     @if ($selectedPerson && $contextChurch !== 'none')
         @php
-            $church = $contextChurch === 'home'
-                ? $selectedPerson->homeChurch
-                : ($selectedPerson->homeChurch ?? $selectedPerson->recruitedChurch);
+            $church = $selectedPerson->homeChurch;
             $location = $church ? collect([$church->address_city, $church->address_state])->filter()->join(', ') : '';
             $churchLabel = $contextChurch === 'home' ? $church?->name : $church?->display_name;
             $subtitle = collect([$churchLabel, $church?->pastor ? 'Pastor '.$church->pastor : null, $location])->filter()->join(' · ');

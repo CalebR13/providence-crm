@@ -165,7 +165,7 @@ class Phase3ArchitectureTest extends TestCase
             ->assertOk()
             ->assertSee('Person Info')
             ->assertSee('2190 Lemon Street')
-            ->assertSee('Home Church')
+            ->assertSee('Church')
             ->assertSee('Home Baptist Church')
             ->assertSee('Profile Snapshot')
             ->assertSee('Last activity')

@@ -99,6 +99,84 @@ class Phase2ArchitectureTest extends TestCase
             ->assertSee('Rachel Recruiter');
     }
 
+    public function test_recruiting_only_church_changes_sync_recruited_church(): void
+    {
+        $oldChurch = Church::create(['name' => 'Old Recruit Church']);
+        $newChurch = Church::create(['name' => 'New Recruit Church']);
+        $actor = User::factory()->create();
+
+        $this->actingAs($actor)
+            ->post(route('people.store'), [
+                'first_name' => 'New',
+                'last_name' => 'Recruit',
+                'home_church_id' => $oldChurch->id,
+                'relationship_status' => 'prospect',
+            ])
+            ->assertRedirect();
+
+        $createdRecruit = Person::where('first_name', 'New')->where('last_name', 'Recruit')->firstOrFail();
+        $this->assertSame($oldChurch->id, $createdRecruit->fresh('recruitingProfile')->recruitingProfile->recruited_church_id);
+
+        $this->actingAs($actor)
+            ->patch(route('people.update', $createdRecruit), [
+                'first_name' => 'New',
+                'last_name' => 'Recruit',
+                'home_church_id' => $newChurch->id,
+                'relationship_status' => 'prospect',
+            ])
+            ->assertRedirect();
+
+        $this->assertSame($newChurch->id, $createdRecruit->fresh('recruitingProfile')->recruitingProfile->recruited_church_id);
+    }
+
+    public function test_academic_or_ministry_people_keep_historical_recruited_church_when_church_changes(): void
+    {
+        $historicalChurch = Church::create(['name' => 'Historical Church']);
+        $currentChurch = Church::create(['name' => 'Current Church']);
+        $actor = User::factory()->create();
+
+        $student = Person::create([
+            'first_name' => 'Academic',
+            'last_name' => 'Person',
+            'home_church_id' => $historicalChurch->id,
+        ]);
+        $student->recruitingProfile()->create(['profile_status' => 'prospect', 'recruited_church_id' => $historicalChurch->id]);
+        $student->academicProfile()->create(['student_status' => 'current_student']);
+
+        $this->actingAs($actor)
+            ->patch(route('people.update', $student), [
+                'first_name' => 'Academic',
+                'last_name' => 'Person',
+                'home_church_id' => $currentChurch->id,
+                'relationship_status' => 'current_student',
+            ])
+            ->assertRedirect();
+
+        $this->assertSame($currentChurch->id, $student->fresh()->home_church_id);
+        $this->assertSame($historicalChurch->id, $student->fresh('recruitingProfile')->recruitingProfile->recruited_church_id);
+
+        $minister = Person::create([
+            'first_name' => 'Ministry',
+            'last_name' => 'Person',
+            'home_church_id' => $historicalChurch->id,
+        ]);
+        $minister->recruitingProfile()->create(['profile_status' => 'prospect', 'recruited_church_id' => $historicalChurch->id]);
+        $minister->ministryProfile()->create(['primary_role' => 'pastor']);
+
+        $this->actingAs($actor)
+            ->patch(route('people.update', $minister), [
+                'first_name' => 'Ministry',
+                'last_name' => 'Person',
+                'home_church_id' => $currentChurch->id,
+                'relationship_status' => 'prospect',
+                'ministry_role' => 'pastor',
+            ])
+            ->assertRedirect();
+
+        $this->assertSame($currentChurch->id, $minister->fresh()->home_church_id);
+        $this->assertSame($historicalChurch->id, $minister->fresh('recruitingProfile')->recruitingProfile->recruited_church_id);
+    }
+
     public function test_recruiting_index_filters_by_recruiter_and_unassigned_status(): void
     {
         $recruiter = $this->recruitingUser(['name' => 'Renee Recruiter']);
@@ -266,12 +344,13 @@ class Phase2ArchitectureTest extends TestCase
                 'phone' => null,
                 'gender' => 'female',
                 'birthday' => '2009-09-01',
+                'home_church_id' => $church->id,
             ]);
             $match->recruitingProfile()->create([
                 'engagement_stage' => 'engaged',
                 'hs_grad_year' => 2027,
                 'origin' => 'website',
-                'recruited_church_id' => $church->id,
+                'recruited_church_id' => $otherChurch->id,
                 'majors_of_interest' => ['Missions'],
             ]);
             $match->tags()->attach($tag);
@@ -283,12 +362,13 @@ class Phase2ArchitectureTest extends TestCase
                 'phone' => '5555551212',
                 'gender' => 'female',
                 'birthday' => '2009-09-01',
+                'home_church_id' => $church->id,
             ]);
             $missingEmailOnly->recruitingProfile()->create([
                 'engagement_stage' => 'engaged',
                 'hs_grad_year' => 2027,
                 'origin' => 'website',
-                'recruited_church_id' => $church->id,
+                'recruited_church_id' => $otherChurch->id,
                 'majors_of_interest' => ['Missions'],
             ]);
             $missingEmailOnly->tags()->attach($tag);
@@ -300,6 +380,7 @@ class Phase2ArchitectureTest extends TestCase
                 'phone' => null,
                 'gender' => 'female',
                 'birthday' => '2009-09-01',
+                'home_church_id' => $otherChurch->id,
             ]);
             $otherChurchMatch->recruitingProfile()->create([
                 'engagement_stage' => 'engaged',
@@ -317,6 +398,7 @@ class Phase2ArchitectureTest extends TestCase
                 'phone' => null,
                 'gender' => 'female',
                 'birthday' => '2009-09-01',
+                'home_church_id' => $church->id,
             ]);
             $otherMajor->recruitingProfile()->create([
                 'engagement_stage' => 'engaged',
@@ -334,6 +416,7 @@ class Phase2ArchitectureTest extends TestCase
                 'phone' => null,
                 'gender' => 'female',
                 'birthday' => '2009-09-01',
+                'home_church_id' => $otherChurch->id,
             ]);
             $arrayFilterMiss->recruitingProfile()->create([
                 'engagement_stage' => 'aware',
@@ -574,6 +657,8 @@ class Phase2ArchitectureTest extends TestCase
         $this->actingAs($user)
             ->get(route('people.edit', $person))
             ->assertOk()
+            ->assertDontSee('recruited_church_id', false)
+            ->assertDontSee('Recruited Church')
             ->assertSee('value="2029"', false)
             ->assertSee('<option value="Engaged" selected>Engaged</option>', false)
             ->assertSee('<option value="website" selected>Website</option>', false)

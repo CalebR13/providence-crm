@@ -59,7 +59,6 @@ class SearchController extends Controller
             ->select(['id', 'first_name', 'last_name', 'home_church_id'])
             ->with([
                 'homeChurch' => fn ($query) => $query->select(['churches.id', 'name', 'pastor', 'address_city', 'address_state']),
-                'recruitedChurch' => fn ($query) => $query->select(['churches.id', 'name', 'pastor', 'address_city', 'address_state']),
             ])
             ->when($excludeId > 0, fn ($builder) => $builder->whereKeyNot($excludeId))
             ->when(mb_strlen($query) < 2, fn ($builder) => $builder->orderBy('first_name')->orderBy('last_name')->limit(10))
