@@ -19,10 +19,10 @@
                 <p class="crm-muted">Churches</p>
                 <p class="mt-3 text-4xl font-semibold text-slate-950">{{ $stats['churches'] }}</p>
             </div>
-            <div class="crm-panel p-6">
-                <p class="crm-muted">Recruiting People</p>
-                <p class="mt-3 text-4xl font-semibold text-slate-950">{{ $stats['people'] }}</p>
-            </div>
+            <a href="{{ route('recruiting.index', ['recruiter_ids' => [request()->user()->id]]) }}" class="crm-panel block p-6 transition hover:border-sky-300 hover:bg-sky-50">
+                <p class="crm-muted">Assigned to Me</p>
+                <p class="mt-3 text-4xl font-semibold text-slate-950">{{ $stats['assigned_to_me'] }}</p>
+            </a>
             <div class="crm-panel p-6">
                 <p class="crm-muted">Prospects</p>
                 <p class="mt-3 text-4xl font-semibold text-slate-950">{{ $stats['prospects'] }}</p>

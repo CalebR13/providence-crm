@@ -79,6 +79,11 @@
     <div class="grid grid-cols-[repeat(auto-fit,minmax(7.5rem,1fr))] gap-2">
         @include('segments._metric-card', ['label' => 'Prospects', 'value' => $stats['recruiting_people']])
         @include('segments._metric-card', [
+            'label' => 'Assigned to Me',
+            'value' => $stats['assigned_to_me'],
+            'href' => route('recruiting.index', ['recruiter_ids' => [request()->user()->id]]),
+        ])
+        @include('segments._metric-card', [
             'label' => 'Unassigned',
             'value' => $stats['unassigned_recruiter'],
             'href' => route('recruiting.index', ['recruiter_ids' => [$unassignedRecruiterFilterValue]]),

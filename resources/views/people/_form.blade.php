@@ -20,7 +20,7 @@
             </div>
             <div>
                 <p class="text-sm font-semibold uppercase tracking-[0.2em] text-sky-600">Personal Information</p>
-                <p class="mt-2 text-sm text-slate-600">Profile photo is a placeholder for now. Church relationships and contact details live here for every person.</p>
+                <p class="mt-2 text-sm text-slate-600">Profile photo is a placeholder for now. Church and contact details live here for every person.</p>
             </div>
         </div>
 
@@ -68,7 +68,7 @@
             <div class="xl:col-span-2">
                 <x-church-search-select
                     name="home_church_id"
-                    label="Home Church"
+                    label="Church"
                     :selected="old('home_church_id', $person->home_church_id)"
                     empty-option="Unknown / No Church"
                     :create-url="route('churches.create')"
@@ -152,15 +152,6 @@
                     @endforeach
                 </select>
                 <x-input-error :messages="$errors->get('relationship_status')" class="mt-2" />
-            </div>
-
-            <div class="xl:col-span-2">
-                <x-church-search-select
-                    name="recruited_church_id"
-                    label="Recruited Church"
-                    :selected="old('recruited_church_id', $person->effectiveRecruitedChurchId())"
-                    empty-option="No recruited church selected"
-                />
             </div>
 
             <template x-if="isRecruitingStatus()">

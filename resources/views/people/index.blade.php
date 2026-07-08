@@ -21,7 +21,7 @@
             $filters['search'] !== '' ? 'Search: '.$filters['search'] : null,
             $selectedTags->isNotEmpty() ? 'Tags: '.$selectedTags->pluck('name')->join(', ') : null,
             $selectedProfiles->isNotEmpty() ? 'Profile: '.$selectedProfiles->join(', ') : null,
-            $selectedHomeChurches->isNotEmpty() ? 'Home Church: '.$selectedHomeChurches->join(', ') : null,
+            $selectedHomeChurches->isNotEmpty() ? 'Church: '.$selectedHomeChurches->join(', ') : null,
             $filters['states'] !== [] ? 'State: '.collect($filters['states'])->join(', ') : null,
             $filters['origin'] !== '' ? 'Origin: '.str($filters['origin'])->replace('_', ' ')->title() : null,
             $filters['has_email'] === 'yes' ? 'Has email' : null,
@@ -149,7 +149,7 @@
                 <div class="sm:col-span-2"><x-input-label for="drawer_search" :value="'Search'" /><input id="drawer_search" name="search" value="{{ $filters['search'] }}" class="crm-input-dense mt-1" placeholder="Name, email, or phone"></div>
                 <div class="sm:col-span-2"><x-multi-select-combobox name="tag_ids" label="Tags" :options="$tagFilterOptions" :selected="$filters['tag_ids']" placeholder="Search tags..." empty-text="No tags match this search." /></div>
                 <div class="sm:col-span-2"><x-multi-select-combobox name="profiles" label="Profile" :options="$profileFilterOptions" :selected="$filters['profiles']" placeholder="Search profiles..." /></div>
-                <div class="sm:col-span-2"><x-multi-select-combobox name="home_church_ids" label="Home Church" :options="$homeChurchFilterOptions" :selected="$filters['home_church_ids']" placeholder="Search churches..." empty-text="No churches match this search." /></div>
+                <div class="sm:col-span-2"><x-multi-select-combobox name="home_church_ids" label="Church" :options="$homeChurchFilterOptions" :selected="$filters['home_church_ids']" placeholder="Search churches..." empty-text="No churches match this search." /></div>
                 <div><x-multi-select-combobox name="states" label="State" :options="$stateFilterOptions" :selected="$filters['states']" placeholder="Search states..." /></div>
                 <div><x-input-label for="origin" :value="'Origin'" /><select id="origin" name="origin" class="crm-select-dense mt-1"><option value="">All origins</option>@foreach ($origins as $origin)<option value="{{ $origin }}" @selected($filters['origin'] === $origin)>{{ str($origin)->replace('_', ' ')->title() }}</option>@endforeach</select></div>
                 <div><x-input-label for="has_email" :value="'Email'" /><select id="has_email" name="has_email" class="crm-select-dense mt-1"><option value="">All</option><option value="yes" @selected($filters['has_email'] === 'yes')>Has email</option><option value="no" @selected($filters['has_email'] === 'no')>Missing email</option></select></div>

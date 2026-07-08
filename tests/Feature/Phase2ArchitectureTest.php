@@ -144,6 +144,54 @@ class Phase2ArchitectureTest extends TestCase
             ->assertDontSee('Any assignment');
     }
 
+    public function test_assigned_to_me_cards_link_to_filtered_recruiting_segment(): void
+    {
+        $actor = $this->recruitingUser(['name' => 'Assigned Recruiter']);
+        $otherRecruiter = $this->recruitingUser(['name' => 'Other Recruiter']);
+
+        $mine = Person::create(['first_name' => 'Mine', 'last_name' => 'Prospect']);
+        $mine->recruitingProfile()->create([
+            'profile_status' => 'prospect',
+            'engagement_stage' => 'engaged',
+            'recruiter_id' => $actor->id,
+        ]);
+
+        $other = Person::create(['first_name' => 'Other', 'last_name' => 'Prospect']);
+        $other->recruitingProfile()->create([
+            'profile_status' => 'prospect',
+            'engagement_stage' => 'engaged',
+            'recruiter_id' => $otherRecruiter->id,
+        ]);
+
+        $unassigned = Person::create(['first_name' => 'Open', 'last_name' => 'Prospect']);
+        $unassigned->recruitingProfile()->create([
+            'profile_status' => 'prospect',
+            'engagement_stage' => 'engaged',
+        ]);
+
+        $assignedToMeUrl = route('recruiting.index', ['recruiter_ids' => [$actor->id]]);
+
+        $this->actingAs($actor)
+            ->get(route('dashboard'))
+            ->assertOk()
+            ->assertSee('Assigned to Me')
+            ->assertDontSee('Recruiting People')
+            ->assertSee($assignedToMeUrl, false);
+
+        $this->actingAs($actor)
+            ->get(route('recruiting.index'))
+            ->assertOk()
+            ->assertSee('Assigned to Me')
+            ->assertSee($assignedToMeUrl, false);
+
+        $this->actingAs($actor)
+            ->get($assignedToMeUrl)
+            ->assertOk()
+            ->assertSee('Mine Prospect')
+            ->assertDontSee('Other Prospect')
+            ->assertDontSee('Open Prospect');
+    }
+
     public function test_recruiting_bulk_action_assigns_and_clears_recruiter(): void
     {
         $recruiter = $this->recruitingUser(['name' => 'Bulk Recruiter']);

@@ -1,4 +1,4 @@
-<tr class="hover:bg-sky-50/40" data-row-id="{{ $person->id }}" data-email="{{ $person->email }}" data-name="{{ $person->full_name }}" data-primary="{{ $person->effectiveInterestLevel() ?: 'N/A' }}" data-secondary="{{ $person->recruitedChurch?->display_name ?: $person->recruitingProfile?->recruitedChurch?->display_name }}" data-phone="{{ $person->formatted_phone }}" data-url="{{ route('people.show', $person) }}">
+<tr class="hover:bg-sky-50/40" data-row-id="{{ $person->id }}" data-email="{{ $person->email }}" data-name="{{ $person->full_name }}" data-primary="{{ $person->effectiveInterestLevel() ?: 'N/A' }}" data-secondary="{{ $person->homeChurch?->display_name }}" data-phone="{{ $person->formatted_phone }}" data-url="{{ route('people.show', $person) }}">
     <td><input type="checkbox" value="{{ $person->id }}" :checked="isRowSelected('{{ $person->id }}')" @change="toggleRow('{{ $person->id }}', $event.target.checked)" class="row-checkbox rounded border-slate-300 text-sky-600 focus:ring-sky-500"></td>
     @foreach ($selectedColumns as $key)
         @switch($key)
@@ -12,8 +12,8 @@
                 <td>{{ $person->recruitingProfile?->recruiter?->name ?: 'Unassigned' }}</td>
                 @break
             @case('recruited_church')
-                <td title="{{ $person->recruitedChurch?->display_name ?: $person->recruitingProfile?->recruitedChurch?->display_name }}">
-                    @if ($church = $person->recruitedChurch ?: $person->recruitingProfile?->recruitedChurch)
+                <td title="{{ $person->homeChurch?->display_name }}">
+                    @if ($church = $person->homeChurch)
                         <a href="{{ route('churches.show', $church) }}" hx-get="{{ route('churches.drawer', $church) }}" hx-target="#record-drawer" hx-swap="innerHTML" data-record-drawer-link data-drawer-key="churches:{{ $church->id }}" class="font-medium text-slate-700 hover:text-sky-700">{{ str($church->shortened_name)->limit(42) }}</a>
                     @else
                         Unassigned

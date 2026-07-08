@@ -108,6 +108,79 @@ class Phase3ArchitectureTest extends TestCase
             ->assertSee('Timeline Baptist Church');
     }
 
+    public function test_person_drawer_prioritizes_summary_cards_activity_and_notes(): void
+    {
+        $user = User::factory()->create(['name' => 'Drawer Tester']);
+        $homeChurch = Church::create([
+            'name' => 'Home Baptist Church',
+            'pastor' => 'Bruce Goddard',
+            'address_street' => '100 Church Way',
+            'address_city' => 'Wildomar',
+            'address_state' => 'CA',
+            'address_zip' => '92595',
+        ]);
+        $recruitedChurch = Church::create(['name' => 'Recruited Baptist Church']);
+        $person = Person::create([
+            'first_name' => 'Drawer',
+            'last_name' => 'Prospect',
+            'email' => 'drawer@example.com',
+            'phone' => '9514092605',
+            'home_church_id' => $homeChurch->id,
+            'gender' => 'male',
+            'birthday' => '2008-09-25',
+            'address_street' => '2190 Lemon Street',
+            'address_city' => 'Wildomar',
+            'address_state' => 'CA',
+            'address_zip' => '92595',
+            'last_activity_date' => '2026-07-08',
+        ]);
+        $person->recruitingProfile()->create([
+            'profile_status' => 'prospect',
+            'engagement_stage' => 'engaged',
+            'hs_grad_year' => 2026,
+            'origin' => 'referral',
+            'recruited_church_id' => $recruitedChurch->id,
+        ]);
+        $person->notes()->create([
+            'body' => 'Drawer note body.',
+            'format' => 'plain',
+            'created_by' => $user->id,
+        ]);
+        $activity = Activity::create([
+            'type' => 'mailout',
+            'category' => 'communication',
+            'title' => 'Drawer follow-up',
+            'body' => 'Sent drawer follow-up details.',
+            'occurred_at' => now(),
+            'source' => 'manual',
+        ]);
+        $activity->targets()->create([
+            'target_type' => Person::class,
+            'target_id' => $person->id,
+            'role' => 'recipient',
+        ]);
+
+        $this->actingAs($user)
+            ->get(route('people.drawer', $person))
+            ->assertOk()
+            ->assertSee('Person Info')
+            ->assertSee('2190 Lemon Street')
+            ->assertSee('Home Church')
+            ->assertSee('Home Baptist Church')
+            ->assertSee('Profile Snapshot')
+            ->assertSee('Last activity')
+            ->assertSee('Jul 8, 2026')
+            ->assertSee('Recent Activity')
+            ->assertSee('Drawer follow-up')
+            ->assertSee('Sent drawer follow-up details.')
+            ->assertSee('Notes')
+            ->assertSee('Drawer note body.')
+            ->assertDontSee('Church Relationships')
+            ->assertDontSee('Recruited Church')
+            ->assertDontSee('Recruited Baptist Church')
+            ->assertDontSee('Updated');
+    }
+
     public function test_recruiting_activities_resource_uses_generic_activities_and_targets(): void
     {
         $user = User::factory()->create();

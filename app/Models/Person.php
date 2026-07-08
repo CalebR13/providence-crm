@@ -293,6 +293,7 @@ class Person extends Model
 
     public function syncProfileData(array $data): void
     {
+        $existingRecruitingProfile = $this->recruitingProfile()->first();
         $profileStatus = $data['profile_status'] ?? $data['relationship_status'] ?? null;
         $interestLevel = $data['interest_level'] ?? null;
         $studentStatus = $data['student_status'] ?? $this->studentStatusFromProfileStatus($profileStatus);
@@ -302,6 +303,7 @@ class Person extends Model
             || filled($data['hs_grad_year'] ?? null)
             || filled($data['origin'] ?? null)
             || filled($data['recruited_church_id'] ?? null)
+            || filled($existingRecruitingProfile?->recruited_church_id)
             || $recruitingMajors !== [];
 
         if ($shouldHaveRecruitingProfile) {
@@ -311,8 +313,11 @@ class Person extends Model
                 'hs_grad_year' => $data['hs_grad_year'] ?? null,
                 'majors_of_interest' => $recruitingMajors ?: null,
                 'origin' => $data['origin'] ?? null,
-                'recruited_church_id' => $data['recruited_church_id'] ?? null,
             ];
+
+            if (array_key_exists('recruited_church_id', $data)) {
+                $recruitingAttributes['recruited_church_id'] = $data['recruited_church_id'] ?: null;
+            }
 
             if (array_key_exists('recruiter_id', $data)) {
                 $recruitingAttributes['recruiter_id'] = $data['recruiter_id'] ?: null;
@@ -351,6 +356,21 @@ class Person extends Model
 
         $this->refresh()->load(['recruitingProfile', 'academicProfile', 'ministryProfile', 'churchAffiliations']);
         $this->syncChurchAffiliationFromLegacy($ministryRole && $ministryRole !== 'member' ? $ministryRole : 'member');
+    }
+
+    public function syncRecruitedChurchFromChurchForRecruitingOnly(): void
+    {
+        $this->loadMissing(['recruitingProfile', 'academicProfile', 'ministryProfile']);
+
+        if (! $this->recruitingProfile || $this->academicProfile || $this->ministryProfile) {
+            return;
+        }
+
+        $this->recruitingProfile->update([
+            'recruited_church_id' => $this->home_church_id,
+        ]);
+
+        $this->setRelation('recruitingProfile', $this->recruitingProfile->refresh());
     }
 
     public function syncChurchAffiliationFromLegacy(?string $roleOverride = null): void

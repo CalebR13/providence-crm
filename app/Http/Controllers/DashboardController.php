@@ -4,13 +4,15 @@ namespace App\Http\Controllers;
 
 use App\Models\Church;
 use App\Models\Person;
+use Illuminate\Http\Request;
 use Illuminate\View\View;
 
 class DashboardController extends Controller
 {
-    public function __invoke(): View
+    public function __invoke(Request $request): View
     {
         $recruitingPeople = Person::query()->whereHas('recruitingProfile');
+        $currentUserId = $request->user()->id;
 
         $pipeline = collect(Person::INTEREST_LEVELS)
             ->map(fn (string $level) => [
@@ -23,7 +25,9 @@ class DashboardController extends Controller
         return view('dashboard', [
             'stats' => [
                 'churches' => Church::count(),
-                'people' => (clone $recruitingPeople)->count(),
+                'assigned_to_me' => (clone $recruitingPeople)
+                    ->whereHas('recruitingProfile', fn ($query) => $query->where('recruiter_id', $currentUserId))
+                    ->count(),
                 'prospects' => (clone $recruitingPeople)->count(),
             ],
             'pipeline' => $pipeline,

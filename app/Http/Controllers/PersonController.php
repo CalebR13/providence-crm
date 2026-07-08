@@ -118,7 +118,7 @@ class PersonController extends Controller
         $filters = $this->resolveFilters($request, $this->peopleFilterDefaults());
         $ids = $this->selectedIds($request, 'ids');
         $excludedIds = $this->selectedIds($request, 'exclude_ids');
-        $query = Person::query()->with(['homeChurch', 'recruitedChurch', 'personRoles', 'recruitingProfile', 'academicProfile', 'ministryProfile', 'churchAffiliations', 'tags' => fn ($query) => $query->active()]);
+        $query = Person::query()->with(['homeChurch', 'personRoles', 'recruitingProfile', 'academicProfile', 'ministryProfile', 'churchAffiliations', 'tags' => fn ($query) => $query->active()]);
 
         if ($request->input('selection_mode') === 'all') {
             $query = $this->applyIndexFilters($query, $filters)
@@ -130,7 +130,7 @@ class PersonController extends Controller
         return response()->streamDownload(function () use ($query) {
             $output = fopen('php://output', 'w');
 
-            fputcsv($output, ['Name', 'Email', 'Phone', 'Ministry Role', 'Home Church', 'Recruited Church', 'Interest', 'HS Grad', 'PBC Grad', 'Origin', 'Tags', 'Updated']);
+            fputcsv($output, ['Name', 'Email', 'Phone', 'Ministry Role', 'Church', 'Interest', 'HS Grad', 'PBC Grad', 'Origin', 'Tags', 'Updated']);
 
             $query->orderBy('last_name')->orderBy('first_name')->chunk(500, function ($people) use ($output) {
                 foreach ($people as $person) {
@@ -140,7 +140,6 @@ class PersonController extends Controller
                         $person->formatted_phone,
                         $person->ministry_role_label,
                         $person->homeChurch?->display_name,
-                        $person->recruitedChurch?->display_name,
                         $person->effectiveInterestLevel(),
                         $person->effectiveHsGradYear(),
                         $person->effectivePbcGradYear(),
@@ -214,7 +213,7 @@ class PersonController extends Controller
             'profiles' => 'Profiles',
             'tags' => 'Tags',
             'ministry_role' => 'Ministry Role',
-            'home_church' => 'Home Church',
+            'home_church' => 'Church',
             'email' => 'Email',
             'phone' => 'Phone',
             'hs_grad_year' => 'HS Grad',
@@ -309,12 +308,11 @@ class PersonController extends Controller
         $person->syncProfileData($this->profileAttributes($attributes));
         $person->syncFoundationFromLegacy();
         $person->refresh()->load(['recruitingProfile', 'academicProfile', 'ministryProfile', 'churchAffiliations']);
+        $person->syncRecruitedChurchFromChurchForRecruitingOnly();
         $person->syncRoles($person->derivedRoles());
 
         if ($this->isHtmx($request)) {
-            return response()->view('people._drawer', [
-                'person' => $this->loadPersonForDrawer($person->fresh()),
-            ]);
+            return response()->view('people._drawer', $this->personDrawerData($person->fresh()));
         }
 
         return redirect()->route('people.show', $person)
@@ -323,7 +321,7 @@ class PersonController extends Controller
 
     public function show(Person $person): View
     {
-        $person->load(['homeChurch', 'recruitedChurch', 'spouse', 'personRoles', 'recruitingProfile.recruiter', 'academicProfile', 'ministryProfile', 'churchAffiliations', 'tags']);
+        $person->load(['homeChurch', 'spouse', 'personRoles', 'recruitingProfile.recruiter', 'academicProfile', 'ministryProfile', 'churchAffiliations', 'tags']);
 
         return view('people.show', [
             'person' => $person,
@@ -333,9 +331,7 @@ class PersonController extends Controller
 
     public function drawer(Person $person): View
     {
-        return view('people._drawer', [
-            'person' => $this->loadPersonForDrawer($person),
-        ]);
+        return view('people._drawer', $this->personDrawerData($person));
     }
 
     public function drawerEdit(Person $person): View
@@ -372,16 +368,22 @@ class PersonController extends Controller
             throw $exception;
         }
 
+        $originalChurchId = $person->home_church_id;
+        $hadRecruitingProfile = $person->recruitingProfile()->exists();
+
         $person->update($this->personAttributes($attributes));
         $person->syncProfileData($this->profileAttributes($attributes));
         $person->syncFoundationFromLegacy();
         $person->refresh()->load(['recruitingProfile', 'academicProfile', 'ministryProfile', 'churchAffiliations']);
+
+        if ((string) ($originalChurchId ?? '') !== (string) ($person->home_church_id ?? '') || (! $hadRecruitingProfile && $person->recruitingProfile)) {
+            $person->syncRecruitedChurchFromChurchForRecruitingOnly();
+        }
+
         $person->syncRoles($person->derivedRoles());
 
         if ($this->isHtmx($request)) {
-            return response()->view('people._drawer', [
-                'person' => $this->loadPersonForDrawer($person->fresh()),
-            ]);
+            return response()->view('people._drawer', $this->personDrawerData($person->fresh()));
         }
 
         return redirect()->route('people.show', $person)
@@ -419,7 +421,6 @@ class PersonController extends Controller
                 },
             ],
             'phone_international' => ['nullable', 'boolean'],
-            'recruited_church_id' => ['nullable', 'exists:churches,id'],
             'home_church_id' => ['nullable', 'exists:churches,id'],
             'gender' => ['nullable', Rule::in(Person::GENDERS)],
             'birthday' => ['nullable', 'date'],
@@ -482,10 +483,6 @@ class PersonController extends Controller
 
         $validated['relationship_status'] = $this->resolveRelationshipStatus($validated['relationship_status'] ?? null, $person?->effectiveProfileStatus());
 
-        if (in_array($validated['relationship_status'], ['prospect', 'applicant'], true) && empty($validated['recruited_church_id']) && ! empty($validated['home_church_id'])) {
-            $validated['recruited_church_id'] = $validated['home_church_id'];
-        }
-
         if ($validated['interest_level'] ?? null) {
             $validated['last_activity_date'] = now()->toDateString();
         }
@@ -526,7 +523,17 @@ class PersonController extends Controller
 
     protected function loadPersonForDrawer(Person $person): Person
     {
-        return $person->load(['homeChurch', 'recruitedChurch', 'spouse', 'personRoles', 'recruitingProfile.recruiter', 'academicProfile', 'ministryProfile', 'churchAffiliations', 'notes.creator', 'tags']);
+        return $person->load(['homeChurch', 'spouse', 'personRoles', 'recruitingProfile.recruiter', 'academicProfile', 'ministryProfile', 'guestSpeakerProfile', 'churchAffiliations', 'notes.creator', 'tags']);
+    }
+
+    protected function personDrawerData(Person $person): array
+    {
+        $person = $this->loadPersonForDrawer($person);
+
+        return [
+            'person' => $person,
+            'timelineItems' => $this->timelineItemsFor($person),
+        ];
     }
 
     protected function timelineItemsFor(Person $person): Collection
@@ -552,11 +559,12 @@ class PersonController extends Controller
             ->toBase()
             ->map(fn (ActivityTarget $target) => [
                 'type' => 'activity',
-                'label' => str($target->activity->type)->replace('_', ' ')->title()->toString(),
+                'label' => $target->activity->title ?: str($target->activity->type)->replace('_', ' ')->title()->toString(),
                 'body' => $target->activity->body,
                 'occurred_at' => $target->activity->occurred_at,
                 'meta' => collect([
-                    str($target->activity->category)->title()->toString(),
+                    str($target->activity->type)->replace('_', ' ')->title()->toString(),
+                    str($target->activity->category)->replace('_', ' ')->title()->toString(),
                     $target->role ? str($target->role)->replace('_', ' ')->title()->toString() : null,
                     $target->activity->creator?->name,
                 ])->filter()->join(' · '),

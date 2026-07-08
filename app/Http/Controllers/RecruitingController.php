@@ -24,6 +24,7 @@ class RecruitingController extends Controller
     public function index(Request $request): View
     {
         $data = $this->tableState($request);
+        $currentUserId = $request->user()->id;
 
         $baseQuery = Person::query()
             ->whereHas('recruitingProfile');
@@ -35,7 +36,7 @@ class RecruitingController extends Controller
             ]);
 
         $people = $this->applySort($this->applyFilters((clone $baseQuery), $data['filters']), $data['sort'], $data['sortableColumns'])
-            ->with(['recruitedChurch', 'personRoles', 'recruitingProfile.recruitedChurch', 'recruitingProfile.recruiter', 'tags' => fn ($query) => $query->active()->select('tags.id', 'name', 'slug', 'type', 'status')])
+            ->with(['homeChurch', 'personRoles', 'recruitingProfile.recruiter', 'tags' => fn ($query) => $query->active()->select('tags.id', 'name', 'slug', 'type', 'status')])
             ->paginate($data['perPage'])
             ->withQueryString();
 
@@ -44,6 +45,9 @@ class RecruitingController extends Controller
             'people' => $people,
             'stats' => [
                 'recruiting_people' => (clone $baseQuery)->count(),
+                'assigned_to_me' => (clone $baseQuery)
+                    ->whereHas('recruitingProfile', fn (Builder $query) => $query->where('recruiter_id', $currentUserId))
+                    ->count(),
                 'unassigned_recruiter' => (clone $baseQuery)
                     ->whereHas('recruitingProfile', fn (Builder $query) => $query->whereNull('recruiter_id'))
                     ->count(),
@@ -92,7 +96,7 @@ class RecruitingController extends Controller
         $excludedIds = $this->selectedIds($request, 'exclude_ids');
         $query = Person::query()
             ->whereHas('recruitingProfile')
-            ->with(['recruitedChurch', 'recruitingProfile.recruitedChurch', 'recruitingProfile.recruiter']);
+            ->with(['homeChurch', 'recruitingProfile.recruiter']);
 
         if ($request->input('selection_mode') === 'all') {
             $query = $this->applyFilters($query, $filters)
@@ -104,7 +108,7 @@ class RecruitingController extends Controller
         return response()->streamDownload(function () use ($query) {
             $output = fopen('php://output', 'w');
 
-            fputcsv($output, ['Name', 'Stage', 'Recruiter', 'Recruited Church', 'HS Grad', 'Origin', 'Majors', 'Email', 'Phone', 'Last Activity', 'Updated']);
+            fputcsv($output, ['Name', 'Stage', 'Recruiter', 'Church', 'HS Grad', 'Origin', 'Majors', 'Email', 'Phone', 'Last Activity', 'Updated']);
 
             $query->orderBy('last_name')->orderBy('first_name')->chunk(500, function ($people) use ($output) {
                 foreach ($people as $person) {
@@ -112,7 +116,7 @@ class RecruitingController extends Controller
                         $person->full_name,
                         $person->effectiveInterestLevel(),
                         $person->recruitingProfile?->recruiter?->name,
-                        ($person->recruitedChurch ?: $person->recruitingProfile?->recruitedChurch)?->display_name,
+                        $person->homeChurch?->display_name,
                         $person->effectiveHsGradYear(),
                         $person->effectiveOrigin() ? str($person->effectiveOrigin())->replace('_', ' ')->title()->toString() : '',
                         collect($person->effectiveMajorsOfInterest())->join(', '),
@@ -269,7 +273,7 @@ class RecruitingController extends Controller
             'origins' => Person::ORIGINS,
             'majors' => Person::MAJORS_OF_INTEREST,
             'recruitedChurchOptions' => Church::query()
-                ->whereHas('recruitedPeople')
+                ->whereHas('homePeople')
                 ->orderBy('name')
                 ->get(['id', 'name', 'address_city', 'address_state']),
             'tagOptions' => Tag::query()
@@ -357,7 +361,7 @@ class RecruitingController extends Controller
             'name' => 'Name',
             'stage' => 'Stage',
             'recruiter' => 'Recruiter',
-            'recruited_church' => 'Recruited Church',
+            'recruited_church' => 'Church',
             'hs_grad_year' => 'HS Grad',
             'grade' => 'Grade',
             'gender' => 'Gender',
@@ -431,7 +435,7 @@ class RecruitingController extends Controller
                 });
             })
             ->when($filters['interest_levels'] !== [], fn (Builder $query) => $query->whereHas('recruitingProfile', fn (Builder $profileQuery) => $profileQuery->whereIn('engagement_stage', collect($filters['interest_levels'])->map(fn (string $level) => Person::stageFromInterestLevel($level))->filter()->all())))
-            ->when($filters['recruited_church_ids'] !== [], fn (Builder $query) => $query->whereHas('recruitingProfile', fn (Builder $profileQuery) => $profileQuery->whereIn('recruited_church_id', $filters['recruited_church_ids'])))
+            ->when($filters['recruited_church_ids'] !== [], fn (Builder $query) => $query->whereIn('home_church_id', $filters['recruited_church_ids']))
             ->when($filters['recruiter_status'] === 'assigned', fn (Builder $query) => $query->whereHas('recruitingProfile', fn (Builder $profileQuery) => $profileQuery->whereNotNull('recruiter_id')))
             ->when($this->hasRecruiterFilter($filters), fn (Builder $query) => $query->whereHas('recruitingProfile', fn (Builder $profileQuery) => $this->applyRecruiterFilter($profileQuery, $filters)))
             ->when($this->hasSchoolYearFilter($filters), fn (Builder $query) => $this->applySchoolYearFilter($query, $filters))
