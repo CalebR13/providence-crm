@@ -8,6 +8,9 @@
             @case('stage')
                 <td>{{ $person->effectiveInterestLevel() ?: 'N/A' }}</td>
                 @break
+            @case('recruiter')
+                <td>{{ $person->recruitingProfile?->recruiter?->name ?: 'Unassigned' }}</td>
+                @break
             @case('recruited_church')
                 <td title="{{ $person->recruitedChurch?->display_name ?: $person->recruitingProfile?->recruitedChurch?->display_name }}">
                     @if ($church = $person->recruitedChurch ?: $person->recruitingProfile?->recruitedChurch)

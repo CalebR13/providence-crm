@@ -39,6 +39,7 @@ Route::middleware(['auth', 'active_user'])->group(function () {
     Route::get('/segments/recruiting/filters', [RecruitingController::class, 'filters'])->name('recruiting.filters');
     Route::get('/segments/recruiting/bulk/emails', [RecruitingController::class, 'bulkEmails'])->name('recruiting.bulk-emails');
     Route::post('/segments/recruiting/bulk/export', [RecruitingController::class, 'bulkExport'])->name('recruiting.bulk-export');
+    Route::post('/segments/recruiting/bulk/recruiter', [RecruitingController::class, 'bulkRecruiter'])->name('recruiting.bulk-recruiter');
     Route::view('/segments/academic', 'segments.placeholder', [
         'segmentKey' => 'academic',
         'segmentName' => 'Academic',

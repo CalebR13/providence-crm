@@ -7,6 +7,7 @@ use App\Models\Church;
 use App\Models\EventAttendance;
 use App\Models\Person;
 use App\Models\Tag;
+use App\Models\User;
 use App\Support\PhoneNumber;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
@@ -284,6 +285,7 @@ class PersonController extends Controller
             'completionStatuses' => Person::COMPLETION_STATUSES,
             'ministryRoleOptions' => Person::MINISTRY_ROLE_OPTIONS,
             'interestLevels' => Person::INTEREST_LEVELS,
+            'recruiterOptions' => $this->recruiterOptions(),
         ];
     }
 
@@ -321,7 +323,7 @@ class PersonController extends Controller
 
     public function show(Person $person): View
     {
-        $person->load(['homeChurch', 'recruitedChurch', 'spouse', 'personRoles', 'recruitingProfile', 'academicProfile', 'ministryProfile', 'churchAffiliations', 'tags']);
+        $person->load(['homeChurch', 'recruitedChurch', 'spouse', 'personRoles', 'recruitingProfile.recruiter', 'academicProfile', 'ministryProfile', 'churchAffiliations', 'tags']);
 
         return view('people.show', [
             'person' => $person,
@@ -350,6 +352,7 @@ class PersonController extends Controller
             'completionStatuses' => Person::COMPLETION_STATUSES,
             'ministryRoleOptions' => Person::MINISTRY_ROLE_OPTIONS,
             'interestLevels' => Person::INTEREST_LEVELS,
+            'recruiterOptions' => $this->recruiterOptions(),
         ]);
     }
 
@@ -444,6 +447,25 @@ class PersonController extends Controller
                 'nullable',
                 Rule::in(Person::INTEREST_LEVELS),
             ],
+            'recruiter_id' => [
+                'nullable',
+                'integer',
+                function (string $attribute, mixed $value, \Closure $fail) {
+                    if (! filled($value)) {
+                        return;
+                    }
+
+                    $exists = User::query()
+                        ->whereKey($value)
+                        ->whereNull('disabled_at')
+                        ->whereHas('roles', fn (Builder $query) => $query->where('name', 'recruiting'))
+                        ->exists();
+
+                    if (! $exists) {
+                        $fail('The selected recruiter must be an active Recruiting user.');
+                    }
+                },
+            ],
         ]);
 
         foreach (['mailing_list'] as $booleanField) {
@@ -498,12 +520,13 @@ class PersonController extends Controller
             'origin',
             'majors_of_interest',
             'interest_level',
+            'recruiter_id',
         ];
     }
 
     protected function loadPersonForDrawer(Person $person): Person
     {
-        return $person->load(['homeChurch', 'recruitedChurch', 'spouse', 'personRoles', 'recruitingProfile', 'academicProfile', 'ministryProfile', 'churchAffiliations', 'notes.creator', 'tags']);
+        return $person->load(['homeChurch', 'recruitedChurch', 'spouse', 'personRoles', 'recruitingProfile.recruiter', 'academicProfile', 'ministryProfile', 'churchAffiliations', 'notes.creator', 'tags']);
     }
 
     protected function timelineItemsFor(Person $person): Collection
@@ -580,7 +603,17 @@ class PersonController extends Controller
             'completionStatuses' => Person::COMPLETION_STATUSES,
             'ministryRoleOptions' => Person::MINISTRY_ROLE_OPTIONS,
             'interestLevels' => Person::INTEREST_LEVELS,
+            'recruiterOptions' => $this->recruiterOptions(),
         ];
+    }
+
+    protected function recruiterOptions(): Collection
+    {
+        return User::query()
+            ->whereNull('disabled_at')
+            ->whereHas('roles', fn (Builder $query) => $query->where('name', 'recruiting'))
+            ->orderBy('name')
+            ->get(['id', 'name', 'email']);
     }
 
     protected function isHtmx(Request $request): bool

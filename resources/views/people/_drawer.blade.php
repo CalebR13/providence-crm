@@ -127,6 +127,10 @@
                         <p class="mt-1 font-semibold text-slate-950">{{ $person->effectiveInterestLevel() ?: 'N/A' }}</p>
                     </div>
                     <div>
+                        <p class="crm-muted">Recruiter</p>
+                        <p class="mt-1 font-semibold text-slate-950">{{ $person->recruitingProfile?->recruiter?->name ?: 'Unassigned' }}</p>
+                    </div>
+                    <div>
                         <p class="crm-muted">HS Grad</p>
                         <p class="mt-1 font-semibold text-slate-950">{{ $person->effectiveHsGradYear() ?: 'N/A' }}</p>
                     </div>

@@ -15,9 +15,27 @@
             ->map(fn ($id) => optional($selectedChurches->get((int) $id))->display_name)
             ->filter()
             ->values();
+        $selectedRecruiterValues = collect($filters['recruiter_ids'])->map(fn ($id) => (string) $id)->values();
+        $unassignedRecruiterSelected = $selectedRecruiterValues->contains($unassignedRecruiterFilterValue);
+        $selectedRecruiterNames = $selectedRecruiterValues
+            ->reject(fn ($id) => $id === $unassignedRecruiterFilterValue)
+            ->map(fn ($id) => optional($selectedRecruiters->get((int) $id))->name)
+            ->filter()
+            ->values();
+        $selectedRecruiterLabels = collect($unassignedRecruiterSelected ? ['Unassigned'] : [])
+            ->merge($selectedRecruiterNames)
+            ->values();
+        $recruiterFilterOptions = collect([['value' => $unassignedRecruiterFilterValue, 'label' => 'Unassigned']])
+            ->merge($recruiterOptions->map(fn ($recruiter) => ['value' => (string) $recruiter->id, 'label' => $recruiter->name]))
+            ->values();
         $churchLabel = $selectedChurchNames->isNotEmpty()
             ? str($selectedChurchNames->first())->limit(24).($selectedChurchNames->count() > 1 ? ' +'.($selectedChurchNames->count() - 1) : '')
             : null;
+        $recruiterLabel = match (true) {
+            $selectedRecruiterLabels->isNotEmpty() => str($selectedRecruiterLabels->first())->limit(24).($selectedRecruiterLabels->count() > 1 ? ' +'.($selectedRecruiterLabels->count() - 1) : ''),
+            $filters['recruiter_status'] === 'assigned' => 'Assigned',
+            default => null,
+        };
         $selectedGradeLabels = $selectedGradYears->map(function ($year) use ($gradYearGradeHints) {
             $hint = $gradYearGradeHints[(int) $year] ?? null;
 
@@ -42,6 +60,7 @@
             $filters['search'] !== '' ? 'Search: '.$filters['search'] : null,
             $selectedStages->isNotEmpty() ? 'Stage: '.$selectedStages->join(', ') : null,
             $selectedChurchNames->isNotEmpty() ? 'Church: '.$selectedChurchNames->join(', ') : null,
+            $recruiterLabel ? 'Recruiter: '.$recruiterLabel : null,
             $selectedGradeLabels->isNotEmpty() ? 'Grade: '.$selectedGradeLabels->join(', ') : null,
             $filters['age_min'] !== '' || $filters['age_max'] !== '' ? 'Age: '.($filters['age_min'] ?: '0').' - '.($filters['age_max'] ?: 'any') : null,
             $filters['gender'] !== '' ? 'Gender: '.str($filters['gender'])->title() : null,
@@ -59,6 +78,11 @@
 
     <div class="grid grid-cols-[repeat(auto-fit,minmax(7.5rem,1fr))] gap-2">
         @include('segments._metric-card', ['label' => 'Prospects', 'value' => $stats['recruiting_people']])
+        @include('segments._metric-card', [
+            'label' => 'Unassigned',
+            'value' => $stats['unassigned_recruiter'],
+            'href' => route('recruiting.index', ['recruiter_ids' => [$unassignedRecruiterFilterValue]]),
+        ])
         @include('segments._metric-card', [
             'label' => 'Missing contact',
             'value' => $stats['missing_contact'],
@@ -100,6 +124,8 @@
         :system-views="$systemViews"
         bulk-email-url="{{ route('recruiting.bulk-emails') }}"
         bulk-export-url="{{ route('recruiting.bulk-export') }}"
+        bulk-recruiter-url="{{ route('recruiting.bulk-recruiter') }}"
+        :bulk-recruiter-options="$recruiterOptions"
         filter-drawer-url="{{ route('recruiting.filters', request()->query()) }}"
         loading-label="prospects"
     >
@@ -255,6 +281,31 @@
                         <div class="flex items-center justify-between border-t border-slate-100 bg-slate-50 px-4 py-3">
                             <button type="button" class="text-sm font-semibold text-slate-500 transition hover:text-sky-700" @click="window.dispatchEvent(new CustomEvent('clear-recruiting-churches'))">Clear</button>
                             <button type="submit" class="crm-button-primary px-3 py-1.5 text-xs">Apply</button>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="relative" @click.outside="open === 'recruiter' && (open = null)">
+                    <button type="button" @click="toggle('recruiter')" @class(['crm-chip h-9 border transition hover:border-sky-300 hover:bg-white', 'border-sky-300 bg-sky-50 text-sky-800' => $recruiterLabel])>
+                        Recruiter{{ $recruiterLabel ? ': '.$recruiterLabel : '' }}
+                    </button>
+                    <div x-show="open === 'recruiter'" x-transition x-data='{ selectedRecruiters: @json($selectedRecruiterValues) }' class="crm-popover w-72 p-0" style="display: none;">
+                        <div class="max-h-[26rem] overflow-y-auto p-3">
+                            <div class="flex items-center justify-between gap-3">
+                                <span id="recruiting-recruiter-filter-label" class="text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">Recruiter</span>
+                                <span class="flex items-center gap-2">
+                                    <button type="button" class="text-xs font-semibold text-slate-500 transition hover:text-sky-700 disabled:cursor-not-allowed disabled:text-slate-300" :disabled="selectedRecruiters.length === 0" @click="selectedRecruiters = []">Clear</button>
+                                    <button type="submit" class="crm-button-primary px-3 py-1.5 text-xs">Apply</button>
+                                </span>
+                            </div>
+                            <div role="group" aria-labelledby="recruiting-recruiter-filter-label" class="mt-3 max-h-72 overflow-y-auto rounded-xl border border-slate-200 bg-white">
+                                @foreach ($recruiterFilterOptions as $recruiterOption)
+                                    <label class="flex cursor-pointer items-center gap-2 px-3 py-2.5 text-sm font-medium transition hover:bg-sky-50" :class="selectedRecruiters.includes(@json($recruiterOption['value'])) ? 'bg-sky-50 text-sky-900' : 'text-slate-700'">
+                                        <input type="checkbox" name="recruiter_ids[]" value="{{ $recruiterOption['value'] }}" x-model="selectedRecruiters" @checked($selectedRecruiterValues->contains($recruiterOption['value'])) class="rounded border-slate-300 text-sky-600 focus:ring-sky-500">
+                                        <span class="truncate">{{ $recruiterOption['label'] }}</span>
+                                    </label>
+                                @endforeach
+                            </div>
                         </div>
                     </div>
                 </div>

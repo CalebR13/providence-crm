@@ -5,16 +5,22 @@ namespace App\Http\Controllers;
 use App\Models\AppSetting;
 use App\Models\Church;
 use App\Models\Person;
+use App\Models\RecruitingProfile;
 use App\Models\Tag;
+use App\Models\User;
 use App\Support\PhoneNumber;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
+use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
 class RecruitingController extends Controller
 {
+    protected const UNASSIGNED_RECRUITER_FILTER = '__unassigned';
+
     public function index(Request $request): View
     {
         $data = $this->tableState($request);
@@ -29,7 +35,7 @@ class RecruitingController extends Controller
             ]);
 
         $people = $this->applySort($this->applyFilters((clone $baseQuery), $data['filters']), $data['sort'], $data['sortableColumns'])
-            ->with(['recruitedChurch', 'personRoles', 'recruitingProfile.recruitedChurch', 'tags' => fn ($query) => $query->active()->select('tags.id', 'name', 'slug', 'type', 'status')])
+            ->with(['recruitedChurch', 'personRoles', 'recruitingProfile.recruitedChurch', 'recruitingProfile.recruiter', 'tags' => fn ($query) => $query->active()->select('tags.id', 'name', 'slug', 'type', 'status')])
             ->paginate($data['perPage'])
             ->withQueryString();
 
@@ -38,6 +44,9 @@ class RecruitingController extends Controller
             'people' => $people,
             'stats' => [
                 'recruiting_people' => (clone $baseQuery)->count(),
+                'unassigned_recruiter' => (clone $baseQuery)
+                    ->whereHas('recruitingProfile', fn (Builder $query) => $query->whereNull('recruiter_id'))
+                    ->count(),
                 'missing_contact' => (clone $baseQuery)
                     ->where(function (Builder $query) {
                         $query->whereNull('email')->orWhere('email', '');
@@ -83,7 +92,7 @@ class RecruitingController extends Controller
         $excludedIds = $this->selectedIds($request, 'exclude_ids');
         $query = Person::query()
             ->whereHas('recruitingProfile')
-            ->with(['recruitedChurch', 'recruitingProfile.recruitedChurch']);
+            ->with(['recruitedChurch', 'recruitingProfile.recruitedChurch', 'recruitingProfile.recruiter']);
 
         if ($request->input('selection_mode') === 'all') {
             $query = $this->applyFilters($query, $filters)
@@ -95,13 +104,14 @@ class RecruitingController extends Controller
         return response()->streamDownload(function () use ($query) {
             $output = fopen('php://output', 'w');
 
-            fputcsv($output, ['Name', 'Stage', 'Recruited Church', 'HS Grad', 'Origin', 'Majors', 'Email', 'Phone', 'Last Activity', 'Updated']);
+            fputcsv($output, ['Name', 'Stage', 'Recruiter', 'Recruited Church', 'HS Grad', 'Origin', 'Majors', 'Email', 'Phone', 'Last Activity', 'Updated']);
 
             $query->orderBy('last_name')->orderBy('first_name')->chunk(500, function ($people) use ($output) {
                 foreach ($people as $person) {
                     fputcsv($output, [
                         $person->full_name,
                         $person->effectiveInterestLevel(),
+                        $person->recruitingProfile?->recruiter?->name,
                         ($person->recruitedChurch ?: $person->recruitingProfile?->recruitedChurch)?->display_name,
                         $person->effectiveHsGradYear(),
                         $person->effectiveOrigin() ? str($person->effectiveOrigin())->replace('_', ' ')->title()->toString() : '',
@@ -118,13 +128,66 @@ class RecruitingController extends Controller
         }, 'recruiting-export-'.now()->format('Y-m-d-His').'.csv', ['Content-Type' => 'text/csv']);
     }
 
+    public function bulkRecruiter(Request $request): RedirectResponse
+    {
+        $filters = $this->resolveRecruitingFilters($request);
+
+        $validated = $request->validate([
+            'selection_mode' => ['required', Rule::in(['explicit', 'all'])],
+            'bulk_recruiter_id' => [
+                'nullable',
+                'integer',
+                function (string $attribute, mixed $value, \Closure $fail) {
+                    if (! filled($value)) {
+                        return;
+                    }
+
+                    if (! $this->activeRecruiterExists($value)) {
+                        $fail('The selected recruiter must be an active Recruiting user.');
+                    }
+                },
+            ],
+            'ids' => ['nullable', 'array'],
+            'ids.*' => ['integer'],
+            'exclude_ids' => ['nullable', 'array'],
+            'exclude_ids.*' => ['integer'],
+        ]);
+
+        $ids = $this->selectedIds($request, 'ids');
+        $excludedIds = $this->selectedIds($request, 'exclude_ids');
+        $query = Person::query()->whereHas('recruitingProfile');
+
+        if ($validated['selection_mode'] === 'all') {
+            $query = $this->applyFilters($query, $filters)
+                ->when($excludedIds->isNotEmpty(), fn (Builder $query) => $query->whereKeyNot($excludedIds->all()));
+        } else {
+            if ($ids->isEmpty()) {
+                return back()->withErrors(['selection' => 'Select at least one recruit.']);
+            }
+
+            $query->whereKey($ids->all());
+        }
+
+        $recruiterId = filled($validated['bulk_recruiter_id'] ?? null) ? (int) $validated['bulk_recruiter_id'] : null;
+        $personIds = $query->pluck('people.id')->map(fn (mixed $id) => (int) $id)->all();
+        $updated = count($personIds);
+
+        if ($personIds !== []) {
+            RecruitingProfile::query()
+                ->whereIn('person_id', $personIds)
+                ->update(['recruiter_id' => $recruiterId]);
+        }
+
+        return back()->with('status', ($recruiterId ? 'Recruiter assigned' : 'Recruiter cleared').' for '.number_format($updated).' recruits.');
+    }
+
     protected function tableState(Request $request): array
     {
         $resource = 'recruiting';
         $currentView = $this->resolveCurrentView($request, $resource);
         $perPage = $this->resolvePerPage($request, $currentView);
         $availableColumns = $this->recruitingColumns();
-        $defaultColumns = ['name', 'stage', 'recruited_church', 'hs_grad_year', 'origin', 'majors', 'email', 'phone'];
+        $defaultColumns = ['name', 'stage', 'recruiter', 'recruited_church', 'hs_grad_year', 'origin', 'majors', 'email', 'phone'];
         $sortableColumns = $this->recruitingSortableColumns();
         $filters = $this->resolveRecruitingFilters($request, $currentView);
         $selectedColumns = $this->resolveColumns($request, $availableColumns, $defaultColumns, $currentView);
@@ -146,6 +209,8 @@ class RecruitingController extends Controller
             'currentView' => $currentView,
             'systemViews' => $this->recruitingSystemViews(),
             'selectedChurches' => $this->selectedFilterChurches($filters),
+            'selectedRecruiters' => $this->selectedFilterRecruiters($filters),
+            'unassignedRecruiterFilterValue' => self::UNASSIGNED_RECRUITER_FILTER,
         ];
     }
 
@@ -161,6 +226,23 @@ class RecruitingController extends Controller
         $filters['recruited_church_ids'] = $this->normalizedIntegerSet(
             collect([$filters['recruited_church_ids'], $filters['recruited_church_id']])->flatten()->all()
         );
+        $filters['recruiter_status'] = in_array($filters['recruiter_status'], ['assigned', 'unassigned'], true) ? $filters['recruiter_status'] : '';
+        $rawRecruiterIds = collect([$filters['recruiter_ids'], $filters['recruiter_id']])->flatten();
+        $filters['recruiter_id'] = $this->positiveInteger($filters['recruiter_id']) ?: '';
+
+        if ($filters['recruiter_status'] === 'unassigned') {
+            $filters['recruiter_status'] = '';
+            $filters['recruiter_ids'] = [self::UNASSIGNED_RECRUITER_FILTER];
+        } else {
+            $includeUnassignedRecruiter = $filters['recruiter_status'] !== 'assigned'
+                && $rawRecruiterIds->contains(fn (mixed $value) => (string) $value === self::UNASSIGNED_RECRUITER_FILTER);
+
+            $filters['recruiter_ids'] = collect($this->normalizedIntegerSet($rawRecruiterIds->all()))
+                ->when($includeUnassignedRecruiter, fn (Collection $ids) => $ids->prepend(self::UNASSIGNED_RECRUITER_FILTER))
+                ->values()
+                ->all();
+        }
+
         $filters['hs_grad_years'] = $this->normalizedIntegerSet(
             array_merge($filters['hs_grad_years'], [$filters['hs_grad_year']])
         );
@@ -194,6 +276,7 @@ class RecruitingController extends Controller
                 ->active()
                 ->orderBy('name')
                 ->get(['id', 'name']),
+            'recruiterOptions' => $this->recruiterOptions(),
         ];
     }
 
@@ -205,6 +288,9 @@ class RecruitingController extends Controller
             'interest_levels' => [],
             'recruited_church_id' => '',
             'recruited_church_ids' => [],
+            'recruiter_id' => '',
+            'recruiter_ids' => [],
+            'recruiter_status' => '',
             'hs_grad_year' => '',
             'hs_grad_years' => [],
             'age_min' => '',
@@ -247,11 +333,30 @@ class RecruitingController extends Controller
             ->keyBy('id');
     }
 
+    protected function selectedFilterRecruiters(array $filters)
+    {
+        $ids = collect($filters['recruiter_ids'])
+            ->map(fn (mixed $id) => (int) $id)
+            ->filter()
+            ->unique()
+            ->values();
+
+        if ($ids->isEmpty()) {
+            return collect();
+        }
+
+        return User::query()
+            ->whereKey($ids)
+            ->get(['id', 'name', 'email'])
+            ->keyBy('id');
+    }
+
     protected function recruitingColumns(): array
     {
         return [
             'name' => 'Name',
             'stage' => 'Stage',
+            'recruiter' => 'Recruiter',
             'recruited_church' => 'Recruited Church',
             'hs_grad_year' => 'HS Grad',
             'grade' => 'Grade',
@@ -274,6 +379,11 @@ class RecruitingController extends Controller
                 ->leftJoin('recruiting_profiles as sort_recruiting_profiles', 'sort_recruiting_profiles.person_id', '=', 'people.id')
                 ->select('people.*')
                 ->orderBy('sort_recruiting_profiles.engagement_stage', $direction),
+            'recruiter' => fn (Builder $query, string $direction) => $query
+                ->leftJoin('recruiting_profiles as sort_recruiting_profiles', 'sort_recruiting_profiles.person_id', '=', 'people.id')
+                ->leftJoin('users as sort_recruiters', 'sort_recruiters.id', '=', 'sort_recruiting_profiles.recruiter_id')
+                ->select('people.*')
+                ->orderBy('sort_recruiters.name', $direction),
             'hs_grad_year' => fn (Builder $query, string $direction) => $query
                 ->leftJoin('recruiting_profiles as sort_recruiting_profiles', 'sort_recruiting_profiles.person_id', '=', 'people.id')
                 ->select('people.*')
@@ -322,6 +432,8 @@ class RecruitingController extends Controller
             })
             ->when($filters['interest_levels'] !== [], fn (Builder $query) => $query->whereHas('recruitingProfile', fn (Builder $profileQuery) => $profileQuery->whereIn('engagement_stage', collect($filters['interest_levels'])->map(fn (string $level) => Person::stageFromInterestLevel($level))->filter()->all())))
             ->when($filters['recruited_church_ids'] !== [], fn (Builder $query) => $query->whereHas('recruitingProfile', fn (Builder $profileQuery) => $profileQuery->whereIn('recruited_church_id', $filters['recruited_church_ids'])))
+            ->when($filters['recruiter_status'] === 'assigned', fn (Builder $query) => $query->whereHas('recruitingProfile', fn (Builder $profileQuery) => $profileQuery->whereNotNull('recruiter_id')))
+            ->when($this->hasRecruiterFilter($filters), fn (Builder $query) => $query->whereHas('recruitingProfile', fn (Builder $profileQuery) => $this->applyRecruiterFilter($profileQuery, $filters)))
             ->when($this->hasSchoolYearFilter($filters), fn (Builder $query) => $this->applySchoolYearFilter($query, $filters))
             ->when($this->hasAgeRange($filters), fn (Builder $query) => $this->applyAgeRangeFilter($query, $filters))
             ->when($filters['gender'] !== '', fn (Builder $query) => $query->where('gender', $filters['gender']))
@@ -355,6 +467,40 @@ class RecruitingController extends Controller
             ->filter()
             ->unique()
             ->values();
+    }
+
+    protected function hasRecruiterFilter(array $filters): bool
+    {
+        return $this->selectedRecruiterFilterIds($filters) !== [] || $this->includesUnassignedRecruiterFilter($filters);
+    }
+
+    protected function applyRecruiterFilter(Builder $query, array $filters): Builder
+    {
+        $recruiterIds = $this->selectedRecruiterFilterIds($filters);
+        $includeUnassigned = $this->includesUnassignedRecruiterFilter($filters);
+
+        return $query->where(function (Builder $recruiterQuery) use ($recruiterIds, $includeUnassigned) {
+            if ($recruiterIds !== []) {
+                $recruiterQuery->whereIn('recruiter_id', $recruiterIds);
+            }
+
+            if ($includeUnassigned) {
+                $recruiterIds === []
+                    ? $recruiterQuery->whereNull('recruiter_id')
+                    : $recruiterQuery->orWhereNull('recruiter_id');
+            }
+        });
+    }
+
+    protected function selectedRecruiterFilterIds(array $filters): array
+    {
+        return $this->normalizedIntegerSet($filters['recruiter_ids']);
+    }
+
+    protected function includesUnassignedRecruiterFilter(array $filters): bool
+    {
+        return collect($filters['recruiter_ids'])
+            ->contains(fn (mixed $value) => (string) $value === self::UNASSIGNED_RECRUITER_FILTER);
     }
 
     protected function hasSchoolYearFilter(array $filters): bool
@@ -432,6 +578,24 @@ class RecruitingController extends Controller
             ->unique()
             ->values()
             ->all();
+    }
+
+    protected function recruiterOptions(): Collection
+    {
+        return User::query()
+            ->whereNull('disabled_at')
+            ->whereHas('roles', fn (Builder $query) => $query->where('name', 'recruiting'))
+            ->orderBy('name')
+            ->get(['id', 'name', 'email']);
+    }
+
+    protected function activeRecruiterExists(mixed $id): bool
+    {
+        return User::query()
+            ->whereKey($id)
+            ->whereNull('disabled_at')
+            ->whereHas('roles', fn (Builder $query) => $query->where('name', 'recruiting'))
+            ->exists();
     }
 
     protected function schoolYearEnd(): int

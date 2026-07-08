@@ -193,6 +193,17 @@
                         <x-input-error :messages="$errors->get('origin')" class="mt-2" />
                     </div>
 
+                    <div>
+                        <x-input-label for="recruiter_id" :value="'Recruiter'" />
+                        <select id="recruiter_id" name="recruiter_id" class="crm-select" :disabled="!isRecruitingStatus()">
+                            <option value="">Unassigned</option>
+                            @foreach ($recruiterOptions as $recruiter)
+                                <option value="{{ $recruiter->id }}" @selected((string) old('recruiter_id', $person->effectiveRecruiterId()) === (string) $recruiter->id)>{{ $recruiter->name }}</option>
+                            @endforeach
+                        </select>
+                        <x-input-error :messages="$errors->get('recruiter_id')" class="mt-2" />
+                    </div>
+
                     <div class="md:col-span-2 xl:col-span-4">
                         <x-input-label for="majors_of_interest" :value="'Majors of interest'" />
                         <div class="mt-2 grid gap-3 rounded-2xl border border-slate-200 p-4 sm:grid-cols-2 lg:grid-cols-3">

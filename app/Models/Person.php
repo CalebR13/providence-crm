@@ -305,14 +305,20 @@ class Person extends Model
             || $recruitingMajors !== [];
 
         if ($shouldHaveRecruitingProfile) {
-            $this->recruitingProfile()->updateOrCreate([], [
+            $recruitingAttributes = [
                 'profile_status' => in_array($profileStatus, ['prospect', 'applicant', 'did_not_attend'], true) ? $profileStatus : 'prospect',
                 'engagement_stage' => self::stageFromInterestLevel($interestLevel) ?? ($data['engagement_stage'] ?? null),
                 'hs_grad_year' => $data['hs_grad_year'] ?? null,
                 'majors_of_interest' => $recruitingMajors ?: null,
                 'origin' => $data['origin'] ?? null,
                 'recruited_church_id' => $data['recruited_church_id'] ?? null,
-            ]);
+            ];
+
+            if (array_key_exists('recruiter_id', $data)) {
+                $recruitingAttributes['recruiter_id'] = $data['recruiter_id'] ?: null;
+            }
+
+            $this->recruitingProfile()->updateOrCreate([], $recruitingAttributes);
         } else {
             $this->recruitingProfile()->delete();
         }
@@ -503,6 +509,11 @@ class Person extends Model
     public function effectiveRecruitedChurchId(): ?int
     {
         return $this->recruitingProfile?->recruited_church_id;
+    }
+
+    public function effectiveRecruiterId(): ?int
+    {
+        return $this->recruitingProfile?->recruiter_id;
     }
 
     public function effectiveProfileStatus(): ?string

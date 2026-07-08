@@ -4,6 +4,10 @@
     $selectedGradYears = collect($filters['hs_grad_years'])->sortDesc()->values();
     $selectedOrigins = collect($filters['origins']);
     $recruitedChurchFilterOptions = $recruitedChurchOptions->map(fn ($church) => ['value' => (string) $church->id, 'label' => $church->display_name])->values();
+    $selectedRecruiterValues = collect($filters['recruiter_ids'])->map(fn ($id) => (string) $id)->values();
+    $recruiterFilterOptions = collect([['value' => $unassignedRecruiterFilterValue, 'label' => 'Unassigned']])
+        ->merge($recruiterOptions->map(fn ($recruiter) => ['value' => (string) $recruiter->id, 'label' => $recruiter->name]))
+        ->values();
 @endphp
 
 <div class="fixed inset-0 z-40 bg-slate-950/30" onclick="document.getElementById('filter-drawer').replaceChildren()"></div>
@@ -33,6 +37,21 @@
             </div>
             <div class="sm:col-span-2">
                 <x-multi-select-combobox mode="inline" name="recruited_church_ids" label="Church" :options="$recruitedChurchFilterOptions" :selected="$filters['recruited_church_ids']" placeholder="All churches" empty-text="No churches match this search." />
+            </div>
+            <div class="sm:col-span-2">
+                <x-input-label for="drawer_recruiters" :value="'Recruiter'" />
+                <div id="drawer_recruiters" role="group" aria-label="Recruiter" class="mt-1 max-h-72 overflow-y-auto rounded-xl border border-slate-200 bg-white">
+                    @foreach ($recruiterFilterOptions as $recruiterOption)
+                        <label @class([
+                            'flex cursor-pointer items-center gap-2 px-3 py-2.5 text-sm font-medium transition hover:bg-sky-50',
+                            'bg-sky-50 text-sky-900' => $selectedRecruiterValues->contains($recruiterOption['value']),
+                            'text-slate-700' => ! $selectedRecruiterValues->contains($recruiterOption['value']),
+                        ])>
+                            <input type="checkbox" name="recruiter_ids[]" value="{{ $recruiterOption['value'] }}" @checked($selectedRecruiterValues->contains($recruiterOption['value'])) class="rounded border-slate-300 text-sky-600 focus:ring-sky-500">
+                            <span class="truncate">{{ $recruiterOption['label'] }}</span>
+                        </label>
+                    @endforeach
+                </div>
             </div>
             <div class="sm:col-span-2">
                 <x-input-label for="drawer_grade_years" :value="'Grade'" />

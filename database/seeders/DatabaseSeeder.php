@@ -34,6 +34,7 @@ class DatabaseSeeder extends Seeder
         $systemAdminRole = Role::firstOrCreate(['name' => 'system_admin', 'guard_name' => 'web']);
         $systemAdminRole->syncPermissions($permissions->values());
         Role::firstOrCreate(['name' => 'user', 'guard_name' => 'web']);
+        Role::firstOrCreate(['name' => 'recruiting', 'guard_name' => 'web']);
 
         $admin = User::factory()->create([
             'name' => 'Providence Admin',

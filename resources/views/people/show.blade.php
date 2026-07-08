@@ -128,6 +128,11 @@
                         </div>
                     @endif
 
+                    <div>
+                        <p class="crm-muted">Recruiter</p>
+                        <p class="mt-2 text-lg font-semibold text-slate-950">{{ $person->recruitingProfile?->recruiter?->name ?: 'Unassigned' }}</p>
+                    </div>
+
                     @if ($person->showsRecruitingProfile())
                         @if ($person->effectiveHsGradYear())
                             <div>

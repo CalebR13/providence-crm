@@ -9,7 +9,7 @@ use Illuminate\Support\Carbon;
 
 class RecruitingProfile extends Model
 {
-    protected $fillable = ['person_id', 'profile_status', 'engagement_stage', 'hs_grad_year', 'majors_of_interest', 'origin', 'recruited_church_id'];
+    protected $fillable = ['person_id', 'profile_status', 'engagement_stage', 'hs_grad_year', 'majors_of_interest', 'origin', 'recruited_church_id', 'recruiter_id'];
 
     protected function casts(): array
     {
@@ -26,6 +26,11 @@ class RecruitingProfile extends Model
     public function recruitedChurch(): BelongsTo
     {
         return $this->belongsTo(Church::class, 'recruited_church_id');
+    }
+
+    public function recruiter(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'recruiter_id');
     }
 
     protected function grade(): Attribute

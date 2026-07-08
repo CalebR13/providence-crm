@@ -7,9 +7,7 @@
     </x-slot>
 
     <x-admin.settings.layout active="general">
-        @if (session('status'))
-            <div class="rounded-2xl border border-sky-200 bg-sky-50 p-4 text-sm font-medium text-sky-900">{{ session('status') }}</div>
-        @endif
+        <x-flash-message />
 
         <section class="crm-panel overflow-hidden">
             <div class="border-b border-slate-200 px-6 py-5">

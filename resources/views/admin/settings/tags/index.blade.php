@@ -27,9 +27,7 @@
     </x-slot>
 
     <x-admin.settings.layout active="tags">
-        @if (session('status'))
-            <div class="rounded-2xl border border-sky-200 bg-sky-50 p-4 text-sm font-medium text-sky-900">{{ session('status') }}</div>
-        @endif
+        <x-flash-message />
 
         @if ($errors->any())
             <div class="rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-900">

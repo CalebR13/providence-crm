@@ -71,6 +71,137 @@ class Phase2ArchitectureTest extends TestCase
             ->assertSee('Profile Prospect');
     }
 
+    public function test_recruiting_profile_can_store_optional_recruiter(): void
+    {
+        $recruiter = $this->recruitingUser(['name' => 'Rachel Recruiter']);
+        $actor = User::factory()->create();
+
+        $response = $this->actingAs($actor)
+            ->post(route('people.store'), [
+                'first_name' => 'Assigned',
+                'last_name' => 'Recruit',
+                'relationship_status' => 'prospect',
+                'interest_level' => 'Aware',
+                'recruiter_id' => $recruiter->id,
+            ]);
+
+        $person = Person::where('first_name', 'Assigned')->where('last_name', 'Recruit')->firstOrFail();
+
+        $response->assertRedirect(route('people.show', $person));
+        $this->assertDatabaseHas('recruiting_profiles', [
+            'person_id' => $person->id,
+            'recruiter_id' => $recruiter->id,
+        ]);
+
+        $this->actingAs($actor)
+            ->get(route('people.show', $person))
+            ->assertOk()
+            ->assertSee('Rachel Recruiter');
+    }
+
+    public function test_recruiting_index_filters_by_recruiter_and_unassigned_status(): void
+    {
+        $recruiter = $this->recruitingUser(['name' => 'Renee Recruiter']);
+
+        $assigned = Person::create(['first_name' => 'Assigned', 'last_name' => 'Prospect']);
+        $assigned->recruitingProfile()->create([
+            'profile_status' => 'prospect',
+            'engagement_stage' => 'engaged',
+            'recruiter_id' => $recruiter->id,
+        ]);
+
+        $unassigned = Person::create(['first_name' => 'Unassigned', 'last_name' => 'Prospect']);
+        $unassigned->recruitingProfile()->create([
+            'profile_status' => 'prospect',
+            'engagement_stage' => 'engaged',
+        ]);
+
+        $this->actingAs(User::factory()->create())
+            ->get(route('recruiting.index', ['recruiter_ids' => [$recruiter->id]]))
+            ->assertOk()
+            ->assertSee('Assigned Prospect')
+            ->assertDontSee('Unassigned Prospect');
+
+        $this->actingAs(User::factory()->create())
+            ->get(route('recruiting.index', ['recruiter_ids' => ['__unassigned']]))
+            ->assertOk()
+            ->assertSee('Unassigned Prospect')
+            ->assertDontSee('Assigned Prospect')
+            ->assertSee('Unassigned');
+
+        $this->actingAs(User::factory()->create())
+            ->get(route('recruiting.index', ['recruiter_ids' => ['__unassigned', $recruiter->id]]))
+            ->assertOk()
+            ->assertSee('Assigned Prospect')
+            ->assertSee('Unassigned Prospect');
+
+        $this->actingAs(User::factory()->create())
+            ->get(route('recruiting.filters', ['recruiter_ids' => ['__unassigned', $recruiter->id]]))
+            ->assertOk()
+            ->assertSee('value="__unassigned"', false)
+            ->assertSee('value="'.$recruiter->id.'"', false)
+            ->assertDontSee('Recruiter assignment')
+            ->assertDontSee('Any assignment');
+    }
+
+    public function test_recruiting_bulk_action_assigns_and_clears_recruiter(): void
+    {
+        $recruiter = $this->recruitingUser(['name' => 'Bulk Recruiter']);
+        $actor = User::factory()->create();
+
+        $first = Person::create(['first_name' => 'Bulk', 'last_name' => 'One']);
+        $first->recruitingProfile()->create(['profile_status' => 'prospect', 'engagement_stage' => 'engaged']);
+
+        $second = Person::create(['first_name' => 'Bulk', 'last_name' => 'Two']);
+        $second->recruitingProfile()->create(['profile_status' => 'prospect', 'engagement_stage' => 'engaged']);
+
+        $excluded = Person::create(['first_name' => 'Bulk', 'last_name' => 'Excluded']);
+        $excluded->recruitingProfile()->create(['profile_status' => 'prospect', 'engagement_stage' => 'engaged']);
+
+        $otherStage = Person::create(['first_name' => 'Bulk', 'last_name' => 'Aware']);
+        $otherStage->recruitingProfile()->create(['profile_status' => 'prospect', 'engagement_stage' => 'aware']);
+
+        $this->assertSame(4, Person::query()->whereHas('recruitingProfile')->count());
+
+        $this->actingAs($actor)
+            ->post(route('recruiting.bulk-recruiter'), [
+                'selection_mode' => 'all',
+                'interest_levels' => ['Engaged'],
+                'exclude_ids' => [$excluded->id],
+                'bulk_recruiter_id' => $recruiter->id,
+            ])
+            ->assertRedirect()
+            ->assertSessionHasNoErrors()
+            ->assertSessionHas('status', 'Recruiter assigned for 2 recruits.');
+
+        $this->actingAs($actor)
+            ->withSession(['status' => 'Recruiter assigned for 2 recruits.'])
+            ->get(route('recruiting.index'))
+            ->assertOk()
+            ->assertSee('Recruiter assigned for 2 recruits.')
+            ->assertSee('role="status"', false)
+            ->assertSee('fixed inset-x-3 top-4', false)
+            ->assertDontSee('mb-6 rounded-2xl border border-emerald-200', false);
+
+        $this->assertDatabaseHas('recruiting_profiles', ['person_id' => $first->id, 'recruiter_id' => $recruiter->id]);
+        $this->assertDatabaseHas('recruiting_profiles', ['person_id' => $second->id, 'recruiter_id' => $recruiter->id]);
+        $this->assertDatabaseHas('recruiting_profiles', ['person_id' => $excluded->id, 'recruiter_id' => null]);
+        $this->assertDatabaseHas('recruiting_profiles', ['person_id' => $otherStage->id, 'recruiter_id' => null]);
+
+        $this->actingAs($actor)
+            ->post(route('recruiting.bulk-recruiter'), [
+                'selection_mode' => 'explicit',
+                'ids' => [$first->id],
+                'bulk_recruiter_id' => '',
+            ])
+            ->assertRedirect()
+            ->assertSessionHasNoErrors()
+            ->assertSessionHas('status', 'Recruiter cleared for 1 recruits.');
+
+        $this->assertDatabaseHas('recruiting_profiles', ['person_id' => $first->id, 'recruiter_id' => null]);
+        $this->assertDatabaseHas('recruiting_profiles', ['person_id' => $second->id, 'recruiter_id' => $recruiter->id]);
+    }
+
     public function test_recruiting_index_filters_by_contact_demographics_tags_grad_year_age_and_majors(): void
     {
         Carbon::setTestNow('2026-09-01 12:00:00');
@@ -425,6 +556,7 @@ class Phase2ArchitectureTest extends TestCase
             'engagement_stage' => null,
             'hs_grad_year' => 2027,
             'origin' => 'mens_tour',
+            'recruiter_id' => null,
         ]);
     }
 
@@ -434,6 +566,16 @@ class Phase2ArchitectureTest extends TestCase
 
         $user = User::factory()->create();
         $user->assignRole('system_admin');
+
+        return $user;
+    }
+
+    protected function recruitingUser(array $attributes = []): User
+    {
+        Role::findOrCreate('recruiting');
+
+        $user = User::factory()->create($attributes);
+        $user->assignRole('recruiting');
 
         return $user;
     }
