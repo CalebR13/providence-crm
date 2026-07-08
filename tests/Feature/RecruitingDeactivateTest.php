@@ -78,6 +78,57 @@ class RecruitingDeactivateTest extends TestCase
             ->assertSeeInOrder(['Nora Notinterested', 'Ava Aware', 'Evan Engaged', 'Cora Committed', 'April Applied']);
     }
 
+    public function test_recruiting_church_column_sorts_by_person_home_church(): void
+    {
+        $zebraChurch = Church::create(['name' => 'Zebra Baptist Church']);
+        $alphaChurch = Church::create(['name' => 'Alpha Baptist Church']);
+
+        $zebra = Person::create([
+            'first_name' => 'Zane',
+            'last_name' => 'Recruit',
+            'home_church_id' => $zebraChurch->id,
+        ]);
+        $zebra->recruitingProfile()->create(['engagement_stage' => 'engaged']);
+
+        $alpha = Person::create([
+            'first_name' => 'Annie',
+            'last_name' => 'Recruit',
+            'home_church_id' => $alphaChurch->id,
+        ]);
+        $alpha->recruitingProfile()->create(['engagement_stage' => 'engaged']);
+
+        $this->actingAs(User::factory()->create())
+            ->get(route('recruiting.index', ['sort' => 'home_church', 'direction' => 'asc']))
+            ->assertOk()
+            ->assertSeeInOrder(['Annie Recruit', 'Zane Recruit']);
+    }
+
+    public function test_recruiting_grade_filter_supports_older_and_missing_grad_years(): void
+    {
+        $older = Person::create(['first_name' => 'Older', 'last_name' => 'Recruit']);
+        $older->recruitingProfile()->create(['engagement_stage' => 'engaged', 'hs_grad_year' => 2019]);
+
+        $recent = Person::create(['first_name' => 'Recent', 'last_name' => 'Recruit']);
+        $recent->recruitingProfile()->create(['engagement_stage' => 'engaged', 'hs_grad_year' => 2020]);
+
+        $missing = Person::create(['first_name' => 'Missing', 'last_name' => 'Recruit']);
+        $missing->recruitingProfile()->create(['engagement_stage' => 'engaged']);
+
+        $this->actingAs(User::factory()->create())
+            ->get(route('recruiting.index', ['hs_grad_year_groups' => ['older']]))
+            ->assertOk()
+            ->assertSee('Older Recruit')
+            ->assertDontSee('Recent Recruit')
+            ->assertDontSee('Missing Recruit');
+
+        $this->actingAs(User::factory()->create())
+            ->get(route('recruiting.index', ['hs_grad_year_groups' => ['missing']]))
+            ->assertOk()
+            ->assertSee('Missing Recruit')
+            ->assertDontSee('Older Recruit')
+            ->assertDontSee('Recent Recruit');
+    }
+
     public function test_bulk_deactivate_preserves_profile_and_hides_recruit_from_recruiting(): void
     {
         $active = Person::create(['first_name' => 'Active', 'last_name' => 'Recruit']);
@@ -207,16 +258,16 @@ class RecruitingDeactivateTest extends TestCase
             ->get(route('recruiting.index'))
             ->assertOk()
             ->assertSee('load-recruiting-church-options', false)
-            ->assertDontSee('name="recruited_church_ids[]"', false);
+            ->assertDontSee('name="home_church_ids[]"', false);
 
         $this->actingAs(User::factory()->create())
-            ->get(route('recruiting.index', ['recruited_church_ids' => [$activeChurch->id]]))
+            ->get(route('recruiting.index', ['home_church_ids' => [$activeChurch->id]]))
             ->assertOk()
-            ->assertSee('name="recruited_church_ids[]"', false)
+            ->assertSee('name="home_church_ids[]"', false)
             ->assertSee('value="'.$activeChurch->id.'"', false);
 
         $this->actingAs(User::factory()->create())
-            ->get(route('recruiting.church-options', ['recruited_church_ids' => [$activeChurch->id]]))
+            ->get(route('recruiting.church-options', ['home_church_ids' => [$activeChurch->id]]))
             ->assertOk()
             ->assertSee('Active Filter Church')
             ->assertSee('2 prospects')

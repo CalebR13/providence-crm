@@ -2,12 +2,65 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Person;
 use App\Models\SavedView;
+use App\Models\Tag;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 
 abstract class Controller
 {
+    protected function validateBulkApplyTagRequest(Request $request): array
+    {
+        return $request->validate([
+            'selection_mode' => ['required', Rule::in(['explicit', 'all'])],
+            'bulk_tag_id' => ['required', 'integer', Rule::exists('tags', 'id')->where('status', Tag::STATUS_ACTIVE)],
+            'ids' => ['nullable', 'array'],
+            'ids.*' => ['integer'],
+            'exclude_ids' => ['nullable', 'array'],
+            'exclude_ids.*' => ['integer'],
+        ]);
+    }
+
+    protected function applyBulkTagToPeople(Builder $query, Tag $tag): int
+    {
+        $updated = 0;
+
+        $query
+            ->select('people.id')
+            ->distinct()
+            ->reorder('people.id')
+            ->chunkById(500, function ($people) use ($tag, &$updated): void {
+                $timestamp = now();
+                $rows = $people
+                    ->pluck('id')
+                    ->map(fn (mixed $id) => [
+                        'tag_id' => $tag->id,
+                        'taggable_type' => Person::class,
+                        'taggable_id' => (int) $id,
+                        'source' => 'bulk',
+                        'created_at' => $timestamp,
+                        'updated_at' => $timestamp,
+                    ])
+                    ->all();
+
+                if ($rows !== []) {
+                    DB::table('taggables')->insertOrIgnore($rows);
+                }
+
+                $updated += $people->count();
+            }, 'people.id', 'id');
+
+        return $updated;
+    }
+
+    protected function bulkApplyTagStatus(Tag $tag, int $updated): string
+    {
+        return 'Applied '.$tag->name.' to '.number_format($updated).' '.($updated === 1 ? 'person' : 'people').'.';
+    }
+
     protected function resolveCurrentView(Request $request, string $resource): ?SavedView
     {
         if ($request->filled('view')) {

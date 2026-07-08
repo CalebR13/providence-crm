@@ -154,6 +154,31 @@ class PersonController extends Controller
         }, 'people-export-'.now()->format('Y-m-d-His').'.csv', ['Content-Type' => 'text/csv']);
     }
 
+    public function bulkApplyTag(Request $request): RedirectResponse
+    {
+        $filters = $this->resolveFilters($request, $this->peopleFilterDefaults());
+        $validated = $this->validateBulkApplyTagRequest($request);
+        $ids = $this->selectedIds($request, 'ids');
+        $excludedIds = $this->selectedIds($request, 'exclude_ids');
+        $query = Person::query();
+
+        if ($validated['selection_mode'] === 'all') {
+            $query = $this->applyIndexFilters($query, $filters)
+                ->when($excludedIds->isNotEmpty(), fn (Builder $query) => $query->whereKeyNot($excludedIds->all()));
+        } else {
+            if ($ids->isEmpty()) {
+                return back()->withErrors(['selection' => 'Select at least one person.']);
+            }
+
+            $query->whereKey($ids->all());
+        }
+
+        $tag = Tag::query()->active()->findOrFail((int) $validated['bulk_tag_id']);
+        $updated = $this->applyBulkTagToPeople($query, $tag);
+
+        return back()->with('status', $this->bulkApplyTagStatus($tag, $updated));
+    }
+
     protected function peopleFilterDefaults(): array
     {
         return [

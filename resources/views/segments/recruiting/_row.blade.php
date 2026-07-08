@@ -11,7 +11,7 @@
             @case('recruiter')
                 <td>{{ $person->recruitingProfile?->recruiter?->name ?: 'Unassigned' }}</td>
                 @break
-            @case('recruited_church')
+            @case('home_church')
                 <td title="{{ $person->homeChurch?->display_name }}">
                     @if ($church = $person->homeChurch)
                         <a href="{{ route('churches.show', $church) }}" hx-get="{{ route('churches.drawer', $church) }}" hx-target="#record-drawer" hx-swap="innerHTML" data-record-drawer-link data-drawer-key="churches:{{ $church->id }}" class="font-medium text-slate-700 hover:text-sky-700">{{ str($church->shortened_name)->limit(42) }}</a>
@@ -20,8 +20,27 @@
                     @endif
                 </td>
                 @break
+            @case('age')
+                <td>{{ $person->age ?? 'N/A' }}</td>
+                @break
             @case('hs_grad_year')
-                <td>{{ $person->effectiveHsGradYear() ?: 'N/A' }}</td>
+                @php
+                    $hsGradYear = $person->effectiveHsGradYear();
+                    $gradeHint = $hsGradYear ? ($gradYearGradeHints[(int) $hsGradYear] ?? null) : null;
+                    $compactGradeHint = $gradeHint ? str($gradeHint)->replace(' grade', '')->toString() : null;
+                @endphp
+                <td>
+                    @if ($hsGradYear)
+                        <span class="whitespace-nowrap">
+                            {{ $hsGradYear }}
+                            @if ($compactGradeHint)
+                                <span class="ml-1 text-xs font-medium text-slate-400">{{ $compactGradeHint }}</span>
+                            @endif
+                        </span>
+                    @else
+                        <span class="text-slate-400">N/A</span>
+                    @endif
+                </td>
                 @break
             @case('grade')
                 <td>{{ $person->recruitingProfile?->grade ?: 'N/A' }}</td>

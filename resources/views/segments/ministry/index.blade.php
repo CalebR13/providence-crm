@@ -45,6 +45,8 @@
         :system-views="$systemViews"
         bulk-email-url="{{ route('segments.ministry.bulk-emails') }}"
         bulk-export-url="{{ route('segments.ministry.bulk-export') }}"
+        bulk-apply-tag-url="{{ route('segments.ministry.bulk-apply-tag') }}"
+        :bulk-tag-options="$tagOptions"
         filter-drawer-url="{{ route('segments.ministry.filters', request()->query()) }}"
         loading-label="ministry people"
     >

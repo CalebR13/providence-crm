@@ -10,8 +10,13 @@
             : null;
         $selectedStages = collect($filters['interest_levels']);
         $selectedGradYears = collect($filters['hs_grad_years'])->sortDesc()->values();
+        $selectedGradYearGroups = collect($filters['hs_grad_year_groups']);
+        $selectedGradYearGroupLabels = $selectedGradYearGroups
+            ->map(fn ($group) => $hsGradYearGroupOptions[$group] ?? null)
+            ->filter()
+            ->values();
         $selectedOrigins = collect($filters['origins']);
-        $selectedChurchNames = collect($filters['recruited_church_ids'])
+        $selectedChurchNames = collect($filters['home_church_ids'])
             ->map(fn ($id) => optional($selectedChurches->get((int) $id))->display_name)
             ->filter()
             ->values();
@@ -40,7 +45,7 @@
             $hint = $gradYearGradeHints[(int) $year] ?? null;
 
             return $hint ? $hint.' ('.$year.')' : 'HS '.$year;
-        });
+        })->merge($selectedGradYearGroupLabels)->values();
         $gradeLabel = $selectedGradeLabels->isNotEmpty()
             ? $selectedGradeLabels->take(1)->join(', ').($selectedGradeLabels->count() > 1 ? ' +'.($selectedGradeLabels->count() - 1) : '')
             : null;
@@ -77,7 +82,11 @@
     @endphp
 
     <div class="grid grid-cols-[repeat(auto-fit,minmax(7.5rem,1fr))] gap-2">
-        @include('segments._metric-card', ['label' => 'Prospects', 'value' => $stats['recruiting_people']])
+        @include('segments._metric-card', [
+            'label' => 'Prospects',
+            'value' => $stats['recruiting_people'],
+            'href' => route('recruiting.index', ['per_page' => $perPage, 'columns' => $selectedColumns, 'sort' => $sort['column'], 'direction' => $sort['direction']]),
+        ])
         @include('segments._metric-card', [
             'label' => 'Assigned to Me',
             'value' => $stats['assigned_to_me'],
@@ -129,6 +138,8 @@
         :system-views="$systemViews"
         bulk-email-url="{{ route('recruiting.bulk-emails') }}"
         bulk-export-url="{{ route('recruiting.bulk-export') }}"
+        bulk-apply-tag-url="{{ route('recruiting.bulk-apply-tag') }}"
+        :bulk-tag-options="$tagOptions"
         bulk-recruiter-url="{{ route('recruiting.bulk-recruiter') }}"
         bulk-deactivate-url="{{ route('recruiting.bulk-deactivate') }}"
         :bulk-inactive-reasons="App\Models\RecruitingProfile::INACTIVE_REASONS"
@@ -225,15 +236,15 @@
                 </div>
 
                 <div class="relative" @click.outside="open === 'grade' && (open = null)">
-                    <button type="button" @click="toggle('grade')" @class(['crm-chip h-9 border transition hover:border-sky-300 hover:bg-white', 'border-sky-300 bg-sky-50 text-sky-800' => $selectedGradYears->isNotEmpty()])>
+                    <button type="button" @click="toggle('grade')" @class(['crm-chip h-9 border transition hover:border-sky-300 hover:bg-white', 'border-sky-300 bg-sky-50 text-sky-800' => $selectedGradeLabels->isNotEmpty()])>
                         Grade{{ $gradeLabel ? ': '.$gradeLabel : '' }}
                     </button>
-                    <div x-show="open === 'grade'" x-transition x-data='{ selectedGradYears: @json($selectedGradYears->map(fn ($year) => (string) $year)->values()) }' class="crm-popover w-80 p-0" style="display: none;">
+                    <div x-show="open === 'grade'" x-transition x-data='{ selectedGradYears: @json($selectedGradYears->map(fn ($year) => (string) $year)->values()), selectedGradYearGroups: @json($selectedGradYearGroups->values()) }' class="crm-popover w-80 p-0" style="display: none;">
                         <div class="max-h-[26rem] overflow-y-auto p-3">
                             <div class="flex items-center justify-between gap-3">
                                 <span id="recruiting-grade-filter-label" class="text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">Grade</span>
                                 <span class="flex items-center gap-2">
-                                    <button type="button" class="text-xs font-semibold text-slate-500 transition hover:text-sky-700 disabled:cursor-not-allowed disabled:text-slate-300" :disabled="selectedGradYears.length === 0" @click="selectedGradYears = []">Clear</button>
+                                    <button type="button" class="text-xs font-semibold text-slate-500 transition hover:text-sky-700 disabled:cursor-not-allowed disabled:text-slate-300" :disabled="selectedGradYears.length === 0 && selectedGradYearGroups.length === 0" @click="selectedGradYears = []; selectedGradYearGroups = []">Clear</button>
                                     <button type="submit" class="crm-button-primary px-3 py-1.5 text-xs">Apply</button>
                                 </span>
                             </div>
@@ -252,6 +263,12 @@
                                 @empty
                                     <p class="px-3 py-2.5 text-sm text-slate-500">No grad years available.</p>
                                 @endforelse
+                                @foreach ($hsGradYearGroupOptions as $group => $label)
+                                    <label data-value="{{ $group }}" class="flex cursor-pointer items-center gap-2 px-3 py-2.5 text-sm font-medium transition hover:bg-sky-50" :class="selectedGradYearGroups.includes($el.dataset.value) ? 'bg-sky-50 text-sky-900' : 'text-slate-700'">
+                                        <input type="checkbox" name="hs_grad_year_groups[]" value="{{ $group }}" x-model="selectedGradYearGroups" @checked($selectedGradYearGroups->contains($group)) class="rounded border-slate-300 text-sky-600 focus:ring-sky-500">
+                                        <span>{{ $label }}</span>
+                                    </label>
+                                @endforeach
                             </div>
                         </div>
                     </div>
@@ -293,8 +310,8 @@
                                 hx-trigger="load-recruiting-church-options from:body once"
                                 hx-swap="innerHTML"
                             >
-                                @foreach ($filters['recruited_church_ids'] as $churchId)
-                                    <input type="hidden" name="recruited_church_ids[]" value="{{ $churchId }}">
+                                @foreach ($filters['home_church_ids'] as $churchId)
+                                    <input type="hidden" name="home_church_ids[]" value="{{ $churchId }}">
                                 @endforeach
                                 <p class="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-500">Open the church filter to load churches with active recruits.</p>
                             </div>

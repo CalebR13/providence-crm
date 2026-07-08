@@ -26,6 +26,8 @@
     'createDrawerKey' => '',
     'bulkEmailUrl' => '',
     'bulkExportUrl' => '',
+    'bulkApplyTagUrl' => '',
+    'bulkTagOptions' => collect(),
     'selectable' => false,
     'filterTitle' => 'Filters',
     'filterHeading' => null,
@@ -58,6 +60,7 @@
         'resultLabel' => $resultLabel,
         'bulkEmailUrl' => $bulkEmailUrl,
         'bulkExportUrl' => $bulkExportUrl,
+        'bulkApplyTagUrl' => $bulkApplyTagUrl,
         'bulkFilters' => $filters,
     ];
 @endphp
@@ -248,11 +251,43 @@
 
     <div class="crm-table-region relative">
         @if ($selectable)
+            @if ($bulkApplyTagUrl)
+                <div x-show="selectionCount() > 0 && bulkTagOpen" x-transition.opacity class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/30 p-4" style="display: none;" @click.self="bulkTagOpen = false">
+                    <div class="w-full max-w-sm rounded-2xl border border-sky-200 bg-white p-4 text-sm text-slate-700 shadow-2xl shadow-slate-950/20">
+                        <form class="space-y-3" @submit.prevent="submitBulkApplyTag($refs.bulkApplyTagSelect.value)">
+                            <div>
+                                <p class="text-xs font-semibold uppercase tracking-[0.14em] text-sky-600">Apply Tag</p>
+                                <p class="mt-1 text-xs text-slate-500"><span x-text="selectionCountText()"></span> selected people will receive the selected tag.</p>
+                            </div>
+                            <label class="block">
+                                <span class="text-xs font-semibold uppercase tracking-[0.14em] text-slate-500">Tag</span>
+                                <select x-ref="bulkApplyTagSelect" class="crm-select-dense mt-1" required @disabled($bulkTagOptions->isEmpty())>
+                                    <option value="" disabled selected>Choose tag</option>
+                                    @foreach ($bulkTagOptions as $tag)
+                                        <option value="{{ $tag->id }}">{{ $tag->name }}</option>
+                                    @endforeach
+                                </select>
+                            </label>
+                            @if ($bulkTagOptions->isEmpty())
+                                <p class="text-xs text-slate-500">No active tags are available.</p>
+                            @endif
+                            <div class="flex items-center justify-between gap-2">
+                                <button type="button" class="text-sm font-semibold text-slate-500 hover:text-slate-900" @click="bulkTagOpen = false">Cancel</button>
+                                <button type="submit" class="crm-button-primary px-3 py-1.5 text-xs" @disabled($bulkTagOptions->isEmpty())>Apply tag</button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            @endif
+
             <div x-show="selectionCount() > 0" x-transition.opacity.scale @click.outside="bulkActionsOpen = false" class="absolute inset-x-3 bottom-5 z-30 flex items-center justify-between gap-3 rounded-2xl border border-cyan-300/40 bg-slate-950 px-3 py-2 text-sm text-white shadow-2xl shadow-slate-950/30 ring-1 ring-cyan-300/30 sm:inset-x-auto sm:left-1/2 sm:-translate-x-1/2 sm:rounded-full" style="display: none;">
                 <span class="inline-flex items-center gap-2 whitespace-nowrap font-semibold"><span class="rounded-full bg-cyan-400 px-2 py-0.5 text-xs text-slate-950" x-text="selectionCountText()"></span> selected</span>
                 <div class="relative flex items-center gap-3 whitespace-nowrap" aria-live="polite">
                     <button type="button" class="font-semibold text-cyan-100 hover:text-white" @click="bulkActionsOpen = !bulkActionsOpen">Actions</button>
-                    <div x-show="bulkActionsOpen" x-transition class="absolute bottom-full right-0 mb-2 w-44 overflow-hidden rounded-xl border border-slate-200 bg-white py-1 text-left text-sm text-slate-700 shadow-xl" style="display: none;">
+                    <div x-show="bulkActionsOpen" x-transition class="absolute bottom-full right-0 mb-2 w-52 overflow-hidden rounded-xl border border-slate-200 bg-white py-1 text-left text-sm text-slate-700 shadow-xl" style="display: none;">
+                        @if ($bulkApplyTagUrl)
+                            <button type="button" class="block w-full px-3 py-2 text-left font-semibold hover:bg-slate-50" @click="bulkTagOpen = true; bulkActionsOpen = false">Apply tag</button>
+                        @endif
                         <button type="button" class="block w-full px-3 py-2 text-left font-semibold hover:bg-slate-50" @click="copySelectedEmails()" x-text="bulkCopyMessage || 'Copy emails'"></button>
                         <button type="button" class="block w-full px-3 py-2 text-left font-semibold hover:bg-slate-50" @click="exportSelectedCsv()">Export CSV</button>
                     </div>

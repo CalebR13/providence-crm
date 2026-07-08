@@ -7,9 +7,11 @@ use App\Models\Event;
 use App\Models\EventSpeaker;
 use App\Models\EventYear;
 use App\Models\Person;
+use App\Models\Tag;
 use App\Support\PhoneNumber;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\View\View;
@@ -126,6 +128,31 @@ class GuestSpeakerController extends Controller
         }, 'guest-speakers-export-'.now()->format('Y-m-d-His').'.csv', ['Content-Type' => 'text/csv']);
     }
 
+    public function bulkApplyTag(Request $request): RedirectResponse
+    {
+        $filters = $this->resolveFilters($request, $this->filterDefaults());
+        $validated = $this->validateBulkApplyTagRequest($request);
+        $ids = $this->selectedIds($request, 'ids');
+        $excludedIds = $this->selectedIds($request, 'exclude_ids');
+        $query = Person::query()->whereHas('guestSpeakerProfile');
+
+        if ($validated['selection_mode'] === 'all') {
+            $query = $this->applyFilters($query, $filters)
+                ->when($excludedIds->isNotEmpty(), fn (Builder $query) => $query->whereKeyNot($excludedIds->all()));
+        } else {
+            if ($ids->isEmpty()) {
+                return back()->withErrors(['selection' => 'Select at least one guest speaker.']);
+            }
+
+            $query->whereKey($ids->all());
+        }
+
+        $tag = Tag::query()->active()->findOrFail((int) $validated['bulk_tag_id']);
+        $updated = $this->applyBulkTagToPeople($query, $tag);
+
+        return back()->with('status', $this->bulkApplyTagStatus($tag, $updated));
+    }
+
     protected function tableState(Request $request): array
     {
         $resource = 'guest-speakers';
@@ -156,6 +183,10 @@ class GuestSpeakerController extends Controller
             'selectedChurches' => $this->selectedFilterChurches($filters),
             'selectedEvent' => $this->selectedEvent($filters),
             'selectedEventYear' => $this->selectedEventYear($filters),
+            'tagOptions' => Tag::query()
+                ->active()
+                ->orderBy('name')
+                ->get(['id', 'name']),
         ];
     }
 

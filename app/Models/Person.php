@@ -599,7 +599,11 @@ class Person extends Model
 
     public function showsMinistryProfile(): bool
     {
-        return (bool) ($this->effectiveMinistryRole() || $this->spouse_id || $this->spouse_name_unlisted);
+        if ($this->relationLoaded('ministryProfile')) {
+            return $this->ministryProfile !== null;
+        }
+
+        return $this->ministryProfile()->exists();
     }
 
     public function profileSummaries(): array

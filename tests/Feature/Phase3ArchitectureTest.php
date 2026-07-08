@@ -181,6 +181,53 @@ class Phase3ArchitectureTest extends TestCase
             ->assertDontSee('Updated');
     }
 
+    public function test_person_drawer_does_not_show_ministry_snapshot_for_member_church_affiliation(): void
+    {
+        $user = User::factory()->create();
+        $church = Church::create(['name' => 'Member Baptist Church']);
+        $person = Person::create([
+            'first_name' => 'Member',
+            'last_name' => 'Only',
+            'home_church_id' => $church->id,
+            'relationship_status' => 'never_attended',
+        ]);
+        $person->churchAffiliations()->create([
+            'church_id' => $church->id,
+            'role' => 'member',
+            'title' => 'Member',
+            'is_current' => true,
+            'is_primary' => true,
+            'source' => 'legacy_people',
+        ]);
+
+        $this->actingAs($user)
+            ->get(route('people.drawer', $person))
+            ->assertOk()
+            ->assertSee('Member Baptist Church')
+            ->assertDontSee('Profile Snapshot')
+            ->assertDontSee('Ministry');
+    }
+
+    public function test_person_drawer_shows_ministry_snapshot_for_real_ministry_profile(): void
+    {
+        $user = User::factory()->create();
+        $church = Church::create(['name' => 'Ministry Baptist Church']);
+        $person = Person::create([
+            'first_name' => 'Ministry',
+            'last_name' => 'Profile',
+            'home_church_id' => $church->id,
+            'relationship_status' => 'never_attended',
+        ]);
+        $person->ministryProfile()->create(['primary_role' => 'pastor']);
+
+        $this->actingAs($user)
+            ->get(route('people.drawer', $person))
+            ->assertOk()
+            ->assertSee('Profile Snapshot')
+            ->assertSee('Ministry')
+            ->assertSee('Pastor');
+    }
+
     public function test_recruiting_activities_resource_uses_generic_activities_and_targets(): void
     {
         $user = User::factory()->create();

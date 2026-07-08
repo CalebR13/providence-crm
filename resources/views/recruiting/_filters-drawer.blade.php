@@ -2,6 +2,7 @@
     $selectedMajors = collect($filters['majors'])->push($filters['major'])->filter()->unique()->values();
     $selectedStages = collect($filters['interest_levels']);
     $selectedGradYears = collect($filters['hs_grad_years'])->sortDesc()->values();
+    $selectedGradYearGroups = collect($filters['hs_grad_year_groups']);
     $selectedOrigins = collect($filters['origins']);
     $selectedRecruiterValues = collect($filters['recruiter_ids'])->map(fn ($id) => (string) $id)->values();
     $recruiterFilterOptions = collect([['value' => $unassignedRecruiterFilterValue, 'label' => 'Unassigned']])
@@ -40,8 +41,8 @@
                     hx-trigger="load once"
                     hx-swap="innerHTML"
                 >
-                    @foreach ($filters['recruited_church_ids'] as $churchId)
-                        <input type="hidden" name="recruited_church_ids[]" value="{{ $churchId }}">
+                    @foreach ($filters['home_church_ids'] as $churchId)
+                        <input type="hidden" name="home_church_ids[]" value="{{ $churchId }}">
                     @endforeach
                     <x-input-label for="drawer_churches_loading" :value="'Church'" />
                     <p id="drawer_churches_loading" class="mt-1 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-500">Loading churches with active recruits...</p>
@@ -83,6 +84,16 @@
                     @empty
                         <p class="px-3 py-2.5 text-sm text-slate-500">No grad years available.</p>
                     @endforelse
+                    @foreach ($hsGradYearGroupOptions as $group => $label)
+                        <label @class([
+                            'flex cursor-pointer items-center gap-2 px-3 py-2.5 text-sm font-medium transition hover:bg-sky-50',
+                            'bg-sky-50 text-sky-900' => $selectedGradYearGroups->contains($group),
+                            'text-slate-700' => ! $selectedGradYearGroups->contains($group),
+                        ])>
+                            <input type="checkbox" name="hs_grad_year_groups[]" value="{{ $group }}" @checked($selectedGradYearGroups->contains($group)) class="rounded border-slate-300 text-sky-600 focus:ring-sky-500">
+                            <span>{{ $label }}</span>
+                        </label>
+                    @endforeach
                 </div>
             </div>
             <div><x-input-label for="gender" :value="'Gender'" /><select id="gender" name="gender" class="crm-select-dense mt-1"><option value="">All genders</option>@foreach (App\Models\Person::GENDERS as $gender)<option value="{{ $gender }}" @selected($filters['gender'] === $gender)>{{ str($gender)->title() }}</option>@endforeach</select></div>

@@ -20,6 +20,9 @@ use Illuminate\View\View;
 class RecruitingController extends Controller
 {
     protected const UNASSIGNED_RECRUITER_FILTER = '__unassigned';
+    protected const OLDER_HS_GRAD_YEAR_CUTOFF = 2019;
+    protected const HS_GRAD_YEAR_GROUP_OLDER = 'older';
+    protected const HS_GRAD_YEAR_GROUP_MISSING = 'missing';
 
     public function index(Request $request): View
     {
@@ -74,7 +77,7 @@ class RecruitingController extends Controller
 
         return view('recruiting._church-filter-options', [
             'churches' => $this->activeRecruitingChurchOptions(),
-            'selectedChurchIds' => collect($filters['recruited_church_ids'])->map(fn (mixed $id) => (string) $id),
+            'selectedChurchIds' => collect($filters['home_church_ids'])->map(fn (mixed $id) => (string) $id),
         ]);
     }
 
@@ -140,6 +143,31 @@ class RecruitingController extends Controller
 
             fclose($output);
         }, 'recruiting-export-'.now()->format('Y-m-d-His').'.csv', ['Content-Type' => 'text/csv']);
+    }
+
+    public function bulkApplyTag(Request $request): RedirectResponse
+    {
+        $filters = $this->resolveRecruitingFilters($request);
+        $validated = $this->validateBulkApplyTagRequest($request);
+        $ids = $this->selectedIds($request, 'ids');
+        $excludedIds = $this->selectedIds($request, 'exclude_ids');
+        $query = Person::query()->activeRecruiting();
+
+        if ($validated['selection_mode'] === 'all') {
+            $query = $this->applyFilters($query, $filters)
+                ->when($excludedIds->isNotEmpty(), fn (Builder $query) => $query->whereKeyNot($excludedIds->all()));
+        } else {
+            if ($ids->isEmpty()) {
+                return back()->withErrors(['selection' => 'Select at least one recruit.']);
+            }
+
+            $query->whereKey($ids->all());
+        }
+
+        $tag = Tag::query()->active()->findOrFail((int) $validated['bulk_tag_id']);
+        $updated = $this->applyBulkTagToPeople($query, $tag);
+
+        return back()->with('status', $this->bulkApplyTagStatus($tag, $updated));
     }
 
     public function bulkRecruiter(Request $request): RedirectResponse
@@ -250,10 +278,11 @@ class RecruitingController extends Controller
         $currentView = $this->resolveCurrentView($request, $resource);
         $perPage = $this->resolvePerPage($request, $currentView);
         $availableColumns = $this->recruitingColumns();
-        $defaultColumns = ['name', 'stage', 'recruiter', 'recruited_church', 'hs_grad_year', 'origin', 'majors', 'email', 'phone'];
+        $defaultColumns = ['name', 'stage', 'recruiter', 'home_church', 'age', 'hs_grad_year', 'origin', 'majors', 'email', 'phone'];
         $sortableColumns = $this->recruitingSortableColumns();
         $filters = $this->resolveRecruitingFilters($request, $currentView);
-        $selectedColumns = $this->resolveColumns($request, $availableColumns, $defaultColumns, $currentView);
+        $selectedColumns = $this->resolveRecruitingColumns($request, $availableColumns, $defaultColumns, $currentView);
+        $sort = $this->resolveRecruitingSort($request, $sortableColumns, $currentView);
 
         return [
             'filters' => $filters,
@@ -265,7 +294,7 @@ class RecruitingController extends Controller
             'availableColumns' => $availableColumns,
             'selectedColumns' => $selectedColumns,
             'sortableColumns' => $sortableColumns,
-            'sort' => $this->resolveSort($request, $sortableColumns, 'created_at', 'desc', $currentView),
+            'sort' => $sort,
             'density' => $this->resolveTableDensity($request, $resource),
             'densityCookieName' => $this->tableDensityCookieName($request, $resource),
             'savedViews' => $this->savedViewsFor($request, $resource),
@@ -277,9 +306,37 @@ class RecruitingController extends Controller
         ];
     }
 
+    protected function resolveRecruitingColumns(Request $request, array $availableColumns, array $defaultColumns, mixed $view = null): array
+    {
+        $columns = collect($this->resolveColumns($request, $availableColumns + ['recruited_church' => 'Church'], $defaultColumns, $view))
+            ->map(fn (string $column) => $column === 'recruited_church' ? 'home_church' : $column)
+            ->unique()
+            ->filter(fn (string $column) => array_key_exists($column, $availableColumns))
+            ->values()
+            ->all();
+
+        return $columns === [] ? $defaultColumns : $columns;
+    }
+
+    protected function resolveRecruitingSort(Request $request, array $sortableColumns, mixed $view = null): array
+    {
+        $sort = $this->resolveSort($request, $sortableColumns + ['recruited_church' => $sortableColumns['home_church']], 'created_at', 'desc', $view);
+
+        if ($sort['column'] === 'recruited_church') {
+            $sort['column'] = 'home_church';
+        }
+
+        return $sort;
+    }
+
     protected function resolveRecruitingFilters(Request $request, mixed $view = null): array
     {
         $filters = $this->resolveFilters($request, $this->filterDefaults(), $view);
+        $viewFilters = $view?->filters ?? [];
+        $legacyChurchValues = collect([
+            $request->has('recruited_church_id') ? $request->input('recruited_church_id') : ($viewFilters['recruited_church_id'] ?? ''),
+            $request->has('recruited_church_ids') ? $request->input('recruited_church_ids') : ($viewFilters['recruited_church_ids'] ?? []),
+        ])->flatten()->all();
 
         $filters['interest_levels'] = collect(array_merge($filters['interest_levels'], [$filters['interest_level']]))
             ->map(fn (mixed $level) => Person::normalizeInterestLevel((string) $level))
@@ -287,9 +344,9 @@ class RecruitingController extends Controller
             ->unique()
             ->values()
             ->all();
-        $filters['recruited_church_id'] = $this->positiveInteger($filters['recruited_church_id']) ?: '';
-        $filters['recruited_church_ids'] = $this->normalizedIntegerSet(
-            collect([$filters['recruited_church_ids'], $filters['recruited_church_id']])->flatten()->all()
+        $filters['home_church_id'] = $this->positiveInteger($filters['home_church_id']) ?: '';
+        $filters['home_church_ids'] = $this->normalizedIntegerSet(
+            collect([$filters['home_church_ids'], $filters['home_church_id'], $legacyChurchValues])->flatten()->all()
         );
         $filters['recruiter_status'] = in_array($filters['recruiter_status'], ['assigned', 'unassigned'], true) ? $filters['recruiter_status'] : '';
         $rawRecruiterIds = collect([$filters['recruiter_ids'], $filters['recruiter_id']])->flatten();
@@ -311,6 +368,10 @@ class RecruitingController extends Controller
         $filters['hs_grad_years'] = $this->normalizedIntegerSet(
             array_merge($filters['hs_grad_years'], [$filters['hs_grad_year']])
         );
+        $filters['hs_grad_year_groups'] = $this->normalizedStringSet($filters['hs_grad_year_groups'], [
+            self::HS_GRAD_YEAR_GROUP_OLDER,
+            self::HS_GRAD_YEAR_GROUP_MISSING,
+        ]);
         $filters['origins'] = $this->normalizedStringSet(
             array_merge($filters['origins'], [$filters['origin']]),
             Person::ORIGINS
@@ -326,10 +387,15 @@ class RecruitingController extends Controller
                 ->join('recruiting_profiles', 'recruiting_profiles.person_id', '=', 'people.id')
                 ->whereNull('recruiting_profiles.inactive_at')
                 ->whereNotNull('recruiting_profiles.hs_grad_year')
+                ->where('recruiting_profiles.hs_grad_year', '>', self::OLDER_HS_GRAD_YEAR_CUTOFF)
                 ->distinct()
                 ->orderByDesc('recruiting_profiles.hs_grad_year')
                 ->pluck('recruiting_profiles.hs_grad_year'),
-            'gradYearGradeHints' => collect(range(5, 12))
+            'hsGradYearGroupOptions' => [
+                self::HS_GRAD_YEAR_GROUP_OLDER => self::OLDER_HS_GRAD_YEAR_CUTOFF.' & earlier',
+                self::HS_GRAD_YEAR_GROUP_MISSING => 'No grad year',
+            ],
+            'gradYearGradeHints' => collect(range(7, 13))
                 ->mapWithKeys(fn (int $grade) => [$this->gradYearForGrade($grade) => $this->gradeLabel($grade)])
                 ->all(),
             'origins' => Person::ORIGINS,
@@ -348,13 +414,14 @@ class RecruitingController extends Controller
             'search' => '',
             'interest_level' => '',
             'interest_levels' => [],
-            'recruited_church_id' => '',
-            'recruited_church_ids' => [],
+            'home_church_id' => '',
+            'home_church_ids' => [],
             'recruiter_id' => '',
             'recruiter_ids' => [],
             'recruiter_status' => '',
             'hs_grad_year' => '',
             'hs_grad_years' => [],
+            'hs_grad_year_groups' => [],
             'age_min' => '',
             'age_max' => '',
             'gender' => '',
@@ -379,7 +446,7 @@ class RecruitingController extends Controller
 
     protected function selectedFilterChurches(array $filters)
     {
-        $ids = collect($filters['recruited_church_ids'])
+        $ids = collect($filters['home_church_ids'])
             ->map(fn (mixed $id) => (int) $id)
             ->filter()
             ->unique()
@@ -434,7 +501,8 @@ class RecruitingController extends Controller
             'name' => 'Name',
             'stage' => 'Stage',
             'recruiter' => 'Recruiter',
-            'recruited_church' => 'Church',
+            'home_church' => 'Church',
+            'age' => 'Age',
             'hs_grad_year' => 'HS Grad',
             'grade' => 'Grade',
             'gender' => 'Gender',
@@ -461,6 +529,10 @@ class RecruitingController extends Controller
                 ->leftJoin('users as sort_recruiters', 'sort_recruiters.id', '=', 'sort_recruiting_profiles.recruiter_id')
                 ->select('people.*')
                 ->orderBy('sort_recruiters.name', $direction),
+            'home_church' => fn (Builder $query, string $direction) => $query
+                ->leftJoin('churches as sort_home_churches', 'sort_home_churches.id', '=', 'people.home_church_id')
+                ->select('people.*')
+                ->orderBy('sort_home_churches.name', $direction),
             'hs_grad_year' => fn (Builder $query, string $direction) => $query
                 ->leftJoin('recruiting_profiles as sort_recruiting_profiles', 'sort_recruiting_profiles.person_id', '=', 'people.id')
                 ->select('people.*')
@@ -522,7 +594,7 @@ class RecruitingController extends Controller
                 });
             })
             ->when($filters['interest_levels'] !== [], fn (Builder $query) => $query->whereHas('recruitingProfile', fn (Builder $profileQuery) => $profileQuery->whereIn('engagement_stage', collect($filters['interest_levels'])->map(fn (string $level) => Person::stageFromInterestLevel($level))->filter()->all())))
-            ->when($filters['recruited_church_ids'] !== [], fn (Builder $query) => $query->whereIn('home_church_id', $filters['recruited_church_ids']))
+            ->when($filters['home_church_ids'] !== [], fn (Builder $query) => $query->whereIn('home_church_id', $filters['home_church_ids']))
             ->when($filters['recruiter_status'] === 'assigned', fn (Builder $query) => $query->whereHas('recruitingProfile', fn (Builder $profileQuery) => $profileQuery->whereNotNull('recruiter_id')))
             ->when($this->hasRecruiterFilter($filters), fn (Builder $query) => $query->whereHas('recruitingProfile', fn (Builder $profileQuery) => $this->applyRecruiterFilter($profileQuery, $filters)))
             ->when($this->hasSchoolYearFilter($filters), fn (Builder $query) => $this->applySchoolYearFilter($query, $filters))
@@ -596,14 +668,37 @@ class RecruitingController extends Controller
 
     protected function hasSchoolYearFilter(array $filters): bool
     {
-        return $filters['hs_grad_years'] !== [];
+        return $filters['hs_grad_years'] !== [] || $filters['hs_grad_year_groups'] !== [];
     }
 
     protected function applySchoolYearFilter(Builder $query, array $filters): Builder
     {
         $exactYears = $this->normalizedIntegerSet($filters['hs_grad_years']);
+        $groups = $filters['hs_grad_year_groups'];
 
-        return $query->whereHas('recruitingProfile', fn (Builder $profileQuery) => $profileQuery->whereIn('hs_grad_year', $exactYears));
+        return $query->whereHas('recruitingProfile', function (Builder $profileQuery) use ($exactYears, $groups) {
+            $profileQuery->where(function (Builder $yearQuery) use ($exactYears, $groups) {
+                $hasCondition = false;
+
+                if ($exactYears !== []) {
+                    $yearQuery->whereIn('hs_grad_year', $exactYears);
+                    $hasCondition = true;
+                }
+
+                if (in_array(self::HS_GRAD_YEAR_GROUP_OLDER, $groups, true)) {
+                    $hasCondition
+                        ? $yearQuery->orWhere('hs_grad_year', '<=', self::OLDER_HS_GRAD_YEAR_CUTOFF)
+                        : $yearQuery->where('hs_grad_year', '<=', self::OLDER_HS_GRAD_YEAR_CUTOFF);
+                    $hasCondition = true;
+                }
+
+                if (in_array(self::HS_GRAD_YEAR_GROUP_MISSING, $groups, true)) {
+                    $hasCondition
+                        ? $yearQuery->orWhereNull('hs_grad_year')
+                        : $yearQuery->whereNull('hs_grad_year');
+                }
+            });
+        });
     }
 
     protected function gradYearForGrade(int $grade): int

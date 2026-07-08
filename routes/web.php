@@ -40,6 +40,7 @@ Route::middleware(['auth', 'active_user'])->group(function () {
     Route::get('/segments/recruiting/church-options', [RecruitingController::class, 'churchOptions'])->name('recruiting.church-options');
     Route::get('/segments/recruiting/bulk/emails', [RecruitingController::class, 'bulkEmails'])->name('recruiting.bulk-emails');
     Route::post('/segments/recruiting/bulk/export', [RecruitingController::class, 'bulkExport'])->name('recruiting.bulk-export');
+    Route::post('/segments/recruiting/bulk/apply-tag', [RecruitingController::class, 'bulkApplyTag'])->name('recruiting.bulk-apply-tag');
     Route::post('/segments/recruiting/bulk/recruiter', [RecruitingController::class, 'bulkRecruiter'])->name('recruiting.bulk-recruiter');
     Route::post('/segments/recruiting/bulk/deactivate', [RecruitingController::class, 'bulkDeactivate'])->name('recruiting.bulk-deactivate');
     Route::view('/segments/academic', 'segments.placeholder', [
@@ -51,10 +52,12 @@ Route::middleware(['auth', 'active_user'])->group(function () {
     Route::get('/segments/ministry/filters', [MinistryController::class, 'filters'])->name('segments.ministry.filters');
     Route::get('/segments/ministry/bulk/emails', [MinistryController::class, 'bulkEmails'])->name('segments.ministry.bulk-emails');
     Route::post('/segments/ministry/bulk/export', [MinistryController::class, 'bulkExport'])->name('segments.ministry.bulk-export');
+    Route::post('/segments/ministry/bulk/apply-tag', [MinistryController::class, 'bulkApplyTag'])->name('segments.ministry.bulk-apply-tag');
     Route::get('/segments/guest-speakers', [GuestSpeakerController::class, 'index'])->name('segments.guest-speakers.index');
     Route::get('/segments/guest-speakers/filters', [GuestSpeakerController::class, 'filters'])->name('segments.guest-speakers.filters');
     Route::get('/segments/guest-speakers/bulk/emails', [GuestSpeakerController::class, 'bulkEmails'])->name('segments.guest-speakers.bulk-emails');
     Route::post('/segments/guest-speakers/bulk/export', [GuestSpeakerController::class, 'bulkExport'])->name('segments.guest-speakers.bulk-export');
+    Route::post('/segments/guest-speakers/bulk/apply-tag', [GuestSpeakerController::class, 'bulkApplyTag'])->name('segments.guest-speakers.bulk-apply-tag');
     Route::middleware('role:system_admin')->group(function () {
         Route::redirect('/admin/settings', '/admin/settings/general')->name('admin.settings.index');
         Route::get('/admin/settings/general', [GeneralSettingsController::class, 'edit'])->name('admin.settings.general.edit');
@@ -109,6 +112,7 @@ Route::middleware(['auth', 'active_user'])->group(function () {
     Route::get('/people/create/drawer', [PersonController::class, 'drawerCreate'])->name('people.drawer.create');
     Route::get('/people/bulk/emails', [PersonController::class, 'bulkEmails'])->name('people.bulk-emails');
     Route::post('/people/bulk/export', [PersonController::class, 'bulkExport'])->name('people.bulk-export');
+    Route::post('/people/bulk/apply-tag', [PersonController::class, 'bulkApplyTag'])->name('people.bulk-apply-tag');
     Route::get('/people/{person}/drawer', [PersonController::class, 'drawer'])->name('people.drawer');
     Route::get('/people/{person}/drawer/edit', [PersonController::class, 'drawerEdit'])->name('people.drawer.edit');
     Route::post('/people/{person}/notes', [PersonNoteController::class, 'store'])->name('people.notes.store');

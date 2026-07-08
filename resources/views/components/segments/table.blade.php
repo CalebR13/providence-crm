@@ -23,6 +23,8 @@
     'systemViews',
     'bulkEmailUrl',
     'bulkExportUrl',
+    'bulkApplyTagUrl' => null,
+    'bulkTagOptions' => collect(),
     'bulkRecruiterUrl' => null,
     'bulkDeactivateUrl' => null,
     'bulkInactiveReasons' => [],
@@ -33,7 +35,7 @@
 ])
 
 <section
-    x-data='powerTable({ rowsId: @json($rowsId), initialNextUrl: @json($records->nextPageUrl()), resource: @json($resource), createUrl: @json(route('people.create')), createDrawerUrl: @json(route('people.drawer.create')), createDrawerKey: "people.create", initialDensity: @json($density), densityCookieName: @json($densityCookieName), perPageCookieName: @json($perPageCookieName), preferenceCookieScope: @json($preferenceCookieScope), filterDrawerUrl: @json($filterDrawerUrl), initialTotal: @json($records->total()), initialFrom: @json($records->firstItem() ?? 0), initialTo: @json($records->lastItem() ?? 0), resultLabel: @json($resultLabel), bulkEmailUrl: @json($bulkEmailUrl), bulkExportUrl: @json($bulkExportUrl), bulkRecruiterUrl: @json($bulkRecruiterUrl), bulkDeactivateUrl: @json($bulkDeactivateUrl), bulkFilters: @json($filters) })'
+    x-data='powerTable({ rowsId: @json($rowsId), initialNextUrl: @json($records->nextPageUrl()), resource: @json($resource), createUrl: @json(route('people.create')), createDrawerUrl: @json(route('people.drawer.create')), createDrawerKey: "people.create", initialDensity: @json($density), densityCookieName: @json($densityCookieName), perPageCookieName: @json($perPageCookieName), preferenceCookieScope: @json($preferenceCookieScope), filterDrawerUrl: @json($filterDrawerUrl), initialTotal: @json($records->total()), initialFrom: @json($records->firstItem() ?? 0), initialTo: @json($records->lastItem() ?? 0), resultLabel: @json($resultLabel), bulkEmailUrl: @json($bulkEmailUrl), bulkExportUrl: @json($bulkExportUrl), bulkApplyTagUrl: @json($bulkApplyTagUrl), bulkRecruiterUrl: @json($bulkRecruiterUrl), bulkDeactivateUrl: @json($bulkDeactivateUrl), bulkFilters: @json($filters) })'
     x-effect="syncBulkCheckbox(selectionCount())"
     @keydown.window="handleShortcut($event)"
     data-density="{{ $density }}"
@@ -145,6 +147,35 @@
     @endif
 
     <div class="crm-table-region relative">
+        @if ($bulkApplyTagUrl)
+            <div x-show="selectionCount() > 0 && bulkTagOpen" x-transition.opacity class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/30 p-4" style="display: none;" @click.self="bulkTagOpen = false">
+                <div class="w-full max-w-sm rounded-2xl border border-sky-200 bg-white p-4 text-sm text-slate-700 shadow-2xl shadow-slate-950/20">
+                    <form class="space-y-3" @submit.prevent="submitBulkApplyTag($refs.bulkApplyTagSelect.value)">
+                        <div>
+                            <p class="text-xs font-semibold uppercase tracking-[0.14em] text-sky-600">Apply Tag</p>
+                            <p class="mt-1 text-xs text-slate-500"><span x-text="selectionCountText()"></span> selected people will receive the selected tag.</p>
+                        </div>
+                        <label class="block">
+                            <span class="text-xs font-semibold uppercase tracking-[0.14em] text-slate-500">Tag</span>
+                            <select x-ref="bulkApplyTagSelect" class="crm-select-dense mt-1" required @disabled($bulkTagOptions->isEmpty())>
+                                <option value="" disabled selected>Choose tag</option>
+                                @foreach ($bulkTagOptions as $tag)
+                                    <option value="{{ $tag->id }}">{{ $tag->name }}</option>
+                                @endforeach
+                            </select>
+                        </label>
+                        @if ($bulkTagOptions->isEmpty())
+                            <p class="text-xs text-slate-500">No active tags are available.</p>
+                        @endif
+                        <div class="flex items-center justify-between gap-2">
+                            <button type="button" class="text-sm font-semibold text-slate-500 hover:text-slate-900" @click="bulkTagOpen = false">Cancel</button>
+                            <button type="submit" class="crm-button-primary px-3 py-1.5 text-xs" @disabled($bulkTagOptions->isEmpty())>Apply tag</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        @endif
+
         @if ($bulkRecruiterUrl)
             <div x-show="selectionCount() > 0 && bulkRecruiterOpen" x-transition.opacity.scale @click.outside="bulkRecruiterOpen = false" class="absolute inset-x-3 bottom-20 z-30 mx-auto max-w-sm rounded-2xl border border-slate-200 bg-white p-4 text-sm text-slate-700 shadow-2xl shadow-slate-950/20 sm:left-1/2 sm:right-auto sm:w-96 sm:-translate-x-1/2" style="display: none;">
                 <form class="space-y-3" @submit.prevent="submitBulkRecruiter($refs.bulkRecruiterSelect.value)">
@@ -203,6 +234,9 @@
                     @endif
                     @if ($bulkDeactivateUrl)
                         <button type="button" class="block w-full px-3 py-2 text-left font-semibold text-red-700 hover:bg-red-50" @click="bulkDeactivateOpen = true; bulkActionsOpen = false">Deactivate recruits</button>
+                    @endif
+                    @if ($bulkApplyTagUrl)
+                        <button type="button" class="block w-full px-3 py-2 text-left font-semibold hover:bg-slate-50" @click="bulkTagOpen = true; bulkActionsOpen = false">Apply tag</button>
                     @endif
                     <button type="button" class="block w-full px-3 py-2 text-left font-semibold hover:bg-slate-50" @click="copySelectedEmails()" x-text="bulkCopyMessage || 'Copy emails'"></button>
                     <button type="button" class="block w-full px-3 py-2 text-left font-semibold hover:bg-slate-50" @click="exportSelectedCsv()">Export CSV</button>

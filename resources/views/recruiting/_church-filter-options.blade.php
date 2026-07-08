@@ -48,7 +48,7 @@
                 :class="selectedChurches.includes(@js($value)) ? 'bg-sky-50 text-sky-900' : 'text-slate-700'"
             >
                 <span class="flex min-w-0 items-center gap-2">
-                    <input type="checkbox" name="recruited_church_ids[]" value="{{ $church->id }}" x-model="selectedChurches" @checked($selectedChurchIds->contains($value)) class="rounded border-slate-300 text-sky-600 focus:ring-sky-500">
+                    <input type="checkbox" name="home_church_ids[]" value="{{ $church->id }}" x-model="selectedChurches" @checked($selectedChurchIds->contains($value)) class="rounded border-slate-300 text-sky-600 focus:ring-sky-500">
                     <span class="truncate">{{ $church->display_name }}</span>
                 </span>
                 <span class="shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-600">

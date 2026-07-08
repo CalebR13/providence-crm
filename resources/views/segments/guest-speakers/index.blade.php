@@ -54,6 +54,8 @@
         :system-views="$systemViews"
         bulk-email-url="{{ route('segments.guest-speakers.bulk-emails') }}"
         bulk-export-url="{{ route('segments.guest-speakers.bulk-export') }}"
+        bulk-apply-tag-url="{{ route('segments.guest-speakers.bulk-apply-tag') }}"
+        :bulk-tag-options="$tagOptions"
         filter-drawer-url="{{ route('segments.guest-speakers.filters', request()->query()) }}"
         loading-label="guest speakers"
     >

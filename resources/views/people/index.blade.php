@@ -62,6 +62,8 @@
             create-drawer-key="people.create"
             :bulk-email-url="route('people.bulk-emails')"
             :bulk-export-url="route('people.bulk-export')"
+            :bulk-apply-tag-url="route('people.bulk-apply-tag')"
+            :bulk-tag-options="$tagOptions"
             filter-heading="People directory"
             selectable
         >

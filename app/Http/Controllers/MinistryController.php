@@ -4,9 +4,11 @@ namespace App\Http\Controllers;
 
 use App\Models\Church;
 use App\Models\Person;
+use App\Models\Tag;
 use App\Support\PhoneNumber;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\View\View;
@@ -127,6 +129,31 @@ class MinistryController extends Controller
         }, 'ministry-export-'.now()->format('Y-m-d-His').'.csv', ['Content-Type' => 'text/csv']);
     }
 
+    public function bulkApplyTag(Request $request): RedirectResponse
+    {
+        $filters = $this->resolveFilters($request, $this->filterDefaults());
+        $validated = $this->validateBulkApplyTagRequest($request);
+        $ids = $this->selectedIds($request, 'ids');
+        $excludedIds = $this->selectedIds($request, 'exclude_ids');
+        $query = Person::query()->whereHas('ministryProfile');
+
+        if ($validated['selection_mode'] === 'all') {
+            $query = $this->applyFilters($query, $filters)
+                ->when($excludedIds->isNotEmpty(), fn (Builder $query) => $query->whereKeyNot($excludedIds->all()));
+        } else {
+            if ($ids->isEmpty()) {
+                return back()->withErrors(['selection' => 'Select at least one ministry person.']);
+            }
+
+            $query->whereKey($ids->all());
+        }
+
+        $tag = Tag::query()->active()->findOrFail((int) $validated['bulk_tag_id']);
+        $updated = $this->applyBulkTagToPeople($query, $tag);
+
+        return back()->with('status', $this->bulkApplyTagStatus($tag, $updated));
+    }
+
     protected function tableState(Request $request): array
     {
         $resource = 'ministry';
@@ -155,6 +182,10 @@ class MinistryController extends Controller
             'currentView' => $currentView,
             'systemViews' => $this->ministrySystemViews(),
             'selectedChurches' => $this->selectedFilterChurches($filters),
+            'tagOptions' => Tag::query()
+                ->active()
+                ->orderBy('name')
+                ->get(['id', 'name']),
         ];
     }
 
