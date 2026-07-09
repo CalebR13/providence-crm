@@ -43,6 +43,7 @@ class ChurchController extends Controller
             'resource' => $resource,
             'availableColumns' => $availableColumns,
             'selectedColumns' => $selectedColumns,
+            'exportColumns' => $this->exportColumnOptions($this->churchExportColumns()),
             'sortableColumns' => $sortableColumns,
             'sort' => $sort,
             'density' => $this->resolveTableDensity($request, $resource),
@@ -91,7 +92,8 @@ class ChurchController extends Controller
         $filters = $this->resolveFilters($request, $this->churchFilterDefaults());
         $ids = $this->selectedIds($request, 'ids');
         $excludedIds = $this->selectedIds($request, 'exclude_ids');
-        $query = Church::query()->withCount('homePeople');
+        $exportColumns = $this->resolveExportColumns($request, $this->churchExportColumns(), ['name', 'pastor', 'location', 'email', 'phone', 'christian_school', 'home_people_count']);
+        $query = Church::query()->with('externalReferences')->withCount('homePeople');
 
         if ($request->input('selection_mode') === 'all') {
             $query = $this->applyIndexFilters($query, $filters)
@@ -100,31 +102,12 @@ class ChurchController extends Controller
             $query->whereKey($ids->all());
         }
 
-        return response()->streamDownload(function () use ($query) {
-            $output = fopen('php://output', 'w');
-
-            fputcsv($output, ['Name', 'Pastor', 'Email', 'Phone', 'Street', 'City', 'State', 'Zip', 'Christian School', 'People', 'Updated']);
-
-            $query->orderBy('name')->chunk(500, function ($churches) use ($output) {
-                foreach ($churches as $church) {
-                    fputcsv($output, [
-                        $church->display_name,
-                        $church->pastor,
-                        $church->email,
-                        $church->formatted_phone,
-                        $church->address_street,
-                        $church->address_city,
-                        $church->address_state,
-                        $church->address_zip,
-                        $church->has_christian_school ? 'Yes' : 'No',
-                        $church->home_people_count,
-                        $church->updated_at?->toDateString(),
-                    ]);
-                }
-            });
-
-            fclose($output);
-        }, 'churches-export-'.now()->format('Y-m-d-His').'.csv', ['Content-Type' => 'text/csv']);
+        return $this->streamCsvExport(
+            $query,
+            $exportColumns,
+            'churches-export-'.now()->format('Y-m-d-His').'.csv',
+            fn (Builder $query) => $query->orderBy('name')
+        );
     }
 
     protected function churchFilterDefaults(): array
@@ -159,6 +142,40 @@ class ChurchController extends Controller
             'christian_school' => 'Christian School',
             'home_people_count' => 'People',
             'updated_at' => 'Updated',
+        ];
+    }
+
+    protected function churchExportColumns(): array
+    {
+        return [
+            'Identity' => [
+                'id' => ['label' => 'ID', 'value' => fn (Church $church) => $church->id],
+                'name' => ['label' => 'Church (City, State)', 'value' => fn (Church $church) => $church->display_name],
+                'church_name' => ['label' => 'Church Name', 'value' => fn (Church $church) => $church->name],
+                'short_name' => ['label' => 'Short Church Name', 'value' => fn (Church $church) => $church->shortened_name],
+                'pastor' => ['label' => 'Pastor', 'value' => fn (Church $church) => $church->pastor],
+            ],
+            'Contact' => [
+                'email' => ['label' => 'Email', 'value' => fn (Church $church) => $church->email],
+                'phone' => ['label' => 'Church Phone', 'value' => fn (Church $church) => $church->formatted_phone],
+                'website' => ['label' => 'Website', 'value' => fn (Church $church) => $church->website],
+            ],
+            'Address' => [
+                'location' => ['label' => 'Location', 'value' => fn (Church $church) => collect([$church->address_city, $church->address_state])->filter()->join(', ')],
+                'address' => ['label' => 'Address', 'value' => fn (Church $church) => $this->csvAddress($church->address_street, $church->address_city, $church->address_state, $church->address_zip)],
+                'address_street' => ['label' => 'Street', 'value' => fn (Church $church) => $church->address_street],
+                'address_city' => ['label' => 'City', 'value' => fn (Church $church) => $church->address_city],
+                'address_state' => ['label' => 'State', 'value' => fn (Church $church) => $church->address_state],
+                'address_zip' => ['label' => 'Zip', 'value' => fn (Church $church) => $church->address_zip],
+            ],
+            'Status and Source' => [
+                'christian_school' => ['label' => 'Christian School', 'value' => fn (Church $church) => $this->csvYesNo($church->has_christian_school)],
+                'home_people_count' => ['label' => 'People', 'value' => fn (Church $church) => $church->home_people_count],
+                'pipedrive_id' => ['label' => 'Pipedrive ID', 'value' => fn (Church $church) => $this->externalSourceId($church, 'pipedrive')],
+                'pipedrive_last_synced_at' => ['label' => 'Pipedrive Last Synced', 'value' => fn (Church $church) => $this->externalSourceLastSynced($church, 'pipedrive')],
+                'created_at' => ['label' => 'Created', 'value' => fn (Church $church) => $this->csvDate($church->created_at)],
+                'updated_at' => ['label' => 'Updated', 'value' => fn (Church $church) => $this->csvDate($church->updated_at)],
+            ],
         ];
     }
 

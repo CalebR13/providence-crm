@@ -176,39 +176,127 @@
     }
 
     .crm-markdown-editor {
-        @apply min-h-44 overflow-hidden rounded-2xl border border-slate-300 bg-white text-sm text-slate-900 shadow-sm transition focus-within:border-sky-500 focus-within:ring-1 focus-within:ring-sky-500;
+        @apply relative overflow-visible rounded-2xl border border-slate-300 bg-white text-sm text-slate-900 shadow-sm transition focus-within:border-sky-500 focus-within:ring-1 focus-within:ring-sky-500;
+        min-height: calc(var(--crm-markdown-editor-body-min-height, 9rem) + 2.75rem);
     }
 
     .crm-markdown-editor .milkdown {
-        @apply min-h-44;
+        @apply overflow-visible rounded-2xl bg-transparent text-sm text-slate-900;
+        min-height: inherit;
+        --crepe-color-background: transparent;
+        --crepe-color-on-background: #0f172a;
+        --crepe-color-surface: #f8fafc;
+        --crepe-color-surface-low: #f1f5f9;
+        --crepe-color-on-surface: #0f172a;
+        --crepe-color-on-surface-variant: #475569;
+        --crepe-color-outline: #94a3b8;
+        --crepe-color-primary: #0e7490;
+        --crepe-color-secondary: #cffafe;
+        --crepe-color-on-secondary: #164e63;
+        --crepe-color-hover: #e2e8f0;
+        --crepe-color-selected: #bae6fd;
+        --crepe-color-inline-area: #e2e8f0;
+        --crepe-font-default: theme('fontFamily.sans');
+        --crepe-font-title: theme('fontFamily.sans');
     }
 
-    .crm-markdown-editor .ProseMirror {
-        @apply min-h-44 px-4 py-3 leading-6 outline-none;
+    .crm-markdown-editor .milkdown .milkdown-top-bar {
+        @apply z-20 flex-wrap rounded-t-2xl border-b border-slate-200 bg-slate-50 px-2 py-1;
+        min-height: 0;
     }
 
-    .crm-markdown-editor .ProseMirror p {
+    .crm-markdown-editor .milkdown .milkdown-top-bar .top-bar-inner {
+        @apply gap-0.5;
+    }
+
+    .crm-markdown-editor .milkdown .milkdown-top-bar .top-bar-heading-selector {
+        @apply p-0.5;
+    }
+
+    .crm-markdown-editor .milkdown .milkdown-top-bar .top-bar-heading-button {
+        @apply h-8 rounded-md py-1 pl-2 pr-1;
+    }
+
+    .crm-markdown-editor .milkdown .milkdown-top-bar .top-bar-heading-button .top-bar-heading-label {
+        @apply min-w-16 text-xs font-semibold;
+    }
+
+    .crm-markdown-editor .milkdown .milkdown-top-bar .top-bar-heading-dropdown {
+        @apply z-50 mt-1 rounded-lg border border-slate-200 bg-white p-1 shadow-xl shadow-slate-950/15;
+    }
+
+    .crm-markdown-editor .milkdown .milkdown-top-bar .top-bar-heading-option {
+        @apply rounded-md px-3 py-2 text-sm;
+    }
+
+    .crm-markdown-editor .milkdown .milkdown-top-bar .top-bar-divider {
+        @apply my-1 mx-0.5 h-6;
+    }
+
+    .crm-markdown-editor .milkdown .milkdown-top-bar .top-bar-item {
+        @apply m-0.5 h-8 w-8 rounded-md p-1.5;
+    }
+
+    .crm-markdown-editor .milkdown .milkdown-top-bar .top-bar-item svg,
+    .crm-markdown-editor .milkdown .milkdown-top-bar .top-bar-chevron svg {
+        @apply h-4 w-4;
+    }
+
+    .crm-markdown-editor .milkdown .ProseMirror {
+        @apply px-4 py-3 text-sm leading-6 outline-none;
+        min-height: var(--crm-markdown-editor-body-min-height, 9rem);
+    }
+
+    .crm-markdown-editor .milkdown .ProseMirror p {
         @apply my-2;
     }
 
-    .crm-markdown-editor .ProseMirror > :first-child {
+    .crm-markdown-editor .milkdown .ProseMirror > :first-child {
         @apply mt-0;
     }
 
-    .crm-markdown-editor .ProseMirror > :last-child {
+    .crm-markdown-editor .milkdown .ProseMirror > :last-child {
         @apply mb-0;
     }
 
-    .crm-markdown-editor .ProseMirror ul {
+    .crm-markdown-editor .milkdown .ProseMirror ul {
         @apply list-disc pl-5;
     }
 
-    .crm-markdown-editor .ProseMirror ol {
+    .crm-markdown-editor .milkdown .ProseMirror ol {
         @apply list-decimal pl-5;
     }
 
-    .crm-markdown-editor .ProseMirror blockquote {
+    .crm-markdown-editor .milkdown .ProseMirror blockquote {
         @apply my-2 border-l-4 border-slate-300 pl-4 italic text-slate-600;
+    }
+
+    .crm-markdown-editor .milkdown .milkdown-slash-menu {
+        @apply z-50 max-w-[min(20rem,calc(100vw-2rem))] overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl shadow-slate-950/15;
+    }
+
+    .crm-markdown-editor .milkdown .milkdown-slash-menu .tab-group {
+        @apply px-2 pt-2;
+    }
+
+    .crm-markdown-editor .milkdown .milkdown-slash-menu .tab-group ul {
+        @apply gap-1 p-1;
+    }
+
+    .crm-markdown-editor .milkdown .milkdown-slash-menu .tab-group ul li {
+        @apply px-2 py-1 text-xs;
+    }
+
+    .crm-markdown-editor .milkdown .milkdown-slash-menu .menu-groups {
+        @apply max-h-64 px-2 pb-2;
+    }
+
+    .crm-markdown-editor .milkdown .milkdown-slash-menu .menu-groups .menu-group h6 {
+        @apply px-2 py-2 text-xs;
+    }
+
+    .crm-markdown-editor .milkdown .milkdown-slash-menu .menu-groups .menu-group li {
+        @apply min-w-48 gap-3 px-2 py-2;
     }
 
     [data-markdown-editor]:not([data-markdown-editor-ready="true"]) [data-markdown-editor-root] {

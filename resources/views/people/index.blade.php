@@ -46,6 +46,7 @@
             :active-filters="$activeFilters"
             :available-columns="$availableColumns"
             :selected-columns="$selectedColumns"
+            :export-columns="$exportColumns"
             :sortable-columns="$sortableColumns"
             :sort="$sort"
             :per-page="$perPage"

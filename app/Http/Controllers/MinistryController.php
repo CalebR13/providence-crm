@@ -95,9 +95,10 @@ class MinistryController extends Controller
         $filters = $this->resolveFilters($request, $this->filterDefaults());
         $ids = $this->selectedIds($request, 'ids');
         $excludedIds = $this->selectedIds($request, 'exclude_ids');
+        $exportColumns = $this->resolveExportColumns($request, $this->ministryExportColumns(), ['name', 'home_church', 'ministry_role', 'tags', 'phone', 'email']);
         $query = Person::query()
             ->whereHas('ministryProfile')
-            ->with(['homeChurch', 'ministryProfile', 'tags' => fn ($query) => $query->active()]);
+            ->with(['homeChurch', 'ministryProfile', 'churchAffiliations', 'externalReferences', 'tags' => fn ($query) => $query->active()]);
 
         if ($request->input('selection_mode') === 'all') {
             $query = $this->applyFilters($query, $filters)
@@ -106,27 +107,12 @@ class MinistryController extends Controller
             $query->whereKey($ids->all());
         }
 
-        return response()->streamDownload(function () use ($query) {
-            $output = fopen('php://output', 'w');
-
-            fputcsv($output, ['Name', 'Church', 'Ministry Role', 'Tags', 'Email', 'Phone', 'Updated']);
-
-            $query->orderBy('last_name')->orderBy('first_name')->chunk(500, function ($people) use ($output) {
-                foreach ($people as $person) {
-                    fputcsv($output, [
-                        $person->full_name,
-                        $person->homeChurch?->display_name,
-                        $person->ministry_role_label,
-                        $person->tags->pluck('name')->join(', '),
-                        $person->email,
-                        $person->formatted_phone,
-                        $person->updated_at?->toDateString(),
-                    ]);
-                }
-            });
-
-            fclose($output);
-        }, 'ministry-export-'.now()->format('Y-m-d-His').'.csv', ['Content-Type' => 'text/csv']);
+        return $this->streamCsvExport(
+            $query,
+            $exportColumns,
+            'ministry-export-'.now()->format('Y-m-d-His').'.csv',
+            fn (Builder $query) => $query->orderBy('last_name')->orderBy('first_name')
+        );
     }
 
     public function bulkApplyTag(Request $request): RedirectResponse
@@ -174,6 +160,7 @@ class MinistryController extends Controller
             'resource' => $resource,
             'availableColumns' => $availableColumns,
             'selectedColumns' => $selectedColumns,
+            'exportColumns' => $this->exportColumnOptions($this->ministryExportColumns()),
             'sortableColumns' => $sortableColumns,
             'sort' => $this->resolveSort($request, $sortableColumns, 'name', 'asc', $currentView),
             'density' => $this->resolveTableDensity($request, $resource),
@@ -213,6 +200,54 @@ class MinistryController extends Controller
             'phone' => 'Phone',
             'email' => 'Email',
             'updated_at' => 'Updated',
+        ];
+    }
+
+    protected function ministryExportColumns(): array
+    {
+        return [
+            'Identity' => [
+                'id' => ['label' => 'ID', 'value' => fn (Person $person) => $person->id],
+                'name' => ['label' => 'Full Name', 'value' => fn (Person $person) => $person->full_name],
+                'full_name_reversed' => ['label' => 'Full Name Reversed', 'value' => fn (Person $person) => collect([$person->last_name, $person->first_name])->filter()->join(', ')],
+                'first_name' => ['label' => 'First Name', 'value' => fn (Person $person) => $person->first_name],
+                'last_name' => ['label' => 'Last Name', 'value' => fn (Person $person) => $person->last_name],
+                'gender' => ['label' => 'Gender', 'value' => fn (Person $person) => $this->csvTitle($person->gender)],
+            ],
+            'Ministry' => [
+                'ministry_role' => ['label' => 'Ministry Role', 'value' => fn (Person $person) => $person->ministry_role_label],
+                'tags' => ['label' => 'Tags', 'value' => fn (Person $person) => $person->tags->pluck('name')->join(', ')],
+            ],
+            'Contact' => [
+                'email' => ['label' => 'Email', 'value' => fn (Person $person) => $person->email],
+                'phone' => ['label' => 'Personal Phone', 'value' => fn (Person $person) => $person->formatted_phone],
+                'mailing_list' => ['label' => 'Mailing List', 'value' => fn (Person $person) => $this->csvYesNo($person->mailing_list)],
+            ],
+            'Church' => [
+                'home_church' => ['label' => 'Church (City, State)', 'value' => fn (Person $person) => $person->homeChurch?->display_name],
+                'church_name' => ['label' => 'Church Name', 'value' => fn (Person $person) => $person->homeChurch?->name],
+                'church_phone' => ['label' => 'Church Phone', 'value' => fn (Person $person) => $person->homeChurch?->formatted_phone],
+                'church_email' => ['label' => 'Church Email', 'value' => fn (Person $person) => $person->homeChurch?->email],
+                'church_address' => ['label' => 'Church Address', 'value' => fn (Person $person) => $this->csvAddress($person->homeChurch?->address_street, $person->homeChurch?->address_city, $person->homeChurch?->address_state, $person->homeChurch?->address_zip)],
+                'church_street' => ['label' => 'Church Street', 'value' => fn (Person $person) => $person->homeChurch?->address_street],
+                'church_city' => ['label' => 'Church City', 'value' => fn (Person $person) => $person->homeChurch?->address_city],
+                'church_state' => ['label' => 'Church State', 'value' => fn (Person $person) => $person->homeChurch?->address_state],
+                'church_zip' => ['label' => 'Church Zip', 'value' => fn (Person $person) => $person->homeChurch?->address_zip],
+            ],
+            'Personal Address' => [
+                'personal_address' => ['label' => 'Personal Address', 'value' => fn (Person $person) => $this->csvAddress($person->address_street, $person->address_city, $person->address_state, $person->address_zip)],
+                'personal_street' => ['label' => 'Personal Street', 'value' => fn (Person $person) => $person->address_street],
+                'personal_city' => ['label' => 'Personal City', 'value' => fn (Person $person) => $person->address_city],
+                'personal_state' => ['label' => 'Personal State', 'value' => fn (Person $person) => $person->address_state],
+                'personal_zip' => ['label' => 'Personal Zip', 'value' => fn (Person $person) => $person->address_zip],
+            ],
+            'Activity and Source' => [
+                'last_activity_date' => ['label' => 'Last Activity', 'value' => fn (Person $person) => $this->csvDate($person->last_activity_date)],
+                'pipedrive_id' => ['label' => 'Pipedrive ID', 'value' => fn (Person $person) => $this->externalSourceId($person, 'pipedrive')],
+                'pipedrive_last_synced_at' => ['label' => 'Pipedrive Last Synced', 'value' => fn (Person $person) => $this->externalSourceLastSynced($person, 'pipedrive')],
+                'created_at' => ['label' => 'Created', 'value' => fn (Person $person) => $this->csvDate($person->created_at)],
+                'updated_at' => ['label' => 'Updated', 'value' => fn (Person $person) => $this->csvDate($person->updated_at)],
+            ],
         ];
     }
 

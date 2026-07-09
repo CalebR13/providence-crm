@@ -10,6 +10,7 @@
     'activeFilters',
     'availableColumns',
     'selectedColumns',
+    'exportColumns' => [],
     'sortableColumns',
     'sort',
     'perPage',
@@ -58,6 +59,8 @@
         'initialFrom' => $paginator->firstItem() ?? 0,
         'initialTo' => $paginator->lastItem() ?? 0,
         'resultLabel' => $resultLabel,
+        'visibleColumns' => $selectedColumns,
+        'exportColumns' => $exportColumns,
         'bulkEmailUrl' => $bulkEmailUrl,
         'bulkExportUrl' => $bulkExportUrl,
         'bulkApplyTagUrl' => $bulkApplyTagUrl,
@@ -251,6 +254,8 @@
 
     <div class="crm-table-region relative">
         @if ($selectable)
+            <x-export-columns-modal :export-columns="$exportColumns" />
+
             @if ($bulkApplyTagUrl)
                 <div x-show="selectionCount() > 0 && bulkTagOpen" x-transition.opacity class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/30 p-4" style="display: none;" @click.self="bulkTagOpen = false">
                     <div class="w-full max-w-sm rounded-2xl border border-sky-200 bg-white p-4 text-sm text-slate-700 shadow-2xl shadow-slate-950/20">

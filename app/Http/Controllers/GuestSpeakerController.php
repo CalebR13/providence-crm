@@ -86,8 +86,9 @@ class GuestSpeakerController extends Controller
         $filters = $this->resolveFilters($request, $this->filterDefaults());
         $ids = $this->selectedIds($request, 'ids');
         $excludedIds = $this->selectedIds($request, 'exclude_ids');
+        $exportColumns = $this->resolveExportColumns($request, $this->guestSpeakerExportColumns(), ['name', 'ministry_role', 'home_church', 'event_count', 'years_spoken', 'most_recent_year', 'most_recent_event', 'events', 'email', 'phone']);
         $query = $this->withSpeakerMetrics(Person::query()->whereHas('guestSpeakerProfile'), $filters)
-            ->with(['homeChurch', 'academicProfile', 'ministryProfile', 'eventSpeakers.eventYear.event']);
+            ->with(['homeChurch', 'academicProfile', 'ministryProfile', 'guestSpeakerProfile', 'eventSpeakers.eventYear.event', 'externalReferences']);
 
         if ($request->input('selection_mode') === 'all') {
             $query = $this->applyFilters($query, $filters)
@@ -96,36 +97,12 @@ class GuestSpeakerController extends Controller
             $query->whereKey($ids->all());
         }
 
-        return response()->streamDownload(function () use ($query) {
-            $output = fopen('php://output', 'w');
-
-            fputcsv($output, ['Name', 'Church', 'Ministry Role', 'Gender', 'PBC Grad', 'Used Count', 'Years Spoken', 'Most Recent Year', 'Most Recent Event', 'Events', 'Email', 'Phone', 'Updated']);
-
-            $query->orderBy('last_name')->orderBy('first_name')->chunk(500, function ($people) use ($output) {
-                foreach ($people as $person) {
-                    $usedSpeakers = $this->usedEventSpeakers($person->eventSpeakers);
-                    $latest = $usedSpeakers->sortByDesc(fn (EventSpeaker $speaker) => $speaker->eventYear?->year ?? 0)->first();
-
-                    fputcsv($output, [
-                        $person->full_name,
-                        $person->homeChurch?->display_name,
-                        $person->ministry_role_label,
-                        $person->gender ? str($person->gender)->title()->toString() : '',
-                        $person->effectivePbcGradYear(),
-                        $person->used_event_count ?? $usedSpeakers->count(),
-                        $usedSpeakers->pluck('eventYear.year')->filter()->unique()->sortDesc()->join(', '),
-                        $latest?->eventYear?->year,
-                        $latest?->eventYear?->display_name,
-                        $person->eventSpeakers->sortByDesc(fn (EventSpeaker $speaker) => $speaker->eventYear?->year ?? 0)->map(fn (EventSpeaker $speaker) => trim(($speaker->eventYear?->display_name ?? 'N/A').' ('.str($speaker->status)->replace('_', ' ')->title().')'))->join(', '),
-                        $person->email,
-                        $person->formatted_phone,
-                        $person->updated_at?->toDateString(),
-                    ]);
-                }
-            });
-
-            fclose($output);
-        }, 'guest-speakers-export-'.now()->format('Y-m-d-His').'.csv', ['Content-Type' => 'text/csv']);
+        return $this->streamCsvExport(
+            $query,
+            $exportColumns,
+            'guest-speakers-export-'.now()->format('Y-m-d-His').'.csv',
+            fn (Builder $query) => $query->orderBy('last_name')->orderBy('first_name')
+        );
     }
 
     public function bulkApplyTag(Request $request): RedirectResponse
@@ -173,6 +150,7 @@ class GuestSpeakerController extends Controller
             'resource' => $resource,
             'availableColumns' => $availableColumns,
             'selectedColumns' => $selectedColumns,
+            'exportColumns' => $this->exportColumnOptions($this->guestSpeakerExportColumns()),
             'sortableColumns' => $sortableColumns,
             'sort' => $this->resolveSort($request, $sortableColumns, 'most_recent_year', 'asc', $currentView),
             'density' => $this->resolveTableDensity($request, $resource),
@@ -247,6 +225,53 @@ class GuestSpeakerController extends Controller
             'email' => 'Email',
             'phone' => 'Phone',
             'updated_at' => 'Updated',
+        ];
+    }
+
+    protected function guestSpeakerExportColumns(): array
+    {
+        return [
+            'Identity' => [
+                'id' => ['label' => 'ID', 'value' => fn (Person $person) => $person->id],
+                'name' => ['label' => 'Full Name', 'value' => fn (Person $person) => $person->full_name],
+                'full_name_reversed' => ['label' => 'Full Name Reversed', 'value' => fn (Person $person) => collect([$person->last_name, $person->first_name])->filter()->join(', ')],
+                'first_name' => ['label' => 'First Name', 'value' => fn (Person $person) => $person->first_name],
+                'last_name' => ['label' => 'Last Name', 'value' => fn (Person $person) => $person->last_name],
+                'gender' => ['label' => 'Gender', 'value' => fn (Person $person) => $this->csvTitle($person->gender)],
+            ],
+            'Speaker' => [
+                'ministry_role' => ['label' => 'Ministry Role', 'value' => fn (Person $person) => $person->ministry_role_label],
+                'pbc_grad_year' => ['label' => 'PBC Grad', 'value' => fn (Person $person) => $person->effectivePbcGradYear()],
+                'event_count' => ['label' => 'Used Count', 'value' => fn (Person $person) => $person->used_event_count ?? $this->usedEventSpeakers($person->eventSpeakers)->count()],
+                'years_spoken' => ['label' => 'Years Spoken', 'value' => fn (Person $person) => $this->usedEventSpeakers($person->eventSpeakers)->pluck('eventYear.year')->filter()->unique()->sortDesc()->join(', ')],
+                'first_year' => ['label' => 'First Year', 'value' => fn (Person $person) => $person->first_used_year],
+                'most_recent_year' => ['label' => 'Most Recent Year', 'value' => fn (Person $person) => $person->most_recent_used_year],
+                'most_recent_event' => ['label' => 'Most Recent Event', 'value' => fn (Person $person) => $this->usedEventSpeakers($person->eventSpeakers)->sortByDesc(fn (EventSpeaker $speaker) => $speaker->eventYear?->year ?? 0)->first()?->eventYear?->display_name],
+                'events' => ['label' => 'Events', 'value' => fn (Person $person) => $person->eventSpeakers->sortByDesc(fn (EventSpeaker $speaker) => $speaker->eventYear?->year ?? 0)->map(fn (EventSpeaker $speaker) => trim(($speaker->eventYear?->display_name ?? 'N/A').' ('.$this->csvTitle($speaker->status).')'))->join(', ')],
+                'preferences' => ['label' => 'Preferences', 'value' => fn (Person $person) => collect([$person->guestSpeakerProfile?->snack_preferences, $person->guestSpeakerProfile?->shirt_size ? 'Shirt: '.$person->guestSpeakerProfile->shirt_size : null])->filter()->join(' | ')],
+                'snack_preferences' => ['label' => 'Snack Preferences', 'value' => fn (Person $person) => $person->guestSpeakerProfile?->snack_preferences],
+                'shirt_size' => ['label' => 'Shirt Size', 'value' => fn (Person $person) => $person->guestSpeakerProfile?->shirt_size],
+                'bio' => ['label' => 'Bio', 'value' => fn (Person $person) => $person->guestSpeakerProfile?->bio],
+                'headshot_path' => ['label' => 'Headshot Path', 'value' => fn (Person $person) => $person->guestSpeakerProfile?->headshot_path],
+            ],
+            'Contact' => [
+                'email' => ['label' => 'Email', 'value' => fn (Person $person) => $person->email],
+                'phone' => ['label' => 'Personal Phone', 'value' => fn (Person $person) => $person->formatted_phone],
+            ],
+            'Church' => [
+                'home_church' => ['label' => 'Church (City, State)', 'value' => fn (Person $person) => $person->homeChurch?->display_name],
+                'church_name' => ['label' => 'Church Name', 'value' => fn (Person $person) => $person->homeChurch?->name],
+                'church_phone' => ['label' => 'Church Phone', 'value' => fn (Person $person) => $person->homeChurch?->formatted_phone],
+                'church_email' => ['label' => 'Church Email', 'value' => fn (Person $person) => $person->homeChurch?->email],
+                'church_address' => ['label' => 'Church Address', 'value' => fn (Person $person) => $this->csvAddress($person->homeChurch?->address_street, $person->homeChurch?->address_city, $person->homeChurch?->address_state, $person->homeChurch?->address_zip)],
+            ],
+            'Activity and Source' => [
+                'last_activity_date' => ['label' => 'Last Activity', 'value' => fn (Person $person) => $this->csvDate($person->last_activity_date)],
+                'pipedrive_id' => ['label' => 'Pipedrive ID', 'value' => fn (Person $person) => $this->externalSourceId($person, 'pipedrive')],
+                'pipedrive_last_synced_at' => ['label' => 'Pipedrive Last Synced', 'value' => fn (Person $person) => $this->externalSourceLastSynced($person, 'pipedrive')],
+                'created_at' => ['label' => 'Created', 'value' => fn (Person $person) => $this->csvDate($person->created_at)],
+                'updated_at' => ['label' => 'Updated', 'value' => fn (Person $person) => $this->csvDate($person->updated_at)],
+            ],
         ];
     }
 

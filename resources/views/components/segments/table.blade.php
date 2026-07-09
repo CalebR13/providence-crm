@@ -10,6 +10,7 @@
     'activeFilters',
     'availableColumns',
     'selectedColumns',
+    'exportColumns' => [],
     'sortableColumns',
     'sort',
     'perPage',
@@ -35,7 +36,7 @@
 ])
 
 <section
-    x-data='powerTable({ rowsId: @json($rowsId), initialNextUrl: @json($records->nextPageUrl()), resource: @json($resource), createUrl: @json(route('people.create')), createDrawerUrl: @json(route('people.drawer.create')), createDrawerKey: "people.create", initialDensity: @json($density), densityCookieName: @json($densityCookieName), perPageCookieName: @json($perPageCookieName), preferenceCookieScope: @json($preferenceCookieScope), filterDrawerUrl: @json($filterDrawerUrl), initialTotal: @json($records->total()), initialFrom: @json($records->firstItem() ?? 0), initialTo: @json($records->lastItem() ?? 0), resultLabel: @json($resultLabel), bulkEmailUrl: @json($bulkEmailUrl), bulkExportUrl: @json($bulkExportUrl), bulkApplyTagUrl: @json($bulkApplyTagUrl), bulkRecruiterUrl: @json($bulkRecruiterUrl), bulkDeactivateUrl: @json($bulkDeactivateUrl), bulkFilters: @json($filters) })'
+    x-data='powerTable({ rowsId: @json($rowsId), initialNextUrl: @json($records->nextPageUrl()), resource: @json($resource), createUrl: @json(route('people.create')), createDrawerUrl: @json(route('people.drawer.create')), createDrawerKey: "people.create", initialDensity: @json($density), densityCookieName: @json($densityCookieName), perPageCookieName: @json($perPageCookieName), preferenceCookieScope: @json($preferenceCookieScope), filterDrawerUrl: @json($filterDrawerUrl), initialTotal: @json($records->total()), initialFrom: @json($records->firstItem() ?? 0), initialTo: @json($records->lastItem() ?? 0), resultLabel: @json($resultLabel), visibleColumns: @json($selectedColumns), exportColumns: @json($exportColumns), bulkEmailUrl: @json($bulkEmailUrl), bulkExportUrl: @json($bulkExportUrl), bulkApplyTagUrl: @json($bulkApplyTagUrl), bulkRecruiterUrl: @json($bulkRecruiterUrl), bulkDeactivateUrl: @json($bulkDeactivateUrl), bulkFilters: @json($filters) })'
     x-effect="syncBulkCheckbox(selectionCount())"
     @keydown.window="handleShortcut($event)"
     data-density="{{ $density }}"
@@ -147,6 +148,8 @@
     @endif
 
     <div class="crm-table-region relative">
+        <x-export-columns-modal :export-columns="$exportColumns" />
+
         @if ($bulkApplyTagUrl)
             <div x-show="selectionCount() > 0 && bulkTagOpen" x-transition.opacity class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/30 p-4" style="display: none;" @click.self="bulkTagOpen = false">
                 <div class="w-full max-w-sm rounded-2xl border border-sky-200 bg-white p-4 text-sm text-slate-700 shadow-2xl shadow-slate-950/20">

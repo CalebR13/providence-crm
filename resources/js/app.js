@@ -79,6 +79,13 @@ const initializeMarkdownEditors = (root = document) => {
                     [Crepe.Feature.Placeholder]: {
                         text: wrapper.dataset.placeholder || 'Write notes...',
                     },
+                    [Crepe.Feature.TopBar]: {
+                        headingOptions: [
+                            { label: 'Text', level: null },
+                            { label: 'Heading', level: 2 },
+                            { label: 'Subheading', level: 3 },
+                        ],
+                    },
                 },
             });
 
@@ -758,7 +765,7 @@ Alpine.data('infiniteTable', (rowsId, initialNextUrl = '') => ({
     },
 }));
 
-Alpine.data('powerTable', ({ rowsId, initialNextUrl = '', resource = 'table', createUrl = '', createDrawerUrl = '', createDrawerKey = '', initialDensity = 'compact', densityCookieName = '', perPageCookieName = '', preferenceCookieScope = 'guest', filterDrawerUrl = '', filterDrawerTarget = '#filter-drawer', initialTotal = 0, initialFrom = 0, initialTo = 0, resultLabel = 'records', bulkEmailUrl = '', bulkExportUrl = '', bulkApplyTagUrl = '', bulkRecruiterUrl = '', bulkDeactivateUrl = '', bulkFilters = {} }) => ({
+Alpine.data('powerTable', ({ rowsId, initialNextUrl = '', resource = 'table', createUrl = '', createDrawerUrl = '', createDrawerKey = '', initialDensity = 'compact', densityCookieName = '', perPageCookieName = '', preferenceCookieScope = 'guest', filterDrawerUrl = '', filterDrawerTarget = '#filter-drawer', initialTotal = 0, initialFrom = 0, initialTo = 0, resultLabel = 'records', visibleColumns = [], exportColumns = {}, bulkEmailUrl = '', bulkExportUrl = '', bulkApplyTagUrl = '', bulkRecruiterUrl = '', bulkDeactivateUrl = '', bulkFilters = {} }) => ({
     rowsId,
     resource,
     createUrl,
@@ -780,6 +787,8 @@ Alpine.data('powerTable', ({ rowsId, initialNextUrl = '', resource = 'table', cr
     bulkTagOpen: false,
     bulkRecruiterOpen: false,
     bulkDeactivateOpen: false,
+    exportModalOpen: false,
+    selectedExportColumns: [],
     bulkCopyMessage: '',
     bulkCopyMessageTimeout: null,
     density: initialDensity === 'comfortable' ? 'comfortable' : 'compact',
@@ -792,6 +801,8 @@ Alpine.data('powerTable', ({ rowsId, initialNextUrl = '', resource = 'table', cr
     visibleFrom: Number(initialFrom) || 0,
     visibleTo: Number(initialTo) || 0,
     resultLabel,
+    visibleColumns,
+    exportColumns,
     bulkEmailUrl,
     bulkExportUrl,
     bulkApplyTagUrl,
@@ -1115,6 +1126,8 @@ Alpine.data('powerTable', ({ rowsId, initialNextUrl = '', resource = 'table', cr
         this.bulkTagOpen = false;
         this.bulkRecruiterOpen = false;
         this.bulkDeactivateOpen = false;
+        this.exportModalOpen = false;
+        this.selectedExportColumns = [];
         this.bulkCopyMessage = '';
         this.syncBulkCheckbox();
     },
@@ -1182,9 +1195,49 @@ Alpine.data('powerTable', ({ rowsId, initialNextUrl = '', resource = 'table', cr
     },
 
     exportSelectedCsv() {
+        this.openExportModal();
+    },
+
+    openExportModal() {
         this.bulkActionsOpen = false;
 
         if (!this.bulkExportUrl || this.selectionCount() === 0) {
+            return;
+        }
+
+        this.selectedExportColumns = this.defaultExportColumns();
+        this.exportModalOpen = true;
+    },
+
+    closeExportModal() {
+        this.exportModalOpen = false;
+    },
+
+    defaultExportColumns() {
+        const availableColumns = this.exportColumnKeys();
+        const defaults = (this.visibleColumns ?? [])
+            .filter((column) => availableColumns.includes(column));
+
+        return defaults.length > 0 ? defaults : availableColumns.slice(0, 1);
+    },
+
+    exportColumnKeys() {
+        return Object.values(this.exportColumns ?? {})
+            .flatMap((columns) => Object.keys(columns ?? {}));
+    },
+
+    resetExportColumnsToVisible() {
+        this.selectedExportColumns = this.defaultExportColumns();
+    },
+
+    selectAllExportColumns() {
+        this.selectedExportColumns = this.exportColumnKeys();
+    },
+
+    submitExportCsv() {
+        this.bulkActionsOpen = false;
+
+        if (!this.bulkExportUrl || this.selectionCount() === 0 || this.selectedExportColumns.length === 0) {
             return;
         }
 
@@ -1200,6 +1253,7 @@ Alpine.data('powerTable', ({ rowsId, initialNextUrl = '', resource = 'table', cr
         }
 
         this.appendHiddenInput(form, 'selection_mode', this.selectionMode);
+        this.selectedExportColumns.forEach((column) => this.appendHiddenInput(form, 'export_columns[]', column));
 
         if (this.selectionMode === 'all') {
             Object.entries(this.bulkFilters ?? {}).forEach(([key, value]) => this.appendFilterInput(form, key, value));
@@ -1212,6 +1266,7 @@ Alpine.data('powerTable', ({ rowsId, initialNextUrl = '', resource = 'table', cr
         document.body.appendChild(form);
         form.submit();
         form.remove();
+        this.closeExportModal();
     },
 
     submitBulkApplyTag(tagId) {

@@ -8,7 +8,10 @@
     'placeholder' => 'Write notes...',
 ])
 
-<div class="mt-2" data-markdown-editor data-placeholder="{{ $placeholder }}">
+@php($editorRows = max(3, (int) $rows))
+@php($editorBodyMinHeight = ($editorRows * 1.5) + 1.5)
+
+<div class="mt-2" data-markdown-editor data-placeholder="{{ $placeholder }}" style="--crm-markdown-editor-body-min-height: {{ $editorBodyMinHeight }}rem;">
     <textarea
         id="{{ $id }}"
         name="{{ $name }}"

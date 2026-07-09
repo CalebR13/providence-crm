@@ -110,9 +110,10 @@ class RecruitingController extends Controller
         $filters = $this->resolveRecruitingFilters($request);
         $ids = $this->selectedIds($request, 'ids');
         $excludedIds = $this->selectedIds($request, 'exclude_ids');
+        $exportColumns = $this->resolveExportColumns($request, $this->recruitingExportColumns(), ['name', 'stage', 'recruiter', 'home_church', 'age', 'hs_grad_year', 'origin', 'majors', 'email', 'phone']);
         $query = Person::query()
             ->activeRecruiting()
-            ->with(['homeChurch', 'recruitingProfile.recruiter']);
+            ->with(['homeChurch', 'recruitingProfile.recruiter', 'recruitingProfile.recruitedChurch', 'externalReferences', 'tags' => fn ($query) => $query->active()]);
 
         if ($request->input('selection_mode') === 'all') {
             $query = $this->applyFilters($query, $filters)
@@ -121,31 +122,12 @@ class RecruitingController extends Controller
             $query->whereKey($ids->all());
         }
 
-        return response()->streamDownload(function () use ($query) {
-            $output = fopen('php://output', 'w');
-
-            fputcsv($output, ['Name', 'Stage', 'Recruiter', 'Church', 'HS Grad', 'Origin', 'Majors', 'Email', 'Phone', 'Last Activity', 'Updated']);
-
-            $query->orderBy('last_name')->orderBy('first_name')->chunk(500, function ($people) use ($output) {
-                foreach ($people as $person) {
-                    fputcsv($output, [
-                        $person->full_name,
-                        $person->effectiveInterestLevel(),
-                        $person->recruitingProfile?->recruiter?->name,
-                        $person->homeChurch?->display_name,
-                        $person->effectiveHsGradYear(),
-                        $person->effectiveOrigin() ? str($person->effectiveOrigin())->replace('_', ' ')->title()->toString() : '',
-                        collect($person->effectiveMajorsOfInterest())->join(', '),
-                        $person->email,
-                        $person->formatted_phone,
-                        $person->last_activity_date?->toDateString(),
-                        $person->updated_at?->toDateString(),
-                    ]);
-                }
-            });
-
-            fclose($output);
-        }, 'recruiting-export-'.now()->format('Y-m-d-His').'.csv', ['Content-Type' => 'text/csv']);
+        return $this->streamCsvExport(
+            $query,
+            $exportColumns,
+            'recruiting-export-'.now()->format('Y-m-d-His').'.csv',
+            fn (Builder $query) => $query->orderBy('last_name')->orderBy('first_name')
+        );
     }
 
     public function bulkApplyTag(Request $request): RedirectResponse
@@ -296,6 +278,7 @@ class RecruitingController extends Controller
             'resource' => $resource,
             'availableColumns' => $availableColumns,
             'selectedColumns' => $selectedColumns,
+            'exportColumns' => $this->exportColumnOptions($this->recruitingExportColumns()),
             'sortableColumns' => $sortableColumns,
             'sort' => $sort,
             'density' => $this->resolveTableDensity($request, $resource),
@@ -518,6 +501,66 @@ class RecruitingController extends Controller
             'phone' => 'Phone',
             'last_activity_date' => 'Last Activity',
             'updated_at' => 'Updated',
+        ];
+    }
+
+    protected function recruitingExportColumns(): array
+    {
+        return [
+            'Identity' => [
+                'id' => ['label' => 'ID', 'value' => fn (Person $person) => $person->id],
+                'name' => ['label' => 'Full Name', 'value' => fn (Person $person) => $person->full_name],
+                'full_name_reversed' => ['label' => 'Full Name Reversed', 'value' => fn (Person $person) => collect([$person->last_name, $person->first_name])->filter()->join(', ')],
+                'first_name' => ['label' => 'First Name', 'value' => fn (Person $person) => $person->first_name],
+                'last_name' => ['label' => 'Last Name', 'value' => fn (Person $person) => $person->last_name],
+                'gender' => ['label' => 'Gender', 'value' => fn (Person $person) => $this->csvTitle($person->gender)],
+                'birthday' => ['label' => 'Birthday', 'value' => fn (Person $person) => $this->csvDate($person->birthday)],
+                'age' => ['label' => 'Age', 'value' => fn (Person $person) => $person->age],
+            ],
+            'Recruiting' => [
+                'stage' => ['label' => 'Stage', 'value' => fn (Person $person) => $person->effectiveInterestLevel()],
+                'engagement_stage' => ['label' => 'Engagement Stage Code', 'value' => fn (Person $person) => $person->recruitingProfile?->engagement_stage],
+                'profile_status' => ['label' => 'Profile Status', 'value' => fn (Person $person) => $this->csvTitle($person->recruitingProfile?->profile_status)],
+                'recruiter' => ['label' => 'Recruiter', 'value' => fn (Person $person) => $person->recruitingProfile?->recruiter?->name],
+                'recruiter_id' => ['label' => 'Recruiter ID', 'value' => fn (Person $person) => $person->recruitingProfile?->recruiter_id],
+                'hs_grad_year' => ['label' => 'HS Grad', 'value' => fn (Person $person) => $person->effectiveHsGradYear()],
+                'grade' => ['label' => 'Grade', 'value' => fn (Person $person) => $person->recruitingProfile?->grade],
+                'origin' => ['label' => 'Origin', 'value' => fn (Person $person) => $this->csvTitle($person->effectiveOrigin())],
+                'majors' => ['label' => 'Majors', 'value' => fn (Person $person) => collect($person->effectiveMajorsOfInterest())->join(', ')],
+                'recruited_church' => ['label' => 'Recruited Church', 'value' => fn (Person $person) => $person->recruitingProfile?->recruitedChurch?->display_name],
+                'recruited_church_id' => ['label' => 'Recruited Church ID', 'value' => fn (Person $person) => $person->recruitingProfile?->recruited_church_id],
+                'tags' => ['label' => 'Tags', 'value' => fn (Person $person) => $person->tags->pluck('name')->join(', ')],
+            ],
+            'Contact' => [
+                'email' => ['label' => 'Email', 'value' => fn (Person $person) => $person->email],
+                'phone' => ['label' => 'Personal Phone', 'value' => fn (Person $person) => $person->formatted_phone],
+                'mailing_list' => ['label' => 'Mailing List', 'value' => fn (Person $person) => $this->csvYesNo($person->mailing_list)],
+            ],
+            'Church' => [
+                'home_church' => ['label' => 'Church (City, State)', 'value' => fn (Person $person) => $person->homeChurch?->display_name],
+                'church_name' => ['label' => 'Church Name', 'value' => fn (Person $person) => $person->homeChurch?->name],
+                'church_phone' => ['label' => 'Church Phone', 'value' => fn (Person $person) => $person->homeChurch?->formatted_phone],
+                'church_email' => ['label' => 'Church Email', 'value' => fn (Person $person) => $person->homeChurch?->email],
+                'church_address' => ['label' => 'Church Address', 'value' => fn (Person $person) => $this->csvAddress($person->homeChurch?->address_street, $person->homeChurch?->address_city, $person->homeChurch?->address_state, $person->homeChurch?->address_zip)],
+                'church_street' => ['label' => 'Church Street', 'value' => fn (Person $person) => $person->homeChurch?->address_street],
+                'church_city' => ['label' => 'Church City', 'value' => fn (Person $person) => $person->homeChurch?->address_city],
+                'church_state' => ['label' => 'Church State', 'value' => fn (Person $person) => $person->homeChurch?->address_state],
+                'church_zip' => ['label' => 'Church Zip', 'value' => fn (Person $person) => $person->homeChurch?->address_zip],
+            ],
+            'Personal Address' => [
+                'personal_address' => ['label' => 'Personal Address', 'value' => fn (Person $person) => $this->csvAddress($person->address_street, $person->address_city, $person->address_state, $person->address_zip)],
+                'personal_street' => ['label' => 'Personal Street', 'value' => fn (Person $person) => $person->address_street],
+                'personal_city' => ['label' => 'Personal City', 'value' => fn (Person $person) => $person->address_city],
+                'personal_state' => ['label' => 'Personal State', 'value' => fn (Person $person) => $person->address_state],
+                'personal_zip' => ['label' => 'Personal Zip', 'value' => fn (Person $person) => $person->address_zip],
+            ],
+            'Activity and Source' => [
+                'last_activity_date' => ['label' => 'Last Activity', 'value' => fn (Person $person) => $this->csvDate($person->last_activity_date)],
+                'pipedrive_id' => ['label' => 'Pipedrive ID', 'value' => fn (Person $person) => $this->externalSourceId($person, 'pipedrive')],
+                'pipedrive_last_synced_at' => ['label' => 'Pipedrive Last Synced', 'value' => fn (Person $person) => $this->externalSourceLastSynced($person, 'pipedrive')],
+                'created_at' => ['label' => 'Created', 'value' => fn (Person $person) => $this->csvDate($person->created_at)],
+                'updated_at' => ['label' => 'Updated', 'value' => fn (Person $person) => $this->csvDate($person->updated_at)],
+            ],
         ];
     }
 

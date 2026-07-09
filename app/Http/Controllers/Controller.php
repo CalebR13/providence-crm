@@ -135,6 +135,105 @@ abstract class Controller
         return $columns === [] ? $defaultColumns : $columns;
     }
 
+    protected function exportColumnOptions(array $groups): array
+    {
+        return collect($groups)
+            ->map(fn (array $columns) => collect($columns)
+                ->map(fn (array $column) => $column['label'])
+                ->all())
+            ->all();
+    }
+
+    protected function resolveExportColumns(Request $request, array $groups, array $defaultColumns): array
+    {
+        $availableColumns = $this->flattenExportColumns($groups);
+        $requestedColumns = $request->has('export_columns')
+            ? (array) $request->input('export_columns', [])
+            : $defaultColumns;
+
+        $keys = collect($requestedColumns)
+            ->flatten()
+            ->map(fn (mixed $column) => trim((string) $column))
+            ->filter(fn (string $column) => $column !== '')
+            ->unique()
+            ->filter(fn (string $column) => array_key_exists($column, $availableColumns))
+            ->values();
+
+        if ($keys->isEmpty()) {
+            $keys = collect($defaultColumns)
+                ->filter(fn (string $column) => array_key_exists($column, $availableColumns))
+                ->values();
+        }
+
+        if ($keys->isEmpty()) {
+            $keys = collect(array_keys($availableColumns))->take(1)->values();
+        }
+
+        return $keys
+            ->mapWithKeys(fn (string $column) => [$column => $availableColumns[$column]])
+            ->all();
+    }
+
+    protected function streamCsvExport(Builder $query, array $columns, string $filename, callable $orderBy)
+    {
+        return response()->streamDownload(function () use ($query, $columns, $orderBy) {
+            $output = fopen('php://output', 'w');
+
+            fputcsv($output, collect($columns)->pluck('label')->all());
+
+            $orderedQuery = $orderBy($query) ?? $query;
+            $orderedQuery->chunk(500, function ($records) use ($output, $columns): void {
+                foreach ($records as $record) {
+                    fputcsv($output, collect($columns)
+                        ->map(fn (array $column) => $this->csvValue($column['value']($record)))
+                        ->all());
+                }
+            });
+
+            fclose($output);
+        }, $filename, ['Content-Type' => 'text/csv']);
+    }
+
+    protected function csvAddress(?string $street, ?string $city, ?string $state, ?string $zip): string
+    {
+        return collect([
+            $street,
+            collect([
+                $city,
+                collect([$state, $zip])->filter()->join(' '),
+            ])->filter()->join(', '),
+        ])->filter()->join(', ');
+    }
+
+    protected function csvDate(mixed $value): string
+    {
+        if ($value instanceof \DateTimeInterface) {
+            return $value->format('Y-m-d');
+        }
+
+        return filled($value) ? (string) $value : '';
+    }
+
+    protected function csvTitle(?string $value): string
+    {
+        return filled($value) ? str($value)->replace('_', ' ')->title()->toString() : '';
+    }
+
+    protected function csvYesNo(?bool $value): string
+    {
+        return $value === null ? '' : ($value ? 'Yes' : 'No');
+    }
+
+    protected function externalSourceId(object $record, string $source): string
+    {
+        return (string) ($this->externalSourceReference($record, $source)?->external_id ?? '');
+    }
+
+    protected function externalSourceLastSynced(object $record, string $source): string
+    {
+        return $this->csvDate($this->externalSourceReference($record, $source)?->last_synced_at);
+    }
+
     protected function resolveSort(Request $request, array $sortableColumns, string $defaultColumn, string $defaultDirection = 'desc', ?SavedView $view = null): array
     {
         $viewSort = $view?->sort ?? [];
@@ -167,6 +266,53 @@ abstract class Controller
         }
 
         return $query;
+    }
+
+    private function flattenExportColumns(array $groups): array
+    {
+        $columns = [];
+
+        foreach ($groups as $group) {
+            foreach ($group as $key => $definition) {
+                $columns[$key] = $definition;
+            }
+        }
+
+        return $columns;
+    }
+
+    private function csvValue(mixed $value): string
+    {
+        if ($value === null) {
+            return '';
+        }
+
+        if ($value instanceof \DateTimeInterface) {
+            return $value->format('Y-m-d');
+        }
+
+        if (is_bool($value)) {
+            return $value ? 'Yes' : 'No';
+        }
+
+        if (is_array($value)) {
+            return collect($value)->filter()->join(', ');
+        }
+
+        return (string) $value;
+    }
+
+    private function externalSourceReference(object $record, string $source): ?object
+    {
+        if (method_exists($record, 'relationLoaded') && $record->relationLoaded('externalReferences')) {
+            return $record->externalReferences->firstWhere('source', $source);
+        }
+
+        if (method_exists($record, 'externalReferences')) {
+            return $record->externalReferences()->where('source', $source)->first();
+        }
+
+        return null;
     }
 
     protected function resolvePerPage(Request $request, ?SavedView $view = null): int
