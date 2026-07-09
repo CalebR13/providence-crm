@@ -4,7 +4,7 @@
             <span class="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-50 text-emerald-700 ring-1 ring-emerald-100"><x-lucide-activity class="h-4 w-4" /></span>
             <div>
                 <p class="text-xs font-semibold uppercase tracking-[0.16em] text-sky-600">Recent Activity</p>
-                <p class="text-xs text-slate-500">Outreach and events.</p>
+                <p class="text-xs text-slate-500">Communications, meetings, and other activity.</p>
             </div>
         </div>
         <div class="flex items-center gap-2">
@@ -69,7 +69,7 @@
                 </div>
             </article>
         @empty
-            <div class="rounded-xl border border-dashed border-slate-300 px-4 py-5 text-center text-sm text-slate-500">No activity yet. Add one to track outreach.</div>
+            <div class="rounded-xl border border-dashed border-slate-300 px-4 py-5 text-center text-sm text-slate-500">No activity yet. Add communication, meetings, or other activity.</div>
         @endforelse
     </div>
 </section>
