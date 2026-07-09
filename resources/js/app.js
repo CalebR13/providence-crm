@@ -1262,11 +1262,13 @@ Alpine.data('multiSelectCombobox', (options = [], initialSelected = []) => ({
     filteredOptions() {
         const term = this.query.trim().toLowerCase();
 
+        const availableOptions = this.options.filter((option) => !this.isSelected(option.value));
+
         if (!term) {
-            return this.options;
+            return availableOptions;
         }
 
-        return this.options.filter((option) => option.label.toLowerCase().includes(term));
+        return availableOptions.filter((option) => option.label.toLowerCase().includes(term));
     },
 
     selectedOptions() {

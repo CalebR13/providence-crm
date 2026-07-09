@@ -720,7 +720,7 @@ class PersonController extends Controller
                 'tag_ids' => ['nullable', 'array'],
                 'tag_ids.*' => [
                     'integer',
-                    Rule::exists('tags', 'id')->where(fn ($query) => $query->where('type', 'person')),
+                    Rule::exists('tags', 'id'),
                 ],
             ],
             'recruiting_stage' => ['engagement_stage' => ['nullable', Rule::in(array_values(Person::RECRUITING_ENGAGEMENT_STAGES))]],
@@ -842,7 +842,7 @@ class PersonController extends Controller
             'field' => $field,
             'editing' => $editing,
             'recruiterOptions' => $this->recruiterOptions(),
-            'tagOptions' => Tag::query()->where('type', 'person')->orderBy('name')->get(['id', 'name', 'status']),
+            'tagOptions' => Tag::query()->orderBy('name')->get(['id', 'name', 'status']),
         ];
     }
 

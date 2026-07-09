@@ -19,7 +19,7 @@
             </div>
 
             <x-multi-select-combobox
-                mode="inline"
+                open-direction="up"
                 name="tag_ids"
                 label="Tags"
                 :options="$tagOptions->map(fn ($tag) => ['value' => $tag->id, 'label' => $tag->name.($tag->isActive() ? '' : ' (Inactive)')])->all()"

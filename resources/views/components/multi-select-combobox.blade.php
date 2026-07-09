@@ -6,6 +6,7 @@
     'placeholder' => 'Search...',
     'emptyText' => 'No options match this search.',
     'mode' => 'dropdown',
+    'openDirection' => 'down',
     'clearEvent' => null,
     'showLabel' => true,
 ])
@@ -29,6 +30,7 @@
     })->filter(fn (array $option) => $option['value'] !== '')->values();
     $selectedValues = collect($selected)->map(fn (mixed $value) => (string) $value)->filter()->values();
     $inline = $mode === 'inline';
+    $dropdownPosition = $openDirection === 'up' ? 'bottom-full mb-2' : 'mt-2';
 @endphp
 
 <div x-data='multiSelectCombobox(@json($items), @json($selectedValues))' class="relative" @click.outside="open = false" @if ($clearEvent) x-on:{{ $clearEvent }}.window="clear()" @endif>
@@ -78,7 +80,7 @@
             <p x-show="filteredOptions().length === 0" class="px-3 py-2.5 text-sm text-slate-500">{{ $emptyText }}</p>
         </div>
     @else
-        <div x-show="open" x-transition class="absolute z-30 mt-2 max-h-72 w-full overflow-y-auto rounded-2xl border border-slate-200 bg-white shadow-xl shadow-slate-950/10" style="display: none;">
+        <div x-show="open" x-transition class="absolute z-30 {{ $dropdownPosition }} max-h-72 w-full overflow-y-auto rounded-2xl border border-slate-200 bg-white shadow-xl shadow-slate-950/10" style="display: none;">
             <template x-for="option in filteredOptions()" :key="option.value">
                 <button type="button" class="flex w-full items-center justify-between gap-3 px-4 py-3 text-left text-sm hover:bg-sky-50" @click="toggle(option.value)">
                     <span :class="option.tone === 'default' ? 'font-medium text-slate-700' : pillClass(option.tone)" x-text="option.label"></span>
