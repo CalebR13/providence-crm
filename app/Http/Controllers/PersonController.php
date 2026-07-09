@@ -403,6 +403,10 @@ class PersonController extends Controller
     {
         return [
             'name' => fn (Builder $query, string $direction) => $query->orderBy('last_name', $direction)->orderBy('first_name', $direction),
+            'gender' => 'gender',
+            'age' => fn (Builder $query, string $direction) => $query
+                ->orderByRaw('case when birthday is null then 1 else 0 end')
+                ->orderBy('birthday', $direction === 'asc' ? 'desc' : 'asc'),
             'ministry_role' => fn (Builder $query, string $direction) => $query
                 ->leftJoin('ministry_profiles as sort_ministry_profiles', 'sort_ministry_profiles.person_id', '=', 'people.id')
                 ->leftJoin('church_affiliations as sort_church_affiliations', function ($join) {
@@ -412,6 +416,10 @@ class PersonController extends Controller
                 })
                 ->select('people.*')
                 ->orderByRaw('COALESCE(sort_ministry_profiles.primary_role, sort_church_affiliations.role) '.$direction),
+            'home_church' => fn (Builder $query, string $direction) => $query
+                ->leftJoin('churches as sort_home_churches', 'sort_home_churches.id', '=', 'people.home_church_id')
+                ->select('people.*')
+                ->orderBy('sort_home_churches.name', $direction),
             'email' => 'email',
             'phone' => 'phone',
             'hs_grad_year' => fn (Builder $query, string $direction) => $query

@@ -764,6 +764,60 @@ class Phase2ArchitectureTest extends TestCase
             ->assertDontSee('Tagged Match');
     }
 
+    public function test_people_index_sorts_by_age_gender_and_church(): void
+    {
+        $zebraChurch = Church::create(['name' => 'Zebra Baptist Church']);
+        $alphaChurch = Church::create(['name' => 'Alpha Baptist Church']);
+
+        Person::create([
+            'first_name' => 'Zane',
+            'last_name' => 'Churchsort',
+            'home_church_id' => $zebraChurch->id,
+        ]);
+        Person::create([
+            'first_name' => 'Annie',
+            'last_name' => 'Churchsort',
+            'home_church_id' => $alphaChurch->id,
+        ]);
+        Person::create([
+            'first_name' => 'Morgan',
+            'last_name' => 'Gendersort',
+            'gender' => 'Male',
+        ]);
+        Person::create([
+            'first_name' => 'Fiona',
+            'last_name' => 'Gendersort',
+            'gender' => 'Female',
+        ]);
+        Person::create([
+            'first_name' => 'Younger',
+            'last_name' => 'Agesort',
+            'birthday' => Carbon::parse('2015-01-01'),
+        ]);
+        Person::create([
+            'first_name' => 'Older',
+            'last_name' => 'Agesort',
+            'birthday' => Carbon::parse('2010-01-01'),
+        ]);
+
+        $user = User::factory()->create();
+
+        $this->actingAs($user)
+            ->get(route('people.index', ['sort' => 'home_church', 'direction' => 'asc']))
+            ->assertOk()
+            ->assertSeeInOrder(['Annie Churchsort', 'Zane Churchsort']);
+
+        $this->actingAs($user)
+            ->get(route('people.index', ['sort' => 'gender', 'direction' => 'asc']))
+            ->assertOk()
+            ->assertSeeInOrder(['Fiona Gendersort', 'Morgan Gendersort']);
+
+        $this->actingAs($user)
+            ->get(route('people.index', ['sort' => 'age', 'direction' => 'asc']))
+            ->assertOk()
+            ->assertSeeInOrder(['Younger Agesort', 'Older Agesort']);
+    }
+
     public function test_people_bulk_emails_uses_filtered_query_with_exclusions(): void
     {
         $included = Person::create([
