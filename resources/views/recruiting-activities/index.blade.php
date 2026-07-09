@@ -72,7 +72,7 @@
                         @switch($key)
                             @case('name')<td class="crm-sticky-col font-semibold text-slate-950"><a href="{{ route('activities.show', $activity) }}" class="hover:text-sky-700">{{ $activity->title }}</a></td>@break
                             @case('type')<td><p>{{ $typeLabels[$activity->type] ?? str($activity->type)->replace('_', ' ')->title() }}</p><p class="mt-1 text-xs text-slate-500">{{ str($activity->category)->replace('_', ' ')->title() }}</p></td>@break
-                            @case('occurred_at')<td>{{ $activity->occurred_at?->format('M j, Y g:i A') ?: 'N/A' }}</td>@break
+                            @case('occurred_at')<td>{{ \App\Support\LocalDateTime::format($activity->occurred_at) ?: 'N/A' }}</td>@break
                             @case('targets')
                                 <td>
                                     @if ($targetLabels->isNotEmpty())

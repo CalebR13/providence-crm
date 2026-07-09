@@ -231,7 +231,7 @@
                                             <p class="mt-1 text-xs font-medium uppercase tracking-[0.14em] text-slate-400">{{ $item['meta'] }}</p>
                                         @endif
                                     </div>
-                                    <p class="text-sm text-slate-500">{{ optional($item['occurred_at'])->format('M j, Y g:i A') ?: 'Undated' }}</p>
+                                    <p class="text-sm text-slate-500">{{ \App\Support\LocalDateTime::format($item['occurred_at']) ?: 'Undated' }}</p>
                                 </div>
                                 @if ($item['body'])
                                     <p class="mt-3 whitespace-pre-line text-sm leading-6 text-slate-700">{{ $item['body'] }}</p>

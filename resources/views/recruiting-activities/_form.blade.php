@@ -23,7 +23,7 @@
 
     <div>
         <x-input-label for="occurred_at" :value="'Date and time'" />
-        <input id="occurred_at" name="occurred_at" type="datetime-local" value="{{ old('occurred_at', optional($activity->occurred_at)->format('Y-m-d\\TH:i')) }}" class="crm-input" required>
+        <input id="occurred_at" name="occurred_at" type="datetime-local" value="{{ old('occurred_at', \App\Support\LocalDateTime::inputValue($activity->occurred_at)) }}" class="crm-input" required>
         <x-input-error :messages="$errors->get('occurred_at')" class="mt-2" />
     </div>
 

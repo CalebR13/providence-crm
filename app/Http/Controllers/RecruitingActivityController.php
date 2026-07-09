@@ -6,6 +6,7 @@ use App\Models\Activity;
 use App\Models\ActivityType;
 use App\Models\Church;
 use App\Models\Person;
+use App\Support\LocalDateTime;
 use App\Support\PersonTimeline;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
@@ -285,7 +286,7 @@ class RecruitingActivityController extends Controller
             'category' => $this->categoryFor($validated['type']),
             'title' => $validated['title'],
             'body' => $validated['body'] ?? null,
-            'occurred_at' => $validated['occurred_at'],
+            'occurred_at' => LocalDateTime::fromInput($validated['occurred_at']),
         ];
     }
 

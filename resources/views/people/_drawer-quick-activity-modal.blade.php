@@ -35,7 +35,7 @@
 
                     <div>
                         <x-input-label for="quick-activity-occurred-at" :value="'Date and time'" />
-                        <input id="quick-activity-occurred-at" name="occurred_at" type="datetime-local" value="{{ old('occurred_at', \App\Support\DateTimeDisplay::inputValue($activity->occurred_at ?? now())) }}" class="crm-input" required>
+                        <input id="quick-activity-occurred-at" name="occurred_at" type="datetime-local" value="{{ old('occurred_at', \App\Support\LocalDateTime::inputValue($activity->occurred_at ?? now())) }}" class="crm-input" required>
                         <x-input-error :messages="$errors->get('occurred_at')" class="mt-2" />
                     </div>
 

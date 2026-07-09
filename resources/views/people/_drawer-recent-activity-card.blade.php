@@ -29,7 +29,7 @@
                     <div class="min-w-0 flex-1">
                         <div class="flex flex-col gap-1 sm:flex-row sm:items-start sm:justify-between">
                             <p class="font-semibold text-slate-950">{{ $item['label'] }}</p>
-                            <p class="text-xs font-medium text-slate-500">{{ \App\Support\DateTimeDisplay::format($item['occurred_at']) ?: 'Undated' }}</p>
+                            <p class="text-xs font-medium text-slate-500">{{ \App\Support\LocalDateTime::format($item['occurred_at']) ?: 'Undated' }}</p>
                         </div>
                         @if ($item['meta'])
                             <p class="mt-1 text-xs font-medium uppercase tracking-[0.12em] text-slate-400">{{ $item['meta'] }}</p>

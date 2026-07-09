@@ -10,6 +10,7 @@ use App\Models\EventYear;
 use App\Models\Person;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
 use Tests\TestCase;
 
 class Phase3ArchitectureTest extends TestCase
@@ -335,6 +336,8 @@ class Phase3ArchitectureTest extends TestCase
 
         $activity = Activity::where('title', 'Sidebar quick activity')->firstOrFail();
 
+        $this->assertSame('2026-07-08 14:30:00', $activity->occurred_at->utc()->toDateTimeString());
+
         $this->assertDatabaseHas('activity_targets', [
             'activity_id' => $activity->id,
             'target_type' => Person::class,
@@ -347,6 +350,54 @@ class Phase3ArchitectureTest extends TestCase
             'target_id' => $church->id,
             'role' => 'church',
         ]);
+    }
+
+    public function test_activity_datetime_inputs_and_displays_use_chicago_time_while_storage_remains_utc(): void
+    {
+        config(['app.display_timezone' => 'America/Chicago']);
+        Carbon::setTestNow(Carbon::parse('2026-07-08 14:30:00', 'UTC'));
+
+        try {
+            $user = User::factory()->create();
+            $person = Person::create([
+                'first_name' => 'Timezone',
+                'last_name' => 'Prospect',
+                'relationship_status' => 'never_attended',
+            ]);
+
+            $this->actingAs($user)
+                ->get(route('people.activities.modal.create', $person))
+                ->assertOk()
+                ->assertSee('value="2026-07-08T09:30"', false);
+
+            $this->actingAs($user)
+                ->withHeader('HX-Request', 'true')
+                ->post(route('activities.store'), [
+                    'person_id' => $person->id,
+                    'title' => 'Timezone check',
+                    'type' => 'call',
+                    'occurred_at' => '2026-07-08T09:30',
+                    'body' => 'Verify local display.',
+                ])
+                ->assertOk()
+                ->assertSee('Jul 8, 2026 9:30 AM');
+
+            $activity = Activity::where('title', 'Timezone check')->firstOrFail();
+
+            $this->assertSame('2026-07-08 14:30:00', $activity->occurred_at->utc()->toDateTimeString());
+
+            $this->actingAs($user)
+                ->get(route('activities.index'))
+                ->assertOk()
+                ->assertSee('Jul 8, 2026 9:30 AM');
+
+            $this->actingAs($user)
+                ->get(route('activities.edit', $activity))
+                ->assertOk()
+                ->assertSee('value="2026-07-08T09:30"', false);
+        } finally {
+            Carbon::setTestNow();
+        }
     }
 
     public function test_recruiting_activities_resource_uses_generic_activities_and_targets(): void

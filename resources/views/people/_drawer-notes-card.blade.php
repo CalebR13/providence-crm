@@ -20,7 +20,7 @@
             <article class="rounded-xl border border-amber-100 bg-amber-50/50 px-3 py-3">
                 <div class="flex flex-col gap-1 sm:flex-row sm:items-start sm:justify-between">
                     <p class="font-semibold text-slate-950">{{ $item['label'] }}</p>
-                    <p class="text-xs font-medium text-slate-500">{{ \App\Support\DateTimeDisplay::format($item['occurred_at']) ?: 'Undated' }}</p>
+                    <p class="text-xs font-medium text-slate-500">{{ \App\Support\LocalDateTime::format($item['occurred_at']) ?: 'Undated' }}</p>
                 </div>
                 @if ($item['meta'])
                     <p class="mt-1 text-xs font-medium uppercase tracking-[0.12em] text-amber-700/70">{{ $item['meta'] }}</p>
