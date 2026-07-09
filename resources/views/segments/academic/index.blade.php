@@ -1,7 +1,13 @@
 <x-segment-page segment-name="Academic" segment-description="Current students, alumni, former students, academic history, and completion status." :table-shell="true">
     @php
+        $selectedStudentStatuses = collect($filters['student_statuses']);
+        $selectedStudentStatusLabels = $selectedStudentStatuses
+            ->map(fn ($status) => $studentStatusOptions[$status] ?? str($status)->replace('_', ' ')->title())
+            ->values();
         $selectedTagNames = $tagOptions->whereIn('id', collect($filters['tag_ids'])->map(fn ($id) => (int) $id))->pluck('name');
-        $studentStatusLabel = $filters['student_status'] !== '' ? ($studentStatusOptions[$filters['student_status']] ?? str($filters['student_status'])->replace('_', ' ')->title()) : null;
+        $studentStatusLabel = $selectedStudentStatusLabels->isNotEmpty()
+            ? $selectedStudentStatusLabels->take(1)->join(', ').($selectedStudentStatusLabels->count() > 1 ? ' +'.($selectedStudentStatusLabels->count() - 1) : '')
+            : null;
         $completionStatusLabel = $filters['completion_status'] !== '' ? str($filters['completion_status'])->replace('_', ' ')->title() : null;
         $churchLabel = $filters['home_church_id'] !== '' ? optional($selectedChurches->get((int) $filters['home_church_id']))->display_name : null;
         $tagLabel = $selectedTagNames->isNotEmpty() ? $selectedTagNames->take(1)->join(', ').($selectedTagNames->count() > 1 ? ' +'.($selectedTagNames->count() - 1) : '') : null;
@@ -16,7 +22,7 @@
         };
         $activeFilters = collect([
             $filters['search'] !== '' ? 'Search: '.$filters['search'] : null,
-            $studentStatusLabel ? 'Status: '.$studentStatusLabel : null,
+            $selectedStudentStatusLabels->isNotEmpty() ? 'Status: '.$selectedStudentStatusLabels->join(', ') : null,
             $completionStatusLabel ? 'Completion: '.$completionStatusLabel : null,
             $filters['missing_completion'] === 'yes' ? 'Missing completion' : null,
             $filters['pbc_grad_year'] !== '' ? 'PBC: '.$filters['pbc_grad_year'] : null,
@@ -36,9 +42,9 @@
 
     <div class="grid grid-cols-[repeat(auto-fit,minmax(7.5rem,1fr))] gap-2">
         @include('segments._metric-card', ['label' => 'Academic profiles', 'value' => $stats['academic_people'], 'href' => route('segments.academic.index')])
-        @include('segments._metric-card', ['label' => 'Current students', 'value' => $stats['current_students'], 'href' => route('segments.academic.index', ['student_status' => 'current_student'])])
-        @include('segments._metric-card', ['label' => 'Onboarding', 'value' => $stats['applications'], 'href' => route('segments.academic.index', ['student_status' => 'application_submitted'])])
-        @include('segments._metric-card', ['label' => 'Alumni', 'value' => $stats['alumni'], 'href' => route('segments.academic.index', ['student_status' => 'alumni'])])
+        @include('segments._metric-card', ['label' => 'Current students', 'value' => $stats['current_students'], 'href' => route('segments.academic.index', ['student_statuses' => ['current_student']])])
+        @include('segments._metric-card', ['label' => 'Onboarding', 'value' => $stats['applications'], 'href' => route('segments.academic.index', ['student_statuses' => ['application_submitted']])])
+        @include('segments._metric-card', ['label' => 'Alumni', 'value' => $stats['alumni'], 'href' => route('segments.academic.index', ['student_statuses' => ['alumni']])])
         @include('segments._metric-card', ['label' => 'Missing completion', 'value' => $stats['missing_completion'], 'href' => route('segments.academic.index', ['missing_completion' => 'yes'])])
         @include('segments._metric-card', ['label' => 'Missing contact', 'value' => $stats['missing_contact'], 'href' => route('segments.academic.index', ['has_email' => 'no', 'has_phone' => 'no'])])
     </div>
@@ -83,11 +89,11 @@
                 <input type="hidden" name="sort" value="{{ $sort['column'] }}"><input type="hidden" name="direction" value="{{ $sort['direction'] }}"><input type="hidden" name="per_page" value="{{ $perPage }}">
 
                 <div class="relative" @click.outside="open === 'status' && (open = null)">
-                    <button type="button" @click="toggle('status')" @class(['crm-chip h-9 border transition hover:border-sky-300 hover:bg-white', 'border-sky-300 bg-sky-50 text-sky-800' => $studentStatusLabel])>Status{{ $studentStatusLabel ? ': '.$studentStatusLabel : '' }}</button>
-                    <div x-show="open === 'status'" x-transition x-data='{ studentStatus: @json($filters['student_status']) }' class="crm-popover w-72 p-0" style="display: none;">
-                        <div class="grid gap-3 p-3">
-                            <div class="flex items-center justify-between gap-3"><span class="text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">Student Status</span><span class="flex items-center gap-2"><button type="button" class="text-xs font-semibold text-slate-500 transition hover:text-sky-700 disabled:cursor-not-allowed disabled:text-slate-300" :disabled="studentStatus === ''" @click="studentStatus = ''">Clear</button><button type="submit" class="crm-button-primary px-3 py-1.5 text-xs">Apply</button></span></div>
-                            <select name="student_status" x-model="studentStatus" class="crm-select-dense"><option value="">All academic people</option>@foreach ($studentStatusOptions as $value => $label)<option value="{{ $value }}" @selected($filters['student_status'] === $value)>{{ $label }}</option>@endforeach</select>
+                    <button type="button" @click="toggle('status')" @class(['crm-chip h-9 border transition hover:border-sky-300 hover:bg-white', 'border-sky-300 bg-sky-50 text-sky-800' => $selectedStudentStatuses->isNotEmpty()])>Status{{ $studentStatusLabel ? ': '.$studentStatusLabel : '' }}</button>
+                    <div x-show="open === 'status'" x-transition x-data='{ selectedStatuses: @json($selectedStudentStatuses->values()) }' class="crm-popover w-72 p-0" style="display: none;">
+                        <div class="max-h-[26rem] overflow-y-auto p-3">
+                            <div class="flex items-center justify-between gap-3"><span id="academic-status-filter-label" class="text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">Student Status</span><span class="flex items-center gap-2"><button type="button" class="text-xs font-semibold text-slate-500 transition hover:text-sky-700 disabled:cursor-not-allowed disabled:text-slate-300" :disabled="selectedStatuses.length === 0" @click="selectedStatuses = []">Clear</button><button type="submit" class="crm-button-primary px-3 py-1.5 text-xs">Apply</button></span></div>
+                            <div role="group" aria-labelledby="academic-status-filter-label" class="mt-3 overflow-hidden rounded-xl border border-slate-200 bg-white">@foreach ($studentStatusOptions as $value => $label)<label data-value="{{ $value }}" class="flex cursor-pointer items-center gap-2 px-3 py-2.5 text-sm font-medium transition hover:bg-sky-50" :class="selectedStatuses.includes($el.dataset.value) ? 'bg-sky-50 text-sky-900' : 'text-slate-700'"><input type="checkbox" name="student_statuses[]" value="{{ $value }}" x-model="selectedStatuses" @checked($selectedStudentStatuses->contains($value)) class="rounded border-slate-300 text-sky-600 focus:ring-sky-500"><span>{{ $label }}</span></label>@endforeach</div>
                         </div>
                     </div>
                 </div>

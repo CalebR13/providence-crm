@@ -25,16 +25,18 @@ class AcademicSegmentTest extends TestCase
             ->assertDontSee($prospect->full_name);
     }
 
-    public function test_academic_segment_filters_by_student_status(): void
+    public function test_academic_segment_filters_by_student_statuses(): void
     {
         $currentStudent = $this->academicPerson('Clara', 'Current', ['student_status' => 'current_student']);
         $alumni = $this->academicPerson('Alan', 'Alumni', ['student_status' => 'alumni']);
+        $formerStudent = $this->academicPerson('Frank', 'Former', ['student_status' => 'former_student']);
 
         $this->actingAs(User::factory()->create())
-            ->get(route('segments.academic.index', ['student_status' => 'current_student']))
+            ->get(route('segments.academic.index', ['student_statuses' => ['current_student', 'alumni']]))
             ->assertOk()
             ->assertSee($currentStudent->full_name)
-            ->assertDontSee($alumni->full_name);
+            ->assertSee($alumni->full_name)
+            ->assertDontSee($formerStudent->full_name);
     }
 
     public function test_academic_segment_filters_by_completion_status(): void

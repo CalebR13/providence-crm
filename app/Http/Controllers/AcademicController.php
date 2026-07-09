@@ -42,7 +42,7 @@ class AcademicController extends Controller
                     'status' => $status,
                     'label' => $label,
                     'count' => (clone $baseQuery)->whereHas('academicProfile', fn (Builder $query) => $query->where('student_status', $status))->count(),
-                    'href' => route('segments.academic.index', array_filter(array_merge($request->except('page'), ['student_status' => $status]))),
+                    'href' => route('segments.academic.index', array_filter(array_merge($request->except(['page', 'student_status']), ['student_statuses' => [$status]]))),
                 ])
                 ->filter(fn (array $status) => $status['count'] > 0)
                 ->values(),
@@ -179,7 +179,7 @@ class AcademicController extends Controller
     protected function resolveAcademicFilters(Request $request, mixed $view = null): array
     {
         $filters = $this->resolveFilters($request, $this->filterDefaults(), $view);
-        $filters['student_status'] = array_key_exists($filters['student_status'], self::STUDENT_STATUSES) ? $filters['student_status'] : '';
+        $filters['student_statuses'] = $this->normalizedStringSet($filters['student_statuses'], array_keys(self::STUDENT_STATUSES));
         $filters['completion_status'] = in_array($filters['completion_status'], Person::COMPLETION_STATUSES, true) ? $filters['completion_status'] : '';
         $filters['major_studied'] = in_array($filters['major_studied'], Person::MAJORS_OF_INTEREST, true) ? $filters['major_studied'] : '';
         $filters['pbc_grad_year'] = $this->positiveInteger($filters['pbc_grad_year']) ?: '';
@@ -213,7 +213,7 @@ class AcademicController extends Controller
     {
         return [
             'search' => '',
-            'student_status' => '',
+            'student_statuses' => [],
             'completion_status' => '',
             'missing_completion' => '',
             'pbc_grad_year' => '',
@@ -338,9 +338,9 @@ class AcademicController extends Controller
     {
         return [
             ['name' => 'All academic people', 'url' => route('segments.academic.index')],
-            ['name' => 'Current students', 'url' => route('segments.academic.index', ['student_status' => 'current_student'])],
-            ['name' => 'Onboarding', 'url' => route('segments.academic.index', ['student_status' => 'application_submitted'])],
-            ['name' => 'Alumni', 'url' => route('segments.academic.index', ['student_status' => 'alumni'])],
+            ['name' => 'Current students', 'url' => route('segments.academic.index', ['student_statuses' => ['current_student']])],
+            ['name' => 'Onboarding', 'url' => route('segments.academic.index', ['student_statuses' => ['application_submitted']])],
+            ['name' => 'Alumni', 'url' => route('segments.academic.index', ['student_statuses' => ['alumni']])],
             ['name' => 'Missing completion', 'url' => route('segments.academic.index', ['missing_completion' => 'yes'])],
             ['name' => 'Missing contact', 'url' => route('segments.academic.index', ['has_email' => 'no', 'has_phone' => 'no'])],
         ];
@@ -352,7 +352,7 @@ class AcademicController extends Controller
             ->when($filters['search'] !== '', function (Builder $query) use ($filters) {
                 $query->searchNameContact($filters['search']);
             })
-            ->when($filters['student_status'] !== '', fn (Builder $query) => $query->whereHas('academicProfile', fn (Builder $profileQuery) => $profileQuery->where('student_status', $filters['student_status'])))
+            ->when($filters['student_statuses'] !== [], fn (Builder $query) => $query->whereHas('academicProfile', fn (Builder $profileQuery) => $profileQuery->whereIn('student_status', $filters['student_statuses'])))
             ->when($filters['completion_status'] !== '', fn (Builder $query) => $query->whereHas('academicProfile', fn (Builder $profileQuery) => $profileQuery->where('completion_status', $filters['completion_status'])))
             ->when($filters['missing_completion'] === 'yes', fn (Builder $query) => $query->whereHas('academicProfile', fn (Builder $profileQuery) => $profileQuery->whereNull('completion_status')->orWhere('completion_status', '')))
             ->when($filters['pbc_grad_year'] !== '', fn (Builder $query) => $query->whereHas('academicProfile', fn (Builder $profileQuery) => $profileQuery->where('pbc_grad_year', $filters['pbc_grad_year'])))
@@ -427,5 +427,15 @@ class AcademicController extends Controller
         }
 
         return (int) $value;
+    }
+
+    protected function normalizedStringSet(mixed $values, array $allowed): array
+    {
+        return collect((array) $values)
+            ->map(fn (mixed $value) => trim((string) $value))
+            ->filter(fn (string $value) => $value !== '' && in_array($value, $allowed, true))
+            ->unique()
+            ->values()
+            ->all();
     }
 }
