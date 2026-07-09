@@ -1,7 +1,6 @@
 @php
     $editing = $editing ?? false;
     $fieldId = 'person-field-church';
-    $homeChurchLocation = $person->homeChurch ? collect([$person->homeChurch->address_city, $person->homeChurch->address_state])->filter()->join(', ') : null;
 @endphp
 
 <section id="{{ $fieldId }}" class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm shadow-slate-950/5">
@@ -102,12 +101,29 @@
         <div class="mt-4 rounded-xl bg-slate-50 px-4 py-3">
             @if ($person->homeChurch)
                 <a href="{{ route('churches.show', $person->homeChurch) }}" hx-get="{{ route('churches.drawer', $person->homeChurch) }}" hx-target="#record-drawer" hx-swap="innerHTML" data-record-drawer-link data-drawer-key="churches:{{ $person->homeChurch->id }}" class="font-semibold text-sky-700 hover:text-sky-800">{{ $person->homeChurch->display_name }}</a>
-                <div class="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs text-slate-500">
+                <div
+                    x-data="{ copied: null, async copy(value, key) { await navigator.clipboard.writeText(value); this.copied = key; setTimeout(() => { if (this.copied === key) this.copied = null }, 1200) } }"
+                    class="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs text-slate-500"
+                >
                     @if ($person->homeChurch->pastor)
                         <p class="flex items-center gap-1.5"><x-lucide-user class="h-3.5 w-3.5" /> Pastor {{ $person->homeChurch->pastor }}</p>
                     @endif
-                    @if ($homeChurchLocation)
-                        <p class="flex items-center gap-1.5"><x-lucide-map-pin class="h-3.5 w-3.5" /> {{ $homeChurchLocation }}</p>
+                    @if ($person->homeChurch->formatted_phone)
+                        <button type="button" @click="copy(@js($person->homeChurch->formatted_phone), 'phone')" class="flex items-center gap-1.5 text-left transition hover:text-sky-700" title="Copy phone number">
+                            <x-lucide-phone class="h-3.5 w-3.5" />
+                            {{ $person->homeChurch->formatted_phone }}
+                            <span x-show="copied === 'phone'" x-transition class="font-semibold text-emerald-600" style="display: none;">Copied</span>
+                        </button>
+                    @endif
+                    @if ($person->homeChurch->email)
+                        <button type="button" @click="copy(@js($person->homeChurch->email), 'email')" class="flex items-center gap-1.5 text-left text-sky-700 transition hover:text-sky-800" title="Copy email address">
+                            <x-lucide-mail class="h-3.5 w-3.5" />
+                            {{ $person->homeChurch->email }}
+                            <span x-show="copied === 'email'" x-transition class="font-semibold text-emerald-600" style="display: none;">Copied</span>
+                        </button>
+                    @endif
+                    @if ($person->homeChurch->website)
+                        <a href="{{ $person->homeChurch->website }}" target="_blank" rel="noopener" class="flex items-center gap-1.5 text-sky-700 hover:text-sky-800"><x-lucide-globe class="h-3.5 w-3.5" /> {{ $person->homeChurch->website }}</a>
                     @endif
                 </div>
             @else

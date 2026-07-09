@@ -8,7 +8,7 @@
     <form method="GET" action="{{ route('segments.academic.index') }}" class="flex min-h-full flex-col">
         @foreach ($selectedColumns as $column)<input type="hidden" name="columns[]" value="{{ $column }}">@endforeach
         <input type="hidden" name="sort" value="{{ $sort['column'] }}"><input type="hidden" name="direction" value="{{ $sort['direction'] }}"><input type="hidden" name="per_page" value="{{ $perPage }}">
-        <div class="flex items-center justify-between border-b border-slate-200 px-4 py-3"><div><p class="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">Filters</p><h3 class="text-lg font-semibold text-slate-950">Academic list</h3></div><button type="button" class="crm-drawer-icon-button" onclick="document.getElementById('filter-drawer').replaceChildren()" aria-label="Close filters" title="Close (Esc)"><x-lucide-x class="h-4 w-4" /></button></div>
+        <div class="flex items-center justify-between border-b border-slate-200 px-4 py-3"><div><p class="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">Filters</p><h3 class="text-lg font-semibold text-slate-950">Student list</h3></div><button type="button" class="crm-drawer-icon-button" onclick="document.getElementById('filter-drawer').replaceChildren()" aria-label="Close filters" title="Close (Esc)"><x-lucide-x class="h-4 w-4" /></button></div>
         <div class="grid flex-1 gap-4 overflow-y-auto p-4 sm:grid-cols-2">
             <div class="sm:col-span-2"><x-input-label for="drawer_search" :value="'Search'" /><input id="drawer_search" name="search" value="{{ $filters['search'] }}" class="crm-input-dense mt-1" placeholder="Name, email, or phone"></div>
             <div class="sm:col-span-2">

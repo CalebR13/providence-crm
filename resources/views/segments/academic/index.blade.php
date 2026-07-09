@@ -41,7 +41,7 @@
     @endphp
 
     <div class="grid grid-cols-[repeat(auto-fit,minmax(7.5rem,1fr))] gap-2">
-        @include('segments._metric-card', ['label' => 'Academic profiles', 'value' => $stats['academic_people'], 'href' => route('segments.academic.index')])
+        @include('segments._metric-card', ['label' => 'Students', 'value' => $stats['academic_people'], 'href' => route('segments.academic.index')])
         @include('segments._metric-card', ['label' => 'Current students', 'value' => $stats['current_students'], 'href' => route('segments.academic.index', ['student_statuses' => ['current_student']])])
         @include('segments._metric-card', ['label' => 'Onboarding', 'value' => $stats['applications'], 'href' => route('segments.academic.index', ['student_statuses' => ['application_submitted']])])
         @include('segments._metric-card', ['label' => 'Alumni', 'value' => $stats['alumni'], 'href' => route('segments.academic.index', ['student_statuses' => ['alumni']])])
@@ -56,9 +56,9 @@
         :records="$people"
         route-name="segments.academic.index"
         resource="{{ $resource }}"
-        result-label="academic people"
-        search-placeholder="Search academic people..."
-        empty-message="No academic people match the current filters."
+        result-label="students"
+        search-placeholder="Search students..."
+        empty-message="No students match the current filters."
         :filters="$filters"
         :active-filters="collect()"
         :available-columns="$availableColumns"
@@ -80,7 +80,7 @@
         bulk-apply-tag-url="{{ route('segments.academic.bulk-apply-tag') }}"
         :bulk-tag-options="$tagOptions"
         filter-drawer-url="{{ route('segments.academic.filters', request()->query()) }}"
-        loading-label="academic people"
+        loading-label="students"
     >
         <x-slot name="filtersBar">
             <form method="GET" action="{{ route('segments.academic.index') }}" x-data="{ open: null, toggle(panel) { this.open = this.open === panel ? null : panel } }" @keydown.escape.window="open = null" class="flex flex-wrap items-center gap-2">

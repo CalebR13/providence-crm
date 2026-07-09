@@ -20,7 +20,7 @@ class AcademicSegmentTest extends TestCase
         $this->actingAs(User::factory()->create())
             ->get(route('segments.academic.index'))
             ->assertOk()
-            ->assertSee('Academic profiles')
+            ->assertSee('Students')
             ->assertSee($student->full_name)
             ->assertDontSee($prospect->full_name);
     }
@@ -68,7 +68,7 @@ class AcademicSegmentTest extends TestCase
         $this->actingAs(User::factory()->create())
             ->get(route('segments.academic.filters'))
             ->assertOk()
-            ->assertSee('Academic list')
+            ->assertSee('Student list')
             ->assertSee('Student Status');
     }
 

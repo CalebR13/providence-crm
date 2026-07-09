@@ -337,7 +337,7 @@ class AcademicController extends Controller
     protected function academicSystemViews(): array
     {
         return [
-            ['name' => 'All academic people', 'url' => route('segments.academic.index')],
+            ['name' => 'All students', 'url' => route('segments.academic.index')],
             ['name' => 'Current students', 'url' => route('segments.academic.index', ['student_statuses' => ['current_student']])],
             ['name' => 'Onboarding', 'url' => route('segments.academic.index', ['student_statuses' => ['application_submitted']])],
             ['name' => 'Alumni', 'url' => route('segments.academic.index', ['student_statuses' => ['alumni']])],
