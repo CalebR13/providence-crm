@@ -189,6 +189,7 @@ class Phase2ArchitectureTest extends TestCase
             ->assertRedirect();
 
         $createdRecruit = Person::where('first_name', 'New')->where('last_name', 'Recruit')->firstOrFail();
+        $this->assertSame('aware', $createdRecruit->fresh('recruitingProfile')->recruitingProfile->engagement_stage);
         $this->assertSame($oldChurch->id, $createdRecruit->fresh('recruitingProfile')->recruitingProfile->recruited_church_id);
 
         $this->actingAs($actor)
@@ -660,7 +661,7 @@ class Phase2ArchitectureTest extends TestCase
 
         $this->assertSame([
             ['label' => 'Ministry', 'detail' => 'Pastor', 'tone' => 'ministry'],
-            ['label' => 'Academic', 'detail' => 'Application Submitted', 'tone' => 'academic'],
+            ['label' => 'Academic', 'detail' => 'Onboarding', 'tone' => 'academic'],
         ], $person->fresh(['recruitingProfile', 'academicProfile', 'ministryProfile'])->profileSummaries());
 
         $person->academicProfile->update(['student_status' => 'current_student']);
@@ -890,6 +891,7 @@ class Phase2ArchitectureTest extends TestCase
             ->assertOk()
             ->assertDontSee('recruited_church_id', false)
             ->assertDontSee('Recruited Church')
+            ->assertDontSee('No interest level')
             ->assertSee('value="2029"', false)
             ->assertSee('<option value="Engaged" selected>Engaged</option>', false)
             ->assertSee('<option value="website" selected>Website</option>', false)
@@ -917,7 +919,7 @@ class Phase2ArchitectureTest extends TestCase
 
         $this->assertDatabaseHas('recruiting_profiles', [
             'person_id' => $person->id,
-            'engagement_stage' => null,
+            'engagement_stage' => 'aware',
             'hs_grad_year' => 2027,
             'origin' => 'mens_tour',
             'recruiter_id' => null,

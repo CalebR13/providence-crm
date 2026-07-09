@@ -802,12 +802,13 @@ class PersonController extends Controller
 
         $validated['relationship_status'] = $this->resolveRelationshipStatus($validated['relationship_status'] ?? null, $person?->effectiveProfileStatus());
 
-        if ($validated['interest_level'] ?? null) {
-            $validated['last_activity_date'] = LocalDateTime::todayDateString();
+        if (in_array($validated['relationship_status'], ['prospect', 'applicant', 'never_attended'], true)) {
+            $validated['interest_level'] = $validated['interest_level'] ?? Person::DEFAULT_INTEREST_LEVEL;
+            $validated['completion_status'] = null;
         }
 
-        if (in_array($validated['relationship_status'], ['prospect', 'applicant', 'never_attended'], true)) {
-            $validated['completion_status'] = null;
+        if ($validated['interest_level'] ?? null) {
+            $validated['last_activity_date'] = LocalDateTime::todayDateString();
         }
 
         return $validated;
@@ -855,7 +856,7 @@ class PersonController extends Controller
                     Rule::exists('tags', 'id'),
                 ],
             ],
-            'recruiting_stage' => ['engagement_stage' => ['nullable', Rule::in(array_values(Person::RECRUITING_ENGAGEMENT_STAGES))]],
+            'recruiting_stage' => ['engagement_stage' => ['required', Rule::in(array_values(Person::RECRUITING_ENGAGEMENT_STAGES))]],
             'recruiter' => [
                 'recruiter_id' => [
                     'nullable',

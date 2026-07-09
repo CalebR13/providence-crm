@@ -21,6 +21,14 @@ class RecruitingProfile extends Model
 
     protected $fillable = ['person_id', 'profile_status', 'engagement_stage', 'hs_grad_year', 'majors_of_interest', 'origin', 'recruited_church_id', 'recruiter_id', 'inactive_at', 'inactive_reason'];
 
+    protected static function booted(): void
+    {
+        static::saving(function (RecruitingProfile $profile): void {
+            $profile->engagement_stage = Person::normalizeRecruitingEngagementStage($profile->engagement_stage)
+                ?? Person::DEFAULT_RECRUITING_ENGAGEMENT_STAGE;
+        });
+    }
+
     protected function casts(): array
     {
         return [

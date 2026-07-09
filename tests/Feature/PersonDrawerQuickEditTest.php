@@ -111,6 +111,32 @@ class PersonDrawerQuickEditTest extends TestCase
         $this->assertSame('engaged', $person->fresh()->recruitingProfile->engagement_stage);
     }
 
+    public function test_person_drawer_recruiting_stage_cannot_be_cleared(): void
+    {
+        $user = User::factory()->create();
+        $person = Person::create([
+            'first_name' => 'Stage',
+            'last_name' => 'Required',
+        ]);
+        $person->recruitingProfile()->create([
+            'profile_status' => 'prospect',
+            'engagement_stage' => 'aware',
+        ]);
+
+        $this->actingAs($user)
+            ->get(route('people.drawer.fields.edit', [$person, 'recruiting_stage']))
+            ->assertOk()
+            ->assertDontSee('No stage');
+
+        $this->actingAs($user)
+            ->patch(route('people.drawer.fields.update', [$person, 'recruiting_stage']), [
+                'engagement_stage' => '',
+            ])
+            ->assertStatus(422);
+
+        $this->assertSame('aware', $person->fresh()->recruitingProfile->engagement_stage);
+    }
+
     public function test_person_drawer_recruiter_update_changes_active_profile_inline(): void
     {
         Role::findOrCreate('recruiting');
@@ -177,7 +203,7 @@ class PersonDrawerQuickEditTest extends TestCase
         $this->actingAs($user)
             ->get(route('people.drawer', $person))
             ->assertOk()
-            ->assertSee("Recruiting: '30 Grad")
+            ->assertSee("Recruiting: Aware / '30 Grad")
             ->assertDontSee('Recruiting: Recruiting');
     }
 

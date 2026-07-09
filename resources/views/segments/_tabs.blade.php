@@ -1,8 +1,8 @@
 @php
     $segments = [
         ['name' => 'Recruiting', 'route' => 'recruiting.index', 'active' => request()->routeIs('recruiting.*')],
-        ['name' => 'Ministry', 'route' => 'segments.ministry.index', 'active' => request()->routeIs('segments.ministry.*')],
         ['name' => 'Academic', 'route' => 'segments.academic.index', 'active' => request()->routeIs('segments.academic.*')],
+        ['name' => 'Ministry', 'route' => 'segments.ministry.index', 'active' => request()->routeIs('segments.ministry.*')],
         ['name' => 'Guest Speakers', 'route' => 'segments.guest-speakers.index', 'active' => request()->routeIs('segments.guest-speakers.*')],
     ];
 @endphp

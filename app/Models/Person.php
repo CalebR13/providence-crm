@@ -43,7 +43,7 @@ class Person extends Model
         'Spanish Pastor',
         'Teacher',
         'Staff',
-        'Application Submitted',
+        'Onboarding',
         'Student',
         'Alumni',
         'Former Student',
@@ -105,6 +105,8 @@ class Person extends Model
         'Applied',
     ];
 
+    public const DEFAULT_INTEREST_LEVEL = 'Aware';
+
     public const RECRUITING_ENGAGEMENT_STAGES = [
         'Not Interested' => 'not_interested',
         'Aware' => 'aware',
@@ -112,6 +114,8 @@ class Person extends Model
         'Committed' => 'committed',
         'Applied' => 'applied',
     ];
+
+    public const DEFAULT_RECRUITING_ENGAGEMENT_STAGE = 'aware';
 
     public const ORIGINS = [
         'mens_tour',
@@ -367,7 +371,10 @@ class Person extends Model
 
         if ($shouldHaveRecruitingProfile) {
             $recruitingAttributes = [
-                'engagement_stage' => self::stageFromInterestLevel($interestLevel) ?? self::normalizeRecruitingEngagementStage($data['engagement_stage'] ?? null),
+                'engagement_stage' => self::stageFromInterestLevel($interestLevel)
+                    ?? self::normalizeRecruitingEngagementStage($data['engagement_stage'] ?? null)
+                    ?? $existingRecruitingProfile?->engagement_stage
+                    ?? self::DEFAULT_RECRUITING_ENGAGEMENT_STAGE,
                 'hs_grad_year' => $data['hs_grad_year'] ?? null,
                 'majors_of_interest' => $recruitingMajors ?: null,
                 'origin' => $data['origin'] ?? null,
@@ -721,7 +728,11 @@ class Person extends Model
 
     public function effectiveRecruitingEngagementStage(): ?string
     {
-        return $this->recruitingProfile?->engagement_stage;
+        if (! $this->recruitingProfile) {
+            return null;
+        }
+
+        return $this->recruitingProfile->engagement_stage ?: self::DEFAULT_RECRUITING_ENGAGEMENT_STAGE;
     }
 
     public function effectiveInterestLevel(): ?string
@@ -875,7 +886,7 @@ class Person extends Model
     protected function academicSummaryDetail(): ?string
     {
         if ($this->effectiveStudentStatus() === 'application_submitted') {
-            return 'Application Submitted';
+            return 'Onboarding';
         }
 
         if ($this->effectiveStudentStatus() === 'current_student') {
@@ -919,7 +930,7 @@ class Person extends Model
         }
 
         $roles[] = match ($this->effectiveStudentStatus()) {
-            'application_submitted' => 'Application Submitted',
+            'application_submitted' => 'Onboarding',
             'current_student' => 'Student',
             'alumni' => 'Alumni',
             'former_student' => 'Former Student',

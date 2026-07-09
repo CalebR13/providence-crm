@@ -37,7 +37,7 @@
     <div class="grid grid-cols-[repeat(auto-fit,minmax(7.5rem,1fr))] gap-2">
         @include('segments._metric-card', ['label' => 'Academic profiles', 'value' => $stats['academic_people'], 'href' => route('segments.academic.index')])
         @include('segments._metric-card', ['label' => 'Current students', 'value' => $stats['current_students'], 'href' => route('segments.academic.index', ['student_status' => 'current_student'])])
-        @include('segments._metric-card', ['label' => 'Applications', 'value' => $stats['applications'], 'href' => route('segments.academic.index', ['student_status' => 'application_submitted'])])
+        @include('segments._metric-card', ['label' => 'Onboarding', 'value' => $stats['applications'], 'href' => route('segments.academic.index', ['student_status' => 'application_submitted'])])
         @include('segments._metric-card', ['label' => 'Alumni', 'value' => $stats['alumni'], 'href' => route('segments.academic.index', ['student_status' => 'alumni'])])
         @include('segments._metric-card', ['label' => 'Missing completion', 'value' => $stats['missing_completion'], 'href' => route('segments.academic.index', ['missing_completion' => 'yes'])])
         @include('segments._metric-card', ['label' => 'Missing contact', 'value' => $stats['missing_contact'], 'href' => route('segments.academic.index', ['has_email' => 'no', 'has_phone' => 'no'])])

@@ -15,7 +15,7 @@ use Illuminate\View\View;
 class AcademicController extends Controller
 {
     private const STUDENT_STATUSES = [
-        'application_submitted' => 'Application Submitted',
+        'application_submitted' => 'Onboarding',
         'current_student' => 'Current Student',
         'alumni' => 'Alumni',
         'former_student' => 'Former Student',
@@ -339,7 +339,7 @@ class AcademicController extends Controller
         return [
             ['name' => 'All academic people', 'url' => route('segments.academic.index')],
             ['name' => 'Current students', 'url' => route('segments.academic.index', ['student_status' => 'current_student'])],
-            ['name' => 'Applications', 'url' => route('segments.academic.index', ['student_status' => 'application_submitted'])],
+            ['name' => 'Onboarding', 'url' => route('segments.academic.index', ['student_status' => 'application_submitted'])],
             ['name' => 'Alumni', 'url' => route('segments.academic.index', ['student_status' => 'alumni'])],
             ['name' => 'Missing completion', 'url' => route('segments.academic.index', ['missing_completion' => 'yes'])],
             ['name' => 'Missing contact', 'url' => route('segments.academic.index', ['has_email' => 'no', 'has_phone' => 'no'])],
