@@ -7,6 +7,7 @@ window.Alpine = Alpine;
 window.htmx = htmx;
 
 const markdownEditors = new WeakMap();
+const initializingMarkdownEditors = new WeakSet();
 let crepeImport;
 
 const loadCrepe = async () => {
@@ -48,7 +49,7 @@ const markdownEditorWrappers = (root = document) => {
 
 const initializeMarkdownEditors = (root = document) => {
     markdownEditorWrappers(root).forEach(async (wrapper) => {
-        if (markdownEditors.has(wrapper)) {
+        if (markdownEditors.has(wrapper) || initializingMarkdownEditors.has(wrapper)) {
             return;
         }
 
@@ -59,6 +60,7 @@ const initializeMarkdownEditors = (root = document) => {
             return;
         }
 
+        initializingMarkdownEditors.add(wrapper);
         wrapper.dataset.markdownEditorReady = 'loading';
 
         try {
@@ -89,6 +91,7 @@ const initializeMarkdownEditors = (root = document) => {
             });
 
             await crepe.create();
+            initializingMarkdownEditors.delete(wrapper);
             wrapper.dataset.markdownEditorReady = 'true';
             textarea.classList.add('hidden');
 
@@ -96,6 +99,7 @@ const initializeMarkdownEditors = (root = document) => {
                 editorRoot.querySelector('[contenteditable="true"]')?.focus();
             }
         } catch (error) {
+            initializingMarkdownEditors.delete(wrapper);
             markdownEditors.delete(wrapper);
             wrapper.dataset.markdownEditorReady = 'false';
             console.error('Unable to initialize markdown editor.', error);
