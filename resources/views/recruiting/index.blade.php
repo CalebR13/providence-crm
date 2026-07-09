@@ -142,6 +142,8 @@
         bulk-apply-tag-url="{{ route('recruiting.bulk-apply-tag') }}"
         :bulk-tag-options="$tagOptions"
         bulk-recruiter-url="{{ route('recruiting.bulk-recruiter') }}"
+        bulk-stage-url="{{ route('recruiting.bulk-stage') }}"
+        :bulk-stage-options="App\Models\Person::INTEREST_LEVELS"
         bulk-deactivate-url="{{ route('recruiting.bulk-deactivate') }}"
         :bulk-inactive-reasons="App\Models\RecruitingProfile::INACTIVE_REASONS"
         :bulk-recruiter-options="$recruiterOptions"

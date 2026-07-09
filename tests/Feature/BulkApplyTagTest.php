@@ -112,6 +112,14 @@ class BulkApplyTagTest extends TestCase
 
             $this->assertStringContainsString($bulkRoute, str_replace('\/', '/', $response->getContent()));
         });
+
+        $response = $this->actingAs($user)
+            ->get(route('recruiting.index'))
+            ->assertOk()
+            ->assertSee('Change stage')
+            ->assertSee('Change Stage');
+
+        $this->assertStringContainsString(route('recruiting.bulk-stage', [], false), str_replace('\/', '/', $response->getContent()));
     }
 
     public function test_recruiting_bulk_apply_tag_uses_filtered_all_selection_with_exclusions(): void

@@ -400,6 +400,62 @@ class Phase2ArchitectureTest extends TestCase
         $this->assertDatabaseHas('recruiting_profiles', ['person_id' => $second->id, 'recruiter_id' => $recruiter->id]);
     }
 
+    public function test_recruiting_bulk_action_changes_stage_for_explicit_and_filtered_selections(): void
+    {
+        $actor = User::factory()->create();
+
+        $first = Person::create(['first_name' => 'Stage', 'last_name' => 'One']);
+        $first->recruitingProfile()->create(['profile_status' => 'prospect', 'engagement_stage' => 'engaged']);
+
+        $second = Person::create(['first_name' => 'Stage', 'last_name' => 'Two']);
+        $second->recruitingProfile()->create(['profile_status' => 'prospect', 'engagement_stage' => 'engaged']);
+
+        $excluded = Person::create(['first_name' => 'Stage', 'last_name' => 'Excluded']);
+        $excluded->recruitingProfile()->create(['profile_status' => 'prospect', 'engagement_stage' => 'engaged']);
+
+        $otherStage = Person::create(['first_name' => 'Stage', 'last_name' => 'Aware']);
+        $otherStage->recruitingProfile()->create(['profile_status' => 'prospect', 'engagement_stage' => 'aware']);
+
+        $this->actingAs($actor)
+            ->post(route('recruiting.bulk-stage'), [
+                'selection_mode' => 'explicit',
+                'ids' => [$first->id],
+                'bulk_stage' => 'Committed',
+            ])
+            ->assertRedirect()
+            ->assertSessionHasNoErrors()
+            ->assertSessionHas('status', 'Changed stage to Committed for 1 recruits.');
+
+        $this->assertDatabaseHas('recruiting_profiles', ['person_id' => $first->id, 'engagement_stage' => 'committed']);
+        $this->assertDatabaseHas('recruiting_profiles', ['person_id' => $second->id, 'engagement_stage' => 'engaged']);
+
+        $this->actingAs($actor)
+            ->post(route('recruiting.bulk-stage'), [
+                'selection_mode' => 'all',
+                'interest_levels' => ['Engaged'],
+                'exclude_ids' => [$excluded->id],
+                'bulk_stage' => 'Applied',
+            ])
+            ->assertRedirect()
+            ->assertSessionHasNoErrors()
+            ->assertSessionHas('status', 'Changed stage to Applied for 1 recruits.');
+
+        $this->assertDatabaseHas('recruiting_profiles', ['person_id' => $first->id, 'engagement_stage' => 'committed']);
+        $this->assertDatabaseHas('recruiting_profiles', ['person_id' => $second->id, 'engagement_stage' => 'applied']);
+        $this->assertDatabaseHas('recruiting_profiles', ['person_id' => $excluded->id, 'engagement_stage' => 'engaged']);
+        $this->assertDatabaseHas('recruiting_profiles', ['person_id' => $otherStage->id, 'engagement_stage' => 'aware']);
+
+        $this->actingAs($actor)
+            ->post(route('recruiting.bulk-stage'), [
+                'selection_mode' => 'explicit',
+                'ids' => [$otherStage->id],
+                'bulk_stage' => 'Invalid Stage',
+            ])
+            ->assertSessionHasErrors('bulk_stage');
+
+        $this->assertDatabaseHas('recruiting_profiles', ['person_id' => $otherStage->id, 'engagement_stage' => 'aware']);
+    }
+
     public function test_recruiting_index_filters_by_contact_demographics_tags_grad_year_age_and_majors(): void
     {
         Carbon::setTestNow('2026-09-01 12:00:00');

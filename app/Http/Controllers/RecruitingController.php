@@ -208,6 +208,48 @@ class RecruitingController extends Controller
         return back()->with('status', ($recruiterId ? 'Recruiter assigned' : 'Recruiter cleared').' for '.number_format($updated).' recruits.');
     }
 
+    public function bulkStage(Request $request): RedirectResponse
+    {
+        $filters = $this->resolveRecruitingFilters($request);
+
+        $validated = $request->validate([
+            'selection_mode' => ['required', Rule::in(['explicit', 'all'])],
+            'bulk_stage' => ['required', Rule::in(Person::INTEREST_LEVELS)],
+            'ids' => ['nullable', 'array'],
+            'ids.*' => ['integer'],
+            'exclude_ids' => ['nullable', 'array'],
+            'exclude_ids.*' => ['integer'],
+        ]);
+
+        $ids = $this->selectedIds($request, 'ids');
+        $excludedIds = $this->selectedIds($request, 'exclude_ids');
+        $query = Person::query()->activeRecruiting();
+
+        if ($validated['selection_mode'] === 'all') {
+            $query = $this->applyFilters($query, $filters)
+                ->when($excludedIds->isNotEmpty(), fn (Builder $query) => $query->whereKeyNot($excludedIds->all()));
+        } else {
+            if ($ids->isEmpty()) {
+                return back()->withErrors(['selection' => 'Select at least one recruit.']);
+            }
+
+            $query->whereKey($ids->all());
+        }
+
+        $personIds = $query->pluck('people.id')->map(fn (mixed $id) => (int) $id)->all();
+        $updated = count($personIds);
+        $stage = Person::stageFromInterestLevel($validated['bulk_stage']);
+
+        if ($personIds !== []) {
+            RecruitingProfile::query()
+                ->active()
+                ->whereIn('person_id', $personIds)
+                ->update(['engagement_stage' => $stage]);
+        }
+
+        return back()->with('status', 'Changed stage to '.$validated['bulk_stage'].' for '.number_format($updated).' recruits.');
+    }
+
     public function bulkDeactivate(Request $request): RedirectResponse
     {
         $filters = $this->resolveRecruitingFilters($request);

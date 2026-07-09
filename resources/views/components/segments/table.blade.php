@@ -27,6 +27,8 @@
     'bulkApplyTagUrl' => null,
     'bulkTagOptions' => collect(),
     'bulkRecruiterUrl' => null,
+    'bulkStageUrl' => null,
+    'bulkStageOptions' => [],
     'bulkDeactivateUrl' => null,
     'bulkInactiveReasons' => [],
     'bulkRecruiterOptions' => collect(),
@@ -36,7 +38,7 @@
 ])
 
 <section
-    x-data='powerTable({ rowsId: @json($rowsId), initialNextUrl: @json($records->nextPageUrl()), resource: @json($resource), createUrl: @json(route('people.create')), createDrawerUrl: @json(route('people.drawer.create')), createDrawerKey: "people.create", initialDensity: @json($density), densityCookieName: @json($densityCookieName), perPageCookieName: @json($perPageCookieName), preferenceCookieScope: @json($preferenceCookieScope), filterDrawerUrl: @json($filterDrawerUrl), initialTotal: @json($records->total()), initialFrom: @json($records->firstItem() ?? 0), initialTo: @json($records->lastItem() ?? 0), resultLabel: @json($resultLabel), visibleColumns: @json($selectedColumns), exportColumns: @json($exportColumns), bulkEmailUrl: @json($bulkEmailUrl), bulkExportUrl: @json($bulkExportUrl), bulkApplyTagUrl: @json($bulkApplyTagUrl), bulkRecruiterUrl: @json($bulkRecruiterUrl), bulkDeactivateUrl: @json($bulkDeactivateUrl), bulkFilters: @json($filters) })'
+    x-data='powerTable({ rowsId: @json($rowsId), initialNextUrl: @json($records->nextPageUrl()), resource: @json($resource), createUrl: @json(route('people.create')), createDrawerUrl: @json(route('people.drawer.create')), createDrawerKey: "people.create", initialDensity: @json($density), densityCookieName: @json($densityCookieName), perPageCookieName: @json($perPageCookieName), preferenceCookieScope: @json($preferenceCookieScope), filterDrawerUrl: @json($filterDrawerUrl), initialTotal: @json($records->total()), initialFrom: @json($records->firstItem() ?? 0), initialTo: @json($records->lastItem() ?? 0), resultLabel: @json($resultLabel), visibleColumns: @json($selectedColumns), exportColumns: @json($exportColumns), bulkEmailUrl: @json($bulkEmailUrl), bulkExportUrl: @json($bulkExportUrl), bulkApplyTagUrl: @json($bulkApplyTagUrl), bulkRecruiterUrl: @json($bulkRecruiterUrl), bulkStageUrl: @json($bulkStageUrl), bulkDeactivateUrl: @json($bulkDeactivateUrl), bulkFilters: @json($filters) })'
     x-effect="syncBulkCheckbox(selectionCount())"
     @keydown.window="handleShortcut($event)"
     data-density="{{ $density }}"
@@ -201,6 +203,32 @@
             </div>
         @endif
 
+        @if ($bulkStageUrl)
+            <div x-show="selectionCount() > 0 && bulkStageOpen" x-transition.opacity class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/30 p-4" style="display: none;" @click.self="bulkStageOpen = false">
+                <div class="w-full max-w-sm rounded-2xl border border-sky-200 bg-white p-4 text-sm text-slate-700 shadow-2xl shadow-slate-950/20">
+                    <form class="space-y-3" @submit.prevent="submitBulkStage($refs.bulkStageSelect.value)">
+                        <div>
+                            <p class="text-xs font-semibold uppercase tracking-[0.14em] text-sky-600">Change Stage</p>
+                            <p class="mt-1 text-xs text-slate-500"><span x-text="selectionCountText()"></span> selected recruits will move to the selected stage.</p>
+                        </div>
+                        <label class="block">
+                            <span class="text-xs font-semibold uppercase tracking-[0.14em] text-slate-500">Stage</span>
+                            <select x-ref="bulkStageSelect" class="crm-select-dense mt-1" required>
+                                <option value="" disabled selected>Choose stage</option>
+                                @foreach ($bulkStageOptions as $stage)
+                                    <option value="{{ $stage }}">{{ $stage }}</option>
+                                @endforeach
+                            </select>
+                        </label>
+                        <div class="flex items-center justify-between gap-2">
+                            <button type="button" class="text-sm font-semibold text-slate-500 hover:text-slate-900" @click="bulkStageOpen = false">Cancel</button>
+                            <button type="submit" class="crm-button-primary px-3 py-1.5 text-xs">Change stage</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        @endif
+
         @if ($bulkDeactivateUrl)
             <div x-show="selectionCount() > 0 && bulkDeactivateOpen" x-transition.opacity class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/30 p-4" style="display: none;" @click.self="bulkDeactivateOpen = false">
                 <div class="w-full max-w-sm rounded-2xl border border-red-200 bg-white p-4 text-sm text-slate-700 shadow-2xl shadow-slate-950/20">
@@ -234,6 +262,9 @@
                 <div x-show="bulkActionsOpen" x-transition class="absolute bottom-full right-0 mb-2 w-52 overflow-hidden rounded-xl border border-slate-200 bg-white py-1 text-left text-sm text-slate-700 shadow-xl" style="display: none;">
                     @if ($bulkRecruiterUrl)
                         <button type="button" class="block w-full px-3 py-2 text-left font-semibold hover:bg-slate-50" @click="bulkRecruiterOpen = true; bulkActionsOpen = false">Assign recruiter</button>
+                    @endif
+                    @if ($bulkStageUrl)
+                        <button type="button" class="block w-full px-3 py-2 text-left font-semibold hover:bg-slate-50" @click="bulkStageOpen = true; bulkActionsOpen = false">Change stage</button>
                     @endif
                     @if ($bulkDeactivateUrl)
                         <button type="button" class="block w-full px-3 py-2 text-left font-semibold text-red-700 hover:bg-red-50" @click="bulkDeactivateOpen = true; bulkActionsOpen = false">Deactivate recruits</button>
