@@ -23,7 +23,7 @@
                 <div class="flex flex-col gap-1 sm:flex-row sm:items-start sm:justify-between">
                     <p class="font-semibold text-slate-950">{{ $item['label'] }}</p>
                     <div class="flex items-center gap-2 sm:justify-end">
-                        <p class="text-xs font-medium text-slate-500">{{ \App\Support\LocalDateTime::format($item['occurred_at']) ?: 'Undated' }}</p>
+                        <p class="text-xs font-medium text-slate-500">{{ $item['occurred_at_display'] ?? 'Undated' }}</p>
                         @if ($canManage)
                             <div class="flex items-center gap-1">
                                 <button type="button" hx-get="{{ route('people.notes.modal.edit', [$person, $item['id']]) }}" hx-target="#person-drawer-modal" hx-swap="outerHTML" class="inline-flex h-7 w-7 items-center justify-center rounded-full border border-amber-200 bg-white text-slate-500 transition hover:border-amber-300 hover:text-slate-950" aria-label="Edit note" title="Edit note">
@@ -39,7 +39,7 @@
                 @if ($item['meta'])
                     <p class="mt-1 text-xs font-medium uppercase tracking-[0.12em] text-amber-700/70">{{ $item['meta'] }}</p>
                 @endif
-                <p class="mt-2 whitespace-pre-line text-sm leading-6 text-slate-700">{{ $item['body'] }}</p>
+                <x-markdown-render :content="$item['body']" :format="$item['format'] ?? 'markdown'" class="mt-2 text-sm leading-6 text-slate-700" />
             </article>
         @empty
             <div class="rounded-xl border border-dashed border-slate-300 px-4 py-6 text-center text-sm text-slate-500">No notes yet.</div>

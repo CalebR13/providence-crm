@@ -16,6 +16,31 @@
                     @endif
                 </td>
                 @break
+            @case('church_address')
+                @php
+                    $church = $person->homeChurch;
+                    $churchAddress = $church ? collect([
+                        $church->address_street,
+                        collect([
+                            $church->address_city,
+                            collect([$church->address_state, $church->address_zip])->filter()->join(' '),
+                        ])->filter()->join(', '),
+                    ])->filter()->join(', ') : '';
+                @endphp
+                <td title="{{ $churchAddress }}">{{ $churchAddress ?: 'No address' }}</td>
+                @break
+            @case('personal_address')
+                @php
+                    $personalAddress = collect([
+                        $person->address_street,
+                        collect([
+                            $person->address_city,
+                            collect([$person->address_state, $person->address_zip])->filter()->join(' '),
+                        ])->filter()->join(', '),
+                    ])->filter()->join(', ');
+                @endphp
+                <td title="{{ $personalAddress }}">{{ $personalAddress ?: 'No address' }}</td>
+                @break
             @case('ministry_role')
                 <td>{{ $person->ministry_role_label ?: 'N/A' }}</td>
                 @break

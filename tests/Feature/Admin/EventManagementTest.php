@@ -128,6 +128,33 @@ class EventManagementTest extends TestCase
             ->assertSee('Planned');
     }
 
+    public function test_event_timing_filter_uses_chicago_calendar_date(): void
+    {
+        config(['app.display_timezone' => 'America/Chicago']);
+        Carbon::setTestNow(Carbon::parse('2026-07-08 02:00:00', 'UTC'));
+
+        try {
+            $user = User::factory()->create();
+            $event = Event::create(['name' => 'Timing Conference', 'type' => 'conference']);
+            EventYear::create(['event_id' => $event->id, 'year' => 2026, 'status' => 'completed', 'starts_at' => '2026-07-06']);
+            EventYear::create(['event_id' => $event->id, 'year' => 2027, 'status' => 'open', 'starts_at' => '2026-07-07']);
+
+            $this->actingAs($user)
+                ->get(route('events.index', ['timing' => 'upcoming']))
+                ->assertOk()
+                ->assertSee('Timing Conference 2027')
+                ->assertDontSee('Timing Conference 2026');
+
+            $this->actingAs($user)
+                ->get(route('events.index', ['timing' => 'past']))
+                ->assertOk()
+                ->assertSee('Timing Conference 2026')
+                ->assertDontSee('Timing Conference 2027');
+        } finally {
+            Carbon::setTestNow();
+        }
+    }
+
     public function test_events_index_shows_attendance_counts_and_active_speakers(): void
     {
         $user = User::factory()->create();

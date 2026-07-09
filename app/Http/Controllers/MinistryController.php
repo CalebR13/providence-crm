@@ -23,7 +23,7 @@ class MinistryController extends Controller
 
         $people = $this->applySort($this->applyFilters((clone $baseQuery), $data['filters']), $data['sort'], $data['sortableColumns'])
             ->with([
-                'homeChurch:id,name,address_city,address_state',
+                'homeChurch:id,name,address_street,address_city,address_state,address_zip',
                 'ministryProfile:id,person_id,primary_role',
                 'churchAffiliations:id,person_id,church_id,role,is_current,is_primary',
                 'tags' => fn ($query) => $query->active()->select('tags.id', 'name', 'slug', 'type', 'status'),
@@ -206,6 +206,8 @@ class MinistryController extends Controller
         return [
             'name' => 'Name',
             'home_church' => 'Church',
+            'church_address' => 'Church Address',
+            'personal_address' => 'Personal Address',
             'ministry_role' => 'Ministry Role',
             'tags' => 'Tags',
             'phone' => 'Phone',

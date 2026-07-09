@@ -231,10 +231,10 @@
                                             <p class="mt-1 text-xs font-medium uppercase tracking-[0.14em] text-slate-400">{{ $item['meta'] }}</p>
                                         @endif
                                     </div>
-                                    <p class="text-sm text-slate-500">{{ \App\Support\LocalDateTime::format($item['occurred_at']) ?: 'Undated' }}</p>
+                                    <p class="text-sm text-slate-500">{{ $item['occurred_at_display'] ?? 'Undated' }}</p>
                                 </div>
                                 @if ($item['body'])
-                                    <p class="mt-3 whitespace-pre-line text-sm leading-6 text-slate-700">{{ $item['body'] }}</p>
+                                    <x-markdown-render :content="$item['body']" :format="$item['format'] ?? 'markdown'" class="mt-3 text-sm leading-6 text-slate-700" />
                                 @endif
                             </article>
                         @empty
@@ -252,7 +252,7 @@
                         <p class="mt-1 text-sm text-slate-600">Notes are stored as authored timeline records.</p>
                         <div class="mt-4">
                             <x-input-label for="body" :value="'Note'" />
-                            <textarea id="body" name="body" rows="6" class="crm-textarea" required>{{ old('body') }}</textarea>
+                            <x-markdown-editor id="body" name="body" :value="old('body')" :required="true" :rows="6" placeholder="Write a note..." />
                             <x-input-error :messages="$errors->get('body')" class="mt-2" />
                         </div>
                         <button type="submit" class="crm-button-primary mt-4">Add note</button>

@@ -133,8 +133,8 @@ class RecruitingActivityController extends Controller
                     ->where('target_type', Church::class)
                     ->where('target_id', (int) $filters['church_id']));
             })
-            ->when($filters['timing'] === 'upcoming', fn (Builder $query) => $query->whereDate('occurred_at', '>=', now()->toDateString()))
-            ->when($filters['timing'] === 'past', fn (Builder $query) => $query->whereDate('occurred_at', '<', now()->toDateString()))
+            ->when($filters['timing'] === 'upcoming', fn (Builder $query) => $query->where('occurred_at', '>=', LocalDateTime::startOfTodayUtc()))
+            ->when($filters['timing'] === 'past', fn (Builder $query) => $query->where('occurred_at', '<', LocalDateTime::startOfTodayUtc()))
             ->when($filters['has_targets'] === 'yes', fn (Builder $query) => $query->has('targets'))
             ->when($filters['has_targets'] === 'no', fn (Builder $query) => $query->doesntHave('targets'));
     }

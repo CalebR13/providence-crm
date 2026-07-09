@@ -6,6 +6,132 @@ import htmx from 'htmx.org';
 window.Alpine = Alpine;
 window.htmx = htmx;
 
+const markdownEditors = new WeakMap();
+let crepeImport;
+
+const loadCrepe = async () => {
+    if (!crepeImport) {
+        crepeImport = Promise.all([
+            import('@milkdown/crepe'),
+            import('@milkdown/crepe/theme/common/style.css'),
+            import('@milkdown/crepe/theme/frame.css'),
+        ]).then(([module]) => module.Crepe);
+    }
+
+    return crepeImport;
+};
+
+const syncMarkdownEditor = (wrapper) => {
+    const crepe = markdownEditors.get(wrapper);
+    const textarea = wrapper.querySelector('textarea');
+
+    if (crepe && textarea) {
+        textarea.value = crepe.getMarkdown();
+    }
+};
+
+const syncMarkdownEditors = (root = document) => {
+    markdownEditorWrappers(root).forEach(syncMarkdownEditor);
+};
+
+const markdownEditorWrappers = (root = document) => {
+    const wrappers = [];
+
+    if (root.matches?.('[data-markdown-editor]')) {
+        wrappers.push(root);
+    }
+
+    root.querySelectorAll?.('[data-markdown-editor]').forEach((wrapper) => wrappers.push(wrapper));
+
+    return wrappers;
+};
+
+const initializeMarkdownEditors = (root = document) => {
+    markdownEditorWrappers(root).forEach(async (wrapper) => {
+        if (markdownEditors.has(wrapper)) {
+            return;
+        }
+
+        const textarea = wrapper.querySelector('textarea');
+        const editorRoot = wrapper.querySelector('[data-markdown-editor-root]');
+
+        if (!textarea || !editorRoot) {
+            return;
+        }
+
+        wrapper.dataset.markdownEditorReady = 'loading';
+
+        try {
+            const Crepe = await loadCrepe();
+
+            const crepe = new Crepe({
+                root: editorRoot,
+                defaultValue: textarea.value || '',
+                features: {
+                    [Crepe.Feature.CodeMirror]: false,
+                    [Crepe.Feature.ImageBlock]: false,
+                    [Crepe.Feature.Table]: false,
+                    [Crepe.Feature.Latex]: false,
+                },
+                featureConfigs: {
+                    [Crepe.Feature.Placeholder]: {
+                        text: wrapper.dataset.placeholder || 'Write notes...',
+                    },
+                },
+            });
+
+            markdownEditors.set(wrapper, crepe);
+
+            crepe.on((listener) => {
+                listener.markdownUpdated((_, markdown) => {
+                    textarea.value = markdown;
+                });
+            });
+
+            await crepe.create();
+            wrapper.dataset.markdownEditorReady = 'true';
+            textarea.classList.add('hidden');
+
+            if (textarea.hasAttribute('autofocus')) {
+                editorRoot.querySelector('[contenteditable="true"]')?.focus();
+            }
+        } catch (error) {
+            markdownEditors.delete(wrapper);
+            wrapper.dataset.markdownEditorReady = 'false';
+            console.error('Unable to initialize markdown editor.', error);
+            window.crmToast?.show('The rich text editor could not load. You can still type notes in the text box.', 'error');
+        }
+    });
+};
+
+let markdownEditorObserver;
+
+const watchMarkdownEditors = () => {
+    if (markdownEditorObserver || !document.body) {
+        return;
+    }
+
+    markdownEditorObserver = new MutationObserver((mutations) => {
+        mutations.forEach((mutation) => {
+            mutation.addedNodes.forEach((node) => {
+                if (node instanceof HTMLElement) {
+                    initializeMarkdownEditors(node);
+                }
+            });
+        });
+    });
+
+    markdownEditorObserver.observe(document.body, {
+        childList: true,
+        subtree: true,
+    });
+};
+
+window.crmMarkdownEditors = {
+    initialize: initializeMarkdownEditors,
+    sync: syncMarkdownEditors,
+};
+
 window.crmToast = {
     show(message, type = 'success') {
         if (!message) {
@@ -126,6 +252,8 @@ window.crmDrawers = {
 };
 
 document.body.addEventListener('htmx:configRequest', (event) => {
+    syncMarkdownEditors(event.detail.elt?.closest('form') ?? document);
+
     const token = document.querySelector('meta[name="csrf-token"]')?.content;
 
     if (token) {
@@ -206,7 +334,22 @@ document.body.addEventListener('htmx:afterSwap', (event) => {
         window.crmDrawers?.syncParamFromDrawer(event.detail.target);
         event.detail.target.querySelector('[autofocus]')?.focus();
     }
+
+    requestAnimationFrame(() => initializeMarkdownEditors(event.detail.target ?? document));
+    requestAnimationFrame(() => initializeMarkdownEditors(document));
 });
+
+document.body.addEventListener('htmx:afterSettle', () => {
+    initializeMarkdownEditors(document);
+});
+
+document.body.addEventListener('htmx:load', (event) => {
+    initializeMarkdownEditors(event.detail.elt ?? document);
+});
+
+document.body.addEventListener('submit', (event) => {
+    syncMarkdownEditors(event.target);
+}, true);
 
 window.addEventListener('keydown', (event) => {
     if (event.key === 'Escape') {
@@ -220,6 +363,8 @@ window.addEventListener('popstate', () => {
 });
 
 document.addEventListener('DOMContentLoaded', () => {
+    watchMarkdownEditors();
+    initializeMarkdownEditors(document);
     window.crmDrawers?.openFromCurrentUrl();
 });
 

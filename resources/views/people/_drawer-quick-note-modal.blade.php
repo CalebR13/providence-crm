@@ -23,7 +23,7 @@
                 @endif
                 <div>
                     <x-input-label for="quick-note-body" :value="'Note'" />
-                    <textarea id="quick-note-body" name="body" rows="5" class="crm-textarea" required autofocus>{{ old('body', $note?->body) }}</textarea>
+                    <x-markdown-editor id="quick-note-body" name="body" :value="old('body', $note?->body)" :required="true" :autofocus="true" :rows="5" placeholder="Write a note..." />
                     <x-input-error :messages="$errors->get('body')" class="mt-2" />
                 </div>
 

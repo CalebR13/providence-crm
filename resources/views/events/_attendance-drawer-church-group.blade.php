@@ -65,7 +65,7 @@
 
         <div>
             <x-input-label for="bulk_occurred_at" :value="'Occurred at'" />
-            <input id="bulk_occurred_at" name="occurred_at" type="date" value="{{ old('occurred_at', optional($eventYear->starts_at)->format('Y-m-d')) }}" class="crm-input">
+            <input id="bulk_occurred_at" name="occurred_at" type="date" value="{{ old('occurred_at', \App\Support\LocalDateTime::storedDateInputValue($eventYear->starts_at)) }}" class="crm-input">
         </div>
 
         <button type="submit" class="crm-button-primary">Save church attendance</button>

@@ -56,11 +56,11 @@
                         </div>
                         <div class="grid grid-cols-[6rem_minmax(0,1fr)] items-center gap-3">
                             <dt class="text-slate-500">Starts</dt>
-                            <dd class="font-semibold text-slate-950">{{ optional($eventYear->starts_at)->format('M j, Y') ?: 'N/A' }}</dd>
+                            <dd class="font-semibold text-slate-950">{{ \App\Support\LocalDateTime::formatStoredDate($eventYear->starts_at) ?: 'N/A' }}</dd>
                         </div>
                         <div class="grid grid-cols-[6rem_minmax(0,1fr)] items-center gap-3">
                             <dt class="text-slate-500">Ends</dt>
-                            <dd class="font-semibold text-slate-950">{{ optional($eventYear->ends_at)->format('M j, Y') ?: 'N/A' }}</dd>
+                            <dd class="font-semibold text-slate-950">{{ \App\Support\LocalDateTime::formatStoredDate($eventYear->ends_at) ?: 'N/A' }}</dd>
                         </div>
                         <div class="grid grid-cols-[6rem_minmax(0,1fr)] items-center gap-3 sm:col-span-2">
                             <dt class="text-slate-500">Location</dt>

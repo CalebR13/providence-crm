@@ -9,6 +9,7 @@ use App\Models\EventYear;
 use App\Models\ExternalReference;
 use App\Models\ImportRun;
 use App\Models\Person;
+use App\Support\LocalDateTime;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Http;
 
@@ -526,9 +527,7 @@ class PipedriveEventAttendanceImportCommand extends Command
             return null;
         }
 
-        $timestamp = strtotime($value);
-
-        return $timestamp !== false ? date('Y-m-d H:i:s', $timestamp) : null;
+        return LocalDateTime::fromInput($value)?->toDateTimeString();
     }
 
     protected function stringValue(mixed $value): ?string

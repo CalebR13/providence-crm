@@ -57,8 +57,8 @@
                         @switch($key)
                             @case('name')<td class="crm-sticky-col font-semibold text-slate-950"><a href="{{ route('events.show', $eventYear) }}" class="hover:text-sky-700">{{ $eventYear->display_name }}</a></td>@break
                             @case('year')<td>{{ $eventYear->year }}</td>@break
-                            @case('starts_at')<td>{{ $eventYear->starts_at?->format('M j, Y') ?: 'N/A' }}</td>@break
-                            @case('ends_at')<td>{{ $eventYear->ends_at?->format('M j, Y') ?: 'N/A' }}</td>@break
+                            @case('starts_at')<td>{{ \App\Support\LocalDateTime::formatStoredDate($eventYear->starts_at) ?: 'N/A' }}</td>@break
+                            @case('ends_at')<td>{{ \App\Support\LocalDateTime::formatStoredDate($eventYear->ends_at) ?: 'N/A' }}</td>@break
                             @case('status')<td>{{ str($eventYear->status)->replace('_', ' ')->title() }}</td>@break
                             @case('target_audience')<td>{{ $eventYear->event->target_audience ? str($eventYear->event->target_audience)->replace('_', ' ')->title() : 'N/A' }}</td>@break
                             @case('location')<td>{{ $eventYear->location ?: $eventYear->event->default_location ?: 'N/A' }}</td>@break

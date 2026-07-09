@@ -164,6 +164,7 @@ class PipedriveMigrateCommandTest extends TestCase
         $activity = Activity::with(['targets', 'externalReferences'])->firstOrFail();
         $this->assertSame('Follow-up call', $activity->title);
         $this->assertSame('communication', $activity->category);
+        $this->assertSame('2026-01-03 20:15:00', $activity->occurred_at->utc()->toDateTimeString());
         $this->assertSame('501', $activity->externalReferences->first()->external_id);
         $this->assertTrue($activity->targets->contains(fn ($target) => $target->target_type === Person::class && $target->target_id === $john->id));
         $this->assertTrue($activity->targets->contains(fn ($target) => $target->target_type === Church::class && $target->target_id === $chattanooga->id));

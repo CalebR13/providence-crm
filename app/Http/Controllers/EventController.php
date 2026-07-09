@@ -6,6 +6,7 @@ use App\Models\Church;
 use App\Models\Event;
 use App\Models\EventYear;
 use App\Support\EventAttendanceViewData;
+use App\Support\LocalDateTime;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -151,8 +152,8 @@ class EventController extends Controller
             ->when($filters['target_audience'] !== '', fn (Builder $query) => $query->whereHas('event', fn (Builder $query) => $query->where('target_audience', $filters['target_audience'])))
             ->when($filters['year'] !== '', fn (Builder $query) => $query->where('year', $filters['year']))
             ->when($filters['status'] !== '', fn (Builder $query) => $query->where('status', $filters['status']))
-            ->when($filters['timing'] === 'upcoming', fn (Builder $query) => $query->whereDate('starts_at', '>=', now()->toDateString()))
-            ->when($filters['timing'] === 'past', fn (Builder $query) => $query->whereDate('starts_at', '<', now()->toDateString()));
+            ->when($filters['timing'] === 'upcoming', fn (Builder $query) => $query->whereDate('starts_at', '>=', LocalDateTime::todayDateString()))
+            ->when($filters['timing'] === 'past', fn (Builder $query) => $query->whereDate('starts_at', '<', LocalDateTime::todayDateString()));
     }
 
     public function create(): View
@@ -284,6 +285,8 @@ class EventController extends Controller
         ]);
 
         $validated['source'] ??= 'manual';
+        $validated['starts_at'] = LocalDateTime::fromDateInput($validated['starts_at'] ?? null);
+        $validated['ends_at'] = LocalDateTime::fromDateInput($validated['ends_at'] ?? null);
 
         return $validated;
     }

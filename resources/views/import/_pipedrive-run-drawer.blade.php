@@ -39,11 +39,11 @@
             <div class="grid gap-4 sm:grid-cols-2">
                 <div>
                     <p class="crm-muted">Started</p>
-                    <p class="mt-1 font-semibold text-slate-950">{{ $run->started_at?->format('M j, g:i A') ?? 'Queued' }}</p>
+                    <p class="mt-1 font-semibold text-slate-950">{{ \App\Support\LocalDateTime::format($run->started_at, 'M j, g:i A') ?? 'Queued' }}</p>
                 </div>
                 <div>
                     <p class="crm-muted">Finished</p>
-                    <p class="mt-1 font-semibold text-slate-950">{{ $run->finished_at?->format('M j, g:i A') ?? 'Not finished' }}</p>
+                    <p class="mt-1 font-semibold text-slate-950">{{ \App\Support\LocalDateTime::format($run->finished_at, 'M j, g:i A') ?? 'Not finished' }}</p>
                 </div>
                 <div>
                     <p class="crm-muted">Exit code</p>

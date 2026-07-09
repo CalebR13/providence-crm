@@ -8,6 +8,7 @@ use App\Models\EventSpeaker;
 use App\Models\EventYear;
 use App\Models\Person;
 use App\Support\EventAttendanceViewData;
+use App\Support\LocalDateTime;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -28,7 +29,9 @@ class EventAttendanceController extends Controller
 
         $validated['event_id'] = $event->event_id;
         $validated['event_year_id'] = $event->id;
-        $validated['occurred_at'] ??= $event->starts_at;
+        $validated['occurred_at'] = filled($validated['occurred_at'] ?? null)
+            ? LocalDateTime::fromDateInput($validated['occurred_at'])
+            : $event->starts_at;
 
         $this->ensureNotDuplicate($event, $validated);
 
@@ -71,7 +74,9 @@ class EventAttendanceController extends Controller
             ]);
         }
 
-        $occurredAt = $validated['occurred_at'] ?? $event->starts_at;
+        $occurredAt = filled($validated['occurred_at'] ?? null)
+            ? LocalDateTime::fromDateInput($validated['occurred_at'])
+            : $event->starts_at;
         $churchId = (int) $validated['church_id'];
 
         if ($includeChurch) {

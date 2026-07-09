@@ -6,6 +6,7 @@ use App\Models\Church;
 use App\Models\Person;
 use App\Models\Tag;
 use App\Models\User;
+use App\Support\LocalDateTime;
 use App\Support\PersonTimeline;
 use App\Support\PhoneNumber;
 use Illuminate\Database\Eloquent\Builder;
@@ -570,7 +571,7 @@ class PersonController extends Controller
         $validated['relationship_status'] = $this->resolveRelationshipStatus($validated['relationship_status'] ?? null, $person?->effectiveProfileStatus());
 
         if ($validated['interest_level'] ?? null) {
-            $validated['last_activity_date'] = now()->toDateString();
+            $validated['last_activity_date'] = LocalDateTime::todayDateString();
         }
 
         if (in_array($validated['relationship_status'], ['prospect', 'applicant', 'never_attended'], true)) {

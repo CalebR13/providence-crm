@@ -20,8 +20,11 @@ use Illuminate\View\View;
 class RecruitingController extends Controller
 {
     protected const UNASSIGNED_RECRUITER_FILTER = '__unassigned';
+
     protected const OLDER_HS_GRAD_YEAR_CUTOFF = 2019;
+
     protected const HS_GRAD_YEAR_GROUP_OLDER = 'older';
+
     protected const HS_GRAD_YEAR_GROUP_MISSING = 'missing';
 
     public function index(Request $request): View
@@ -502,6 +505,8 @@ class RecruitingController extends Controller
             'stage' => 'Stage',
             'recruiter' => 'Recruiter',
             'home_church' => 'Church',
+            'church_address' => 'Church Address',
+            'personal_address' => 'Personal Address',
             'age' => 'Age',
             'hs_grad_year' => 'HS Grad',
             'grade' => 'Grade',

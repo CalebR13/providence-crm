@@ -90,6 +90,59 @@ class Phase2ArchitectureTest extends TestCase
             ->assertSee('Tags: Ministry Mailout');
     }
 
+    public function test_recruiting_and_ministry_segments_can_show_selected_address_columns(): void
+    {
+        $church = Church::create([
+            'name' => 'Address Column Baptist Church',
+            'address_street' => '111 Church Ave',
+            'address_city' => 'Greenville',
+            'address_state' => 'SC',
+            'address_zip' => '29601',
+        ]);
+
+        $person = Person::create([
+            'first_name' => 'Address',
+            'last_name' => 'Columns',
+            'home_church_id' => $church->id,
+            'address_street' => '222 Personal Rd',
+            'address_city' => 'Travelers Rest',
+            'address_state' => 'SC',
+            'address_zip' => '29690',
+        ]);
+        $person->recruitingProfile()->create(['profile_status' => 'prospect', 'engagement_stage' => 'engaged']);
+        $person->ministryProfile()->create(['primary_role' => 'pastor']);
+
+        $user = User::factory()->create();
+
+        $this->actingAs($user)
+            ->get(route('recruiting.index'))
+            ->assertOk()
+            ->assertDontSee('111 Church Ave, Greenville, SC 29601')
+            ->assertDontSee('222 Personal Rd, Travelers Rest, SC 29690');
+
+        $this->actingAs($user)
+            ->get(route('recruiting.index', ['columns' => ['name', 'church_address', 'personal_address']]))
+            ->assertOk()
+            ->assertSee('Church Address')
+            ->assertSee('Personal Address')
+            ->assertSee('111 Church Ave, Greenville, SC 29601')
+            ->assertSee('222 Personal Rd, Travelers Rest, SC 29690');
+
+        $this->actingAs($user)
+            ->get(route('segments.ministry.index'))
+            ->assertOk()
+            ->assertDontSee('111 Church Ave, Greenville, SC 29601')
+            ->assertDontSee('222 Personal Rd, Travelers Rest, SC 29690');
+
+        $this->actingAs($user)
+            ->get(route('segments.ministry.index', ['columns' => ['name', 'church_address', 'personal_address']]))
+            ->assertOk()
+            ->assertSee('Church Address')
+            ->assertSee('Personal Address')
+            ->assertSee('111 Church Ave, Greenville, SC 29601')
+            ->assertSee('222 Personal Rd, Travelers Rest, SC 29690');
+    }
+
     public function test_recruiting_profile_can_store_optional_recruiter(): void
     {
         $recruiter = $this->recruitingUser(['name' => 'Rachel Recruiter']);

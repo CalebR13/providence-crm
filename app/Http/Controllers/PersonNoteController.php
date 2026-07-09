@@ -2,8 +2,8 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\Person;
 use App\Models\Note;
+use App\Models\Person;
 use App\Support\PersonTimeline;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -55,7 +55,7 @@ class PersonNoteController extends Controller
 
         $person->notes()->create([
             'body' => $validated['body'],
-            'format' => 'plain',
+            'format' => 'markdown',
             'created_by' => $request->user()?->id,
             'updated_by' => $request->user()?->id,
         ]);
@@ -103,6 +103,7 @@ class PersonNoteController extends Controller
 
         $note->update([
             'body' => $validated['body'],
+            'format' => 'markdown',
             'updated_by' => $request->user()?->id,
         ]);
 

@@ -57,7 +57,7 @@
 
                     <div class="sm:col-span-2">
                         <x-input-label for="quick-activity-body" :value="'Notes'" />
-                        <textarea id="quick-activity-body" name="body" rows="4" class="crm-textarea">{{ old('body', $activity->body) }}</textarea>
+                        <x-markdown-editor id="quick-activity-body" name="body" :value="old('body', $activity->body)" :rows="4" placeholder="Write activity notes..." />
                         <x-input-error :messages="$errors->get('body')" class="mt-2" />
                     </div>
                 </div>

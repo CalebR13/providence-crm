@@ -74,6 +74,10 @@ class PipedriveEventAttendanceImportCommandTest extends TestCase
             'external_id' => 'deal:301:person:'.$person->id,
             'referencable_type' => EventAttendance::class,
         ]);
+        $this->assertSame(
+            '2024-06-21 05:00:00',
+            EventAttendance::whereNull('person_id')->firstOrFail()->occurred_at->utc()->toDateTimeString(),
+        );
 
         $this->fakePipedrive([
             'deals' => [

@@ -7,6 +7,7 @@ use App\Models\ImportRun;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
@@ -123,6 +124,53 @@ class ImportTest extends TestCase
             ->assertSee('Canceled manually.')
             ->assertSee('Drawer log should be visible.')
             ->assertSee('1 / 2');
+    }
+
+    public function test_import_run_timestamps_display_in_chicago_time(): void
+    {
+        config(['services.pipedrive.api_key' => 'test-key']);
+        config(['app.display_timezone' => 'America/Chicago']);
+        $run = ImportRun::create([
+            'type' => 'pipedrive',
+            'mode' => 'import',
+            'source' => 'api',
+            'status' => 'completed',
+            'started_at' => '2026-07-08 14:30:00',
+            'finished_at' => '2026-07-08 15:45:00',
+        ]);
+
+        $this->actingAs($this->systemAdmin())
+            ->get(route('import.index'))
+            ->assertOk()
+            ->assertSee('Jul 8, 9:30 AM')
+            ->assertSee('Jul 8, 10:45 AM');
+
+        $this->actingAs($this->systemAdmin())
+            ->get(route('import.pipedrive.runs.drawer', $run))
+            ->assertOk()
+            ->assertSee('Jul 8, 9:30 AM')
+            ->assertSee('Jul 8, 10:45 AM');
+    }
+
+    public function test_import_run_output_prefix_uses_chicago_time(): void
+    {
+        config(['app.display_timezone' => 'America/Chicago']);
+        Carbon::setTestNow(Carbon::parse('2026-07-08 14:30:00', 'UTC'));
+
+        try {
+            $run = ImportRun::create([
+                'type' => 'pipedrive',
+                'mode' => 'import',
+                'source' => 'api',
+                'status' => 'running',
+            ]);
+
+            $run->appendOutput('Local log line.');
+
+            $this->assertSame('[09:30:00] Local log line.', $run->refresh()->output);
+        } finally {
+            Carbon::setTestNow();
+        }
     }
 
     public function test_cancel_pipedrive_run_marks_it_canceled_and_deletes_matching_queued_job(): void

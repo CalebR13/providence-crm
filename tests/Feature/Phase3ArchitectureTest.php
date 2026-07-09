@@ -36,6 +36,7 @@ class Phase3ArchitectureTest extends TestCase
             'notable_type' => Person::class,
             'notable_id' => $person->id,
             'body' => 'First-class note body.',
+            'format' => 'markdown',
             'created_by' => $user->id,
         ]);
 
@@ -108,6 +109,54 @@ class Phase3ArchitectureTest extends TestCase
             ->assertSee('Sent a postcard.')
             ->assertSee('Youth Conference')
             ->assertSee('Timeline Baptist Church');
+    }
+
+    public function test_person_drawer_and_timeline_render_markdown_notes_and_activity_bodies(): void
+    {
+        $user = User::factory()->create(['name' => 'Markdown Writer']);
+        $person = Person::create([
+            'first_name' => 'Markdown',
+            'last_name' => 'Person',
+            'relationship_status' => 'never_attended',
+        ]);
+        $person->notes()->create([
+            'body' => '**Important** [note link](https://example.com) <script>alert("x")</script>',
+            'format' => 'markdown',
+            'created_by' => $user->id,
+        ]);
+        $activity = Activity::create([
+            'type' => 'email',
+            'category' => 'communication',
+            'title' => 'Markdown activity',
+            'body' => '- First item'."\n".'- Second item',
+            'occurred_at' => now(),
+            'source' => 'manual',
+            'created_by' => $user->id,
+        ]);
+        $activity->targets()->create([
+            'target_type' => Person::class,
+            'target_id' => $person->id,
+            'role' => 'person',
+        ]);
+
+        $this->actingAs($user)
+            ->get(route('people.drawer', $person))
+            ->assertOk()
+            ->assertSee('<strong>Important</strong>', false)
+            ->assertSee('<a href="https://example.com">note link</a>', false)
+            ->assertSee('<li>First item</li>', false)
+            ->assertDontSee('<script>', false);
+
+        $this->actingAs($user)
+            ->get(route('people.show', $person))
+            ->assertOk()
+            ->assertSee('<strong>Important</strong>', false)
+            ->assertSee('<li>Second item</li>', false);
+
+        $this->actingAs($user)
+            ->get(route('activities.show', $activity))
+            ->assertOk()
+            ->assertSee('<li>First item</li>', false);
     }
 
     public function test_person_drawer_prioritizes_summary_cards_activity_and_notes(): void
@@ -282,7 +331,8 @@ class Phase3ArchitectureTest extends TestCase
             ->get(route('people.notes.modal.create', $person))
             ->assertOk()
             ->assertSee('Add Note')
-            ->assertSee('Quick Note');
+            ->assertSee('Quick Note')
+            ->assertSee('data-markdown-editor', false);
 
         $this->actingAs($user)
             ->withHeader('HX-Request', 'true')
@@ -297,6 +347,7 @@ class Phase3ArchitectureTest extends TestCase
             'notable_type' => Person::class,
             'notable_id' => $person->id,
             'body' => 'Sidebar quick note.',
+            'format' => 'markdown',
             'created_by' => $user->id,
         ]);
     }
@@ -317,7 +368,8 @@ class Phase3ArchitectureTest extends TestCase
             ->assertOk()
             ->assertSee('Add Activity')
             ->assertSee('Quick Activity')
-            ->assertSee('Quick Activity Church');
+            ->assertSee('Quick Activity Church')
+            ->assertSee('data-markdown-editor', false);
 
         $this->actingAs($user)
             ->withHeader('HX-Request', 'true')
@@ -397,6 +449,7 @@ class Phase3ArchitectureTest extends TestCase
         $this->assertDatabaseHas('notes', [
             'id' => $note->id,
             'body' => 'Updated owned note.',
+            'format' => 'markdown',
             'updated_by' => $owner->id,
         ]);
 
@@ -537,6 +590,80 @@ class Phase3ArchitectureTest extends TestCase
         } finally {
             Carbon::setTestNow();
         }
+    }
+
+    public function test_activity_timing_filter_uses_chicago_day_boundary(): void
+    {
+        config(['app.display_timezone' => 'America/Chicago']);
+        Carbon::setTestNow(Carbon::parse('2026-07-08 02:00:00', 'UTC'));
+
+        try {
+            $user = User::factory()->create();
+
+            Activity::create([
+                'type' => 'call',
+                'category' => 'communication',
+                'title' => 'Previous local day activity',
+                'occurred_at' => '2026-07-07 04:59:00',
+                'source' => 'manual',
+            ]);
+            Activity::create([
+                'type' => 'call',
+                'category' => 'communication',
+                'title' => 'Current local day activity',
+                'occurred_at' => '2026-07-07 05:00:00',
+                'source' => 'manual',
+            ]);
+
+            $this->actingAs($user)
+                ->get(route('activities.index', ['timing' => 'upcoming']))
+                ->assertOk()
+                ->assertSee('Current local day activity')
+                ->assertDontSee('Previous local day activity');
+
+            $this->actingAs($user)
+                ->get(route('activities.index', ['timing' => 'past']))
+                ->assertOk()
+                ->assertSee('Previous local day activity')
+                ->assertDontSee('Current local day activity');
+        } finally {
+            Carbon::setTestNow();
+        }
+    }
+
+    public function test_event_attendance_timeline_displays_calendar_date_without_timezone_shift(): void
+    {
+        $user = User::factory()->create();
+        $person = Person::create([
+            'first_name' => 'Attendance',
+            'last_name' => 'Date',
+            'relationship_status' => 'never_attended',
+        ]);
+        $event = Event::create([
+            'name' => 'Date-Safe Conference',
+            'type' => 'conference',
+            'source' => 'manual',
+        ]);
+        $eventYear = EventYear::create([
+            'event_id' => $event->id,
+            'year' => 2026,
+            'starts_at' => '2026-07-08 00:00:00',
+            'source' => 'manual',
+        ]);
+        EventAttendance::create([
+            'event_id' => $event->id,
+            'event_year_id' => $eventYear->id,
+            'person_id' => $person->id,
+            'status' => 'attended',
+            'occurred_at' => '2026-07-08 00:00:00',
+            'source' => 'manual',
+        ]);
+
+        $this->actingAs($user)
+            ->get(route('people.show', $person))
+            ->assertOk()
+            ->assertSee('Jul 8, 2026')
+            ->assertDontSee('Jul 7, 2026 7:00 PM');
     }
 
     public function test_recruiting_activities_resource_uses_generic_activities_and_targets(): void

@@ -29,7 +29,7 @@
 
                 <div>
                     <x-input-label for="occurred_at" :value="'Occurred at'" />
-                    <input id="occurred_at" name="occurred_at" type="date" value="{{ old('occurred_at', optional($eventYear->starts_at)->format('Y-m-d')) }}" class="crm-input">
+                    <input id="occurred_at" name="occurred_at" type="date" value="{{ old('occurred_at', \App\Support\LocalDateTime::storedDateInputValue($eventYear->starts_at)) }}" class="crm-input">
                     <x-input-error :messages="$errors->get('occurred_at')" class="mt-2" />
                 </div>
             </div>

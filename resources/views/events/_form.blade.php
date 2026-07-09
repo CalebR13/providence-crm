@@ -37,13 +37,13 @@
 
     <div>
         <x-input-label for="starts_at" :value="'Starts'" />
-        <input id="starts_at" name="starts_at" type="date" value="{{ old('starts_at', optional($eventYear->starts_at)->format('Y-m-d')) }}" class="crm-input">
+        <input id="starts_at" name="starts_at" type="date" value="{{ old('starts_at', \App\Support\LocalDateTime::storedDateInputValue($eventYear->starts_at)) }}" class="crm-input">
         <x-input-error :messages="$errors->get('starts_at')" class="mt-2" />
     </div>
 
     <div>
         <x-input-label for="ends_at" :value="'Ends'" />
-        <input id="ends_at" name="ends_at" type="date" value="{{ old('ends_at', optional($eventYear->ends_at)->format('Y-m-d')) }}" class="crm-input">
+        <input id="ends_at" name="ends_at" type="date" value="{{ old('ends_at', \App\Support\LocalDateTime::storedDateInputValue($eventYear->ends_at)) }}" class="crm-input">
         <x-input-error :messages="$errors->get('ends_at')" class="mt-2" />
     </div>
 

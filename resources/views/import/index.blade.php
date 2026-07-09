@@ -133,8 +133,8 @@
                                                 'bg-slate-100 text-slate-700' => $run->status === 'canceled' || ! in_array($run->status, ['queued', 'running', 'completed', 'failed', 'canceled'], true),
                                             ])>{{ str($run->status)->title() }}</span>
                                         </td>
-                                        <td class="px-4 py-4 text-slate-700">{{ $run->started_at?->format('M j, g:i A') ?? 'Queued' }}</td>
-                                        <td class="px-4 py-4 text-slate-700">{{ $run->finished_at?->format('M j, g:i A') ?? 'Not finished' }}</td>
+                                        <td class="px-4 py-4 text-slate-700">{{ \App\Support\LocalDateTime::format($run->started_at, 'M j, g:i A') ?? 'Queued' }}</td>
+                                        <td class="px-4 py-4 text-slate-700">{{ \App\Support\LocalDateTime::format($run->finished_at, 'M j, g:i A') ?? 'Not finished' }}</td>
                                         <td class="px-4 py-4 text-slate-700">
                                             <div class="flex flex-wrap items-center gap-2">
                                                 <a href="{{ route('import.index') }}" hx-get="{{ route('import.pipedrive.runs.drawer', $run) }}" hx-target="#record-drawer" hx-swap="innerHTML" class="crm-button-secondary">View details</a>
@@ -259,7 +259,7 @@
                                                 'bg-slate-100 text-slate-700' => $run->status === 'canceled' || ! in_array($run->status, ['queued', 'running', 'completed', 'failed', 'canceled'], true),
                                             ])>{{ str($run->status)->title() }}</span>
                                         </td>
-                                        <td class="px-4 py-4 text-slate-700">{{ $run->started_at?->format('M j, g:i A') ?? 'Queued' }}</td>
+                                        <td class="px-4 py-4 text-slate-700">{{ \App\Support\LocalDateTime::format($run->started_at, 'M j, g:i A') ?? 'Queued' }}</td>
                                         <td class="px-4 py-4 text-slate-700">
                                             <div class="flex flex-wrap items-center gap-2">
                                                 <a href="{{ route('import.index') }}" hx-get="{{ route('import.pipedrive.runs.drawer', $run) }}" hx-target="#record-drawer" hx-swap="innerHTML" class="crm-button-secondary">View details</a>

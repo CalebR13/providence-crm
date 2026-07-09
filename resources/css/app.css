@@ -123,6 +123,98 @@
         @apply mt-2 w-full rounded-2xl border-slate-300 bg-white px-4 py-3 text-sm text-slate-900 shadow-sm focus:border-sky-500 focus:ring-sky-500;
     }
 
+    .crm-markdown {
+        @apply max-w-none text-slate-700;
+    }
+
+    .crm-markdown > :first-child {
+        @apply mt-0;
+    }
+
+    .crm-markdown > :last-child {
+        @apply mb-0;
+    }
+
+    .crm-markdown p,
+    .crm-markdown ul,
+    .crm-markdown ol,
+    .crm-markdown blockquote,
+    .crm-markdown pre {
+        @apply my-2;
+    }
+
+    .crm-markdown ul {
+        @apply list-disc pl-5;
+    }
+
+    .crm-markdown ol {
+        @apply list-decimal pl-5;
+    }
+
+    .crm-markdown a {
+        @apply font-medium text-sky-700 underline underline-offset-2 hover:text-sky-900;
+    }
+
+    .crm-markdown strong {
+        @apply font-semibold text-slate-900;
+    }
+
+    .crm-markdown blockquote {
+        @apply border-l-4 border-slate-300 pl-4 italic text-slate-600;
+    }
+
+    .crm-markdown code {
+        @apply rounded bg-slate-100 px-1 py-0.5 text-[0.9em] text-slate-900;
+    }
+
+    .crm-markdown pre {
+        @apply overflow-x-auto rounded-xl bg-slate-950 px-4 py-3 text-slate-100;
+    }
+
+    .crm-markdown pre code {
+        @apply bg-transparent p-0 text-slate-100;
+    }
+
+    .crm-markdown-editor {
+        @apply min-h-44 overflow-hidden rounded-2xl border border-slate-300 bg-white text-sm text-slate-900 shadow-sm transition focus-within:border-sky-500 focus-within:ring-1 focus-within:ring-sky-500;
+    }
+
+    .crm-markdown-editor .milkdown {
+        @apply min-h-44;
+    }
+
+    .crm-markdown-editor .ProseMirror {
+        @apply min-h-44 px-4 py-3 leading-6 outline-none;
+    }
+
+    .crm-markdown-editor .ProseMirror p {
+        @apply my-2;
+    }
+
+    .crm-markdown-editor .ProseMirror > :first-child {
+        @apply mt-0;
+    }
+
+    .crm-markdown-editor .ProseMirror > :last-child {
+        @apply mb-0;
+    }
+
+    .crm-markdown-editor .ProseMirror ul {
+        @apply list-disc pl-5;
+    }
+
+    .crm-markdown-editor .ProseMirror ol {
+        @apply list-decimal pl-5;
+    }
+
+    .crm-markdown-editor .ProseMirror blockquote {
+        @apply my-2 border-l-4 border-slate-300 pl-4 italic text-slate-600;
+    }
+
+    [data-markdown-editor]:not([data-markdown-editor-ready="true"]) [data-markdown-editor-root] {
+        @apply hidden;
+    }
+
     .crm-input-dense,
     .crm-select-dense {
         @apply h-9 w-full rounded-lg border-slate-300 bg-white px-3 text-sm text-slate-900 shadow-sm focus:border-sky-500 focus:ring-sky-500;

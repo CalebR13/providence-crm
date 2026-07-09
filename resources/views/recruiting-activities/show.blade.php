@@ -56,7 +56,7 @@
 
             <div class="mt-8">
                 <p class="crm-muted">Notes</p>
-                <p class="mt-2 whitespace-pre-line text-slate-700">{{ $activity->body ?: 'No notes yet.' }}</p>
+                <x-markdown-render :content="$activity->body" format="markdown" empty="No notes yet." class="mt-2 text-slate-700" />
             </div>
         </div>
     </div>

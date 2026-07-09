@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\LocalDateTime;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 
@@ -28,7 +29,7 @@ class ImportRun extends Model
         }
 
         $this->forceFill([
-            'output' => trim(($this->output ? $this->output."\n" : '').'['.now()->format('H:i:s').'] '.$line),
+            'output' => trim(($this->output ? $this->output."\n" : '').'['.LocalDateTime::format(now(), 'H:i:s').'] '.$line),
         ])->save();
     }
 

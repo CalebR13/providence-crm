@@ -21,7 +21,9 @@ class PersonTimeline
                 'id' => $note->id,
                 'label' => 'Note',
                 'body' => $note->body,
+                'format' => $note->format,
                 'occurred_at' => $note->created_at,
+                'occurred_at_display' => LocalDateTime::format($note->created_at),
                 'created_by' => $note->created_by,
                 'meta' => $note->creator?->name ? 'By '.$note->creator->name : 'Authored note',
             ]);
@@ -37,7 +39,9 @@ class PersonTimeline
                 'id' => $target->activity->id,
                 'label' => $target->activity->title ?: str($target->activity->type)->replace('_', ' ')->title()->toString(),
                 'body' => $target->activity->body,
+                'format' => 'markdown',
                 'occurred_at' => $target->activity->occurred_at,
+                'occurred_at_display' => LocalDateTime::format($target->activity->occurred_at),
                 'created_by' => $target->activity->created_by,
                 'meta' => collect([
                     str($target->activity->type)->replace('_', ' ')->title()->toString(),
@@ -57,7 +61,9 @@ class PersonTimeline
                 'id' => $attendance->id,
                 'label' => 'Event '.$attendance->status,
                 'body' => collect([$attendance->event->name, $attendance->eventYear?->year])->filter()->join(' '),
+                'format' => 'plain',
                 'occurred_at' => $attendance->occurred_at ?? $attendance->eventYear?->starts_at ?? $attendance->created_at,
+                'occurred_at_display' => LocalDateTime::formatStoredDate($attendance->occurred_at ?? $attendance->eventYear?->starts_at ?? $attendance->created_at),
                 'created_by' => null,
                 'meta' => collect([
                     $attendance->church?->display_name,
@@ -70,7 +76,9 @@ class PersonTimeline
                 'id' => null,
                 'label' => 'Legacy note',
                 'body' => $person->notes,
+                'format' => 'plain',
                 'occurred_at' => $person->updated_at,
+                'occurred_at_display' => LocalDateTime::format($person->updated_at),
                 'created_by' => null,
                 'meta' => 'Legacy people.notes',
             ]);
