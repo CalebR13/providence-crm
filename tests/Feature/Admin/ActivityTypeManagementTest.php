@@ -68,6 +68,48 @@ class ActivityTypeManagementTest extends TestCase
             ->assertSee('aria-pressed="true"', false);
     }
 
+    public function test_activity_type_settings_groups_types_by_category(): void
+    {
+        $admin = $this->systemAdmin();
+        ActivityType::create([
+            'name' => 'Comms Type',
+            'slug' => 'comms_type',
+            'category' => 'communication',
+            'status' => ActivityType::STATUS_ACTIVE,
+        ]);
+        ActivityType::create([
+            'name' => 'Visit Type',
+            'slug' => 'visit_type',
+            'category' => 'visit',
+            'status' => ActivityType::STATUS_ACTIVE,
+        ]);
+        ActivityType::create([
+            'name' => 'Outreach Type',
+            'slug' => 'outreach_type',
+            'category' => 'outreach',
+            'status' => ActivityType::STATUS_ACTIVE,
+        ]);
+        ActivityType::create([
+            'name' => 'Generic Type',
+            'slug' => 'generic_type',
+            'category' => 'activity',
+            'status' => ActivityType::STATUS_ACTIVE,
+        ]);
+
+        $this->actingAs($admin)
+            ->get(route('admin.settings.activity-types.index'))
+            ->assertOk()
+            ->assertSeeInOrder([
+                'Communication',
+                'Comms Type',
+                'Visit',
+                'Visit Type',
+                'Outreach',
+                'Outreach Type',
+                'Generic Type',
+            ]);
+    }
+
     public function test_system_admin_can_create_activity_type(): void
     {
         $admin = $this->systemAdmin();

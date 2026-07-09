@@ -2,7 +2,7 @@
     @php
         $isEditing = $isEditing ?? false;
         $formAction = $isEditing ? route('activities.update', $activity) : route('activities.store');
-        $selectedType = old('type', $activity->type ?: 'call');
+        $selectedType = old('type', $activity->type);
         $primaryTypeSlugs = ['call', 'text_sms'];
         $primaryTypes = collect($primaryTypeSlugs)
             ->mapWithKeys(fn ($slug) => array_key_exists($slug, $types) ? [$slug => $types[$slug]] : [])
@@ -10,9 +10,11 @@
         $groupedTypes = collect($groupedTypes ?? [])
             ->map(fn ($items) => collect($items)->reject(fn ($item) => in_array($item['slug'], $primaryTypeSlugs, true))->values())
             ->filter(fn ($items) => $items->isNotEmpty());
-        $selectedTypeLabel = $types[$selectedType]
-            ?? $groupedTypes->flatten(1)->firstWhere('slug', $selectedType)['name']
-            ?? str($selectedType)->replace('_', ' ')->title();
+        $selectedTypeLabel = $selectedType
+            ? ($types[$selectedType]
+                ?? data_get($groupedTypes->flatten(1)->firstWhere('slug', $selectedType), 'name')
+                ?? str($selectedType)->replace('_', ' ')->title())
+            : '';
         $initialOccurredAt = old('occurred_at', \App\Support\LocalDateTime::inputValue($activity->occurred_at ?? now()));
     @endphp
 
@@ -23,7 +25,7 @@
                     <p class="text-xs font-semibold uppercase tracking-[0.16em] text-sky-600">{{ $isEditing ? 'Edit Activity' : 'Add Activity' }}</p>
                     <h3 class="mt-1 text-lg font-semibold text-slate-950">{{ $person->full_name }}</h3>
                     @if ($person->homeChurch)
-                        <p class="mt-1 text-xs text-slate-500">Will also attach to {{ $person->homeChurch->display_name }}.</p>
+                        <p class="mt-1 text-xs text-slate-500">{{ $person->homeChurch->display_name }}</p>
                     @endif
                 </div>
                 <button type="button" class="inline-flex h-9 w-9 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-500 transition hover:bg-slate-50 hover:text-slate-950" onclick="document.getElementById('person-drawer-modal')?.replaceChildren()" aria-label="Close activity form">
@@ -51,20 +53,17 @@
                     <div>
                         <label for="quick-activity-title" class="flex items-center gap-2 text-sm font-semibold text-slate-700">
                             Activity title
-                            <span class="rounded-full bg-rose-50 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-rose-700 ring-1 ring-rose-100">Required</span>
+                            <span class="text-rose-500" aria-hidden="true">*</span>
                         </label>
                         <input id="quick-activity-title" name="title" type="text" value="{{ old('title', $activity->title) }}" class="crm-input" required autofocus placeholder="What happened?">
                         <x-input-error :messages="$errors->get('title')" class="mt-2" />
                     </div>
 
                     <div>
-                        <div class="flex items-center justify-between gap-3">
-                            <label class="flex items-center gap-2 text-sm font-semibold text-slate-700">
-                                Type
-                                <span class="rounded-full bg-rose-50 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-rose-700 ring-1 ring-rose-100">Required</span>
-                            </label>
-                            <p class="text-xs text-slate-500">Most manual activities are one tap.</p>
-                        </div>
+                        <label class="flex items-center gap-2 text-sm font-semibold text-slate-700">
+                            Type
+                            <span class="text-rose-500" aria-hidden="true">*</span>
+                        </label>
                         <div class="mt-2 flex flex-wrap items-center gap-2">
                             @foreach ($primaryTypes as $value => $label)
                                 <button type="button" @click="selectedType = @js($value); selectedTypeLabel = @js($label); moreOpen = false" :class="selectedType === @js($value) ? 'border-cyan-600 bg-cyan-700 text-white shadow-cyan-950/15' : 'border-slate-200 bg-white text-slate-700 hover:border-cyan-200 hover:bg-cyan-50 hover:text-cyan-900'" class="inline-flex h-10 items-center gap-2 rounded-full border px-4 text-sm font-semibold shadow-sm transition">
@@ -78,9 +77,8 @@
                             @endforeach
 
                             <div class="relative" @click.outside="moreOpen = false">
-                                <button type="button" @click="moreOpen = ! moreOpen" :class="! @js(array_keys($primaryTypes)).includes(selectedType) ? 'border-cyan-600 bg-cyan-50 text-cyan-900' : 'border-slate-200 bg-white text-slate-700 hover:border-cyan-200 hover:bg-cyan-50 hover:text-cyan-900'" class="inline-flex h-10 items-center gap-2 rounded-full border px-4 text-sm font-semibold shadow-sm transition">
-                                    <x-lucide-list-plus class="h-4 w-4" />
-                                    <span x-text="! @js(array_keys($primaryTypes)).includes(selectedType) ? selectedTypeLabel : 'More'"></span>
+                                <button type="button" @click="moreOpen = ! moreOpen" :class="selectedType && ! @js(array_keys($primaryTypes)).includes(selectedType) ? 'border-cyan-600 bg-cyan-50 text-cyan-900' : 'border-slate-200 bg-white text-slate-700 hover:border-cyan-200 hover:bg-cyan-50 hover:text-cyan-900'" class="inline-flex h-10 items-center gap-2 rounded-full border px-4 text-sm font-semibold shadow-sm transition">
+                                    <span x-text="selectedType && ! @js(array_keys($primaryTypes)).includes(selectedType) ? selectedTypeLabel : 'More'"></span>
                                     <x-lucide-chevron-down class="h-4 w-4" />
                                 </button>
 
@@ -107,23 +105,21 @@
                         <div class="flex flex-wrap items-center justify-between gap-3">
                             <label class="flex items-center gap-2 text-sm font-semibold text-slate-700">
                                 Date and time
-                                <span class="rounded-full bg-rose-50 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-rose-700 ring-1 ring-rose-100">Required</span>
+                                <span class="text-rose-500" aria-hidden="true">*</span>
                             </label>
                             <div class="flex flex-wrap gap-2">
                                 <button type="button" @click="setNow()" class="rounded-full border border-cyan-200 bg-white px-3 py-1.5 text-xs font-semibold text-cyan-800 transition hover:bg-cyan-50">Now</button>
-                                <button type="button" @click="setRelativeDate(0)" class="rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-white hover:text-slate-950">Today</button>
-                                <button type="button" @click="setRelativeDate(-1)" class="rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-white hover:text-slate-950">Yesterday</button>
                             </div>
                         </div>
 
                         <div class="mt-3 grid gap-3 sm:grid-cols-[1fr_auto]">
                             <div class="grid grid-cols-[1fr_5rem_5.75rem] gap-2">
-                                <select x-model="month" @change="clampDay()" class="rounded-xl border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 shadow-sm focus:border-sky-500 focus:ring-sky-500" aria-label="Month">
+                                <select x-model.number="month" x-init="$nextTick(() => $el.value = String(month))" x-effect="$el.value = String(month)" @change="clampDay()" class="rounded-xl border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 shadow-sm focus:border-sky-500 focus:ring-sky-500" aria-label="Month">
                                     <template x-for="option in months" :key="option.value">
                                         <option :value="option.value" x-text="option.label"></option>
                                     </template>
                                 </select>
-                                <select x-model="day" class="rounded-xl border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 shadow-sm focus:border-sky-500 focus:ring-sky-500" aria-label="Day">
+                                <select x-model.number="day" x-init="$nextTick(() => $el.value = String(day))" x-effect="$el.value = String(day)" class="rounded-xl border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 shadow-sm focus:border-sky-500 focus:ring-sky-500" aria-label="Day">
                                     <template x-for="option in daysInMonth()" :key="option">
                                         <option :value="option" x-text="option"></option>
                                     </template>
@@ -132,12 +128,12 @@
                             </div>
 
                             <div class="grid grid-cols-[4.5rem_4.5rem_5rem] gap-2">
-                                <select x-model="hour" class="rounded-xl border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 shadow-sm focus:border-sky-500 focus:ring-sky-500" aria-label="Hour">
+                                <select x-model.number="hour" x-init="$nextTick(() => $el.value = String(hour))" x-effect="$el.value = String(hour)" class="rounded-xl border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 shadow-sm focus:border-sky-500 focus:ring-sky-500" aria-label="Hour">
                                     <template x-for="option in 12" :key="option">
                                         <option :value="option" x-text="option"></option>
                                     </template>
                                 </select>
-                                <select x-model="minute" class="rounded-xl border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 shadow-sm focus:border-sky-500 focus:ring-sky-500" aria-label="Minute">
+                                <select x-model="minute" x-init="$nextTick(() => $el.value = minute)" x-effect="$el.value = minute" class="rounded-xl border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 shadow-sm focus:border-sky-500 focus:ring-sky-500" aria-label="Minute">
                                     <template x-for="option in minuteOptions" :key="option">
                                         <option :value="option" x-text="option"></option>
                                     </template>

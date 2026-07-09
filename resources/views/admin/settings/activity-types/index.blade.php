@@ -17,6 +17,7 @@
         ], fn ($value) => filled($value)));
 
         $hasActiveFilter = $filters['search'] !== '' || $filters['status'] !== \App\Models\ActivityType::STATUS_ACTIVE;
+        $activityTypeGroups = $activityTypes->getCollection()->groupBy('category');
     @endphp
 
     <x-slot name="header">
@@ -110,7 +111,6 @@
                         <tr>
                             <th class="px-6 py-3">Activity Type</th>
                             <th class="px-6 py-3">Description</th>
-                            <th class="px-6 py-3">Category</th>
                             <th class="px-6 py-3">Status</th>
                             <th class="px-6 py-3">
                                 <a href="{{ $sortUrl('records') }}" class="inline-flex items-center gap-1 hover:text-slate-800">
@@ -128,13 +128,24 @@
                         </tr>
                     </thead>
                     <tbody id="activity-type-settings-rows" class="divide-y divide-slate-100 bg-white">
-                        @forelse ($activityTypes as $activityType)
-                            @include('admin.settings.activity-types._row', ['activityType' => $activityType])
-                        @empty
+                        @if ($activityTypes->isEmpty())
                             <tr>
-                                <td colspan="7" class="px-6 py-8 text-center text-slate-500">No activity types match the current filters.</td>
+                                <td colspan="6" class="px-6 py-8 text-center text-slate-500">No activity types match the current filters.</td>
                             </tr>
-                        @endforelse
+                        @else
+                            @foreach ($categories as $category)
+                                @if ($activityTypeGroups->has($category))
+                                    <tr class="bg-slate-100/80">
+                                        <td colspan="6" class="px-6 py-3 text-xs font-semibold uppercase tracking-[0.18em] text-slate-500">
+                                            {{ str($category)->headline() }}
+                                        </td>
+                                    </tr>
+                                    @foreach ($activityTypeGroups[$category] as $activityType)
+                                        @include('admin.settings.activity-types._row', ['activityType' => $activityType])
+                                    @endforeach
+                                @endif
+                            @endforeach
+                        @endif
                     </tbody>
                 </table>
             </div>

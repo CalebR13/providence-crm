@@ -15,11 +15,17 @@
                 <h3 class="truncate text-xl font-semibold text-slate-950">{{ $church->display_name }}</h3>
                 <p class="mt-1 text-sm text-slate-500">{{ $church->pastor ? 'Pastor '.$church->pastor : ($location ?: 'Church record') }}</p>
             </div>
-            <button type="button" class="crm-toolbar-button" onclick="window.crmDrawers?.closeRecordDrawer()">Esc</button>
+            <div class="flex shrink-0 items-center gap-1.5">
+                <a href="{{ route('churches.show', $church) }}" class="crm-drawer-icon-button" aria-label="Open full record" title="Full record">
+                    <x-lucide-external-link class="h-4 w-4" />
+                </a>
+                <button type="button" class="crm-drawer-icon-button" onclick="window.crmDrawers?.closeRecordDrawer()" aria-label="Close drawer" title="Close (Esc)">
+                    <x-lucide-x class="h-4 w-4" />
+                </button>
+            </div>
         </div>
         <div class="mt-4 flex flex-wrap gap-2">
             <a href="{{ route('churches.edit', $church) }}" hx-get="{{ route('churches.drawer.edit', $church) }}" hx-target="#record-drawer" hx-swap="innerHTML" class="crm-button-primary">Edit</a>
-            <a href="{{ route('churches.show', $church) }}" class="crm-button-secondary">Open full record</a>
         </div>
     </div>
 

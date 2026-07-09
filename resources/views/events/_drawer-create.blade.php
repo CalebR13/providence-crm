@@ -6,7 +6,9 @@
                 <p class="text-xs font-semibold uppercase tracking-[0.16em] text-sky-600">New Event</p>
                 <h3 class="text-xl font-semibold text-slate-950">Create event occurrence</h3>
             </div>
-            <button type="button" class="crm-toolbar-button" onclick="window.crmDrawers?.closeRecordDrawer()">Esc</button>
+            <button type="button" class="crm-drawer-icon-button" onclick="window.crmDrawers?.closeRecordDrawer()" aria-label="Close drawer" title="Close (Esc)">
+                <x-lucide-x class="h-4 w-4" />
+            </button>
         </div>
     </div>
 

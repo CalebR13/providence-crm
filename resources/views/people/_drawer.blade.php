@@ -113,10 +113,10 @@
                 </div>
             </div>
             <div class="flex shrink-0 items-center gap-1.5">
-                <a href="{{ route('people.show', $person) }}" class="inline-flex h-9 w-9 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-500 transition hover:border-slate-300 hover:bg-slate-50 hover:text-slate-950" aria-label="Open full profile" title="Full profile">
+                <a href="{{ route('people.show', $person) }}" class="crm-drawer-icon-button" aria-label="Open full profile" title="Full profile">
                     <x-lucide-external-link class="h-4 w-4" />
                 </a>
-                <button type="button" class="inline-flex h-9 w-9 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-500 transition hover:border-slate-300 hover:bg-slate-50 hover:text-slate-950" onclick="window.crmDrawers?.closeRecordDrawer()" aria-label="Close drawer" title="Close (Esc)">
+                <button type="button" class="crm-drawer-icon-button" onclick="window.crmDrawers?.closeRecordDrawer()" aria-label="Close drawer" title="Close (Esc)">
                     <x-lucide-x class="h-4 w-4" />
                 </button>
             </div>

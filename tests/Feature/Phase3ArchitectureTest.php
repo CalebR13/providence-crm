@@ -368,8 +368,10 @@ class Phase3ArchitectureTest extends TestCase
             ->assertOk()
             ->assertSee('Add Activity')
             ->assertSee('Quick Activity')
-            ->assertSee('Will also attach to Quick Activity Church')
+            ->assertSee('Quick Activity Church')
+            ->assertDontSee('Will also attach')
             ->assertDontSee('name="church_id"', false)
+            ->assertSee('name="type" value=""', false)
             ->assertSee('Call')
             ->assertSee('Text Message')
             ->assertSee('data-markdown-editor', false);

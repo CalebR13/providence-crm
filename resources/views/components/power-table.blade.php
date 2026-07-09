@@ -386,7 +386,9 @@
                     <p class="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">{{ $filterTitle }}</p>
                     <h3 class="text-lg font-semibold text-slate-950">{{ $filterHeading }}</h3>
                 </div>
-                <button type="button" class="crm-toolbar-button" @click="filtersOpen = false">Esc</button>
+                <button type="button" class="crm-drawer-icon-button" @click="filtersOpen = false" aria-label="Close filters" title="Close (Esc)">
+                    <x-lucide-x class="h-4 w-4" />
+                </button>
             </div>
 
             <div class="grid flex-1 gap-4 overflow-y-auto p-4 sm:grid-cols-2">

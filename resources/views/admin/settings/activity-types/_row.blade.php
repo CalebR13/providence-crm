@@ -15,7 +15,6 @@
             <span class="text-sm text-slate-400">No description</span>
         @endif
     </td>
-    <td @class(['px-6 py-4', 'text-slate-700' => $activityType->isActive(), 'text-slate-400' => ! $activityType->isActive()])>{{ str($activityType->category)->headline() }}</td>
     <td class="px-6 py-4">
         @if ($activityType->isActive())
             <span class="inline-flex rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold uppercase tracking-[0.14em] text-emerald-700">Active</span>

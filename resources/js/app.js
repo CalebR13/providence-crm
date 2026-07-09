@@ -358,8 +358,105 @@ window.crmToast = {
 };
 
 window.crmDrawers = {
-    openRecordDrawer(drawerUrl, drawerKey = '', fallbackUrl = '') {
-        const target = document.getElementById('record-drawer');
+    layerSequence: 0,
+
+    root() {
+        return document.getElementById('record-drawer');
+    },
+
+    layers() {
+        return Array.from(this.root()?.querySelectorAll(':scope > [data-record-drawer-layer]') ?? []);
+    },
+
+    topLayer() {
+        return this.layers().at(-1) ?? null;
+    },
+
+    createLayer(drawerKey = '') {
+        const layer = document.createElement('div');
+
+        this.layerSequence += 1;
+        layer.id = `record-drawer-layer-${this.layerSequence}`;
+        layer.dataset.recordDrawerLayer = '';
+
+        if (drawerKey) {
+            layer.dataset.drawerKey = drawerKey;
+        }
+
+        this.root()?.appendChild(layer);
+
+        return layer;
+    },
+
+    normalizeRootContent() {
+        const root = this.root();
+
+        if (!root || root.children.length === 0) {
+            return null;
+        }
+
+        const layers = this.layers();
+
+        if (layers.length > 0 && layers.length === root.children.length) {
+            return this.topLayer();
+        }
+
+        const layer = this.createLayer();
+
+        Array.from(root.childNodes)
+            .filter((node) => node !== layer)
+            .forEach((node) => layer.appendChild(node));
+
+        return layer;
+    },
+
+    layerForTarget(target) {
+        if (!target) {
+            return null;
+        }
+
+        if (target.id === 'record-drawer') {
+            return this.normalizeRootContent();
+        }
+
+        if (target.matches?.('[data-record-drawer-layer]')) {
+            return target;
+        }
+
+        return target.closest?.('[data-record-drawer-layer]') ?? null;
+    },
+
+    layerForKey(drawerKey) {
+        if (!drawerKey) {
+            return null;
+        }
+
+        return this.layers().find((layer) => layer.dataset.drawerKey === drawerKey) ?? null;
+    },
+
+    popToLayer(layer) {
+        const layers = this.layers();
+        const layerIndex = layers.indexOf(layer);
+
+        if (layerIndex === -1) {
+            return;
+        }
+
+        layers.slice(layerIndex + 1).forEach((stackedLayer) => stackedLayer.remove());
+    },
+
+    retargetLayerContent(layer) {
+        if (!layer?.id) {
+            return;
+        }
+
+        layer.querySelectorAll('[hx-target="#record-drawer"]').forEach((element) => {
+            element.setAttribute('hx-target', `#${layer.id}`);
+        });
+    },
+
+    openRecordDrawer(drawerUrl, drawerKey = '', fallbackUrl = '', options = {}) {
+        const target = this.root();
 
         if (!target || !drawerUrl || !window.htmx) {
             if (fallbackUrl) {
@@ -369,18 +466,61 @@ window.crmDrawers = {
             return;
         }
 
+        const existingLayer = this.layerForKey(drawerKey);
+
+        if (existingLayer && existingLayer !== this.topLayer()) {
+            this.popToLayer(existingLayer);
+            this.setDrawerParam(drawerKey, options.replaceHistory ?? false);
+
+            return;
+        }
+
+        const shouldReplaceStack = options.replaceStack ?? !options.parentLayer;
+
+        if (shouldReplaceStack) {
+            target.replaceChildren();
+        }
+
+        const layer = shouldReplaceStack || !existingLayer
+            ? this.createLayer(drawerKey)
+            : existingLayer;
+
         if (drawerKey) {
-            this.setDrawerParam(drawerKey);
+            this.setDrawerParam(drawerKey, options.replaceHistory ?? false);
         }
 
         window.htmx.ajax('GET', drawerUrl, {
-            target: '#record-drawer',
+            target: `#${layer.id}`,
             swap: 'innerHTML',
         });
     },
 
     closeRecordDrawer() {
-        document.getElementById('record-drawer')?.replaceChildren();
+        const root = this.root();
+        const topLayer = this.topLayer();
+
+        if (!root) {
+            return;
+        }
+
+        if (!topLayer) {
+            root.replaceChildren();
+            this.clearDrawerParam();
+
+            return;
+        }
+
+        topLayer.remove();
+
+        const nextLayer = this.topLayer();
+
+        if (nextLayer) {
+            this.syncParamFromDrawer(nextLayer, true);
+            nextLayer.querySelector('[autofocus]')?.focus();
+
+            return;
+        }
+
         this.clearDrawerParam();
     },
 
@@ -407,7 +547,7 @@ window.crmDrawers = {
     },
 
     drawerUrlForKey(drawerKey) {
-        const target = document.getElementById('record-drawer');
+        const target = this.root();
         const urls = {
             'people.create': target?.dataset.peopleCreateUrl,
             'churches.create': target?.dataset.churchesCreateUrl,
@@ -432,11 +572,16 @@ window.crmDrawers = {
         return templates[resource].replace('__ID__', encodeURIComponent(id));
     },
 
-    syncParamFromDrawer(target) {
-        const drawerKey = target?.querySelector('[data-drawer-key]')?.dataset.drawerKey;
+    syncParamFromDrawer(target, replace = true) {
+        const layer = this.layerForTarget(target);
+        const drawerKey = target?.querySelector('[data-drawer-key]')?.dataset.drawerKey ?? layer?.dataset.drawerKey;
 
         if (drawerKey) {
-            this.setDrawerParam(drawerKey, true);
+            if (layer) {
+                layer.dataset.drawerKey = drawerKey;
+            }
+
+            this.setDrawerParam(drawerKey, replace);
         }
     },
 
@@ -445,7 +590,7 @@ window.crmDrawers = {
         const drawerUrl = this.drawerUrlForKey(drawerKey);
 
         if (drawerUrl) {
-            this.openRecordDrawer(drawerUrl);
+            this.openRecordDrawer(drawerUrl, drawerKey, '', { replaceHistory: true, replaceStack: true });
         }
     },
 };
@@ -508,7 +653,9 @@ document.body.addEventListener('click', (event) => {
     event.preventDefault();
     link.dispatchEvent(new CustomEvent('close', { bubbles: true }));
     event.stopPropagation();
-    window.crmDrawers?.openRecordDrawer(link.getAttribute('hx-get'), link.dataset.drawerKey, link.href);
+    window.crmDrawers?.openRecordDrawer(link.getAttribute('hx-get'), link.dataset.drawerKey, link.href, {
+        parentLayer: link.closest('[data-record-drawer-layer]'),
+    });
 }, true);
 
 document.body.addEventListener('htmx:beforeSwap', (event) => {
@@ -525,13 +672,24 @@ document.body.addEventListener('htmx:beforeSwap', (event) => {
 });
 
 document.body.addEventListener('htmx:afterSwap', (event) => {
-    if (event.detail.target?.id === 'record-drawer' || event.detail.target?.id === 'filter-drawer' || event.detail.target?.id === 'person-drawer-modal' || event.detail.target?.closest?.('#record-drawer')) {
+    const recordDrawerLayer = window.crmDrawers?.layerForTarget(event.detail.target);
+    const swappedRecordDrawer = event.detail.target?.id === 'record-drawer' || event.detail.target?.matches?.('[data-record-drawer-layer]');
+
+    if (recordDrawerLayer) {
+        window.crmDrawers?.retargetLayerContent(recordDrawerLayer);
+    }
+
+    if (event.detail.target?.id === 'record-drawer' && !recordDrawerLayer) {
+        window.crmDrawers?.clearDrawerParam();
+    }
+
+    if (recordDrawerLayer || event.detail.target?.id === 'filter-drawer' || event.detail.target?.id === 'person-drawer-modal') {
         Alpine.initTree(event.detail.target);
     }
 
-    if (event.detail.target?.id === 'record-drawer') {
-        window.crmDrawers?.syncParamFromDrawer(event.detail.target);
-        event.detail.target.querySelector('[autofocus]')?.focus();
+    if (swappedRecordDrawer && recordDrawerLayer) {
+        window.crmDrawers?.syncParamFromDrawer(recordDrawerLayer);
+        recordDrawerLayer.querySelector('[autofocus]')?.focus();
     }
 
     requestAnimationFrame(() => initializeMarkdownEditors(event.detail.target ?? document));
@@ -557,7 +715,7 @@ window.addEventListener('keydown', (event) => {
 });
 
 window.addEventListener('popstate', () => {
-    document.getElementById('record-drawer')?.replaceChildren();
+    window.crmDrawers?.root()?.replaceChildren();
     window.crmDrawers?.openFromCurrentUrl();
 });
 
@@ -825,10 +983,6 @@ Alpine.data('activityDateTime', (initialValue = '') => ({
     },
 
     setFromDate(date) {
-        this.month = date.getMonth() + 1;
-        this.day = date.getDate();
-        this.year = date.getFullYear();
-
         const roundedMinute = Math.round(date.getMinutes() / 5) * 5;
         const adjustedDate = new Date(date);
         adjustedDate.setMinutes(roundedMinute === 60 ? 0 : roundedMinute);
@@ -838,6 +992,9 @@ Alpine.data('activityDateTime', (initialValue = '') => ({
         }
 
         const adjustedHours = adjustedDate.getHours();
+        this.month = adjustedDate.getMonth() + 1;
+        this.day = adjustedDate.getDate();
+        this.year = adjustedDate.getFullYear();
         this.hour = adjustedHours % 12 || 12;
         this.minute = this.pad(adjustedDate.getMinutes());
         this.meridiem = adjustedHours >= 12 ? 'PM' : 'AM';

@@ -22,6 +22,7 @@
                 :selected="old('home_church_id', $person->home_church_id)"
                 empty-option="Unknown / No Church"
                 :dense="true"
+                :search-on-focus="false"
                 :show-label="false"
             />
 

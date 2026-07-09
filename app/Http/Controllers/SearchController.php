@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Church;
 use App\Models\Person;
 use App\Support\GlobalSearch;
+use App\Support\PhoneNumber;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -30,23 +31,53 @@ class SearchController extends Controller
     {
         $query = trim((string) $request->query('q', ''));
         $selected = (string) $request->query('selected', '');
+        $tokens = $this->searchTokens($query);
 
-        $churches = Church::query()
-            ->select(['id', 'name', 'pastor', 'address_city', 'address_state'])
-            ->when(mb_strlen($query) < 2, fn ($builder) => $builder->orderBy('name')->limit(10))
-            ->when(mb_strlen($query) >= 2, function ($builder) use ($query) {
-                $builder
-                    ->search($query)
-                    ->orderBy('name')
-                    ->limit(20);
-            })
-            ->get();
+        $churches = mb_strlen($query) < 2 || $tokens === []
+            ? collect()
+            : Church::query()
+                ->select(['id', 'name', 'pastor', 'address_city', 'address_state'])
+                ->where(function ($builder) use ($tokens): void {
+                    foreach ($tokens as $token) {
+                        $like = '%'.$token.'%';
+                        $phoneTerm = PhoneNumber::normalizeUs($token);
+
+                        $builder->where(function ($term) use ($like, $phoneTerm): void {
+                            $term
+                                ->where('name', 'like', $like)
+                                ->orWhere('pastor', 'like', $like)
+                                ->orWhere('address_city', 'like', $like)
+                                ->orWhere('address_state', 'like', $like)
+                                ->orWhere('address_zip', 'like', $like)
+                                ->orWhere('email', 'like', $like)
+                                ->orWhere('website', 'like', $like);
+
+                            if ($phoneTerm) {
+                                $term->orWhere('phone', 'like', '%'.$phoneTerm.'%');
+                            }
+                        });
+                    }
+                })
+                ->orderBy('name')
+                ->limit(20)
+                ->get();
 
         return view('search._church-options', [
             'churches' => $churches,
             'selected' => $selected,
             'emptyLabel' => (string) $request->query('empty_label', 'No church selected'),
+            'showEmptyOption' => mb_strlen($query) >= 2 && $tokens !== [] && $selected !== '',
+            'query' => $query,
         ]);
+    }
+
+    private function searchTokens(string $query): array
+    {
+        return collect(preg_split('/[^\pL\pN]+/u', mb_strtolower($query)) ?: [])
+            ->map(fn (string $token) => trim($token))
+            ->filter(fn (string $token) => $token !== '')
+            ->values()
+            ->all();
     }
 
     public function personOptions(Request $request): View

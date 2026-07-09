@@ -42,6 +42,7 @@ class ActivityTypeController extends Controller
                 });
             })
             ->when($status !== '', fn ($query) => $query->where('status', $status))
+            ->orderBy('category')
             ->when($sort === 'records', fn ($query) => $query->orderBy('records_count', $direction), fn ($query) => $query
                 ->when($sort === 'updated', fn ($query) => $query->orderBy('updated_at', $direction), fn ($query) => $query->orderBy('name', $direction)))
             ->orderBy('name')

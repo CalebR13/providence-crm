@@ -7,7 +7,9 @@
                 <h3 class="text-xl font-semibold text-slate-950">Edit event occurrence</h3>
                 <p class="mt-1 text-sm text-slate-500">Update the year, dates, location, and display details.</p>
             </div>
-            <button type="button" class="crm-toolbar-button" onclick="window.crmDrawers?.closeRecordDrawer()">Esc</button>
+            <button type="button" class="crm-drawer-icon-button" onclick="window.crmDrawers?.closeRecordDrawer()" aria-label="Close drawer" title="Close (Esc)">
+                <x-lucide-x class="h-4 w-4" />
+            </button>
         </div>
     </div>
 

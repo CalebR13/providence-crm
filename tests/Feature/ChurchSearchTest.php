@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Church;
 use App\Models\Person;
+use App\Models\User;
 use App\Support\GlobalSearch;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -86,6 +87,72 @@ class ChurchSearchTest extends TestCase
 
         $this->assertSame([], Church::query()->search('Faith Akron')->pluck('id')->all());
         $this->assertSame([$church->id], Church::query()->search('Faith Canton')->pluck('id')->all());
+    }
+
+    public function test_church_options_wait_for_search_text_before_showing_results(): void
+    {
+        Church::create(['name' => 'First Baptist Church']);
+
+        $this->actingAs(User::factory()->create())
+            ->get(route('search.churches.options', [
+                'q' => '',
+                'empty_label' => 'Unknown / No Church',
+            ]))
+            ->assertOk()
+            ->assertSee('Type at least 2 letters to search churches.')
+            ->assertDontSee('First Baptist Church')
+            ->assertDontSee('Unknown / No Church');
+    }
+
+    public function test_church_options_do_not_match_street_address_only(): void
+    {
+        Church::create([
+            'name' => 'Parker Memorial Baptist Church',
+            'pastor' => 'Jim Green',
+            'address_street' => '1902 East Cavanaugh Road',
+            'address_city' => 'Lansing',
+            'address_state' => 'MI',
+        ]);
+
+        $matchingPastor = Church::create([
+            'name' => 'Heritage Baptist Church',
+            'pastor' => 'Samuel Cavanaugh',
+            'address_city' => 'Akron',
+            'address_state' => 'OH',
+        ]);
+
+        $this->actingAs(User::factory()->create())
+            ->get(route('search.churches.options', ['q' => 'cavanaugh']))
+            ->assertOk()
+            ->assertSee($matchingPastor->display_name)
+            ->assertDontSee('Parker Memorial Baptist Church');
+    }
+
+    public function test_church_options_only_show_empty_option_when_church_is_selected(): void
+    {
+        $selectedChurch = Church::create(['name' => 'Selected Baptist Church']);
+        Church::create(['name' => 'Heritage Baptist Church']);
+        $user = User::factory()->create();
+
+        $this->actingAs($user)
+            ->get(route('search.churches.options', [
+                'q' => 'heritage',
+                'selected' => '',
+                'empty_label' => 'Unknown / No Church',
+            ]))
+            ->assertOk()
+            ->assertSee('Heritage Baptist Church')
+            ->assertDontSee('Unknown / No Church');
+
+        $this->actingAs($user)
+            ->get(route('search.churches.options', [
+                'q' => 'heritage',
+                'selected' => $selectedChurch->id,
+                'empty_label' => 'Unknown / No Church',
+            ]))
+            ->assertOk()
+            ->assertSee('Heritage Baptist Church')
+            ->assertSee('Unknown / No Church');
     }
 
     public function test_global_search_keeps_combined_church_matches(): void
