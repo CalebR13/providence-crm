@@ -24,8 +24,11 @@ class PersonTimeline
                 'format' => $note->format,
                 'occurred_at' => $note->created_at,
                 'occurred_at_display' => LocalDateTime::format($note->created_at),
+                'occurred_at_date' => LocalDateTime::format($note->created_at, 'M j'),
+                'occurred_at_time' => LocalDateTime::format($note->created_at, 'g:i A'),
                 'created_by' => $note->created_by,
-                'meta' => $note->creator?->name ? 'By '.$note->creator->name : 'Authored note',
+                'actor_label' => $note->creator?->name,
+                'meta' => $note->creator?->name ?: 'Authored note',
             ]);
 
         $activities = ActivityTarget::query()
@@ -42,11 +45,13 @@ class PersonTimeline
                 'format' => 'markdown',
                 'occurred_at' => $target->activity->occurred_at,
                 'occurred_at_display' => LocalDateTime::format($target->activity->occurred_at),
+                'occurred_at_date' => LocalDateTime::format($target->activity->occurred_at, 'M j'),
+                'occurred_at_time' => LocalDateTime::format($target->activity->occurred_at, 'g:i A'),
                 'created_by' => $target->activity->created_by,
+                'activity_label' => str($target->activity->type)->replace('_', ' ')->title()->toString(),
+                'actor_label' => $target->activity->creator?->name,
                 'meta' => collect([
                     str($target->activity->type)->replace('_', ' ')->title()->toString(),
-                    str($target->activity->category)->replace('_', ' ')->title()->toString(),
-                    $target->role ? str($target->role)->replace('_', ' ')->title()->toString() : null,
                     $target->activity->creator?->name,
                 ])->filter()->join(' · '),
             ]);
@@ -64,7 +69,10 @@ class PersonTimeline
                 'format' => 'plain',
                 'occurred_at' => $attendance->occurred_at ?? $attendance->eventYear?->starts_at ?? $attendance->created_at,
                 'occurred_at_display' => LocalDateTime::formatStoredDate($attendance->occurred_at ?? $attendance->eventYear?->starts_at ?? $attendance->created_at),
+                'occurred_at_date' => LocalDateTime::formatStoredDate($attendance->occurred_at ?? $attendance->eventYear?->starts_at ?? $attendance->created_at, 'M j'),
+                'occurred_at_time' => null,
                 'created_by' => null,
+                'actor_label' => null,
                 'meta' => collect([
                     $attendance->church?->display_name,
                 ])->filter()->join(' · '),
@@ -79,8 +87,11 @@ class PersonTimeline
                 'format' => 'plain',
                 'occurred_at' => $person->updated_at,
                 'occurred_at_display' => LocalDateTime::format($person->updated_at),
+                'occurred_at_date' => LocalDateTime::format($person->updated_at, 'M j'),
+                'occurred_at_time' => LocalDateTime::format($person->updated_at, 'g:i A'),
                 'created_by' => null,
-                'meta' => 'Legacy people.notes',
+                'actor_label' => null,
+                'meta' => 'Legacy context',
             ]);
         }
 
