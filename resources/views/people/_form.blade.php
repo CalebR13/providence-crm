@@ -8,7 +8,8 @@
 @endphp
 
 <div
-    x-data="personProfiles(true, @js($selectedProfile))"
+    x-data="personProfiles(true, @js($selectedProfile), @js((string) $person->home_church_id), @js($person->effectiveMinistryRole()), @js((string) old('home_church_id', $person->home_church_id)), @js(old('ministry_role', $person->effectiveMinistryRole())))"
+    @search-select-selected="if ($event.detail.name === 'home_church_id') selectedChurchId = String($event.detail.value ?? '')"
     class="space-y-8"
 >
     <section class="space-y-6">
@@ -86,7 +87,7 @@
 
             <div>
                 <x-input-label for="ministry_role" :value="'Ministry role'" />
-                <select id="ministry_role" name="ministry_role" class="crm-select">
+                <select id="ministry_role" name="ministry_role" class="crm-select" x-model="selectedMinistryRole">
                     <option value="">Unknown / No Ministry Role</option>
                     @foreach ($ministryRoleOptions as $value => $label)
                         <option value="{{ $value }}" @selected(old('ministry_role', $person->effectiveMinistryRole()) === $value)>{{ $label }}</option>
@@ -135,6 +136,65 @@
                 <x-input-error :messages="$errors->get('address_zip')" class="mt-2" />
             </div>
 
+        </div>
+    </section>
+
+    <section x-show="affiliationChanged()" x-transition class="space-y-5 rounded-3xl border border-amber-200 bg-amber-50/70 px-6 py-6" style="display: none;">
+        <div class="flex items-start gap-3">
+            <span class="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-amber-100 text-amber-700 ring-1 ring-amber-200"><x-lucide-history class="h-5 w-5" /></span>
+            <div>
+                <p class="text-sm font-semibold uppercase tracking-[0.18em] text-amber-700">Church / Role Change</p>
+                <p class="mt-1 text-sm text-amber-900">Tell us whether this is fixing a record or preserving ministry history.</p>
+            </div>
+        </div>
+
+        <div class="grid gap-3 md:grid-cols-2">
+            <label class="rounded-2xl border border-amber-200 bg-white px-4 py-3 text-sm shadow-sm">
+                <input type="radio" name="affiliation_change_mode" value="correction" class="mr-2 border-slate-300 text-sky-600 focus:ring-sky-500" @checked(old('affiliation_change_mode', 'correction') !== 'history')>
+                <span class="font-semibold text-slate-950">Correcting a mistake</span>
+                <span class="mt-1 block text-xs text-slate-500">Replace the current church/role. Do not keep the previous value in history.</span>
+            </label>
+            <label class="rounded-2xl border border-amber-200 bg-white px-4 py-3 text-sm shadow-sm">
+                <input type="radio" name="affiliation_change_mode" value="history" class="mr-2 border-slate-300 text-sky-600 focus:ring-sky-500" @checked(old('affiliation_change_mode') === 'history')>
+                <span class="font-semibold text-slate-950">This is a real change</span>
+                <span class="mt-1 block text-xs text-slate-500">End the previous church/role and begin a new ministry history record.</span>
+            </label>
+        </div>
+
+        <div class="grid gap-4 md:grid-cols-2">
+            <div class="rounded-2xl border border-amber-100 bg-white px-4 py-4">
+                <p class="text-xs font-semibold uppercase tracking-[0.14em] text-slate-500">New start date</p>
+                <p class="mt-1 text-xs text-slate-500">Use only the parts you know.</p>
+                <div class="mt-3 grid grid-cols-3 gap-2">
+                    <input name="affiliation_started_year" type="number" min="1800" max="2200" value="{{ old('affiliation_started_year') }}" placeholder="Year" class="crm-input-dense">
+                    <select name="affiliation_started_month" class="crm-select-dense">
+                        <option value="">Month</option>
+                        @foreach (range(1, 12) as $month)
+                            <option value="{{ $month }}" @selected((string) old('affiliation_started_month') === (string) $month)>{{ \Illuminate\Support\Carbon::create(null, $month)->format('M') }}</option>
+                        @endforeach
+                    </select>
+                    <input name="affiliation_started_day" type="number" min="1" max="31" value="{{ old('affiliation_started_day') }}" placeholder="Day" class="crm-input-dense">
+                </div>
+            </div>
+
+            <div class="rounded-2xl border border-amber-100 bg-white px-4 py-4">
+                <p class="text-xs font-semibold uppercase tracking-[0.14em] text-slate-500">Previous end date</p>
+                <p class="mt-1 text-xs text-slate-500">Defaults to the new start date when left blank.</p>
+                <label class="mt-3 flex items-center gap-2 text-xs font-semibold text-slate-600">
+                    <input type="checkbox" name="previous_affiliation_ended_unknown" value="1" class="rounded border-slate-300 text-sky-600 focus:ring-sky-500" @checked(old('previous_affiliation_ended_unknown'))>
+                    Leave previous end date unknown
+                </label>
+                <div class="mt-3 grid grid-cols-3 gap-2">
+                    <input name="previous_affiliation_ended_year" type="number" min="1800" max="2200" value="{{ old('previous_affiliation_ended_year') }}" placeholder="Year" class="crm-input-dense">
+                    <select name="previous_affiliation_ended_month" class="crm-select-dense">
+                        <option value="">Month</option>
+                        @foreach (range(1, 12) as $month)
+                            <option value="{{ $month }}" @selected((string) old('previous_affiliation_ended_month') === (string) $month)>{{ \Illuminate\Support\Carbon::create(null, $month)->format('M') }}</option>
+                        @endforeach
+                    </select>
+                    <input name="previous_affiliation_ended_day" type="number" min="1" max="31" value="{{ old('previous_affiliation_ended_day') }}" placeholder="Day" class="crm-input-dense">
+                </div>
+            </div>
         </div>
     </section>
 

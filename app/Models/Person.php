@@ -14,6 +14,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\Relations\HasOneThrough;
 use Illuminate\Database\Eloquent\Relations\MorphMany;
 use Illuminate\Database\Eloquent\Relations\MorphToMany;
+use Illuminate\Support\Carbon;
 
 class Person extends Model
 {
@@ -345,7 +346,7 @@ class Person extends Model
         $this->syncSpouseRelationshipFromLegacy();
     }
 
-    public function syncProfileData(array $data): void
+    public function syncProfileData(array $data, bool $syncChurchAffiliation = true): void
     {
         $existingRecruitingProfile = $this->recruitingProfile()->first();
         $profileStatus = $data['profile_status'] ?? $data['relationship_status'] ?? null;
@@ -414,14 +415,17 @@ class Person extends Model
         }
 
         $this->refresh()->load(['recruitingProfile', 'academicProfile', 'ministryProfile', 'churchAffiliations']);
-        $this->syncChurchAffiliationFromLegacy($ministryRole && $ministryRole !== 'member' ? $ministryRole : 'member');
+
+        if ($syncChurchAffiliation) {
+            $this->syncChurchAffiliationFromLegacy($ministryRole && $ministryRole !== 'member' ? $ministryRole : 'member');
+        }
     }
 
     public function syncRecruitedChurchFromChurchForRecruitingOnly(): void
     {
-        $this->loadMissing(['recruitingProfile', 'academicProfile', 'ministryProfile']);
+        $this->load(['recruitingProfile', 'academicProfile', 'ministryProfile']);
 
-        if (! $this->recruitingProfile || $this->academicProfile || $this->ministryProfile) {
+        if (! $this->recruitingProfile || $this->recruitingProfile->inactive_at || $this->academicProfile || $this->ministryProfile) {
             return;
         }
 
@@ -460,6 +464,155 @@ class Person extends Model
             'title' => self::ministryRoleLabel($role),
             'is_current' => true,
         ]);
+    }
+
+    public function syncCurrentChurchAffiliation(?string $mode = null, array $dates = [], ?int $previousChurchId = null, ?string $previousRole = null, ?string $newRoleOverride = null): void
+    {
+        $this->refresh()->load(['recruitingProfile', 'academicProfile', 'ministryProfile', 'churchAffiliations']);
+
+        $newChurchId = $this->home_church_id ? (int) $this->home_church_id : null;
+        $newRole = $newRoleOverride ?: ($this->effectiveMinistryRole() ?: 'member');
+        $previousChurchId = $previousChurchId ? (int) $previousChurchId : null;
+        $previousRole = $previousRole ?: 'member';
+        $changed = $previousChurchId !== $newChurchId || $previousRole !== $newRole;
+
+        if (! $changed) {
+            $this->syncChurchAffiliationFromLegacy($newRole);
+
+            return;
+        }
+
+        if ($mode !== 'history') {
+            $this->applyCurrentChurchCorrection($newChurchId, $newRole);
+
+            return;
+        }
+
+        $this->recordCurrentChurchHistory($newChurchId, $newRole, $previousChurchId, $previousRole, $dates);
+    }
+
+    public function currentPrimaryAffiliation(): ?ChurchAffiliation
+    {
+        return $this->currentPrimaryChurchAffiliation();
+    }
+
+    public function churchAffiliationHistory()
+    {
+        $affiliations = $this->relationLoaded('churchAffiliations')
+            ? $this->churchAffiliations
+            : $this->churchAffiliations()->with('church')->get();
+
+        return $affiliations
+            ->sortByDesc(fn (ChurchAffiliation $affiliation) => $affiliation->started_at?->timestamp ?? $affiliation->created_at?->timestamp ?? 0)
+            ->values();
+    }
+
+    private function applyCurrentChurchCorrection(?int $newChurchId, string $newRole): void
+    {
+        $this->churchAffiliations()
+            ->where('is_primary', true)
+            ->delete();
+
+        if (! $newChurchId) {
+            return;
+        }
+
+        $this->churchAffiliations()->create([
+            'church_id' => $newChurchId,
+            'role' => $newRole,
+            'title' => self::ministryRoleLabel($newRole),
+            'is_current' => true,
+            'is_primary' => true,
+            'source' => 'manual_correction',
+        ]);
+    }
+
+    private function recordCurrentChurchHistory(?int $newChurchId, string $newRole, ?int $previousChurchId, string $previousRole, array $dates): void
+    {
+        $startDate = $this->dateFromPrecisionParts($dates['started_at'] ?? []);
+        $endDate = ! ($dates['previous_ended_unknown'] ?? false)
+            ? $this->dateFromPrecisionParts($dates['previous_ended_at'] ?? [])
+            : ['date' => null, 'precision' => null];
+
+        if (! ($dates['previous_ended_unknown'] ?? false) && ! $endDate['date'] && $startDate['date']) {
+            $endDate = $startDate;
+        }
+
+        $current = $this->currentPrimaryChurchAffiliation();
+
+        if ($current) {
+            $current->update([
+                'role' => $previousRole,
+                'title' => self::ministryRoleLabel($previousRole),
+                'ended_at' => $endDate['date'],
+                'ended_at_precision' => $endDate['precision'],
+                'is_current' => false,
+                'is_primary' => false,
+                'source' => $current->source ?: 'manual_history',
+            ]);
+        } elseif ($previousChurchId) {
+            $this->churchAffiliations()->create([
+                'church_id' => $previousChurchId,
+                'role' => $previousRole,
+                'title' => self::ministryRoleLabel($previousRole),
+                'ended_at' => $endDate['date'],
+                'ended_at_precision' => $endDate['precision'],
+                'is_current' => false,
+                'is_primary' => false,
+                'source' => 'manual_history',
+            ]);
+        }
+
+        $this->churchAffiliations()
+            ->where('is_current', true)
+            ->where('is_primary', true)
+            ->update(['is_current' => false, 'is_primary' => false]);
+
+        if (! $newChurchId) {
+            return;
+        }
+
+        $this->churchAffiliations()->create([
+            'church_id' => $newChurchId,
+            'role' => $newRole,
+            'title' => self::ministryRoleLabel($newRole),
+            'started_at' => $startDate['date'],
+            'started_at_precision' => $startDate['precision'],
+            'is_current' => true,
+            'is_primary' => true,
+            'source' => 'manual_history',
+        ]);
+    }
+
+    private function dateFromPrecisionParts(array $parts): array
+    {
+        $year = (int) ($parts['year'] ?? 0);
+
+        if ($year <= 0) {
+            return ['date' => null, 'precision' => null];
+        }
+
+        $month = (int) ($parts['month'] ?? 0);
+        $day = (int) ($parts['day'] ?? 0);
+        $precision = 'year';
+
+        if ($month < 1 || $month > 12) {
+            $month = 1;
+            $day = 1;
+        } else {
+            $precision = 'month';
+
+            if ($day < 1 || $day > Carbon::create($year, $month)->daysInMonth) {
+                $day = 1;
+            } else {
+                $precision = 'day';
+            }
+        }
+
+        return [
+            'date' => Carbon::create($year, $month, $day)->toDateString(),
+            'precision' => $precision,
+        ];
     }
 
     public function syncSpouseRelationshipFromLegacy(): void

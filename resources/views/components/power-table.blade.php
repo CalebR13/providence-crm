@@ -196,7 +196,9 @@
                 <span class="pointer-events-none absolute inset-y-0 left-3 flex items-center text-slate-400">/</span>
             </form>
 
-            <button type="button" class="crm-toolbar-button" :class="filtersOpen ? 'crm-toolbar-button-active' : ''" @click="filtersOpen = true">Filters <span class="text-xs text-slate-400">F</span></button>
+            @unless (isset($filtersBar))
+                <button type="button" class="crm-toolbar-button" :class="filtersOpen ? 'crm-toolbar-button-active' : ''" @click="filtersOpen = true">Filters <span class="text-xs text-slate-400">F</span></button>
+            @endunless
             <button type="button" class="crm-toolbar-button" :class="columnsOpen ? 'crm-toolbar-button-active' : ''" @click="columnsOpen = !columnsOpen">Columns <span class="text-xs text-slate-400">C</span></button>
         </div>
 
@@ -242,6 +244,12 @@
             </div>
         </div>
     </div>
+
+    @isset($filtersBar)
+        <div class="border-b border-slate-200 bg-slate-50/80 px-3 py-3">
+            {{ $filtersBar }}
+        </div>
+    @endisset
 
     @if ($activeFilters->isNotEmpty())
         <div class="flex gap-2 overflow-x-auto border-b border-slate-200 bg-slate-50 px-3 py-2">

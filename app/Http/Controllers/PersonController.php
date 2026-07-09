@@ -23,6 +23,14 @@ use Illuminate\View\View;
 
 class PersonController extends Controller
 {
+    protected const UNASSIGNED_RECRUITER_FILTER = '__unassigned';
+
+    protected const OLDER_HS_GRAD_YEAR_CUTOFF = 2019;
+
+    protected const HS_GRAD_YEAR_GROUP_OLDER = 'older';
+
+    protected const HS_GRAD_YEAR_GROUP_MISSING = 'missing';
+
     public function index(Request $request): View
     {
         $resource = 'people';
@@ -32,7 +40,7 @@ class PersonController extends Controller
         $defaultColumns = ['name', 'profiles', 'tags', 'home_church', 'email', 'phone'];
         $sortableColumns = $this->peopleSortableColumns();
 
-        $filters = $this->resolveFilters($request, $this->peopleFilterDefaults(), $currentView);
+        $filters = $this->resolvePeopleFilters($request, $currentView);
         $selectedColumns = $this->resolveColumns($request, $availableColumns, $defaultColumns, $currentView);
         $sort = $this->resolveSort($request, $sortableColumns, 'created_at', 'desc', $currentView);
 
@@ -71,6 +79,8 @@ class PersonController extends Controller
             'currentView' => $currentView,
             'systemViews' => $this->peopleSystemViews(),
             'selectedChurches' => $selectedChurches,
+            'selectedRecruiters' => $this->selectedFilterRecruiters($filters),
+            'unassignedRecruiterFilterValue' => self::UNASSIGNED_RECRUITER_FILTER,
             'homeChurchOptions' => Church::query()
                 ->whereHas('homePeople')
                 ->orderBy('name')
@@ -80,6 +90,24 @@ class PersonController extends Controller
                 ->orderBy('name')
                 ->get(['id', 'name']),
             'profileOptions' => $this->peopleProfileOptions(),
+            'interestLevels' => Person::INTEREST_LEVELS,
+            'recruiterOptions' => $this->recruiterOptions(),
+            'hsGradYears' => Person::query()
+                ->join('recruiting_profiles', 'recruiting_profiles.person_id', '=', 'people.id')
+                ->whereNotNull('recruiting_profiles.hs_grad_year')
+                ->where('recruiting_profiles.hs_grad_year', '>', self::OLDER_HS_GRAD_YEAR_CUTOFF)
+                ->distinct()
+                ->orderByDesc('recruiting_profiles.hs_grad_year')
+                ->pluck('recruiting_profiles.hs_grad_year'),
+            'hsGradYearGroupOptions' => [
+                self::HS_GRAD_YEAR_GROUP_OLDER => self::OLDER_HS_GRAD_YEAR_CUTOFF.' & earlier',
+                self::HS_GRAD_YEAR_GROUP_MISSING => 'No grad year',
+            ],
+            'gradYearGradeHints' => collect(range(7, 13))
+                ->mapWithKeys(fn (int $grade) => [$this->gradYearForGrade($grade) => $this->gradeLabel($grade)])
+                ->all(),
+            'majors' => Person::MAJORS_OF_INTEREST,
+            'ministryRoleOptions' => Person::MINISTRY_ROLE_OPTIONS,
             'origins' => Person::ORIGINS,
             'states' => Church::query()
                 ->whereHas('homePeople')
@@ -93,7 +121,7 @@ class PersonController extends Controller
 
     public function bulkEmails(Request $request): JsonResponse
     {
-        $filters = $this->resolveFilters($request, $this->peopleFilterDefaults());
+        $filters = $this->resolvePeopleFilters($request);
         $excludedIds = collect($request->input('exclude_ids', []))
             ->map(fn (mixed $id) => (int) $id)
             ->filter()
@@ -118,7 +146,7 @@ class PersonController extends Controller
 
     public function bulkExport(Request $request)
     {
-        $filters = $this->resolveFilters($request, $this->peopleFilterDefaults());
+        $filters = $this->resolvePeopleFilters($request);
         $ids = $this->selectedIds($request, 'ids');
         $excludedIds = $this->selectedIds($request, 'exclude_ids');
         $exportColumns = $this->resolveExportColumns($request, $this->peopleExportColumns(), ['name', 'profiles', 'tags', 'home_church', 'email', 'phone']);
@@ -152,7 +180,7 @@ class PersonController extends Controller
 
     public function bulkApplyTag(Request $request): RedirectResponse
     {
-        $filters = $this->resolveFilters($request, $this->peopleFilterDefaults());
+        $filters = $this->resolvePeopleFilters($request);
         $validated = $this->validateBulkApplyTagRequest($request);
         $ids = $this->selectedIds($request, 'ids');
         $excludedIds = $this->selectedIds($request, 'exclude_ids');
@@ -184,9 +212,52 @@ class PersonController extends Controller
             'home_church_ids' => [],
             'states' => [],
             'origin' => '',
+            'interest_levels' => [],
+            'recruiter_ids' => [],
+            'hs_grad_years' => [],
+            'hs_grad_year_groups' => [],
+            'majors' => [],
+            'gender' => '',
+            'age_min' => '',
+            'age_max' => '',
+            'ministry_role' => '',
             'has_email' => '',
             'has_phone' => '',
         ];
+    }
+
+    protected function resolvePeopleFilters(Request $request, mixed $view = null): array
+    {
+        $filters = $this->resolveFilters($request, $this->peopleFilterDefaults(), $view);
+        $filters['tag_ids'] = $this->normalizedIntegerSet($filters['tag_ids']);
+        $filters['home_church_ids'] = $this->normalizedIntegerSet($filters['home_church_ids']);
+        $filters['profiles'] = $this->normalizedStringSet($filters['profiles'], array_keys($this->peopleProfileOptions()));
+        $filters['states'] = collect($filters['states'])->map(fn (mixed $state) => trim((string) $state))->filter()->unique()->values()->all();
+        $filters['origin'] = in_array($filters['origin'], Person::ORIGINS, true) ? $filters['origin'] : '';
+        $filters['interest_levels'] = $this->normalizedStringSet(
+            collect($filters['interest_levels'])->map(fn (mixed $level) => Person::normalizeInterestLevel((string) $level))->filter()->all(),
+            Person::INTEREST_LEVELS
+        );
+        $filters['recruiter_ids'] = collect($filters['recruiter_ids'])
+            ->filter(fn (mixed $id) => (string) $id === self::UNASSIGNED_RECRUITER_FILTER || $this->positiveInteger($id) !== null)
+            ->map(fn (mixed $id) => (string) $id === self::UNASSIGNED_RECRUITER_FILTER ? self::UNASSIGNED_RECRUITER_FILTER : (string) $this->positiveInteger($id))
+            ->unique()
+            ->values()
+            ->all();
+        $filters['hs_grad_years'] = $this->normalizedIntegerSet($filters['hs_grad_years']);
+        $filters['hs_grad_year_groups'] = $this->normalizedStringSet($filters['hs_grad_year_groups'], [
+            self::HS_GRAD_YEAR_GROUP_OLDER,
+            self::HS_GRAD_YEAR_GROUP_MISSING,
+        ]);
+        $filters['majors'] = $this->normalizedStringSet($filters['majors'], Person::MAJORS_OF_INTEREST);
+        $filters['gender'] = in_array($filters['gender'], Person::GENDERS, true) ? $filters['gender'] : '';
+        $filters['age_min'] = $this->positiveInteger($filters['age_min']) !== null ? (string) $this->positiveInteger($filters['age_min']) : '';
+        $filters['age_max'] = $this->positiveInteger($filters['age_max']) !== null ? (string) $this->positiveInteger($filters['age_max']) : '';
+        $filters['ministry_role'] = array_key_exists($filters['ministry_role'], Person::MINISTRY_ROLE_OPTIONS) ? $filters['ministry_role'] : '';
+        $filters['has_email'] = in_array($filters['has_email'], ['yes', 'no'], true) ? $filters['has_email'] : '';
+        $filters['has_phone'] = in_array($filters['has_phone'], ['yes', 'no'], true) ? $filters['has_phone'] : '';
+
+        return $filters;
     }
 
     protected function selectedFilterChurches(array $filters)
@@ -204,6 +275,20 @@ class PersonController extends Controller
         return Church::query()
             ->whereKey($ids)
             ->get(['id', 'name', 'address_city', 'address_state'])
+            ->keyBy('id');
+    }
+
+    protected function selectedFilterRecruiters(array $filters): Collection
+    {
+        $ids = $this->normalizedIntegerSet($filters['recruiter_ids']);
+
+        if ($ids === []) {
+            return collect();
+        }
+
+        return User::query()
+            ->whereKey($ids)
+            ->get(['id', 'name', 'email'])
             ->keyBy('id');
     }
 
@@ -410,7 +495,7 @@ class PersonController extends Controller
 
     public function show(Person $person): View
     {
-        $person->load(['homeChurch', 'spouse', 'personRoles', 'recruitingProfile.recruiter', 'academicProfile', 'ministryProfile', 'churchAffiliations', 'tags']);
+        $person->load(['homeChurch', 'spouse', 'personRoles', 'recruitingProfile.recruiter', 'academicProfile', 'ministryProfile', 'churchAffiliations.church', 'tags']);
 
         return view('people.show', [
             'person' => $person,
@@ -517,9 +602,18 @@ class PersonController extends Controller
 
         if ($field === 'church') {
             $originalChurchId = (string) ($person->home_church_id ?? '');
+            $originalChurchIdForHistory = $person->home_church_id;
+            $originalRoleForHistory = $person->effectiveMinistryRole() ?: 'member';
 
-            $person->update($attributes);
-            $person->syncFoundationFromLegacy();
+            $person->update(Arr::only($attributes, ['home_church_id']));
+            $person->syncCurrentChurchAffiliation(
+                $attributes['affiliation_change_mode'] ?? null,
+                $this->affiliationDateAttributes($attributes),
+                $originalChurchIdForHistory,
+                $originalRoleForHistory,
+                null,
+            );
+            $person->syncSpouseRelationshipFromLegacy();
             $person->refresh()->load(['homeChurch', 'personRoles', 'recruitingProfile', 'academicProfile', 'ministryProfile', 'churchAffiliations']);
 
             if ($originalChurchId !== (string) ($person->home_church_id ?? '')) {
@@ -568,11 +662,19 @@ class PersonController extends Controller
         }
 
         $originalChurchId = $person->home_church_id;
+        $originalRole = $person->effectiveMinistryRole() ?: 'member';
         $hadRecruitingProfile = $person->recruitingProfile()->exists();
 
         $person->update($this->personAttributes($attributes));
-        $person->syncProfileData($this->profileAttributes($attributes));
-        $person->syncFoundationFromLegacy();
+        $person->syncProfileData($this->profileAttributes($attributes), false);
+        $person->syncCurrentChurchAffiliation(
+            $attributes['affiliation_change_mode'] ?? null,
+            $this->affiliationDateAttributes($attributes),
+            $originalChurchId,
+            $originalRole,
+            array_key_exists('ministry_role', $attributes) ? ($attributes['ministry_role'] ?: 'member') : null,
+        );
+        $person->syncSpouseRelationshipFromLegacy();
         $person->refresh()->load(['recruitingProfile', 'academicProfile', 'ministryProfile', 'churchAffiliations']);
 
         if ((string) ($originalChurchId ?? '') !== (string) ($person->home_church_id ?? '') || (! $hadRecruitingProfile && $person->recruitingProfile)) {
@@ -666,9 +768,17 @@ class PersonController extends Controller
                     }
                 },
             ],
+            'affiliation_change_mode' => ['nullable', Rule::in(['correction', 'history'])],
+            'affiliation_started_year' => ['nullable', 'integer', 'between:1800,2200'],
+            'affiliation_started_month' => ['nullable', 'integer', 'between:1,12'],
+            'affiliation_started_day' => ['nullable', 'integer', 'between:1,31'],
+            'previous_affiliation_ended_unknown' => ['nullable', 'boolean'],
+            'previous_affiliation_ended_year' => ['nullable', 'integer', 'between:1800,2200'],
+            'previous_affiliation_ended_month' => ['nullable', 'integer', 'between:1,12'],
+            'previous_affiliation_ended_day' => ['nullable', 'integer', 'between:1,31'],
         ]);
 
-        foreach (['mailing_list'] as $booleanField) {
+        foreach (['mailing_list', 'previous_affiliation_ended_unknown'] as $booleanField) {
             if (array_key_exists($booleanField, $validated)) {
                 $validated[$booleanField] = (bool) $validated[$booleanField];
             }
@@ -717,7 +827,17 @@ class PersonController extends Controller
                 'phone_international' => ['nullable', 'boolean'],
             ],
             'birthday' => ['birthday' => ['nullable', 'date']],
-            'church' => ['home_church_id' => ['nullable', 'exists:churches,id']],
+            'church' => [
+                'home_church_id' => ['nullable', 'exists:churches,id'],
+                'affiliation_change_mode' => ['nullable', Rule::in(['correction', 'history'])],
+                'affiliation_started_year' => ['nullable', 'integer', 'between:1800,2200'],
+                'affiliation_started_month' => ['nullable', 'integer', 'between:1,12'],
+                'affiliation_started_day' => ['nullable', 'integer', 'between:1,31'],
+                'previous_affiliation_ended_unknown' => ['nullable', 'boolean'],
+                'previous_affiliation_ended_year' => ['nullable', 'integer', 'between:1800,2200'],
+                'previous_affiliation_ended_month' => ['nullable', 'integer', 'between:1,12'],
+                'previous_affiliation_ended_day' => ['nullable', 'integer', 'between:1,31'],
+            ],
             'tags' => [
                 'tag_ids' => ['nullable', 'array'],
                 'tag_ids.*' => [
@@ -773,6 +893,10 @@ class PersonController extends Controller
             $validated['address_state'] = strtoupper($validated['address_state']);
         }
 
+        if ($field === 'church' && array_key_exists('previous_affiliation_ended_unknown', $validated)) {
+            $validated['previous_affiliation_ended_unknown'] = (bool) $validated['previous_affiliation_ended_unknown'];
+        }
+
         if ($field === 'tags') {
             $validated['tag_ids'] = collect($validated['tag_ids'] ?? [])->map(fn (mixed $id) => (int) $id)->unique()->values()->all();
         }
@@ -786,12 +910,43 @@ class PersonController extends Controller
 
     protected function personAttributes(array $attributes): array
     {
-        return Arr::except($attributes, $this->profileAttributeKeys());
+        return Arr::except($attributes, array_merge($this->profileAttributeKeys(), $this->affiliationTransitionAttributeKeys()));
     }
 
     protected function profileAttributes(array $attributes): array
     {
         return Arr::only($attributes, $this->profileAttributeKeys());
+    }
+
+    protected function affiliationDateAttributes(array $attributes): array
+    {
+        return [
+            'started_at' => [
+                'year' => $attributes['affiliation_started_year'] ?? null,
+                'month' => $attributes['affiliation_started_month'] ?? null,
+                'day' => $attributes['affiliation_started_day'] ?? null,
+            ],
+            'previous_ended_unknown' => (bool) ($attributes['previous_affiliation_ended_unknown'] ?? false),
+            'previous_ended_at' => [
+                'year' => $attributes['previous_affiliation_ended_year'] ?? ($attributes['affiliation_started_year'] ?? null),
+                'month' => $attributes['previous_affiliation_ended_month'] ?? ($attributes['affiliation_started_month'] ?? null),
+                'day' => $attributes['previous_affiliation_ended_day'] ?? ($attributes['affiliation_started_day'] ?? null),
+            ],
+        ];
+    }
+
+    protected function affiliationTransitionAttributeKeys(): array
+    {
+        return [
+            'affiliation_change_mode',
+            'affiliation_started_year',
+            'affiliation_started_month',
+            'affiliation_started_day',
+            'previous_affiliation_ended_unknown',
+            'previous_affiliation_ended_year',
+            'previous_affiliation_ended_month',
+            'previous_affiliation_ended_day',
+        ];
     }
 
     protected function profileAttributeKeys(): array
@@ -814,7 +969,7 @@ class PersonController extends Controller
     protected function loadPersonForDrawer(Person $person): Person
     {
         return $person
-            ->load(['homeChurch', 'spouse', 'personRoles', 'recruitingProfile.recruiter', 'academicProfile', 'ministryProfile', 'guestSpeakerProfile', 'churchAffiliations', 'notes.creator', 'tags'])
+            ->load(['homeChurch', 'spouse', 'personRoles', 'recruitingProfile.recruiter', 'academicProfile', 'ministryProfile', 'guestSpeakerProfile', 'churchAffiliations.church', 'notes.creator', 'tags'])
             ->loadCount(['eventSpeakers as used_speaker_event_count' => fn (Builder $query) => $query->whereIn('status', ['confirmed', 'pending'])]);
     }
 
@@ -893,6 +1048,17 @@ class PersonController extends Controller
             ->when($filters['home_church_ids'] !== [], fn (Builder $query) => $query->whereIn('home_church_id', collect($filters['home_church_ids'])->map(fn (mixed $id) => (int) $id)->filter()->all()))
             ->when($filters['states'] !== [], fn (Builder $query) => $query->whereHas('homeChurch', fn (Builder $churchQuery) => $churchQuery->whereIn('address_state', $filters['states'])))
             ->when($filters['origin'] !== '', fn (Builder $query) => $query->whereHas('recruitingProfile', fn (Builder $profileQuery) => $profileQuery->where('origin', $filters['origin'])))
+            ->when($filters['interest_levels'] !== [], fn (Builder $query) => $query->whereHas('recruitingProfile', fn (Builder $profileQuery) => $profileQuery->whereIn('engagement_stage', collect($filters['interest_levels'])->map(fn (string $level) => Person::stageFromInterestLevel($level))->filter()->all())))
+            ->when($this->hasRecruiterFilter($filters), fn (Builder $query) => $query->whereHas('recruitingProfile', fn (Builder $profileQuery) => $this->applyRecruiterFilter($profileQuery, $filters)))
+            ->when($this->hasSchoolYearFilter($filters), fn (Builder $query) => $this->applySchoolYearFilter($query, $filters))
+            ->when($filters['majors'] !== [], fn (Builder $query) => $query->whereHas('recruitingProfile', function (Builder $profileQuery) use ($filters) {
+                $profileQuery->where(function (Builder $majorQuery) use ($filters) {
+                    collect($filters['majors'])->each(fn (string $major) => $majorQuery->orWhereJsonContains('majors_of_interest', $major));
+                });
+            }))
+            ->when($filters['gender'] !== '', fn (Builder $query) => $query->where('gender', $filters['gender']))
+            ->when($this->hasAgeRange($filters), fn (Builder $query) => $this->applyAgeRangeFilter($query, $filters))
+            ->when($filters['ministry_role'] !== '', fn (Builder $query) => $query->whereHas('ministryProfile', fn (Builder $profileQuery) => $profileQuery->where('primary_role', $filters['ministry_role'])))
             ->when($filters['has_email'] !== '', function (Builder $query) use ($filters) {
                 $filters['has_email'] === 'yes'
                     ? $query->whereNotNull('email')->where('email', '!=', '')
@@ -907,6 +1073,134 @@ class PersonController extends Controller
                         $phoneQuery->whereNull('phone')->orWhere('phone', '');
                     });
             });
+    }
+
+    protected function hasRecruiterFilter(array $filters): bool
+    {
+        return $this->normalizedIntegerSet($filters['recruiter_ids']) !== [] || collect($filters['recruiter_ids'])->contains(fn (mixed $value) => (string) $value === self::UNASSIGNED_RECRUITER_FILTER);
+    }
+
+    protected function applyRecruiterFilter(Builder $query, array $filters): Builder
+    {
+        $recruiterIds = $this->normalizedIntegerSet($filters['recruiter_ids']);
+        $includeUnassigned = collect($filters['recruiter_ids'])->contains(fn (mixed $value) => (string) $value === self::UNASSIGNED_RECRUITER_FILTER);
+
+        return $query->where(function (Builder $recruiterQuery) use ($recruiterIds, $includeUnassigned) {
+            if ($recruiterIds !== []) {
+                $recruiterQuery->whereIn('recruiter_id', $recruiterIds);
+            }
+
+            if ($includeUnassigned) {
+                $recruiterIds === []
+                    ? $recruiterQuery->whereNull('recruiter_id')
+                    : $recruiterQuery->orWhereNull('recruiter_id');
+            }
+        });
+    }
+
+    protected function hasSchoolYearFilter(array $filters): bool
+    {
+        return $filters['hs_grad_years'] !== [] || $filters['hs_grad_year_groups'] !== [];
+    }
+
+    protected function applySchoolYearFilter(Builder $query, array $filters): Builder
+    {
+        $exactYears = $this->normalizedIntegerSet($filters['hs_grad_years']);
+        $groups = $filters['hs_grad_year_groups'];
+
+        return $query->whereHas('recruitingProfile', function (Builder $profileQuery) use ($exactYears, $groups) {
+            $profileQuery->where(function (Builder $yearQuery) use ($exactYears, $groups) {
+                $hasCondition = false;
+
+                if ($exactYears !== []) {
+                    $yearQuery->whereIn('hs_grad_year', $exactYears);
+                    $hasCondition = true;
+                }
+
+                if (in_array(self::HS_GRAD_YEAR_GROUP_OLDER, $groups, true)) {
+                    $hasCondition
+                        ? $yearQuery->orWhere('hs_grad_year', '<=', self::OLDER_HS_GRAD_YEAR_CUTOFF)
+                        : $yearQuery->where('hs_grad_year', '<=', self::OLDER_HS_GRAD_YEAR_CUTOFF);
+                    $hasCondition = true;
+                }
+
+                if (in_array(self::HS_GRAD_YEAR_GROUP_MISSING, $groups, true)) {
+                    $hasCondition
+                        ? $yearQuery->orWhereNull('hs_grad_year')
+                        : $yearQuery->whereNull('hs_grad_year');
+                }
+            });
+        });
+    }
+
+    protected function hasAgeRange(array $filters): bool
+    {
+        return $this->positiveInteger($filters['age_min']) !== null || $this->positiveInteger($filters['age_max']) !== null;
+    }
+
+    protected function applyAgeRangeFilter(Builder $query, array $filters): Builder
+    {
+        $min = $this->positiveInteger($filters['age_min']);
+        $max = $this->positiveInteger($filters['age_max']);
+
+        return $query
+            ->whereNotNull('birthday')
+            ->when($min !== null, fn (Builder $query) => $query->whereDate('birthday', '<=', now()->subYears($min)->toDateString()))
+            ->when($max !== null, fn (Builder $query) => $query->whereDate('birthday', '>=', now()->subYears($max + 1)->addDay()->toDateString()));
+    }
+
+    protected function positiveInteger(mixed $value): ?int
+    {
+        if ($value === '' || $value === null || ! ctype_digit((string) $value)) {
+            return null;
+        }
+
+        return (int) $value;
+    }
+
+    protected function normalizedStringSet(array $values, array $allowed): array
+    {
+        return collect($values)
+            ->map(fn (mixed $value) => trim((string) $value))
+            ->filter(fn (string $value) => $value !== '' && in_array($value, $allowed, true))
+            ->unique()
+            ->values()
+            ->all();
+    }
+
+    protected function normalizedIntegerSet(array $values): array
+    {
+        return collect($values)
+            ->map(fn (mixed $value) => $this->positiveInteger($value))
+            ->filter(fn (?int $value) => $value !== null)
+            ->unique()
+            ->values()
+            ->all();
+    }
+
+    protected function gradYearForGrade(int $grade): int
+    {
+        return $this->schoolYearEnd() + 12 - $grade;
+    }
+
+    protected function gradeLabel(int $grade): string
+    {
+        $suffix = match ($grade) {
+            11, 12, 13 => 'th',
+            default => match ($grade % 10) {
+                1 => 'st',
+                2 => 'nd',
+                3 => 'rd',
+                default => 'th',
+            },
+        };
+
+        return $grade.$suffix.' grade';
+    }
+
+    protected function schoolYearEnd(): int
+    {
+        return now()->month >= 7 ? now()->year + 1 : now()->year;
     }
 
     protected function applyProfileFilter(Builder $query, array $profiles): Builder

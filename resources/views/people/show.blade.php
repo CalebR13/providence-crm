@@ -222,6 +222,51 @@
             </section>
         @endif
 
+        @php($churchAffiliationHistory = $person->churchAffiliationHistory())
+        @if ($churchAffiliationHistory->isNotEmpty())
+            <section class="crm-panel p-6 sm:p-8">
+                <div class="flex items-start justify-between gap-4">
+                    <div>
+                        <p class="text-sm font-semibold uppercase tracking-[0.2em] text-sky-600">Ministry History</p>
+                        <p class="mt-1 text-sm text-slate-500">Church roles and dates we have recorded for this person.</p>
+                    </div>
+                    <span class="crm-chip">{{ $churchAffiliationHistory->count() }}</span>
+                </div>
+
+                <div class="mt-6 space-y-3">
+                    @foreach ($churchAffiliationHistory as $affiliation)
+                        @php($location = $affiliation->church ? collect([$affiliation->church->address_city, $affiliation->church->address_state])->filter()->join(', ') : null)
+                        <article class="rounded-2xl border border-slate-200 bg-white px-5 py-4">
+                            <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                                <div>
+                                    <p class="font-semibold text-slate-950">{{ App\Models\Person::ministryRoleLabel($affiliation->role) }}</p>
+                                    <p class="mt-1 text-sm text-slate-700">
+                                        @if ($affiliation->church)
+                                            <a href="{{ route('churches.show', $affiliation->church) }}" class="font-semibold text-sky-700">{{ $affiliation->church->display_name }}</a>
+                                        @else
+                                            Unknown church
+                                        @endif
+                                    </p>
+                                    @if ($location)
+                                        <p class="mt-1 text-xs text-slate-500">{{ $location }}</p>
+                                    @endif
+                                </div>
+                                <div class="sm:text-right">
+                                    <p class="text-sm font-semibold text-slate-800">{{ $affiliation->dateRangeLabel() }}</p>
+                                    @if ($affiliation->tenureLabel())
+                                        <p class="mt-1 text-xs font-semibold text-emerald-700">{{ $affiliation->tenureLabel() }}</p>
+                                    @endif
+                                    @if ($affiliation->is_current)
+                                        <span class="mt-2 inline-flex rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700 ring-1 ring-emerald-100">Current</span>
+                                    @endif
+                                </div>
+                            </div>
+                        </article>
+                    @endforeach
+                </div>
+            </section>
+        @endif
+
         <section class="crm-panel p-6 sm:p-8">
             <div class="grid gap-8 lg:grid-cols-[minmax(0,1fr)_22rem]">
                 <div>

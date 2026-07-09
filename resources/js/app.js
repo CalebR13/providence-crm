@@ -1313,8 +1313,12 @@ Alpine.data('multiSelectCombobox', (options = [], initialSelected = []) => ({
     },
 }));
 
-Alpine.data('personProfiles', (initialProfileEnabled = true, initialProfileStatus = '') => ({
+Alpine.data('personProfiles', (initialProfileEnabled = true, initialProfileStatus = '', initialChurchId = '', initialMinistryRole = '', selectedChurchId = null, selectedMinistryRole = null) => ({
     profileStatus: initialProfileStatus ?? '',
+    selectedChurchId: String(selectedChurchId ?? initialChurchId ?? ''),
+    initialChurchId: String(initialChurchId ?? ''),
+    selectedMinistryRole: selectedMinistryRole ?? initialMinistryRole ?? '',
+    initialMinistryRole: initialMinistryRole ?? '',
 
     isRecruitingStatus() {
         return ['prospect', 'applicant', 'did_not_attend'].includes(this.profileStatus);
@@ -1322,6 +1326,10 @@ Alpine.data('personProfiles', (initialProfileEnabled = true, initialProfileStatu
 
     isAttendeeStatus() {
         return ['application_submitted', 'current_student', 'alumni', 'former_student'].includes(this.profileStatus);
+    },
+
+    affiliationChanged() {
+        return this.selectedChurchId !== this.initialChurchId || this.selectedMinistryRole !== this.initialMinistryRole;
     },
 }));
 
