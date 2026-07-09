@@ -15,7 +15,7 @@
                 ?? data_get($groupedTypes->flatten(1)->firstWhere('slug', $selectedType), 'name')
                 ?? str($selectedType)->replace('_', ' ')->title())
             : '';
-        $initialOccurredAt = old('occurred_at', \App\Support\LocalDateTime::local($activity->occurred_at ?? now())?->format('Y-m-d\TH:i:s'));
+        $initialOccurredAt = old('occurred_at', \App\Support\LocalDateTime::local($activity->occurred_at ?? now())?->format('Y-m-d\TH:i'));
     @endphp
 
     <div class="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/45 p-3 sm:p-4" onclick="if (event.target === this) document.getElementById('person-drawer-modal')?.replaceChildren()">

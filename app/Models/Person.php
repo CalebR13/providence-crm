@@ -677,10 +677,10 @@ class Person extends Model
         }
 
         if ($this->recruitingProfile) {
-            $detail = $this->effectiveInterestLevel() ?: ($this->recruitingProfile->inactive_at ? 'Inactive recruiting' : 'Recruiting');
+            $detail = $this->effectiveInterestLevel() ?: ($this->recruitingProfile->inactive_at ? 'Inactive' : null);
 
             if ($this->effectiveHsGradYear()) {
-                $detail .= ' / HS '.$this->effectiveHsGradYear();
+                $detail = collect([$detail, 'HS '.$this->effectiveHsGradYear()])->filter()->join(' / ');
             }
 
             $summaries[] = [

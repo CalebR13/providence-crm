@@ -7,6 +7,7 @@ use App\Models\Person;
 use App\Models\Tag;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
 class PersonDrawerQuickEditTest extends TestCase
@@ -52,6 +53,132 @@ class PersonDrawerQuickEditTest extends TestCase
             ->assertOk()
             ->assertSee('Ministry Mailout')
             ->assertDontSee('Additional Tags');
+    }
+
+    public function test_person_drawer_tag_field_update_syncs_tags_inline(): void
+    {
+        $user = User::factory()->create();
+        $person = Person::create([
+            'first_name' => 'Tagged',
+            'last_name' => 'Editor',
+        ]);
+        $oldTag = Tag::create([
+            'name' => 'Old Tag',
+            'slug' => 'old-tag',
+            'type' => 'person',
+            'status' => Tag::STATUS_ACTIVE,
+        ]);
+        $newTag = Tag::create([
+            'name' => 'New Tag',
+            'slug' => 'new-tag',
+            'type' => 'person',
+            'status' => Tag::STATUS_ACTIVE,
+        ]);
+        $person->tags()->attach($oldTag);
+
+        $this->actingAs($user)
+            ->patch(route('people.drawer.fields.update', [$person, 'tags']), [
+                'tag_ids' => [$newTag->id],
+            ])
+            ->assertOk()
+            ->assertSee('New Tag')
+            ->assertDontSee('Old Tag');
+
+        $this->assertTrue($person->fresh()->tags->contains($newTag));
+        $this->assertFalse($person->fresh()->tags->contains($oldTag));
+    }
+
+    public function test_person_drawer_recruiting_stage_update_changes_active_profile_inline(): void
+    {
+        $user = User::factory()->create();
+        $person = Person::create([
+            'first_name' => 'Stage',
+            'last_name' => 'Editor',
+        ]);
+        $person->recruitingProfile()->create([
+            'profile_status' => 'prospect',
+            'engagement_stage' => 'aware',
+        ]);
+
+        $this->actingAs($user)
+            ->patch(route('people.drawer.fields.update', [$person, 'recruiting_stage']), [
+                'engagement_stage' => 'engaged',
+            ])
+            ->assertOk()
+            ->assertSee('Engaged')
+            ->assertDontSee('quick-recruiting-stage');
+
+        $this->assertSame('engaged', $person->fresh()->recruitingProfile->engagement_stage);
+    }
+
+    public function test_person_drawer_recruiter_update_changes_active_profile_inline(): void
+    {
+        Role::findOrCreate('recruiting');
+
+        $user = User::factory()->create();
+        $recruiter = User::factory()->create(['name' => 'Recruiting User']);
+        $recruiter->assignRole('recruiting');
+        $person = Person::create([
+            'first_name' => 'Recruiter',
+            'last_name' => 'Editor',
+        ]);
+        $person->recruitingProfile()->create([
+            'profile_status' => 'prospect',
+            'engagement_stage' => 'aware',
+        ]);
+
+        $this->actingAs($user)
+            ->patch(route('people.drawer.fields.update', [$person, 'recruiter']), [
+                'recruiter_id' => $recruiter->id,
+            ])
+            ->assertOk()
+            ->assertSee('Recruiting User')
+            ->assertDontSee('quick-recruiter');
+
+        $this->assertSame($recruiter->id, $person->fresh()->recruitingProfile->recruiter_id);
+    }
+
+    public function test_person_drawer_recruiting_fields_require_active_profile(): void
+    {
+        $user = User::factory()->create();
+        $person = Person::create([
+            'first_name' => 'Inactive',
+            'last_name' => 'Recruiting',
+        ]);
+        $person->recruitingProfile()->create([
+            'profile_status' => 'prospect',
+            'engagement_stage' => 'aware',
+            'inactive_at' => now(),
+        ]);
+
+        $this->actingAs($user)
+            ->get(route('people.drawer.fields.edit', [$person, 'recruiting_stage']))
+            ->assertNotFound();
+
+        $this->actingAs($user)
+            ->patch(route('people.drawer.fields.update', [$person, 'recruiting_stage']), [
+                'engagement_stage' => 'engaged',
+            ])
+            ->assertNotFound();
+    }
+
+    public function test_person_drawer_recruiting_pill_does_not_repeat_recruiting(): void
+    {
+        $user = User::factory()->create();
+        $person = Person::create([
+            'first_name' => 'Pill',
+            'last_name' => 'Text',
+        ]);
+        $person->recruitingProfile()->create([
+            'profile_status' => 'prospect',
+            'hs_grad_year' => 2030,
+        ]);
+
+        $this->actingAs($user)
+            ->get(route('people.drawer', $person))
+            ->assertOk()
+            ->assertSee('Recruiting: HS 2030')
+            ->assertDontSee('Recruiting: Recruiting');
     }
 
     public function test_person_drawer_field_edit_returns_compact_editor(): void

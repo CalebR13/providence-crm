@@ -432,6 +432,16 @@ class PersonController extends Controller
     {
         abort_unless(in_array($field, $this->drawerQuickEditFields(), true), 404);
 
+        if (in_array($field, $this->drawerRecruitingQuickEditFields(), true)) {
+            abort_unless($person->hasActiveRecruitingProfile(), 404);
+
+            return view('people._drawer-recruiting-field', $this->drawerFieldData($this->loadPersonForDrawer($person), $field, true));
+        }
+
+        if ($field === 'tags') {
+            return view('people._drawer-tags-card', $this->drawerFieldData($this->loadPersonForDrawer($person), $field, true));
+        }
+
         if ($field === 'church') {
             return view('people._drawer-church-card', [
                 'person' => $person->load('homeChurch'),
@@ -446,11 +456,27 @@ class PersonController extends Controller
     {
         abort_unless(in_array($field, $this->drawerQuickEditFields(), true), 404);
 
+        if (in_array($field, $this->drawerRecruitingQuickEditFields(), true)) {
+            abort_unless($person->hasActiveRecruitingProfile(), 404);
+        }
+
         try {
             $attributes = $this->validatedDrawerFieldData($request, $field);
         } catch (ValidationException $exception) {
             $request->flash();
             $errors = (new ViewErrorBag)->put('default', $exception->validator->errors());
+
+            if (in_array($field, $this->drawerRecruitingQuickEditFields(), true)) {
+                return response(view('people._drawer-recruiting-field', array_merge($this->drawerFieldData($this->loadPersonForDrawer($person), $field, true), [
+                    'errors' => $errors,
+                ])), 422);
+            }
+
+            if ($field === 'tags') {
+                return response(view('people._drawer-tags-card', array_merge($this->drawerFieldData($this->loadPersonForDrawer($person), $field, true), [
+                    'errors' => $errors,
+                ])), 422);
+            }
 
             if ($field === 'church') {
                 return response(view('people._drawer-church-card', [
@@ -463,6 +489,28 @@ class PersonController extends Controller
             return response(view('people._drawer-field', array_merge($this->drawerFieldData($person, $field, true), [
                 'errors' => $errors,
             ])), 422);
+        }
+
+        if (in_array($field, $this->drawerRecruitingQuickEditFields(), true)) {
+            $person->recruitingProfile()->update($attributes);
+
+            if ($field === 'recruiting_stage') {
+                $person->update(['last_activity_date' => LocalDateTime::todayDateString()]);
+            }
+
+            $person->refresh()->load(['recruitingProfile.recruiter']);
+
+            return response()->view('people._drawer-recruiting-field', $this->drawerFieldData($this->loadPersonForDrawer($person), $field));
+        }
+
+        if ($field === 'tags') {
+            $syncPayload = collect($attributes['tag_ids'] ?? [])
+                ->mapWithKeys(fn (int $id) => [$id => ['source' => 'manual']])
+                ->all();
+
+            $person->tags()->sync($syncPayload);
+
+            return response()->view('people._drawer-tags-card', $this->drawerFieldData($this->loadPersonForDrawer($person), $field));
         }
 
         if ($field === 'church') {
@@ -668,6 +716,41 @@ class PersonController extends Controller
             ],
             'birthday' => ['birthday' => ['nullable', 'date']],
             'church' => ['home_church_id' => ['nullable', 'exists:churches,id']],
+            'tags' => [
+                'tag_ids' => ['nullable', 'array'],
+                'tag_ids.*' => [
+                    'integer',
+                    Rule::exists('tags', 'id')->where(fn ($query) => $query->where('type', 'person')),
+                ],
+            ],
+            'recruiting_stage' => ['engagement_stage' => ['nullable', Rule::in(array_values(Person::RECRUITING_ENGAGEMENT_STAGES))]],
+            'recruiter' => [
+                'recruiter_id' => [
+                    'nullable',
+                    'integer',
+                    function (string $attribute, mixed $value, \Closure $fail) {
+                        if (! filled($value)) {
+                            return;
+                        }
+
+                        $exists = User::query()
+                            ->whereKey($value)
+                            ->whereNull('disabled_at')
+                            ->whereHas('roles', fn (Builder $query) => $query->where('name', 'recruiting'))
+                            ->exists();
+
+                        if (! $exists) {
+                            $fail('The selected recruiter must be an active Recruiting user.');
+                        }
+                    },
+                ],
+            ],
+            'hs_grad_year' => ['hs_grad_year' => ['nullable', 'integer', 'between:1900,2100']],
+            'origin' => ['origin' => ['nullable', Rule::in(Person::ORIGINS)]],
+            'majors_of_interest' => [
+                'majors_of_interest' => ['nullable', 'array'],
+                'majors_of_interest.*' => ['required', Rule::in(Person::MAJORS_OF_INTEREST)],
+            ],
             'address' => [
                 'address_street' => ['nullable', 'string', 'max:255'],
                 'address_city' => ['nullable', 'string', 'max:255'],
@@ -686,6 +769,14 @@ class PersonController extends Controller
 
         if ($field === 'address' && array_key_exists('address_state', $validated) && filled($validated['address_state'])) {
             $validated['address_state'] = strtoupper($validated['address_state']);
+        }
+
+        if ($field === 'tags') {
+            $validated['tag_ids'] = collect($validated['tag_ids'] ?? [])->map(fn (mixed $id) => (int) $id)->unique()->values()->all();
+        }
+
+        if ($field === 'majors_of_interest') {
+            $validated['majors_of_interest'] = collect($validated['majors_of_interest'] ?? [])->filter()->unique()->values()->all() ?: null;
         }
 
         return $validated;
@@ -736,7 +827,12 @@ class PersonController extends Controller
 
     protected function drawerQuickEditFields(): array
     {
-        return ['email', 'phone', 'birthday', 'address', 'church'];
+        return ['email', 'phone', 'birthday', 'address', 'church', 'tags', ...$this->drawerRecruitingQuickEditFields()];
+    }
+
+    protected function drawerRecruitingQuickEditFields(): array
+    {
+        return ['recruiting_stage', 'recruiter', 'hs_grad_year', 'origin', 'majors_of_interest'];
     }
 
     protected function drawerFieldData(Person $person, string $field, bool $editing = false): array
@@ -745,6 +841,8 @@ class PersonController extends Controller
             'person' => $person,
             'field' => $field,
             'editing' => $editing,
+            'recruiterOptions' => $this->recruiterOptions(),
+            'tagOptions' => Tag::query()->where('type', 'person')->orderBy('name')->get(['id', 'name', 'status']),
         ];
     }
 

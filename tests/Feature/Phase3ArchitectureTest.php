@@ -202,7 +202,7 @@ class Phase3ArchitectureTest extends TestCase
             'category' => 'communication',
             'title' => 'Drawer follow-up',
             'body' => 'Sent drawer follow-up details.',
-            'occurred_at' => now(),
+            'occurred_at' => '2026-07-09 10:40:00',
             'source' => 'manual',
         ]);
         $activity->targets()->create([
@@ -220,7 +220,7 @@ class Phase3ArchitectureTest extends TestCase
             ->assertSee('Home Baptist Church')
             ->assertSee('Recruiting Snapshot')
             ->assertSee('Last activity')
-            ->assertSee('Jul 8, 2026')
+            ->assertSee('Mailout · Jul 9, 2026')
             ->assertSee('Recent Activity')
             ->assertSee('Drawer follow-up')
             ->assertSee('Sent drawer follow-up details.')
@@ -611,7 +611,7 @@ class Phase3ArchitectureTest extends TestCase
                     'body' => 'Verify local display.',
                 ])
                 ->assertOk()
-                ->assertSee('Jul 8, 2026 9:30 AM');
+                ->assertSee('July 8, 2026 9:30 AM');
 
             $activity = Activity::where('title', 'Timezone check')->firstOrFail();
 

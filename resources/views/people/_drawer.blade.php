@@ -10,6 +10,11 @@
     $homeChurchLocation = $person->homeChurch ? collect([$person->homeChurch->address_city, $person->homeChurch->address_state])->filter()->join(', ') : null;
     $timelineItems = collect($timelineItems ?? []);
     $recentActivityItems = $timelineItems->whereIn('type', ['activity', 'attendance'])->take(6)->values();
+    $headerLastActivity = $recentActivityItems->first();
+    $headerLastActivityDate = $headerLastActivity ? collect([$headerLastActivity['occurred_at_date'] ?? null, $headerLastActivity['occurred_at_year'] ?? null])->filter()->join(', ') : null;
+    $headerLastActivityLabel = $headerLastActivity
+        ? collect([$headerLastActivity['activity_label'] ?? $headerLastActivity['label'] ?? null, $headerLastActivityDate])->filter()->join(' · ')
+        : (optional($person->last_activity_date)->format('M j, Y') ?: null);
     $noteItems = $timelineItems->where('type', 'note')->take(4)->values();
     $profileSnapshots = collect([
         'recruiting' => [
@@ -113,6 +118,11 @@
                             @endif
                         </div>
                     @endif
+                    <div class="mt-2 flex items-center gap-1.5 text-xs text-slate-500">
+                        <x-lucide-activity class="h-3.5 w-3.5 text-slate-400" />
+                        <span class="font-semibold uppercase tracking-[0.12em] text-slate-400">Last activity</span>
+                        <span>{{ $headerLastActivityLabel ?: 'No recorded activity' }}</span>
+                    </div>
                 </div>
             </div>
             <div class="flex shrink-0 items-center gap-1.5">
@@ -172,10 +182,6 @@
                             <p class="text-xs text-slate-500">{{ $selectedSnapshot['description'] }}</p>
                         </div>
                     </div>
-                    <div class="rounded-xl bg-slate-50 px-3 py-2 sm:text-right">
-                        <p class="text-[0.68rem] font-semibold uppercase tracking-[0.14em] text-slate-400">Last activity</p>
-                        <p class="mt-0.5 text-xs font-semibold text-slate-700">{{ optional($person->last_activity_date)->format('M j, Y') ?: 'No recorded activity' }}</p>
-                    </div>
                 </div>
 
                 @if ($selectedSnapshotKey === 'recruiting')
@@ -190,28 +196,11 @@
                                     @endif
                                 </div>
                             @endif
-                            <div>
-                                <p class="crm-muted">Interest</p>
-                                <p class="mt-1 font-semibold text-slate-950">{{ $person->effectiveInterestLevel() ?: 'N/A' }}</p>
-                            </div>
-                            <div>
-                                <p class="crm-muted">Recruiter</p>
-                                <p class="mt-1 font-semibold text-slate-950">{{ $person->recruitingProfile?->recruiter?->name ?: 'Unassigned' }}</p>
-                            </div>
-                            <div>
-                                <p class="crm-muted">HS Grad</p>
-                                <p class="mt-1 font-semibold text-slate-950">{{ collect([$person->effectiveHsGradYear(), $person->recruitingProfile?->grade ? 'Grade '.$person->recruitingProfile->grade : null])->filter()->join(' · ') ?: 'N/A' }}</p>
-                            </div>
-                            <div>
-                                <p class="crm-muted">Origin</p>
-                                <p class="mt-1 font-semibold text-slate-950">{{ $person->effectiveOrigin() ? str($person->effectiveOrigin())->replace('_', ' ')->title() : 'N/A' }}</p>
-                            </div>
-                            @if (collect($person->effectiveMajorsOfInterest())->filter()->isNotEmpty())
-                                <div class="sm:col-span-2">
-                                    <p class="crm-muted">Majors of interest</p>
-                                    <p class="mt-1 font-semibold text-slate-950">{{ collect($person->effectiveMajorsOfInterest())->join(', ') }}</p>
-                                </div>
-                            @endif
+                            @include('people._drawer-recruiting-field', ['person' => $person, 'field' => 'recruiting_stage'])
+                            @include('people._drawer-recruiting-field', ['person' => $person, 'field' => 'recruiter'])
+                            @include('people._drawer-recruiting-field', ['person' => $person, 'field' => 'hs_grad_year'])
+                            @include('people._drawer-recruiting-field', ['person' => $person, 'field' => 'origin'])
+                            @include('people._drawer-recruiting-field', ['person' => $person, 'field' => 'majors_of_interest'])
                         </div>
                     </div>
                 @endif
@@ -318,36 +307,7 @@
             'noteItems' => $noteItems,
         ])
 
-        @if ($activeTags->count() > $headerTags->count() || $inactiveTags->isNotEmpty())
-            <section class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm shadow-slate-950/5">
-                <div class="flex items-center gap-2">
-                    <span class="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-slate-100 text-slate-600 ring-1 ring-slate-200"><x-lucide-tags class="h-4 w-4" /></span>
-                    <div>
-                        <p class="text-xs font-semibold uppercase tracking-[0.16em] text-sky-600">Additional Tags</p>
-                        <p class="text-xs text-slate-500">Header tags stay visible; inactive tags are collapsed.</p>
-                    </div>
-                </div>
-
-                @if ($activeTags->count() > $headerTags->count())
-                    <div class="mt-4 flex flex-wrap gap-2">
-                        @foreach ($activeTags->skip($headerTags->count()) as $tag)
-                            <span class="rounded-full bg-sky-50 px-3 py-1 text-xs font-semibold text-sky-700 ring-1 ring-sky-100">{{ $tag->name }}</span>
-                        @endforeach
-                    </div>
-                @endif
-
-                @if ($inactiveTags->isNotEmpty())
-                    <details class="mt-4 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2">
-                        <summary class="cursor-pointer text-xs font-semibold uppercase tracking-[0.14em] text-slate-500">Show inactive tags</summary>
-                        <div class="mt-3 flex flex-wrap gap-2">
-                            @foreach ($inactiveTags as $tag)
-                                <span class="rounded-full bg-white px-3 py-1 text-xs font-semibold text-slate-500 ring-1 ring-slate-200">{{ $tag->name }} <span class="font-medium">Inactive</span></span>
-                            @endforeach
-                        </div>
-                    </details>
-                @endif
-            </section>
-        @endif
+        @include('people._drawer-tags-card', ['person' => $person])
     </div>
     <div id="person-drawer-modal"></div>
 </aside>
