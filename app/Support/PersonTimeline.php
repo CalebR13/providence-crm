@@ -18,9 +18,11 @@ class PersonTimeline
             ->toBase()
             ->map(fn ($note) => [
                 'type' => 'note',
+                'id' => $note->id,
                 'label' => 'Note',
                 'body' => $note->body,
                 'occurred_at' => $note->created_at,
+                'created_by' => $note->created_by,
                 'meta' => $note->creator?->name ? 'By '.$note->creator->name : 'Authored note',
             ]);
 
@@ -32,9 +34,11 @@ class PersonTimeline
             ->toBase()
             ->map(fn (ActivityTarget $target) => [
                 'type' => 'activity',
+                'id' => $target->activity->id,
                 'label' => $target->activity->title ?: str($target->activity->type)->replace('_', ' ')->title()->toString(),
                 'body' => $target->activity->body,
                 'occurred_at' => $target->activity->occurred_at,
+                'created_by' => $target->activity->created_by,
                 'meta' => collect([
                     str($target->activity->type)->replace('_', ' ')->title()->toString(),
                     str($target->activity->category)->replace('_', ' ')->title()->toString(),
@@ -50,9 +54,11 @@ class PersonTimeline
             ->toBase()
             ->map(fn (EventAttendance $attendance) => [
                 'type' => 'attendance',
+                'id' => $attendance->id,
                 'label' => 'Event '.$attendance->status,
                 'body' => collect([$attendance->event->name, $attendance->eventYear?->year])->filter()->join(' '),
                 'occurred_at' => $attendance->occurred_at ?? $attendance->eventYear?->starts_at ?? $attendance->created_at,
+                'created_by' => null,
                 'meta' => collect([
                     $attendance->church?->display_name,
                 ])->filter()->join(' · '),
@@ -61,9 +67,11 @@ class PersonTimeline
         if ($notes->isEmpty() && filled($person->notes)) {
             $notes->push([
                 'type' => 'note',
+                'id' => null,
                 'label' => 'Legacy note',
                 'body' => $person->notes,
                 'occurred_at' => $person->updated_at,
+                'created_by' => null,
                 'meta' => 'Legacy people.notes',
             ]);
         }

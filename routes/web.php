@@ -117,7 +117,11 @@ Route::middleware(['auth', 'active_user'])->group(function () {
     Route::get('/people/{person}/drawer/edit', [PersonController::class, 'drawerEdit'])->name('people.drawer.edit');
     Route::get('/people/{person}/notes/modal/create', [PersonNoteController::class, 'modalCreate'])->name('people.notes.modal.create');
     Route::post('/people/{person}/notes', [PersonNoteController::class, 'store'])->name('people.notes.store');
+    Route::get('/people/{person}/notes/{note}/modal/edit', [PersonNoteController::class, 'modalEdit'])->name('people.notes.modal.edit');
+    Route::patch('/people/{person}/notes/{note}', [PersonNoteController::class, 'update'])->name('people.notes.update');
+    Route::delete('/people/{person}/notes/{note}', [PersonNoteController::class, 'destroy'])->name('people.notes.destroy');
     Route::get('/people/{person}/activities/modal/create', [RecruitingActivityController::class, 'personModalCreate'])->name('people.activities.modal.create');
+    Route::get('/people/{person}/activities/{activity}/modal/edit', [RecruitingActivityController::class, 'personModalEdit'])->name('people.activities.modal.edit');
     Route::get('/activities/create/drawer', [RecruitingActivityController::class, 'drawerCreate'])->name('activities.drawer.create');
     Route::get('/events/create/drawer', [EventController::class, 'drawerCreate'])->name('events.drawer.create');
     Route::get('/events/{event}/drawer/edit', [EventController::class, 'drawerEdit'])->name('events.drawer.edit');

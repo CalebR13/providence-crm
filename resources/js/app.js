@@ -6,6 +6,32 @@ import htmx from 'htmx.org';
 window.Alpine = Alpine;
 window.htmx = htmx;
 
+window.crmToast = {
+    show(message, type = 'success') {
+        if (!message) {
+            return;
+        }
+
+        const wrapper = document.createElement('div');
+        const isError = type === 'error';
+
+        wrapper.className = 'pointer-events-none fixed inset-x-3 top-4 z-[70] flex justify-center sm:inset-x-auto sm:right-5 sm:top-5 sm:block';
+        wrapper.innerHTML = `
+            <div role="status" aria-live="polite" class="pointer-events-auto flex w-full max-w-sm items-start gap-3 rounded-2xl border bg-white/95 px-4 py-3 text-sm font-semibold shadow-2xl shadow-slate-950/15 ring-1 backdrop-blur transition duration-200 ease-out ${isError ? 'border-rose-200 text-rose-950 ring-rose-100' : 'border-emerald-200 text-emerald-950 ring-emerald-100'}">
+                <span class="mt-1 h-2 w-2 shrink-0 rounded-full ${isError ? 'bg-rose-500 shadow-sm shadow-rose-500/50' : 'bg-emerald-500 shadow-sm shadow-emerald-500/50'}"></span>
+                <span class="min-w-0 flex-1" data-toast-message></span>
+                <button type="button" class="shrink-0 rounded-full p-1 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700" aria-label="Dismiss notification">x</button>
+            </div>
+        `;
+
+        wrapper.querySelector('[data-toast-message]').textContent = message;
+        wrapper.querySelector('button')?.addEventListener('click', () => wrapper.remove());
+        document.body.appendChild(wrapper);
+
+        setTimeout(() => wrapper.remove(), 4000);
+    },
+};
+
 window.crmDrawers = {
     openRecordDrawer(drawerUrl, drawerKey = '', fallbackUrl = '') {
         const target = document.getElementById('record-drawer');
@@ -162,6 +188,12 @@ document.body.addEventListener('htmx:beforeSwap', (event) => {
     if (event.detail.xhr.status === 422) {
         event.detail.shouldSwap = true;
         event.detail.isError = false;
+    }
+
+    if (event.detail.xhr.status === 403) {
+        event.detail.shouldSwap = false;
+        event.detail.isError = false;
+        window.crmToast?.show(event.detail.xhr.responseText || 'You do not have permission to do that.', 'error');
     }
 });
 

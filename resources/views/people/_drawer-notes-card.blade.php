@@ -16,11 +16,25 @@
     </div>
 
     <div class="mt-4 max-h-64 space-y-3 overflow-y-auto pr-1">
+        @php($currentUser = auth()->user())
         @forelse ($noteItems as $item)
             <article class="rounded-xl border border-amber-100 bg-amber-50/50 px-3 py-3">
+                @php($canManage = $currentUser && $item['id'] && ((int) $item['created_by'] === $currentUser->id || $currentUser->hasRole('system_admin')))
                 <div class="flex flex-col gap-1 sm:flex-row sm:items-start sm:justify-between">
                     <p class="font-semibold text-slate-950">{{ $item['label'] }}</p>
-                    <p class="text-xs font-medium text-slate-500">{{ \App\Support\LocalDateTime::format($item['occurred_at']) ?: 'Undated' }}</p>
+                    <div class="flex items-center gap-2 sm:justify-end">
+                        <p class="text-xs font-medium text-slate-500">{{ \App\Support\LocalDateTime::format($item['occurred_at']) ?: 'Undated' }}</p>
+                        @if ($canManage)
+                            <div class="flex items-center gap-1">
+                                <button type="button" hx-get="{{ route('people.notes.modal.edit', [$person, $item['id']]) }}" hx-target="#person-drawer-modal" hx-swap="outerHTML" class="inline-flex h-7 w-7 items-center justify-center rounded-full border border-amber-200 bg-white text-slate-500 transition hover:border-amber-300 hover:text-slate-950" aria-label="Edit note" title="Edit note">
+                                    <x-lucide-pencil class="h-3.5 w-3.5" />
+                                </button>
+                                <button type="button" hx-delete="{{ route('people.notes.destroy', [$person, $item['id']]) }}" hx-target="#person-drawer-modal" hx-swap="outerHTML" hx-confirm="Delete this note?" class="inline-flex h-7 w-7 items-center justify-center rounded-full border border-rose-200 bg-white text-rose-500 transition hover:border-rose-300 hover:text-rose-700" aria-label="Delete note" title="Delete note">
+                                    <x-lucide-trash-2 class="h-3.5 w-3.5" />
+                                </button>
+                            </div>
+                        @endif
+                    </div>
                 </div>
                 @if ($item['meta'])
                     <p class="mt-1 text-xs font-medium uppercase tracking-[0.12em] text-amber-700/70">{{ $item['meta'] }}</p>

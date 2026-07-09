@@ -154,6 +154,20 @@ class RecruitingActivityController extends Controller
         return view('people._drawer-quick-activity-modal', $this->personActivityModalData($person));
     }
 
+    public function personModalEdit(Request $request, Person $person, Activity $activity): View|Response
+    {
+        $activity->load('targets.target');
+        $this->ensureActivityTargetsPerson($activity, $person);
+
+        if ($response = $this->authorizeManageActivity($request, $activity)) {
+            return $response;
+        }
+
+        return view('people._drawer-quick-activity-modal', array_merge($this->personActivityModalData($person, $activity), [
+            'isEditing' => true,
+        ]));
+    }
+
     protected function createData(): array
     {
         return [
@@ -239,8 +253,12 @@ class RecruitingActivityController extends Controller
         ]);
     }
 
-    public function edit(Activity $activity): View
+    public function edit(Request $request, Activity $activity): View|Response
     {
+        if ($response = $this->authorizeManageActivity($request, $activity)) {
+            return $response;
+        }
+
         return view('recruiting-activities.edit', [
             'activity' => $activity->load('targets.target'),
             'types' => $this->typeOptions(),
@@ -248,20 +266,40 @@ class RecruitingActivityController extends Controller
         ]);
     }
 
-    public function update(Request $request, Activity $activity): RedirectResponse
+    public function update(Request $request, Activity $activity): RedirectResponse|Response
     {
+        if ($response = $this->authorizeManageActivity($request, $activity)) {
+            return $response;
+        }
+
         $validated = $this->validatedData($request);
 
         $activity->update($this->activityAttributes($validated));
         $this->syncChurchTarget($activity, $validated['church_id'] ?? null);
 
+        if ($this->isHtmx($request) && $person = $this->personFromRequest($request)) {
+            $this->ensureActivityTargetsPerson($activity->fresh('targets'), $person);
+
+            return $this->activityCardResponse($person);
+        }
+
         return redirect()->route('activities.show', $activity)
             ->with('status', 'Recruiting activity updated successfully.');
     }
 
-    public function destroy(Activity $activity): RedirectResponse
+    public function destroy(Request $request, Activity $activity): RedirectResponse|Response
     {
+        if ($response = $this->authorizeManageActivity($request, $activity)) {
+            return $response;
+        }
+
+        $person = $this->isHtmx($request) ? $this->personTarget($activity) : null;
+
         $activity->delete();
+
+        if ($person) {
+            return $this->activityCardResponse($person);
+        }
 
         return redirect()->route('activities.index')
             ->with('status', 'Recruiting activity deleted successfully.');
@@ -325,6 +363,56 @@ class RecruitingActivityController extends Controller
         $personId = (int) $request->input('person_id');
 
         return $personId > 0 ? Person::query()->find($personId) : null;
+    }
+
+    protected function activityCardResponse(Person $person): Response
+    {
+        $person = $person->fresh();
+        $timelineItems = app(PersonTimeline::class)->itemsFor($person);
+
+        return response()->view('people._drawer-activity-store-response', [
+            'person' => $person,
+            'recentActivityItems' => $timelineItems->whereIn('type', ['activity', 'attendance'])->take(6)->values(),
+        ]);
+    }
+
+    protected function personTarget(Activity $activity): ?Person
+    {
+        $target = $activity->targets()
+            ->where('target_type', Person::class)
+            ->where('role', 'person')
+            ->first();
+
+        return $target ? Person::query()->find($target->target_id) : null;
+    }
+
+    protected function ensureActivityTargetsPerson(Activity $activity, Person $person): void
+    {
+        abort_unless($activity->targets()
+            ->where('target_type', Person::class)
+            ->where('target_id', $person->id)
+            ->where('role', 'person')
+            ->exists(), 404);
+    }
+
+    protected function authorizeManageActivity(Request $request, Activity $activity): ?Response
+    {
+        if ($this->canManageAuthoredRecord($request, $activity->created_by)) {
+            return null;
+        }
+
+        if ($this->isHtmx($request)) {
+            return response('You can only edit or delete activities you created.', 403);
+        }
+
+        abort(403);
+    }
+
+    protected function canManageAuthoredRecord(Request $request, ?int $createdBy): bool
+    {
+        $user = $request->user();
+
+        return $user && ((int) $createdBy === $user->id || $user->hasRole('system_admin'));
     }
 
     protected function churchTargetId(Activity $activity): ?int
