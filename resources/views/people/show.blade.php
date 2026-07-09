@@ -251,7 +251,6 @@
                         <p class="text-sm font-semibold text-slate-950">Add note</p>
                         <p class="mt-1 text-sm text-slate-600">Notes are stored as authored timeline records.</p>
                         <div class="mt-4">
-                            <x-input-label for="body" :value="'Note'" />
                             <x-markdown-editor id="body" name="body" :value="old('body')" :required="true" :rows="6" placeholder="Write a note..." />
                             <x-input-error :messages="$errors->get('body')" class="mt-2" />
                         </div>

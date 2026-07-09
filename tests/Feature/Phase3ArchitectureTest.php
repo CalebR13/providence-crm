@@ -368,14 +368,16 @@ class Phase3ArchitectureTest extends TestCase
             ->assertOk()
             ->assertSee('Add Activity')
             ->assertSee('Quick Activity')
-            ->assertSee('Quick Activity Church')
+            ->assertSee('Will also attach to Quick Activity Church')
+            ->assertDontSee('name="church_id"', false)
+            ->assertSee('Call')
+            ->assertSee('Text Message')
             ->assertSee('data-markdown-editor', false);
 
         $this->actingAs($user)
             ->withHeader('HX-Request', 'true')
             ->post(route('activities.store'), [
                 'person_id' => $person->id,
-                'church_id' => $church->id,
                 'title' => 'Sidebar quick activity',
                 'type' => 'call',
                 'occurred_at' => '2026-07-08 09:30:00',
@@ -401,6 +403,41 @@ class Phase3ArchitectureTest extends TestCase
             'activity_id' => $activity->id,
             'target_type' => Church::class,
             'target_id' => $church->id,
+            'role' => 'church',
+        ]);
+    }
+
+    public function test_person_drawer_quick_activity_without_home_church_only_targets_person(): void
+    {
+        $user = User::factory()->create();
+        $person = Person::create([
+            'first_name' => 'No',
+            'last_name' => 'Church',
+            'relationship_status' => 'never_attended',
+        ]);
+
+        $this->actingAs($user)
+            ->withHeader('HX-Request', 'true')
+            ->post(route('activities.store'), [
+                'person_id' => $person->id,
+                'title' => 'Person only activity',
+                'type' => 'text_sms',
+                'occurred_at' => '2026-07-08 09:30:00',
+                'body' => null,
+            ])
+            ->assertOk();
+
+        $activity = Activity::where('title', 'Person only activity')->firstOrFail();
+
+        $this->assertDatabaseHas('activity_targets', [
+            'activity_id' => $activity->id,
+            'target_type' => Person::class,
+            'target_id' => $person->id,
+            'role' => 'person',
+        ]);
+        $this->assertDatabaseMissing('activity_targets', [
+            'activity_id' => $activity->id,
+            'target_type' => Church::class,
             'role' => 'church',
         ]);
     }

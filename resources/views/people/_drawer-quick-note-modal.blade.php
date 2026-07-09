@@ -22,7 +22,6 @@
                     @method('PATCH')
                 @endif
                 <div>
-                    <x-input-label for="quick-note-body" :value="'Note'" />
                     <x-markdown-editor id="quick-note-body" name="body" :value="old('body', $note?->body)" :required="true" :autofocus="true" :rows="5" placeholder="Write a note..." />
                     <x-input-error :messages="$errors->get('body')" class="mt-2" />
                 </div>

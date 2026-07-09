@@ -183,6 +183,7 @@ class RecruitingActivityController extends Controller
             'person' => $person,
             'activity' => $activity ?? new Activity,
             'types' => $this->typeOptions(),
+            'groupedTypes' => $this->groupedTypeOptions($activity?->type),
             'selectedChurchId' => $person->home_church_id,
         ];
     }
@@ -202,8 +203,8 @@ class RecruitingActivityController extends Controller
                 'decays' => false,
                 'decay_floor' => null,
             ]));
-            $this->syncChurchTarget($activity, $validated['church_id'] ?? null);
             $person = $this->syncPersonTarget($activity, $validated['person_id'] ?? null);
+            $this->syncChurchTarget($activity, $this->churchTargetIdForRequest($validated, $person));
         } catch (ValidationException $exception) {
             if ($this->isHtmx($request)) {
                 $request->flash();
@@ -275,13 +276,14 @@ class RecruitingActivityController extends Controller
         $validated = $this->validatedData($request);
 
         $activity->update($this->activityAttributes($validated));
-        $this->syncChurchTarget($activity, $validated['church_id'] ?? null);
-
         if ($this->isHtmx($request) && $person = $this->personFromRequest($request)) {
             $this->ensureActivityTargetsPerson($activity->fresh('targets'), $person);
+            $this->syncChurchTarget($activity, $this->churchTargetIdForRequest($validated, $person));
 
             return $this->activityCardResponse($person);
         }
+
+        $this->syncChurchTarget($activity, $this->churchTargetIdForRequest($validated));
 
         return redirect()->route('activities.show', $activity)
             ->with('status', 'Recruiting activity updated successfully.');
@@ -356,6 +358,15 @@ class RecruitingActivityController extends Controller
         ]);
 
         return $person;
+    }
+
+    protected function churchTargetIdForRequest(array $validated, ?Person $person = null): ?int
+    {
+        if ($person) {
+            return $person->home_church_id;
+        }
+
+        return $validated['church_id'] ?? null;
     }
 
     protected function personFromRequest(Request $request): ?Person
@@ -441,6 +452,29 @@ class RecruitingActivityController extends Controller
     protected function typeOptions(bool $activeOnly = true): array
     {
         return ActivityType::options($activeOnly);
+    }
+
+    protected function groupedTypeOptions(?string $currentType = null): array
+    {
+        $activityTypes = ActivityType::query()
+            ->active()
+            ->orderBy('category')
+            ->orderBy('name')
+            ->get(['slug', 'name', 'category']);
+
+        if ($currentType && ! $activityTypes->contains('slug', $currentType)) {
+            if ($currentActivityType = ActivityType::query()->where('slug', $currentType)->first(['slug', 'name', 'category'])) {
+                $activityTypes->push($currentActivityType);
+            }
+        }
+
+        return $activityTypes
+            ->groupBy('category')
+            ->map(fn ($types) => $types->map(fn (ActivityType $type) => [
+                'slug' => $type->slug,
+                'name' => $type->name,
+            ])->values()->all())
+            ->all();
     }
 
     protected function isHtmx(Request $request): bool

@@ -10,13 +10,207 @@ const markdownEditors = new WeakMap();
 const initializingMarkdownEditors = new WeakSet();
 let crepeImport;
 
+const callCommand = (ctx, commandsCtx, command) => ctx.get(commandsCtx).call(command.key);
+
+const isMarkActive = (ctx, markType, commandsCtx, editorViewCtx, isMarkSelectedCommand) => {
+    const commands = ctx.get(commandsCtx);
+
+    if (commands.call(isMarkSelectedCommand.key, markType)) {
+        return true;
+    }
+
+    const view = ctx.get(editorViewCtx);
+    const { state } = view;
+
+    if (state.storedMarks?.some((mark) => mark.type === markType)) {
+        return true;
+    }
+
+    return Boolean(state.selection.$cursor?.marks().some((mark) => mark.type === markType));
+};
+
+const isNodeActive = (ctx, nodeName, editorViewCtx) => {
+    const view = ctx.get(editorViewCtx);
+    const { $from } = view.state.selection;
+
+    for (let depth = $from.depth; depth > 0; depth -= 1) {
+        if ($from.node(depth).type.name === nodeName) {
+            return true;
+        }
+    }
+
+    return false;
+};
+
+const updateMarkdownEditorSelectionState = (wrapper, editorRoot) => {
+    const selection = window.getSelection();
+    const hasSelection = Boolean(
+        selection
+        && !selection.isCollapsed
+        && selection.toString().trim()
+        && editorRoot.contains(selection.anchorNode)
+        && editorRoot.contains(selection.focusNode)
+    );
+
+    wrapper.dataset.markdownEditorHasSelection = hasSelection ? 'true' : 'false';
+};
+
+const hasSelectedMarkdownText = (ctx, editorViewCtx) => {
+    const { state } = ctx.get(editorViewCtx);
+
+    return !state.selection.empty && Boolean(state.doc.textBetween(state.selection.from, state.selection.to).trim());
+};
+
+const toggleMarkdownBulletList = (ctx, tools) => {
+    if (!isNodeActive(ctx, 'bullet_list', tools.editorViewCtx)) {
+        callCommand(ctx, tools.commandsCtx, tools.commonmark.wrapInBulletListCommand);
+        return;
+    }
+
+    if (!callCommand(ctx, tools.commandsCtx, tools.commonmark.liftListItemCommand)) {
+        callCommand(ctx, tools.commandsCtx, tools.commonmark.liftFirstListItemCommand);
+    }
+};
+
+const updateMarkdownEditorToolbar = (wrapper, editorRoot, crepe, tools) => {
+    const toolbar = wrapper.querySelector('[data-markdown-editor-toolbar]');
+
+    if (!toolbar) {
+        return;
+    }
+
+    updateMarkdownEditorSelectionState(wrapper, editorRoot);
+
+    crepe.editor.action((ctx) => {
+        const active = {
+            bold: isMarkActive(ctx, tools.commonmark.strongSchema.type(ctx), tools.commandsCtx, tools.editorViewCtx, tools.commonmark.isMarkSelectedCommand),
+            italic: isMarkActive(ctx, tools.commonmark.emphasisSchema.type(ctx), tools.commandsCtx, tools.editorViewCtx, tools.commonmark.isMarkSelectedCommand),
+            strikethrough: isMarkActive(ctx, tools.gfm.strikethroughSchema.type(ctx), tools.commandsCtx, tools.editorViewCtx, tools.commonmark.isMarkSelectedCommand),
+            'bullet-list': isNodeActive(ctx, 'bullet_list', tools.editorViewCtx),
+            link: isMarkActive(ctx, tools.commonmark.linkSchema.type(ctx), tools.commandsCtx, tools.editorViewCtx, tools.commonmark.isMarkSelectedCommand),
+        };
+        const hasSelection = hasSelectedMarkdownText(ctx, tools.editorViewCtx);
+
+        toolbar.querySelectorAll('[data-markdown-command]').forEach((button) => {
+            const command = button.dataset.markdownCommand;
+            const isActive = Boolean(active[command]);
+
+            button.classList.toggle('crm-markdown-editor-toolbar-button-active', isActive);
+            button.setAttribute('aria-pressed', isActive ? 'true' : 'false');
+
+            if (command === 'link') {
+                button.hidden = !hasSelection;
+            }
+        });
+    });
+};
+
+const runMarkdownEditorCommand = (wrapper, editorRoot, crepe, tools, command) => {
+    crepe.editor.action((ctx) => {
+        const view = ctx.get(tools.editorViewCtx);
+
+        if (!view.hasFocus()) {
+            view.focus();
+        }
+
+        if (command === 'bold') {
+            callCommand(ctx, tools.commandsCtx, tools.commonmark.toggleStrongCommand);
+        } else if (command === 'italic') {
+            callCommand(ctx, tools.commandsCtx, tools.commonmark.toggleEmphasisCommand);
+        } else if (command === 'strikethrough') {
+            callCommand(ctx, tools.commandsCtx, tools.gfm.toggleStrikethroughCommand);
+        } else if (command === 'bullet-list') {
+            toggleMarkdownBulletList(ctx, tools);
+        } else if (command === 'link' && hasSelectedMarkdownText(ctx, tools.editorViewCtx)) {
+            callCommand(ctx, tools.commandsCtx, tools.linkTooltip.toggleLinkCommand);
+        }
+    });
+
+    window.requestAnimationFrame(() => updateMarkdownEditorToolbar(wrapper, editorRoot, crepe, tools));
+};
+
+const initializeMarkdownEditorToolbar = (wrapper, editorRoot, crepe, tools) => {
+    const toolbar = wrapper.querySelector('[data-markdown-editor-toolbar]');
+
+    if (!toolbar) {
+        return;
+    }
+
+    const update = () => {
+        if (!wrapper.isConnected) {
+            document.removeEventListener('selectionchange', update);
+            editorRoot.removeEventListener('keyup', update);
+            editorRoot.removeEventListener('mouseup', update);
+            toolbar.removeEventListener('pointerdown', onPointerDown);
+            return;
+        }
+
+        updateMarkdownEditorToolbar(wrapper, editorRoot, crepe, tools);
+    };
+
+    const onPointerDown = (event) => {
+        const button = event.target.closest('[data-markdown-command]');
+
+        if (!button || !toolbar.contains(button) || button.hidden) {
+            return;
+        }
+
+        event.preventDefault();
+        event.stopPropagation();
+        runMarkdownEditorCommand(wrapper, editorRoot, crepe, tools, button.dataset.markdownCommand);
+    };
+
+    toolbar.addEventListener('pointerdown', onPointerDown);
+    document.addEventListener('selectionchange', update);
+    editorRoot.addEventListener('keyup', update);
+    editorRoot.addEventListener('mouseup', update);
+    update();
+};
+
 const loadCrepe = async () => {
     if (!crepeImport) {
         crepeImport = Promise.all([
-            import('@milkdown/crepe'),
-            import('@milkdown/crepe/theme/common/style.css'),
+            import('@milkdown/crepe/builder'),
+            import('@milkdown/crepe/feature/link-tooltip'),
+            import('@milkdown/crepe/feature/placeholder'),
+            import('@milkdown/crepe/theme/common/prosemirror.css'),
+            import('@milkdown/crepe/theme/common/reset.css'),
+            import('@milkdown/crepe/theme/common/link-tooltip.css'),
+            import('@milkdown/crepe/theme/common/placeholder.css'),
             import('@milkdown/crepe/theme/frame.css'),
-        ]).then(([module]) => module.Crepe);
+            import('@milkdown/kit/core'),
+            import('@milkdown/kit/preset/commonmark'),
+            import('@milkdown/kit/preset/gfm'),
+            import('@milkdown/kit/component/link-tooltip'),
+        ]).then((modules) => {
+            const [
+                builderModule,
+                linkTooltipFeature,
+                placeholderFeature,
+                _prosemirrorStyles,
+                _resetStyles,
+                _linkTooltipStyles,
+                _placeholderStyles,
+                _frameStyles,
+                core,
+                commonmark,
+                gfm,
+                linkTooltip,
+            ] = modules;
+
+            return {
+                CrepeBuilder: builderModule.CrepeBuilder,
+                linkTooltipFeature: linkTooltipFeature.linkTooltip,
+                placeholderFeature: placeholderFeature.placeholder,
+                tools: {
+                    commandsCtx: core.commandsCtx,
+                    editorViewCtx: core.editorViewCtx,
+                    commonmark,
+                    gfm,
+                    linkTooltip,
+                },
+            };
+        });
     }
 
     return crepeImport;
@@ -64,30 +258,23 @@ const initializeMarkdownEditors = (root = document) => {
         wrapper.dataset.markdownEditorReady = 'loading';
 
         try {
-            const Crepe = await loadCrepe();
+            const {
+                CrepeBuilder,
+                linkTooltipFeature,
+                placeholderFeature,
+                tools,
+            } = await loadCrepe();
 
-            const crepe = new Crepe({
+            const crepe = new CrepeBuilder({
                 root: editorRoot,
                 defaultValue: textarea.value || '',
-                features: {
-                    [Crepe.Feature.CodeMirror]: false,
-                    [Crepe.Feature.ImageBlock]: false,
-                    [Crepe.Feature.Table]: false,
-                    [Crepe.Feature.Latex]: false,
-                },
-                featureConfigs: {
-                    [Crepe.Feature.Placeholder]: {
-                        text: wrapper.dataset.placeholder || 'Write notes...',
-                    },
-                    [Crepe.Feature.TopBar]: {
-                        headingOptions: [
-                            { label: 'Text', level: null },
-                            { label: 'Heading', level: 2 },
-                            { label: 'Subheading', level: 3 },
-                        ],
-                    },
-                },
-            });
+            })
+                .addFeature(linkTooltipFeature, {
+                    inputPlaceholder: 'Paste link...',
+                })
+                .addFeature(placeholderFeature, {
+                    text: wrapper.dataset.placeholder || 'Write notes...',
+                });
 
             markdownEditors.set(wrapper, crepe);
 
@@ -101,6 +288,7 @@ const initializeMarkdownEditors = (root = document) => {
             initializingMarkdownEditors.delete(wrapper);
             wrapper.dataset.markdownEditorReady = 'true';
             textarea.classList.add('hidden');
+            initializeMarkdownEditorToolbar(wrapper, editorRoot, crepe, tools);
 
             if (textarea.hasAttribute('autofocus')) {
                 editorRoot.querySelector('[contenteditable="true"]')?.focus();
@@ -589,6 +777,132 @@ Alpine.data('mobileGlobalSearch', (suggestionsUrl, resultsUrl) => ({
         }
 
         this.showAllResults();
+    },
+}));
+
+Alpine.data('activityDateTime', (initialValue = '') => ({
+    months: [
+        { value: 1, label: 'January' },
+        { value: 2, label: 'February' },
+        { value: 3, label: 'March' },
+        { value: 4, label: 'April' },
+        { value: 5, label: 'May' },
+        { value: 6, label: 'June' },
+        { value: 7, label: 'July' },
+        { value: 8, label: 'August' },
+        { value: 9, label: 'September' },
+        { value: 10, label: 'October' },
+        { value: 11, label: 'November' },
+        { value: 12, label: 'December' },
+    ],
+    minuteOptions: ['00', '05', '10', '15', '20', '25', '30', '35', '40', '45', '50', '55'],
+    month: 1,
+    day: 1,
+    year: new Date().getFullYear(),
+    hour: 12,
+    minute: '00',
+    meridiem: 'PM',
+
+    init() {
+        this.setFromDate(this.parseInitialDate(initialValue) ?? new Date());
+    },
+
+    get value() {
+        const hour24 = this.to24Hour();
+
+        return `${this.year}-${this.pad(this.month)}-${this.pad(this.day)} ${this.pad(hour24)}:${this.minute}`;
+    },
+
+    parseInitialDate(value) {
+        if (!value) {
+            return null;
+        }
+
+        const normalized = String(value).replace(' ', 'T');
+        const parsed = new Date(normalized);
+
+        return Number.isNaN(parsed.getTime()) ? null : parsed;
+    },
+
+    setFromDate(date) {
+        this.month = date.getMonth() + 1;
+        this.day = date.getDate();
+        this.year = date.getFullYear();
+
+        const roundedMinute = Math.round(date.getMinutes() / 5) * 5;
+        const adjustedDate = new Date(date);
+        adjustedDate.setMinutes(roundedMinute === 60 ? 0 : roundedMinute);
+
+        if (roundedMinute === 60) {
+            adjustedDate.setHours(adjustedDate.getHours() + 1);
+        }
+
+        const adjustedHours = adjustedDate.getHours();
+        this.hour = adjustedHours % 12 || 12;
+        this.minute = this.pad(adjustedDate.getMinutes());
+        this.meridiem = adjustedHours >= 12 ? 'PM' : 'AM';
+        this.clampDay();
+    },
+
+    setNow() {
+        this.setFromDate(new Date());
+    },
+
+    setRelativeDate(offsetDays) {
+        const date = this.toDate();
+        const current = Number.isNaN(date.getTime()) ? new Date() : date;
+        const next = new Date();
+        next.setDate(next.getDate() + offsetDays);
+        next.setHours(current.getHours(), current.getMinutes(), 0, 0);
+        this.setFromDate(next);
+    },
+
+    daysInMonth() {
+        const lastDay = new Date(Number(this.year) || new Date().getFullYear(), Number(this.month) || 1, 0).getDate();
+
+        return Array.from({ length: lastDay }, (_, index) => index + 1);
+    },
+
+    clampDay() {
+        const days = this.daysInMonth();
+
+        if (!days.includes(Number(this.day))) {
+            this.day = days[days.length - 1];
+        }
+    },
+
+    to24Hour() {
+        let hour = Number(this.hour) || 12;
+
+        if (this.meridiem === 'AM') {
+            return hour === 12 ? 0 : hour;
+        }
+
+        return hour === 12 ? 12 : hour + 12;
+    },
+
+    toDate() {
+        return new Date(Number(this.year), Number(this.month) - 1, Number(this.day), this.to24Hour(), Number(this.minute));
+    },
+
+    summary() {
+        const date = this.toDate();
+
+        if (Number.isNaN(date.getTime())) {
+            return 'Choose a valid date and time';
+        }
+
+        return new Intl.DateTimeFormat(undefined, {
+            month: 'short',
+            day: 'numeric',
+            year: 'numeric',
+            hour: 'numeric',
+            minute: '2-digit',
+        }).format(date);
+    },
+
+    pad(value) {
+        return String(value).padStart(2, '0');
     },
 }));
 

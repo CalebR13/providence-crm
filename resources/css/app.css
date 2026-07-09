@@ -182,7 +182,7 @@
 
     .crm-markdown-editor .milkdown {
         @apply overflow-visible rounded-2xl bg-transparent text-sm text-slate-900;
-        min-height: inherit;
+        min-height: var(--crm-markdown-editor-body-min-height, 9rem);
         --crepe-color-background: transparent;
         --crepe-color-on-background: #0f172a;
         --crepe-color-surface: #f8fafc;
@@ -200,46 +200,25 @@
         --crepe-font-title: theme('fontFamily.sans');
     }
 
-    .crm-markdown-editor .milkdown .milkdown-top-bar {
-        @apply z-20 flex-wrap rounded-t-2xl border-b border-slate-200 bg-slate-50 px-2 py-1;
-        min-height: 0;
+    .crm-markdown-editor-toolbar {
+        @apply flex flex-wrap items-center gap-1 rounded-t-2xl border-b border-slate-200 bg-slate-50 px-2 py-1;
     }
 
-    .crm-markdown-editor .milkdown .milkdown-top-bar .top-bar-inner {
-        @apply gap-0.5;
+    .crm-markdown-editor-toolbar-button {
+        @apply inline-flex h-10 w-10 items-center justify-center rounded-lg border border-transparent p-1 text-slate-500 transition hover:bg-slate-200/80 hover:text-slate-800 focus-visible:border-sky-300 focus-visible:bg-sky-50 focus-visible:text-sky-800;
     }
 
-    .crm-markdown-editor .milkdown .milkdown-top-bar .top-bar-heading-selector {
-        @apply p-0.5;
+    .crm-markdown-editor-toolbar-button svg {
+        @apply h-6 w-6;
+        stroke-width: 2.25;
     }
 
-    .crm-markdown-editor .milkdown .milkdown-top-bar .top-bar-heading-button {
-        @apply h-8 rounded-md py-1 pl-2 pr-1;
+    .crm-markdown-editor-toolbar-button-active {
+        @apply bg-cyan-50 text-cyan-800 ring-1 ring-cyan-200;
     }
 
-    .crm-markdown-editor .milkdown .milkdown-top-bar .top-bar-heading-button .top-bar-heading-label {
-        @apply min-w-16 text-xs font-semibold;
-    }
-
-    .crm-markdown-editor .milkdown .milkdown-top-bar .top-bar-heading-dropdown {
-        @apply z-50 mt-1 rounded-lg border border-slate-200 bg-white p-1 shadow-xl shadow-slate-950/15;
-    }
-
-    .crm-markdown-editor .milkdown .milkdown-top-bar .top-bar-heading-option {
-        @apply rounded-md px-3 py-2 text-sm;
-    }
-
-    .crm-markdown-editor .milkdown .milkdown-top-bar .top-bar-divider {
-        @apply my-1 mx-0.5 h-6;
-    }
-
-    .crm-markdown-editor .milkdown .milkdown-top-bar .top-bar-item {
-        @apply m-0.5 h-8 w-8 rounded-md p-1.5;
-    }
-
-    .crm-markdown-editor .milkdown .milkdown-top-bar .top-bar-item svg,
-    .crm-markdown-editor .milkdown .milkdown-top-bar .top-bar-chevron svg {
-        @apply h-4 w-4;
+    .crm-markdown-editor-toolbar-divider {
+        @apply mx-0.5 h-7 w-px bg-slate-200;
     }
 
     .crm-markdown-editor .milkdown .ProseMirror {
@@ -299,7 +278,7 @@
         @apply min-w-48 gap-3 px-2 py-2;
     }
 
-    [data-markdown-editor]:not([data-markdown-editor-ready="true"]) [data-markdown-editor-root] {
+    [data-markdown-editor]:not([data-markdown-editor-ready="true"]) [data-markdown-editor-shell] {
         @apply hidden;
     }
 

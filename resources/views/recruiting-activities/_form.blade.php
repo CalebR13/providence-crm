@@ -37,7 +37,6 @@
     </div>
 
     <div class="md:col-span-2">
-        <x-input-label for="body" :value="'Notes'" />
         <x-markdown-editor id="body" name="body" :value="old('body', $activity->body)" :rows="5" placeholder="Write activity notes..." />
         <x-input-error :messages="$errors->get('body')" class="mt-2" />
     </div>
