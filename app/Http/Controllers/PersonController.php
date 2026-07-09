@@ -365,6 +365,32 @@ class PersonController extends Controller
         return view('people._drawer-edit', $this->drawerEditData($person));
     }
 
+    public function drawerFieldEdit(Person $person, string $field): View
+    {
+        abort_unless(in_array($field, $this->drawerQuickEditFields(), true), 404);
+
+        return view('people._drawer-field', $this->drawerFieldData($person, $field, true));
+    }
+
+    public function drawerFieldUpdate(Request $request, Person $person, string $field): Response
+    {
+        abort_unless(in_array($field, $this->drawerQuickEditFields(), true), 404);
+
+        try {
+            $attributes = $this->validatedDrawerFieldData($request, $field);
+        } catch (ValidationException $exception) {
+            $request->flash();
+
+            return response(view('people._drawer-field', array_merge($this->drawerFieldData($person, $field, true), [
+                'errors' => (new ViewErrorBag)->put('default', $exception->validator->errors()),
+            ])), 422);
+        }
+
+        $person->update($attributes);
+
+        return response()->view('people._drawer-field', $this->drawerFieldData($person->fresh(), $field));
+    }
+
     public function edit(Person $person): View
     {
         return view('people.edit', [
@@ -520,6 +546,53 @@ class PersonController extends Controller
         return $validated;
     }
 
+    protected function validatedDrawerFieldData(Request $request, string $field): array
+    {
+        $rules = match ($field) {
+            'email' => ['email' => ['nullable', 'email', 'max:255']],
+            'phone' => [
+                'phone' => [
+                    'nullable',
+                    'string',
+                    'max:50',
+                    function (string $attribute, mixed $value, \Closure $fail) use ($request) {
+                        $isInternational = $request->boolean('phone_international');
+
+                        if ($isInternational && ! PhoneNumber::isValidInternationalNumber($value)) {
+                            $fail('The phone number must include a valid country code and no more than 15 digits.');
+                        }
+
+                        if (! $isInternational && ! PhoneNumber::isValidUsNumber($value)) {
+                            $fail('The phone number must be a 10-digit US number.');
+                        }
+                    },
+                ],
+                'phone_international' => ['nullable', 'boolean'],
+            ],
+            'birthday' => ['birthday' => ['nullable', 'date']],
+            'address' => [
+                'address_street' => ['nullable', 'string', 'max:255'],
+                'address_city' => ['nullable', 'string', 'max:255'],
+                'address_state' => ['nullable', 'string', 'size:2'],
+                'address_zip' => ['nullable', 'string', 'max:20'],
+            ],
+            default => abort(404),
+        };
+
+        $validated = $request->validate($rules);
+
+        if ($field === 'phone') {
+            $validated['phone'] = PhoneNumber::normalize($validated['phone'] ?? null, (bool) ($validated['phone_international'] ?? false));
+            unset($validated['phone_international']);
+        }
+
+        if ($field === 'address' && array_key_exists('address_state', $validated) && filled($validated['address_state'])) {
+            $validated['address_state'] = strtoupper($validated['address_state']);
+        }
+
+        return $validated;
+    }
+
     protected function personAttributes(array $attributes): array
     {
         return Arr::except($attributes, $this->profileAttributeKeys());
@@ -560,6 +633,20 @@ class PersonController extends Controller
             'person' => $person,
             'timelineItems' => $this->timelineItemsFor($person),
             'drawerSnapshot' => $drawerSnapshot,
+        ];
+    }
+
+    protected function drawerQuickEditFields(): array
+    {
+        return ['email', 'phone', 'birthday', 'address'];
+    }
+
+    protected function drawerFieldData(Person $person, string $field, bool $editing = false): array
+    {
+        return [
+            'person' => $person,
+            'field' => $field,
+            'editing' => $editing,
         ];
     }
 

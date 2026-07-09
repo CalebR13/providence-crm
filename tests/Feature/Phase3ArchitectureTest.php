@@ -11,6 +11,7 @@ use App\Models\Person;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
+use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
 class Phase3ArchitectureTest extends TestCase
@@ -350,6 +351,144 @@ class Phase3ArchitectureTest extends TestCase
             'target_id' => $church->id,
             'role' => 'church',
         ]);
+    }
+
+    public function test_person_drawer_note_actions_are_limited_to_creator_or_system_admin(): void
+    {
+        $owner = User::factory()->create(['name' => 'Note Owner']);
+        $otherUser = User::factory()->create(['name' => 'Other User']);
+        $person = Person::create([
+            'first_name' => 'Permission',
+            'last_name' => 'Note',
+            'relationship_status' => 'never_attended',
+        ]);
+        $note = $person->notes()->create([
+            'body' => 'Owned note body.',
+            'format' => 'plain',
+            'created_by' => $owner->id,
+            'updated_by' => $owner->id,
+        ]);
+
+        $this->actingAs($owner)
+            ->get(route('people.drawer', $person))
+            ->assertOk()
+            ->assertSee('Edit note')
+            ->assertSee('Delete note');
+
+        $this->actingAs($otherUser)
+            ->get(route('people.drawer', $person))
+            ->assertOk()
+            ->assertDontSee('Edit note')
+            ->assertDontSee('Delete note');
+
+        $this->actingAs($otherUser)
+            ->withHeader('HX-Request', 'true')
+            ->get(route('people.notes.modal.edit', [$person, $note]))
+            ->assertForbidden()
+            ->assertSee('You can only edit or delete notes you created.');
+
+        $this->actingAs($owner)
+            ->withHeader('HX-Request', 'true')
+            ->patch(route('people.notes.update', [$person, $note]), ['body' => 'Updated owned note.'])
+            ->assertOk()
+            ->assertSee('person-drawer-notes-card')
+            ->assertSee('Updated owned note.');
+
+        $this->assertDatabaseHas('notes', [
+            'id' => $note->id,
+            'body' => 'Updated owned note.',
+            'updated_by' => $owner->id,
+        ]);
+
+        $admin = User::factory()->create();
+        Role::findOrCreate('system_admin');
+        $admin->assignRole('system_admin');
+
+        $this->actingAs($admin)
+            ->withHeader('HX-Request', 'true')
+            ->delete(route('people.notes.destroy', [$person, $note]))
+            ->assertOk()
+            ->assertSee('person-drawer-notes-card');
+
+        $this->assertDatabaseMissing('notes', ['id' => $note->id]);
+    }
+
+    public function test_person_drawer_activity_actions_are_limited_to_creator_or_system_admin(): void
+    {
+        $owner = User::factory()->create(['name' => 'Activity Owner']);
+        $otherUser = User::factory()->create(['name' => 'Other Activity User']);
+        $person = Person::create([
+            'first_name' => 'Permission',
+            'last_name' => 'Activity',
+            'relationship_status' => 'never_attended',
+        ]);
+        $activity = Activity::create([
+            'type' => 'call',
+            'category' => 'communication',
+            'title' => 'Owned activity',
+            'body' => 'Owned activity body.',
+            'occurred_at' => '2026-07-08 09:30:00',
+            'created_by' => $owner->id,
+            'source' => 'manual',
+        ]);
+        $activity->targets()->create([
+            'target_type' => Person::class,
+            'target_id' => $person->id,
+            'role' => 'person',
+        ]);
+
+        $this->actingAs($owner)
+            ->get(route('people.drawer', $person))
+            ->assertOk()
+            ->assertSee('Edit activity')
+            ->assertSee('Delete activity');
+
+        $this->actingAs($otherUser)
+            ->get(route('people.drawer', $person))
+            ->assertOk()
+            ->assertDontSee('Edit activity')
+            ->assertDontSee('Delete activity');
+
+        $this->actingAs($otherUser)
+            ->withHeader('HX-Request', 'true')
+            ->get(route('people.activities.modal.edit', [$person, $activity]))
+            ->assertForbidden()
+            ->assertSee('You can only edit or delete activities you created.');
+
+        $this->actingAs($otherUser)
+            ->get(route('activities.edit', $activity))
+            ->assertForbidden();
+
+        $this->actingAs($owner)
+            ->withHeader('HX-Request', 'true')
+            ->patch(route('activities.update', $activity), [
+                'person_id' => $person->id,
+                'title' => 'Updated owned activity',
+                'type' => 'email',
+                'occurred_at' => '2026-07-09 10:15:00',
+                'body' => 'Updated activity body.',
+            ])
+            ->assertOk()
+            ->assertSee('person-drawer-recent-activity-card')
+            ->assertSee('Updated owned activity');
+
+        $this->assertDatabaseHas('activities', [
+            'id' => $activity->id,
+            'title' => 'Updated owned activity',
+            'type' => 'email',
+        ]);
+
+        $admin = User::factory()->create();
+        Role::findOrCreate('system_admin');
+        $admin->assignRole('system_admin');
+
+        $this->actingAs($admin)
+            ->withHeader('HX-Request', 'true')
+            ->delete(route('activities.destroy', $activity))
+            ->assertOk()
+            ->assertSee('person-drawer-recent-activity-card');
+
+        $this->assertDatabaseMissing('activities', ['id' => $activity->id]);
     }
 
     public function test_activity_datetime_inputs_and_displays_use_chicago_time_while_storage_remains_utc(): void

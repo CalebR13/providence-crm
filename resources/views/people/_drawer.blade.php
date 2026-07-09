@@ -76,9 +76,6 @@
                 </div>
             </div>
             <div class="flex shrink-0 items-center gap-1.5">
-                <a href="{{ route('people.edit', $person) }}" hx-get="{{ route('people.drawer.edit', $person) }}" hx-target="#record-drawer" hx-swap="innerHTML" class="inline-flex h-9 w-9 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-500 transition hover:border-slate-300 hover:bg-slate-50 hover:text-slate-950" aria-label="Edit person" title="Edit">
-                    <x-lucide-pencil class="h-4 w-4" />
-                </a>
                 <a href="{{ route('people.show', $person) }}" class="inline-flex h-9 w-9 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-500 transition hover:border-slate-300 hover:bg-slate-50 hover:text-slate-950" aria-label="Open full profile" title="Full profile">
                     <x-lucide-external-link class="h-4 w-4" />
                 </a>
@@ -100,34 +97,10 @@
             </div>
 
             <div class="mt-4 grid gap-2.5 sm:grid-cols-2">
-                <div class="flex items-start gap-2.5 rounded-xl bg-slate-50 px-3 py-2">
-                    <x-lucide-mail class="mt-0.5 h-4 w-4 shrink-0 text-slate-400" />
-                    <div class="min-w-0">
-                        <p class="text-xs font-medium text-slate-500">Email</p>
-                        <p class="mt-0.5 break-words font-semibold text-slate-950">{{ $person->email ?: 'No email' }}</p>
-                    </div>
-                </div>
-                <div class="flex items-start gap-2.5 rounded-xl bg-slate-50 px-3 py-2">
-                    <x-lucide-phone class="mt-0.5 h-4 w-4 shrink-0 text-slate-400" />
-                    <div class="min-w-0">
-                        <p class="text-xs font-medium text-slate-500">Phone</p>
-                        <p class="mt-0.5 font-semibold text-slate-950">{{ $person->formatted_phone ?: 'No phone' }}</p>
-                    </div>
-                </div>
-                <div class="flex items-start gap-2.5 rounded-xl bg-slate-50 px-3 py-2">
-                    <x-lucide-calendar-days class="mt-0.5 h-4 w-4 shrink-0 text-slate-400" />
-                    <div class="min-w-0">
-                        <p class="text-xs font-medium text-slate-500">Birthday</p>
-                        <p class="mt-0.5 font-semibold text-slate-950">{{ optional($person->birthday)->format('M j, Y') ?: 'N/A' }}</p>
-                    </div>
-                </div>
-                <div class="flex items-start gap-2.5 rounded-xl bg-slate-50 px-3 py-2 sm:col-span-2">
-                    <x-lucide-map-pin class="mt-0.5 h-4 w-4 shrink-0 text-slate-400" />
-                    <div class="min-w-0">
-                        <p class="text-xs font-medium text-slate-500">Address</p>
-                        <p class="mt-0.5 whitespace-pre-line font-semibold text-slate-950">{{ $fullAddress ?: 'N/A' }}</p>
-                    </div>
-                </div>
+                @include('people._drawer-field', ['person' => $person, 'field' => 'email'])
+                @include('people._drawer-field', ['person' => $person, 'field' => 'phone'])
+                @include('people._drawer-field', ['person' => $person, 'field' => 'birthday'])
+                @include('people._drawer-field', ['person' => $person, 'field' => 'address'])
             </div>
         </section>
 

@@ -198,7 +198,7 @@ document.body.addEventListener('htmx:beforeSwap', (event) => {
 });
 
 document.body.addEventListener('htmx:afterSwap', (event) => {
-    if (event.detail.target?.id === 'record-drawer' || event.detail.target?.id === 'filter-drawer' || event.detail.target?.id === 'person-drawer-modal') {
+    if (event.detail.target?.id === 'record-drawer' || event.detail.target?.id === 'filter-drawer' || event.detail.target?.id === 'person-drawer-modal' || event.detail.target?.closest?.('#record-drawer')) {
         Alpine.initTree(event.detail.target);
     }
 
