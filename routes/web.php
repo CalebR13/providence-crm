@@ -52,6 +52,7 @@ Route::middleware(['auth', 'active_user'])->group(function () {
     Route::post('/segments/academic/bulk/apply-tag', [AcademicController::class, 'bulkApplyTag'])->name('segments.academic.bulk-apply-tag');
     Route::get('/segments/ministry', [MinistryController::class, 'index'])->name('segments.ministry.index');
     Route::get('/segments/ministry/filters', [MinistryController::class, 'filters'])->name('segments.ministry.filters');
+    Route::get('/segments/ministry/church-options', [MinistryController::class, 'churchOptions'])->name('segments.ministry.church-options');
     Route::get('/segments/ministry/bulk/emails', [MinistryController::class, 'bulkEmails'])->name('segments.ministry.bulk-emails');
     Route::post('/segments/ministry/bulk/export', [MinistryController::class, 'bulkExport'])->name('segments.ministry.bulk-export');
     Route::post('/segments/ministry/bulk/apply-tag', [MinistryController::class, 'bulkApplyTag'])->name('segments.ministry.bulk-apply-tag');

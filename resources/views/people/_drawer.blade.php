@@ -314,5 +314,5 @@
 
         @include('people._drawer-tags-card', ['person' => $person])
     </div>
-    <div id="person-drawer-modal"></div>
 </aside>
+<div id="person-drawer-modal"></div>

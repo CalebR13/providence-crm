@@ -1,0 +1,99 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Church;
+use App\Models\Person;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
+
+class MinistrySegmentTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_ministry_segment_can_filter_people_with_no_church(): void
+    {
+        $church = Church::create(['name' => 'Grace Baptist Church']);
+        $withChurch = $this->ministryPerson('Hannah', 'Haschurch', $church);
+        $noChurch = $this->ministryPerson('Noah', 'Nochurched');
+
+        $this->actingAs(User::factory()->create())
+            ->get(route('segments.ministry.index', ['church_status' => 'none']))
+            ->assertOk()
+            ->assertSee($noChurch->full_name)
+            ->assertDontSee($withChurch->full_name);
+    }
+
+    public function test_ministry_segment_can_filter_people_with_any_church(): void
+    {
+        $church = Church::create(['name' => 'Anchor Baptist Church']);
+        $withChurch = $this->ministryPerson('Hazel', 'Churchhome', $church);
+        $noChurch = $this->ministryPerson('Nolan', 'Unchurched');
+
+        $this->actingAs(User::factory()->create())
+            ->get(route('segments.ministry.index', ['church_status' => 'has']))
+            ->assertOk()
+            ->assertSee($withChurch->full_name)
+            ->assertDontSee($noChurch->full_name);
+    }
+
+    public function test_no_church_status_ignores_specific_ministry_church_ids(): void
+    {
+        $church = Church::create(['name' => 'Calvary Baptist Church']);
+        $withChurch = $this->ministryPerson('Harper', 'Specificchurch', $church);
+        $noChurch = $this->ministryPerson('Nathan', 'Nohomechurch');
+
+        $this->actingAs(User::factory()->create())
+            ->get(route('segments.ministry.index', [
+                'church_status' => 'none',
+                'home_church_ids' => [$church->id],
+            ]))
+            ->assertOk()
+            ->assertSee($noChurch->full_name)
+            ->assertDontSee($withChurch->full_name);
+    }
+
+    public function test_ministry_church_options_only_show_churches_with_ministry_people(): void
+    {
+        $activeChurch = Church::create(['name' => 'Active Ministry Church']);
+        $emptyChurch = Church::create(['name' => 'Empty Ministry Church']);
+        $this->ministryPerson('Abel', 'Worker', $activeChurch);
+        $this->ministryPerson('Baker', 'Pastor', $activeChurch);
+
+        $this->actingAs(User::factory()->create())
+            ->get(route('segments.ministry.church-options', ['home_church_ids' => [$activeChurch->id]]))
+            ->assertOk()
+            ->assertSee('Active Ministry Church')
+            ->assertSee('2 ministry people')
+            ->assertSee('value="'.$activeChurch->id.'"', false)
+            ->assertSee('checked', false)
+            ->assertDontSee('Empty Ministry Church');
+    }
+
+    public function test_legacy_missing_church_filter_maps_to_no_church_status(): void
+    {
+        $church = Church::create(['name' => 'Legacy Baptist Church']);
+        $withChurch = $this->ministryPerson('Legacy', 'Haschurch', $church);
+        $noChurch = $this->ministryPerson('Legacy', 'Nochurched');
+
+        $this->actingAs(User::factory()->create())
+            ->get(route('segments.ministry.index', ['missing_home_church' => 'yes']))
+            ->assertOk()
+            ->assertSee($noChurch->full_name)
+            ->assertDontSee($withChurch->full_name);
+    }
+
+    private function ministryPerson(string $firstName, string $lastName, ?Church $church = null): Person
+    {
+        $person = Person::create([
+            'first_name' => $firstName,
+            'last_name' => $lastName,
+            'home_church_id' => $church?->id,
+        ]);
+
+        $person->ministryProfile()->create(['primary_role' => 'pastor']);
+
+        return $person;
+    }
+}

@@ -68,9 +68,25 @@ class MinistryController extends Controller
         ]));
     }
 
+    public function churchOptions(Request $request): View
+    {
+        $filters = $this->resolveMinistryFilters($request);
+
+        return view('segments._church-filter-options', [
+            'churches' => $this->activeMinistryChurchOptions(),
+            'selectedChurchIds' => collect($filters['home_church_ids'])->map(fn (mixed $id) => (string) $id),
+            'churchStatus' => $filters['church_status'],
+            'fieldIdPrefix' => 'ministry_church_filter',
+            'clearEvent' => 'clear-ministry-churches',
+            'countAttribute' => 'active_ministry_person_count',
+            'countLabel' => 'ministry person',
+            'emptyMessage' => 'No churches have ministry people.',
+        ]);
+    }
+
     public function bulkEmails(Request $request): JsonResponse
     {
-        $filters = $this->resolveFilters($request, $this->filterDefaults());
+        $filters = $this->resolveMinistryFilters($request);
         $excludedIds = $this->selectedIds($request, 'exclude_ids');
 
         $emails = $this->applyFilters(Person::query()->whereHas('ministryProfile'), $filters)
@@ -91,7 +107,7 @@ class MinistryController extends Controller
 
     public function bulkExport(Request $request)
     {
-        $filters = $this->resolveFilters($request, $this->filterDefaults());
+        $filters = $this->resolveMinistryFilters($request);
         $ids = $this->selectedIds($request, 'ids');
         $excludedIds = $this->selectedIds($request, 'exclude_ids');
         $exportColumns = $this->resolveExportColumns($request, $this->ministryExportColumns(), ['name', 'home_church', 'ministry_role', 'tags', 'phone', 'email']);
@@ -116,7 +132,7 @@ class MinistryController extends Controller
 
     public function bulkApplyTag(Request $request): RedirectResponse
     {
-        $filters = $this->resolveFilters($request, $this->filterDefaults());
+        $filters = $this->resolveMinistryFilters($request);
         $validated = $this->validateBulkApplyTagRequest($request);
         $ids = $this->selectedIds($request, 'ids');
         $excludedIds = $this->selectedIds($request, 'exclude_ids');
@@ -147,7 +163,7 @@ class MinistryController extends Controller
         $availableColumns = $this->ministryColumns();
         $defaultColumns = ['name', 'home_church', 'ministry_role', 'tags', 'phone', 'email'];
         $sortableColumns = $this->ministrySortableColumns();
-        $filters = $this->resolveFilters($request, $this->filterDefaults(), $currentView);
+        $filters = $this->resolveMinistryFilters($request, $currentView);
         $selectedColumns = $this->resolveColumns($request, $availableColumns, $defaultColumns, $currentView);
 
         return [
@@ -181,10 +197,33 @@ class MinistryController extends Controller
             'search' => '',
             'ministry_role' => '',
             'home_church_id' => '',
+            'home_church_ids' => [],
+            'church_status' => '',
             'missing_home_church' => '',
             'missing_contact' => '',
             'tag_ids' => [],
         ];
+    }
+
+    protected function resolveMinistryFilters(Request $request, mixed $view = null): array
+    {
+        $filters = $this->resolveFilters($request, $this->filterDefaults(), $view);
+
+        $filters['home_church_id'] = $this->positiveInteger($filters['home_church_id']) ?: '';
+        $filters['home_church_ids'] = $this->normalizedIntegerSet(
+            collect([$filters['home_church_ids'], $filters['home_church_id']])->flatten()->all()
+        );
+        $filters['church_status'] = in_array($filters['church_status'], ['has', 'none'], true) ? $filters['church_status'] : '';
+
+        if ($filters['missing_home_church'] === 'yes') {
+            $filters['church_status'] = 'none';
+        }
+
+        if ($filters['church_status'] === 'none') {
+            $filters['home_church_ids'] = [];
+        }
+
+        return $filters;
     }
 
     protected function ministryColumns(): array
@@ -288,7 +327,7 @@ class MinistryController extends Controller
 
     protected function selectedFilterChurches(array $filters)
     {
-        $ids = collect([$filters['home_church_id']])
+        $ids = collect($filters['home_church_ids'])
             ->map(fn (mixed $id) => (int) $id)
             ->filter()
             ->unique()
@@ -304,6 +343,18 @@ class MinistryController extends Controller
             ->keyBy('id');
     }
 
+    protected function activeMinistryChurchOptions(): Collection
+    {
+        return Church::query()
+            ->select(['churches.id', 'churches.name', 'churches.address_city', 'churches.address_state'])
+            ->selectRaw('COUNT(people.id) as active_ministry_person_count')
+            ->join('people', 'people.home_church_id', '=', 'churches.id')
+            ->join('ministry_profiles', 'ministry_profiles.person_id', '=', 'people.id')
+            ->groupBy('churches.id', 'churches.name', 'churches.address_city', 'churches.address_state')
+            ->orderBy('churches.name')
+            ->get();
+    }
+
     protected function applyFilters(Builder $query, array $filters): Builder
     {
         return $query
@@ -311,9 +362,10 @@ class MinistryController extends Controller
                 $query->searchNameContact($filters['search']);
             })
             ->when($filters['ministry_role'] !== '', fn (Builder $query) => $query->whereHas('ministryProfile', fn (Builder $profileQuery) => $profileQuery->where('primary_role', $filters['ministry_role'])))
-            ->when($filters['home_church_id'] !== '', fn (Builder $query) => $query->where('home_church_id', $filters['home_church_id']))
+            ->when($filters['home_church_ids'] !== [], fn (Builder $query) => $query->whereIn('home_church_id', $filters['home_church_ids']))
+            ->when($filters['church_status'] === 'has', fn (Builder $query) => $query->whereNotNull('home_church_id'))
+            ->when($filters['church_status'] === 'none', fn (Builder $query) => $query->whereNull('home_church_id'))
             ->when($filters['tag_ids'] !== [], fn (Builder $query) => $query->whereHas('tags', fn (Builder $tagQuery) => $tagQuery->active()->whereIn('tags.id', collect($filters['tag_ids'])->map(fn (mixed $id) => (int) $id)->filter()->all())))
-            ->when($filters['missing_home_church'] === 'yes', fn (Builder $query) => $query->whereNull('home_church_id'))
             ->when($filters['missing_contact'] === 'yes', function (Builder $query) {
                 $query
                     ->where(function (Builder $query) {
@@ -323,5 +375,30 @@ class MinistryController extends Controller
                         $query->whereNull('phone')->orWhere('phone', '');
                     });
             });
+    }
+
+    protected function positiveInteger(mixed $value): ?int
+    {
+        if (! is_numeric($value)) {
+            return null;
+        }
+
+        $value = (int) $value;
+
+        if ($value <= 0) {
+            return null;
+        }
+
+        return $value;
+    }
+
+    protected function normalizedIntegerSet(array $values): array
+    {
+        return collect($values)
+            ->map(fn (mixed $value) => $this->positiveInteger($value))
+            ->filter(fn (?int $value) => $value !== null)
+            ->unique()
+            ->values()
+            ->all();
     }
 }

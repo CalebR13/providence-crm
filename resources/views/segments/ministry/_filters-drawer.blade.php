@@ -8,10 +8,20 @@
         <div class="grid flex-1 gap-4 overflow-y-auto p-4 sm:grid-cols-2">
             <div class="sm:col-span-2"><x-input-label for="drawer_search" :value="'Search'" /><input id="drawer_search" name="search" value="{{ $filters['search'] }}" class="crm-input-dense mt-1" placeholder="Name, email, or phone"></div>
             <div><x-input-label for="ministry_role" :value="'Ministry Role'" /><select id="ministry_role" name="ministry_role" class="crm-select-dense mt-1"><option value="">All ministry roles</option>@foreach ($ministryRoleOptions as $value => $label)<option value="{{ $value }}" @selected($filters['ministry_role'] === $value)>{{ $label }}</option>@endforeach</select></div>
-            <div>
-                <x-church-search-select name="home_church_id" label="Church" :selected="$filters['home_church_id']" empty-option="All churches" dense />
+            <div class="sm:col-span-2">
+                <div
+                    hx-get="{{ route('segments.ministry.church-options', request()->query()) }}"
+                    hx-trigger="load once"
+                    hx-swap="innerHTML"
+                >
+                    <input type="hidden" name="church_status" value="{{ $filters['church_status'] }}">
+                    @foreach ($filters['home_church_ids'] as $churchId)
+                        <input type="hidden" name="home_church_ids[]" value="{{ $churchId }}">
+                    @endforeach
+                    <x-input-label for="drawer_churches_loading" :value="'Church'" />
+                    <p id="drawer_churches_loading" class="mt-1 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-500">Loading churches with ministry people...</p>
+                </div>
             </div>
-            <div><x-input-label for="missing_home_church" :value="'Church'" /><select id="missing_home_church" name="missing_home_church" class="crm-select-dense mt-1"><option value="">All ministry people</option><option value="yes" @selected($filters['missing_home_church'] === 'yes')>Missing church</option></select></div>
             <div><x-input-label for="missing_contact" :value="'Contact'" /><select id="missing_contact" name="missing_contact" class="crm-select-dense mt-1"><option value="">All ministry people</option><option value="yes" @selected($filters['missing_contact'] === 'yes')>Missing email and phone</option></select></div>
         </div>
         <div class="flex items-center justify-between border-t border-slate-200 p-4"><a href="{{ route('segments.ministry.index', ['per_page' => $perPage, 'columns' => $selectedColumns]) }}" class="text-sm font-semibold text-slate-600">Clear filters</a><button class="crm-button-primary" type="submit">Apply filters</button></div>
