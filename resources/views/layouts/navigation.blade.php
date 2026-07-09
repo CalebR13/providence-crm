@@ -5,20 +5,19 @@
         :class="$store.shell.sidebarCollapsed ? '!w-16 !px-2' : '!w-56 !px-3'"
     >
         <div class="flex items-center justify-between gap-2" :class="$store.shell.sidebarCollapsed ? 'justify-center' : 'justify-between'">
-            <a href="{{ route('dashboard') }}" class="min-w-0">
+            <a href="{{ route('dashboard') }}" class="min-w-0 flex-1">
                 <div data-crm-sidebar-expanded x-show="!$store.shell.sidebarCollapsed">
-                    <div class="flex min-w-0 items-center gap-2.5 text-white">
-                        <div class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-cyan-300 via-sky-400 to-indigo-500 text-[12px] font-black tracking-tight text-slate-950 shadow-lg shadow-cyan-950/20 ring-1 ring-white/20">
-                            NW
+                    <div class="flex min-w-0 flex-col px-3 text-white">
+                        <div class="h-12 w-full overflow-hidden">
+                            <img src="{{ asset('icon/NW Logo Bridge wide.svg') }}" alt="NW Bridge" class="h-20 w-full -translate-y-4 object-contain object-left">
                         </div>
                         <div class="min-w-0">
-                            <div class="truncate text-base font-semibold leading-tight tracking-tight text-white">NW Connect</div>
-                            <div class="truncate text-[10px] font-semibold uppercase tracking-[0.18em] text-cyan-100/65">People + Churches</div>
+                            <div class="truncate text-[10px] font-semibold uppercase tracking-[0.18em] text-cyan-100/65">Making Connections</div>
                         </div>
                     </div>
                 </div>
-                <div data-crm-sidebar-collapsed="flex" x-show="$store.shell.sidebarCollapsed" class="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-cyan-300 via-sky-400 to-indigo-500 text-[12px] font-black tracking-tight text-slate-950 shadow-lg shadow-cyan-950/20 ring-1 ring-white/20" style="display: none;">
-                    NW
+                <div data-crm-sidebar-collapsed="flex" x-show="$store.shell.sidebarCollapsed" class="flex h-10 w-10 items-center justify-center" style="display: none;">
+                    <img src="{{ asset('icon/nw bridge icon.svg') }}" alt="NW Bridge" class="h-full w-full object-contain">
                 </div>
             </a>
 

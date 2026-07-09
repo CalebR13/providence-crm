@@ -62,13 +62,37 @@ class MinistrySegmentTest extends TestCase
         $this->ministryPerson('Baker', 'Pastor', $activeChurch);
 
         $this->actingAs(User::factory()->create())
-            ->get(route('segments.ministry.church-options', ['home_church_ids' => [$activeChurch->id]]))
+            ->get(route('segments.ministry.church-options', ['q' => 'Active']))
             ->assertOk()
             ->assertSee('Active Ministry Church')
             ->assertSee('2 ministry people')
-            ->assertSee('value="'.$activeChurch->id.'"', false)
-            ->assertSee('checked', false)
+            ->assertDontSee('value="'.$activeChurch->id.'" checked', false)
             ->assertDontSee('Empty Ministry Church');
+    }
+
+    public function test_ministry_church_options_wait_for_search_before_showing_results(): void
+    {
+        $church = Church::create(['name' => 'Deferred Ministry Church']);
+        $this->ministryPerson('Deborah', 'Worker', $church);
+
+        $this->actingAs(User::factory()->create())
+            ->get(route('segments.ministry.church-options'))
+            ->assertOk()
+            ->assertSee('Type at least 2 letters to search churches.')
+            ->assertDontSee('Deferred Ministry Church');
+    }
+
+    public function test_selected_ministry_church_options_show_before_search(): void
+    {
+        $activeChurch = Church::create(['name' => 'Selected Ministry Church']);
+        $this->ministryPerson('Selah', 'Worker', $activeChurch);
+
+        $this->actingAs(User::factory()->create())
+            ->get(route('segments.ministry.church-options', ['home_church_ids' => [$activeChurch->id]]))
+            ->assertOk()
+            ->assertSee('Selected Ministry Church')
+            ->assertSee('value="'.$activeChurch->id.'"', false)
+            ->assertSee('checked', false);
     }
 
     public function test_legacy_missing_church_filter_maps_to_no_church_status(): void

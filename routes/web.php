@@ -122,6 +122,7 @@ Route::middleware(['auth', 'active_user'])->group(function () {
     Route::get('/churches/{church}/drawer', [ChurchController::class, 'drawer'])->name('churches.drawer');
     Route::get('/churches/{church}/drawer/edit', [ChurchController::class, 'drawerEdit'])->name('churches.drawer.edit');
     Route::get('/people/create/drawer', [PersonController::class, 'drawerCreate'])->name('people.drawer.create');
+    Route::get('/people/church-options', [PersonController::class, 'churchOptions'])->name('people.church-options');
     Route::get('/people/bulk/emails', [PersonController::class, 'bulkEmails'])->name('people.bulk-emails');
     Route::post('/people/bulk/export', [PersonController::class, 'bulkExport'])->name('people.bulk-export');
     Route::post('/people/bulk/apply-tag', [PersonController::class, 'bulkApplyTag'])->name('people.bulk-apply-tag');

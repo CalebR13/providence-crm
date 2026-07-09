@@ -1,6 +1,6 @@
 <p>Hello {{ $invitation->name ?: 'there' }},</p>
 
-<p>Your NW Connect account is ready. Use the link below to set your password and finish setup.</p>
+<p>Your NW Bridge account is ready. Use the link below to set your password and finish setup.</p>
 
 <p><a href="{{ $inviteUrl }}">Set up your account</a></p>
 

@@ -25,7 +25,7 @@ class UserWelcomeMail extends Mailable
     {
         return new Envelope(
             from: new Address($this->fromAddress, $this->fromName),
-            subject: 'Welcome to NW Connect',
+            subject: 'Welcome to NW Bridge',
         );
     }
 

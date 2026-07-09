@@ -16,7 +16,7 @@
             <div class="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
                 <div>
                     <h3 class="text-xl font-semibold text-slate-950">Pipedrive Import</h3>
-                    <p class="mt-2 max-w-3xl text-sm text-slate-500">Synchronize Pipedrive organizations and people into NW Connect. This imports churches, people, roles, spouse links, and maps Pipedrive lead types into recruiting interest levels.</p>
+                    <p class="mt-2 max-w-3xl text-sm text-slate-500">Synchronize Pipedrive organizations and people into NW Bridge. This imports churches, people, roles, spouse links, and maps Pipedrive lead types into recruiting interest levels.</p>
                 </div>
                 <div @class([
                     'rounded-full px-3 py-1 text-xs font-semibold uppercase tracking-[0.16em]',

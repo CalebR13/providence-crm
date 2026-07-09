@@ -1,7 +1,8 @@
 <x-guest-layout>
-    <div class="mb-6">
-        <h1 class="text-2xl font-semibold text-white">Verify your email</h1>
-        <p class="mt-2 text-sm text-slate-400">Check your inbox and confirm your email address before getting started. If the message did not arrive, you can resend it below.</p>
+    <div class="mb-7">
+        <p class="text-xs font-semibold uppercase tracking-[0.24em] text-cyan-200/80">One more step</p>
+        <h1 class="mt-3 text-3xl font-semibold tracking-tight text-white">Verify your email</h1>
+        <p class="mt-3 text-sm leading-6 text-slate-400">Check your inbox and confirm your email address before getting started with NW Bridge. If the message did not arrive, you can resend it below.</p>
     </div>
 
     @if (session('status') == 'verification-link-sent')
@@ -10,12 +11,12 @@
         </div>
     @endif
 
-    <div class="mt-4 flex items-center justify-between">
+    <div class="mt-5 flex flex-col gap-4 border-t border-white/10 pt-5 sm:flex-row sm:items-center sm:justify-between">
         <form method="POST" action="{{ route('verification.send') }}">
             @csrf
 
             <div>
-                <x-primary-button class="bg-cyan-600 hover:bg-cyan-500 focus:bg-cyan-500 active:bg-cyan-700">
+                <x-primary-button class="rounded-2xl bg-cyan-500 px-6 py-3 text-slate-950 shadow-lg shadow-cyan-950/30 hover:bg-cyan-300 focus:bg-cyan-300 active:bg-cyan-600">
                     {{ __('Resend Verification Email') }}
                 </x-primary-button>
             </div>

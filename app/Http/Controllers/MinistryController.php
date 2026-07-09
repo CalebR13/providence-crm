@@ -71,16 +71,19 @@ class MinistryController extends Controller
     public function churchOptions(Request $request): View
     {
         $filters = $this->resolveMinistryFilters($request);
+        $query = trim((string) $request->query('q', ''));
 
         return view('segments._church-filter-options', [
-            'churches' => $this->activeMinistryChurchOptions(),
+            'churches' => $this->activeMinistryChurchOptions($query, collect($filters['home_church_ids'])),
             'selectedChurchIds' => collect($filters['home_church_ids'])->map(fn (mixed $id) => (string) $id),
             'churchStatus' => $filters['church_status'],
+            'query' => $query,
+            'searchUrl' => route('segments.ministry.church-options'),
             'fieldIdPrefix' => 'ministry_church_filter',
             'clearEvent' => 'clear-ministry-churches',
             'countAttribute' => 'active_ministry_person_count',
             'countLabel' => 'ministry person',
-            'emptyMessage' => 'No churches have ministry people.',
+            'emptyMessage' => mb_strlen($query) < 2 ? 'Type at least 2 letters to search churches.' : 'No churches match this search.',
         ]);
     }
 
@@ -343,16 +346,63 @@ class MinistryController extends Controller
             ->keyBy('id');
     }
 
-    protected function activeMinistryChurchOptions(): Collection
+    protected function activeMinistryChurchOptions(string $search = '', ?Collection $selectedIds = null): Collection
     {
+        $selectedIds = ($selectedIds ?? collect())
+            ->map(fn (mixed $id) => (int) $id)
+            ->filter()
+            ->unique()
+            ->values();
+        $tokens = $this->searchTokens($search);
+
+        if ($tokens === [] && $selectedIds->isEmpty()) {
+            return collect();
+        }
+
         return Church::query()
             ->select(['churches.id', 'churches.name', 'churches.address_city', 'churches.address_state'])
             ->selectRaw('COUNT(people.id) as active_ministry_person_count')
             ->join('people', 'people.home_church_id', '=', 'churches.id')
             ->join('ministry_profiles', 'ministry_profiles.person_id', '=', 'people.id')
+            ->when($tokens !== [], function (Builder $query) use ($tokens, $selectedIds): void {
+                $query->where(function (Builder $query) use ($tokens, $selectedIds): void {
+                    $query->where(function (Builder $query) use ($tokens): void {
+                        foreach ($tokens as $token) {
+                            $like = '%'.$token.'%';
+
+                            $query->where(function (Builder $term) use ($like): void {
+                                $term
+                                    ->where('churches.name', 'like', $like)
+                                    ->orWhere('churches.address_city', 'like', $like)
+                                    ->orWhere('churches.address_state', 'like', $like);
+                            });
+                        }
+                    });
+
+                    if ($selectedIds->isNotEmpty()) {
+                        $query->orWhereIn('churches.id', $selectedIds->all());
+                    }
+                });
+            })
+            ->when($tokens === [] && $selectedIds->isNotEmpty(), fn (Builder $query) => $query->whereIn('churches.id', $selectedIds->all()))
             ->groupBy('churches.id', 'churches.name', 'churches.address_city', 'churches.address_state')
+            ->when($selectedIds->isNotEmpty(), fn (Builder $query) => $query->orderByRaw('CASE WHEN churches.id IN ('.$selectedIds->join(',').') THEN 0 ELSE 1 END'))
             ->orderBy('churches.name')
+            ->limit(25 + $selectedIds->count())
             ->get();
+    }
+
+    private function searchTokens(string $query): array
+    {
+        if (mb_strlen($query) < 2) {
+            return [];
+        }
+
+        return collect(preg_split('/[^\pL\pN]+/u', mb_strtolower($query)) ?: [])
+            ->map(fn (string $token) => trim($token))
+            ->filter(fn (string $token) => mb_strlen($token) >= 2)
+            ->values()
+            ->all();
     }
 
     protected function applyFilters(Builder $query, array $filters): Builder

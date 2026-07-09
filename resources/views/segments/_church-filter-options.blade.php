@@ -6,22 +6,18 @@
     $countAttribute = $countAttribute ?? 'active_person_count';
     $countLabel = $countLabel ?? 'person';
     $emptyMessage = $emptyMessage ?? 'No churches match this segment.';
+    $query = $query ?? '';
+    $searchUrl = $searchUrl ?? url()->current();
+    $containerId = $fieldId.'_options';
 @endphp
 
 <div
+    id="{{ $containerId }}"
+    data-church-filter-options
     x-data="{
-        query: '',
+        query: @js($query),
         selectedChurches: @js($selectedChurchIds),
         churchStatus: @js($churchStatus),
-        normalizedQuery() { return this.query.trim().toLowerCase(); },
-        optionVisible(option) {
-            const query = this.normalizedQuery();
-
-            return query === '' || option.dataset.searchLabel.includes(query);
-        },
-        visibleCount() {
-            return Array.from(this.$root.querySelectorAll('[data-church-option]')).filter((option) => this.optionVisible(option)).length;
-        },
     }"
     x-effect="if (churchStatus === 'none') selectedChurches = []"
     x-on:{{ $clearEvent }}.window="selectedChurches = []; churchStatus = ''"
@@ -42,8 +38,14 @@
 
     <input
         id="{{ $fieldId }}"
+        name="q"
         type="search"
         x-model="query"
+        hx-get="{{ $searchUrl }}"
+        hx-trigger="input changed delay:250ms"
+        hx-target="#{{ $containerId }}"
+        hx-swap="outerHTML"
+        hx-include="closest form"
         class="crm-input-dense mt-3"
         placeholder="Search churches..."
         autocomplete="off"
@@ -54,12 +56,9 @@
             @php
                 $value = (string) $church->id;
                 $activePersonCount = (int) $church->{$countAttribute};
-                $searchLabel = str($church->display_name)->lower()->toString();
             @endphp
             <label
                 data-church-option
-                data-search-label="{{ $searchLabel }}"
-                x-show="optionVisible($el)"
                 class="flex cursor-pointer items-center justify-between gap-3 px-3 py-2.5 text-sm font-medium transition hover:bg-sky-50"
                 :class="selectedChurches.includes(@js($value)) ? 'bg-sky-50 text-sky-900' : 'text-slate-700'"
             >
@@ -74,9 +73,5 @@
         @empty
             <p class="px-3 py-2.5 text-sm text-slate-500">{{ $emptyMessage }}</p>
         @endforelse
-
-        @if ($churches->isNotEmpty())
-            <p x-show="visibleCount() === 0" class="px-3 py-2.5 text-sm text-slate-500" style="display: none;">No churches match this search.</p>
-        @endif
     </div>
 </div>

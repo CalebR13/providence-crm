@@ -83,10 +83,6 @@ class PersonController extends Controller
             'selectedChurches' => $selectedChurches,
             'selectedRecruiters' => $this->selectedFilterRecruiters($filters),
             'unassignedRecruiterFilterValue' => self::UNASSIGNED_RECRUITER_FILTER,
-            'homeChurchOptions' => Church::query()
-                ->whereHas('homePeople')
-                ->orderBy('name')
-                ->get(['id', 'name', 'address_city', 'address_state']),
             'tagOptions' => Tag::query()
                 ->active()
                 ->orderBy('name')
@@ -118,6 +114,25 @@ class PersonController extends Controller
                 ->distinct()
                 ->orderBy('address_state')
                 ->pluck('address_state'),
+        ]);
+    }
+
+    public function churchOptions(Request $request): View
+    {
+        $filters = $this->resolvePeopleFilters($request);
+        $query = trim((string) $request->query('q', ''));
+
+        return view('segments._church-filter-options', [
+            'churches' => $this->activePeopleChurchOptions($query, collect($filters['home_church_ids'])),
+            'selectedChurchIds' => collect($filters['home_church_ids'])->map(fn (mixed $id) => (string) $id),
+            'churchStatus' => $filters['church_status'],
+            'query' => $query,
+            'searchUrl' => route('people.church-options'),
+            'fieldIdPrefix' => 'people_church_filter',
+            'clearEvent' => 'clear-people-churches',
+            'countAttribute' => 'active_person_count',
+            'countLabel' => 'person',
+            'emptyMessage' => mb_strlen($query) < 2 ? 'Type at least 2 letters to search churches.' : 'No churches match this search.',
         ]);
     }
 
@@ -212,6 +227,7 @@ class PersonController extends Controller
             'tag_ids' => [],
             'profiles' => [],
             'home_church_ids' => [],
+            'church_status' => '',
             'states' => [],
             'origin' => '',
             'interest_levels' => [],
@@ -233,6 +249,12 @@ class PersonController extends Controller
         $filters = $this->resolveFilters($request, $this->peopleFilterDefaults(), $view);
         $filters['tag_ids'] = $this->normalizedIntegerSet($filters['tag_ids']);
         $filters['home_church_ids'] = $this->normalizedIntegerSet($filters['home_church_ids']);
+        $filters['church_status'] = in_array($filters['church_status'], ['has', 'none'], true) ? $filters['church_status'] : '';
+
+        if ($filters['church_status'] === 'none') {
+            $filters['home_church_ids'] = [];
+        }
+
         $filters['profiles'] = $this->normalizedStringSet($filters['profiles'], array_keys($this->peopleProfileOptions()));
         $filters['states'] = collect($filters['states'])->map(fn (mixed $state) => trim((string) $state))->filter()->unique()->values()->all();
         $filters['origin'] = in_array($filters['origin'], Person::ORIGINS, true) ? $filters['origin'] : '';
@@ -278,6 +300,63 @@ class PersonController extends Controller
             ->whereKey($ids)
             ->get(['id', 'name', 'address_city', 'address_state'])
             ->keyBy('id');
+    }
+
+    protected function activePeopleChurchOptions(string $search = '', ?Collection $selectedIds = null): Collection
+    {
+        $selectedIds = ($selectedIds ?? collect())
+            ->map(fn (mixed $id) => (int) $id)
+            ->filter()
+            ->unique()
+            ->values();
+        $tokens = $this->searchTokens($search);
+
+        if ($tokens === [] && $selectedIds->isEmpty()) {
+            return collect();
+        }
+
+        return Church::query()
+            ->select(['id', 'name', 'address_city', 'address_state'])
+            ->withCount('homePeople as active_person_count')
+            ->whereHas('homePeople')
+            ->when($tokens !== [], function (Builder $query) use ($tokens, $selectedIds): void {
+                $query->where(function (Builder $query) use ($tokens, $selectedIds): void {
+                    $query->where(function (Builder $query) use ($tokens): void {
+                        foreach ($tokens as $token) {
+                            $like = '%'.$token.'%';
+
+                            $query->where(function (Builder $term) use ($like): void {
+                                $term
+                                    ->where('name', 'like', $like)
+                                    ->orWhere('address_city', 'like', $like)
+                                    ->orWhere('address_state', 'like', $like);
+                            });
+                        }
+                    });
+
+                    if ($selectedIds->isNotEmpty()) {
+                        $query->orWhereIn('id', $selectedIds->all());
+                    }
+                });
+            })
+            ->when($tokens === [] && $selectedIds->isNotEmpty(), fn (Builder $query) => $query->whereIn('id', $selectedIds->all()))
+            ->when($selectedIds->isNotEmpty(), fn (Builder $query) => $query->orderByRaw('CASE WHEN id IN ('.$selectedIds->join(',').') THEN 0 ELSE 1 END'))
+            ->orderBy('name')
+            ->limit(25 + $selectedIds->count())
+            ->get();
+    }
+
+    private function searchTokens(string $query): array
+    {
+        if (mb_strlen($query) < 2) {
+            return [];
+        }
+
+        return collect(preg_split('/[^\pL\pN]+/u', mb_strtolower($query)) ?: [])
+            ->map(fn (string $token) => trim($token))
+            ->filter(fn (string $token) => mb_strlen($token) >= 2)
+            ->values()
+            ->all();
     }
 
     protected function selectedFilterRecruiters(array $filters): Collection
@@ -1113,6 +1192,8 @@ class PersonController extends Controller
             ->when($filters['tag_ids'] !== [], fn (Builder $query) => $query->whereHas('tags', fn (Builder $tagQuery) => $tagQuery->active()->whereIn('tags.id', collect($filters['tag_ids'])->map(fn (mixed $id) => (int) $id)->filter()->all())))
             ->when($filters['profiles'] !== [], fn (Builder $query) => $this->applyProfileFilter($query, $filters['profiles']))
             ->when($filters['home_church_ids'] !== [], fn (Builder $query) => $query->whereIn('home_church_id', collect($filters['home_church_ids'])->map(fn (mixed $id) => (int) $id)->filter()->all()))
+            ->when($filters['church_status'] === 'has', fn (Builder $query) => $query->whereNotNull('home_church_id'))
+            ->when($filters['church_status'] === 'none', fn (Builder $query) => $query->whereNull('home_church_id'))
             ->when($filters['states'] !== [], fn (Builder $query) => $query->whereHas('homeChurch', fn (Builder $churchQuery) => $churchQuery->whereIn('address_state', $filters['states'])))
             ->when($filters['origin'] !== '', fn (Builder $query) => $query->whereHas('recruitingProfile', fn (Builder $profileQuery) => $profileQuery->where('origin', $filters['origin'])))
             ->when($filters['interest_levels'] !== [], fn (Builder $query) => $query->whereHas('recruitingProfile', fn (Builder $profileQuery) => $profileQuery->whereIn('engagement_stage', collect($filters['interest_levels'])->map(fn (string $level) => Person::stageFromInterestLevel($level))->filter()->all())))

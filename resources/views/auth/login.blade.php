@@ -1,7 +1,8 @@
 <x-guest-layout>
     <div class="mb-7">
-        <h1 class="text-2xl font-semibold tracking-tight text-white">Sign in to NW Connect</h1>
-        <p class="mt-2 max-w-sm text-sm leading-6 text-slate-400">Access recruiting activity, church relationships, and prospect pipeline data.</p>
+        <p class="text-xs font-semibold uppercase tracking-[0.24em] text-cyan-200/80">Welcome back</p>
+        <h1 class="mt-3 text-3xl font-semibold tracking-tight text-white">Sign in to NW Bridge</h1>
+        <p class="mt-3 max-w-sm text-sm leading-6 text-slate-400">Access recruiting activity, church relationships, and follow-up in one place.</p>
     </div>
 
     <x-auth-session-status class="mb-5" :status="session('status')" />
@@ -11,14 +12,14 @@
 
         <div>
             <x-input-label class="text-sm font-semibold text-slate-200" for="email" :value="__('Email')" />
-            <x-text-input id="email" class="mt-2 block h-12 w-full rounded-xl border-white/10 bg-slate-950/60 px-4 !text-slate-100 shadow-inner shadow-slate-950/20 transition focus:border-cyan-300 focus:ring-cyan-300" type="email" name="email" :value="old('email')" required autofocus autocomplete="username" />
+            <x-text-input id="email" class="mt-2 block h-12 w-full rounded-2xl border-white/10 bg-slate-950/70 px-4 !text-slate-100 shadow-inner shadow-slate-950/20 transition placeholder:text-slate-500 focus:border-cyan-300 focus:ring-cyan-300" type="email" name="email" :value="old('email')" required autofocus autocomplete="username" />
             <x-input-error :messages="$errors->get('email')" class="mt-2" />
         </div>
 
         <div>
             <x-input-label class="text-sm font-semibold text-slate-200" for="password" :value="__('Password')" />
 
-            <x-text-input id="password" class="mt-2 block h-12 w-full rounded-xl border-white/10 bg-slate-950/60 px-4 !text-slate-100 shadow-inner shadow-slate-950/20 transition focus:border-cyan-300 focus:ring-cyan-300"
+            <x-text-input id="password" class="mt-2 block h-12 w-full rounded-2xl border-white/10 bg-slate-950/70 px-4 !text-slate-100 shadow-inner shadow-slate-950/20 transition placeholder:text-slate-500 focus:border-cyan-300 focus:ring-cyan-300"
                             type="password"
                             name="password"
                             required autocomplete="current-password" />
@@ -40,7 +41,7 @@
                 </a>
             @endif
 
-            <x-primary-button class="justify-center rounded-xl bg-cyan-600 px-5 py-3 text-xs shadow-lg shadow-cyan-950/30 transition hover:bg-cyan-500 focus:bg-cyan-500 active:bg-cyan-700 sm:min-w-28">
+            <x-primary-button class="justify-center rounded-2xl bg-cyan-500 px-6 py-3 text-xs text-slate-950 shadow-lg shadow-cyan-950/30 transition hover:bg-cyan-300 focus:bg-cyan-300 active:bg-cyan-600 sm:min-w-28">
                 {{ __('Log in') }}
             </x-primary-button>
         </div>

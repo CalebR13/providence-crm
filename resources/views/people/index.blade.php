@@ -44,7 +44,13 @@
         $roleLabel = $filters['ministry_role'] !== '' ? ($ministryRoleOptions[$filters['ministry_role']] ?? $filters['ministry_role']) : null;
         $profileLabel = $selectedProfiles->isNotEmpty() ? $selectedProfiles->take(1)->join(', ').($selectedProfiles->count() > 1 ? ' +'.($selectedProfiles->count() - 1) : '') : null;
         $tagLabel = $selectedTags->isNotEmpty() ? $selectedTags->pluck('name')->take(1)->join(', ').($selectedTags->count() > 1 ? ' +'.($selectedTags->count() - 1) : '') : null;
-        $churchLabel = $selectedHomeChurches->isNotEmpty() ? str($selectedHomeChurches->first())->limit(24).($selectedHomeChurches->count() > 1 ? ' +'.($selectedHomeChurches->count() - 1) : '') : null;
+        $churchLabel = $selectedHomeChurches->isNotEmpty()
+            ? str($selectedHomeChurches->first())->limit(24).($selectedHomeChurches->count() > 1 ? ' +'.($selectedHomeChurches->count() - 1) : '')
+            : match ($filters['church_status']) {
+                'has' => 'Has Church',
+                'none' => 'No Church',
+                default => null,
+            };
         $stateLabel = $filters['states'] !== [] ? collect($filters['states'])->take(1)->join(', ').(count($filters['states']) > 1 ? ' +'.(count($filters['states']) - 1) : '') : null;
         $stageLabel = $selectedStages->isNotEmpty() ? $selectedStages->take(1)->join(', ').($selectedStages->count() > 1 ? ' +'.($selectedStages->count() - 1) : '') : null;
         $recruiterLabel = $selectedRecruiterLabels->isNotEmpty() ? str($selectedRecruiterLabels->first())->limit(24).($selectedRecruiterLabels->count() > 1 ? ' +'.($selectedRecruiterLabels->count() - 1) : '') : null;
@@ -64,6 +70,8 @@
             $selectedTags->isNotEmpty() ? 'Tags: '.$selectedTags->pluck('name')->join(', ') : null,
             $selectedProfiles->isNotEmpty() ? 'Profile: '.$selectedProfiles->join(', ') : null,
             $selectedHomeChurches->isNotEmpty() ? 'Church: '.$selectedHomeChurches->join(', ') : null,
+            $selectedHomeChurches->isEmpty() && $filters['church_status'] === 'has' ? 'Church: Has Church' : null,
+            $selectedHomeChurches->isEmpty() && $filters['church_status'] === 'none' ? 'Church: No Church' : null,
             $filters['states'] !== [] ? 'State: '.collect($filters['states'])->join(', ') : null,
             $filters['origin'] !== '' ? 'Origin: '.str($filters['origin'])->replace('_', ' ')->title() : null,
             $selectedStages->isNotEmpty() ? 'Stage: '.$selectedStages->join(', ') : null,
@@ -196,7 +204,23 @@
             <x-slot name="empty">No people match the current filters.</x-slot>
 
             <x-slot name="filtersBar">
-                <form method="GET" action="{{ route('people.index') }}" x-data="{ open: null, toggle(panel) { this.open = this.open === panel ? null : panel } }" @keydown.escape.window="open = null" class="flex flex-wrap items-center gap-2">
+                <form
+                    method="GET"
+                    action="{{ route('people.index') }}"
+                    x-data='{
+                        open: null,
+                        toggle(panel) {
+                            const opening = this.open !== panel;
+                            this.open = opening ? panel : null;
+
+                            if (opening && panel === "church") {
+                                this.$nextTick(() => document.body.dispatchEvent(new CustomEvent("load-people-church-options")));
+                            }
+                        }
+                    }'
+                    @keydown.escape.window="open = null"
+                    class="flex flex-wrap items-center gap-2"
+                >
                     <input type="hidden" name="search" value="{{ $filters['search'] }}">
                     @foreach ($selectedColumns as $column)<input type="hidden" name="columns[]" value="{{ $column }}">@endforeach
                     <input type="hidden" name="sort" value="{{ $sort['column'] }}"><input type="hidden" name="direction" value="{{ $sort['direction'] }}"><input type="hidden" name="per_page" value="{{ $perPage }}">
@@ -228,8 +252,26 @@
                     </div>
 
                     <div class="relative" @click.outside="open === 'church' && (open = null)">
-                        <button type="button" @click="toggle('church')" @class(['crm-chip h-9 border transition hover:border-sky-300 hover:bg-white', 'border-sky-300 bg-sky-50 text-sky-800' => $selectedHomeChurches->isNotEmpty()])>Church{{ $churchLabel ? ': '.$churchLabel : '' }}</button>
-                        <div x-show="open === 'church'" x-transition x-data='{ selectedChurches: @json(collect($filters['home_church_ids'])->map(fn ($id) => (string) $id)->values()) }' class="crm-popover w-[30rem] p-0" style="display: none;"><div class="max-h-[26rem] overflow-y-auto p-3"><div class="flex items-center justify-between gap-3"><span id="people-church-filter-label" class="text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">Church</span><span class="flex items-center gap-2"><button type="button" class="text-xs font-semibold text-slate-500 transition hover:text-sky-700 disabled:text-slate-300" :disabled="selectedChurches.length === 0" @click="selectedChurches = []">Clear</button><button type="submit" class="crm-button-primary px-3 py-1.5 text-xs">Apply</button></span></div><div role="group" aria-labelledby="people-church-filter-label" class="mt-3 max-h-72 overflow-y-auto rounded-xl border border-slate-200 bg-white">@forelse ($homeChurchOptions as $church)<label data-value="{{ $church->id }}" class="flex cursor-pointer items-center gap-2 px-3 py-2.5 text-sm font-medium transition hover:bg-sky-50" :class="selectedChurches.includes($el.dataset.value) ? 'bg-sky-50 text-sky-900' : 'text-slate-700'"><input type="checkbox" name="home_church_ids[]" value="{{ $church->id }}" x-model="selectedChurches" @checked(collect($filters['home_church_ids'])->map(fn ($id) => (string) $id)->contains((string) $church->id)) class="rounded border-slate-300 text-sky-600 focus:ring-sky-500"><span class="truncate">{{ $church->display_name }}</span></label>@empty<p class="px-3 py-2.5 text-sm text-slate-500">No churches available.</p>@endforelse</div></div></div>
+                        <button type="button" @click="toggle('church')" @class(['crm-chip h-9 border transition hover:border-sky-300 hover:bg-white', 'border-sky-300 bg-sky-50 text-sky-800' => $selectedHomeChurches->isNotEmpty() || $filters['church_status'] !== ''])>Church{{ $churchLabel ? ': '.$churchLabel : '' }}</button>
+                        <div x-show="open === 'church'" x-transition class="crm-popover w-[30rem] p-0" style="display: none;">
+                            <div class="max-h-[26rem] overflow-y-auto p-3">
+                                <div
+                                    hx-get="{{ route('people.church-options', request()->query()) }}"
+                                    hx-trigger="load-people-church-options from:body once"
+                                    hx-swap="innerHTML"
+                                >
+                                    <input type="hidden" name="church_status" value="{{ $filters['church_status'] }}">
+                                    @foreach ($filters['home_church_ids'] as $churchId)
+                                        <input type="hidden" name="home_church_ids[]" value="{{ $churchId }}">
+                                    @endforeach
+                                    <p class="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-500">Open the church filter to search churches.</p>
+                                </div>
+                            </div>
+                            <div class="flex items-center justify-between border-t border-slate-100 bg-slate-50 px-4 py-3">
+                                <button type="button" class="text-sm font-semibold text-slate-500 transition hover:text-sky-700" @click="window.dispatchEvent(new CustomEvent('clear-people-churches'))">Clear</button>
+                                <button type="submit" class="crm-button-primary px-3 py-1.5 text-xs">Apply</button>
+                            </div>
+                        </div>
                     </div>
 
                     <div class="relative" @click.outside="open === 'state' && (open = null)">
