@@ -2,12 +2,11 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\ActivityTarget;
 use App\Models\Church;
-use App\Models\EventAttendance;
 use App\Models\Person;
 use App\Models\Tag;
 use App\Models\User;
+use App\Support\PersonTimeline;
 use App\Support\PhoneNumber;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
@@ -354,9 +353,11 @@ class PersonController extends Controller
         ]);
     }
 
-    public function drawer(Person $person): View
+    public function drawer(Request $request, Person $person): View
     {
-        return view('people._drawer', $this->personDrawerData($person));
+        $drawerSnapshot = $request->query('snapshot');
+
+        return view('people._drawer', $this->personDrawerData($person, is_string($drawerSnapshot) ? $drawerSnapshot : null));
     }
 
     public function drawerEdit(Person $person): View
@@ -551,80 +552,20 @@ class PersonController extends Controller
         return $person->load(['homeChurch', 'spouse', 'personRoles', 'recruitingProfile.recruiter', 'academicProfile', 'ministryProfile', 'guestSpeakerProfile', 'churchAffiliations', 'notes.creator', 'tags']);
     }
 
-    protected function personDrawerData(Person $person): array
+    protected function personDrawerData(Person $person, ?string $drawerSnapshot = null): array
     {
         $person = $this->loadPersonForDrawer($person);
 
         return [
             'person' => $person,
             'timelineItems' => $this->timelineItemsFor($person),
+            'drawerSnapshot' => $drawerSnapshot,
         ];
     }
 
     protected function timelineItemsFor(Person $person): Collection
     {
-        $notes = $person->notes()
-            ->with('creator:id,name')
-            ->latest()
-            ->get()
-            ->toBase()
-            ->map(fn ($note) => [
-                'type' => 'note',
-                'label' => 'Note',
-                'body' => $note->body,
-                'occurred_at' => $note->created_at,
-                'meta' => $note->creator?->name ? 'By '.$note->creator->name : 'Authored note',
-            ]);
-
-        $activities = ActivityTarget::query()
-            ->with('activity.creator:id,name')
-            ->where('target_type', Person::class)
-            ->where('target_id', $person->id)
-            ->get()
-            ->toBase()
-            ->map(fn (ActivityTarget $target) => [
-                'type' => 'activity',
-                'label' => $target->activity->title ?: str($target->activity->type)->replace('_', ' ')->title()->toString(),
-                'body' => $target->activity->body,
-                'occurred_at' => $target->activity->occurred_at,
-                'meta' => collect([
-                    str($target->activity->type)->replace('_', ' ')->title()->toString(),
-                    str($target->activity->category)->replace('_', ' ')->title()->toString(),
-                    $target->role ? str($target->role)->replace('_', ' ')->title()->toString() : null,
-                    $target->activity->creator?->name,
-                ])->filter()->join(' · '),
-            ]);
-
-        $attendances = EventAttendance::query()
-            ->with('event:id,name,type', 'eventYear:id,event_id,year,name,starts_at', 'church:id,name,address_city,address_state')
-            ->where('person_id', $person->id)
-            ->get()
-            ->toBase()
-            ->map(fn (EventAttendance $attendance) => [
-                'type' => 'attendance',
-                'label' => 'Event '.$attendance->status,
-                'body' => collect([$attendance->event->name, $attendance->eventYear?->year])->filter()->join(' '),
-                'occurred_at' => $attendance->occurred_at ?? $attendance->eventYear?->starts_at ?? $attendance->created_at,
-                'meta' => collect([
-                    $attendance->church?->display_name,
-                ])->filter()->join(' · '),
-            ]);
-
-        if ($notes->isEmpty() && filled($person->notes)) {
-            $notes->push([
-                'type' => 'note',
-                'label' => 'Legacy note',
-                'body' => $person->notes,
-                'occurred_at' => $person->updated_at,
-                'meta' => 'Legacy people.notes',
-            ]);
-        }
-
-        return $notes
-            ->merge($activities)
-            ->merge($attendances)
-            ->sortByDesc('occurred_at')
-            ->values();
+        return app(PersonTimeline::class)->itemsFor($person);
     }
 
     protected function drawerEditData(Person $person): array

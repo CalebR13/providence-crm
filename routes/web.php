@@ -115,7 +115,9 @@ Route::middleware(['auth', 'active_user'])->group(function () {
     Route::post('/people/bulk/apply-tag', [PersonController::class, 'bulkApplyTag'])->name('people.bulk-apply-tag');
     Route::get('/people/{person}/drawer', [PersonController::class, 'drawer'])->name('people.drawer');
     Route::get('/people/{person}/drawer/edit', [PersonController::class, 'drawerEdit'])->name('people.drawer.edit');
+    Route::get('/people/{person}/notes/modal/create', [PersonNoteController::class, 'modalCreate'])->name('people.notes.modal.create');
     Route::post('/people/{person}/notes', [PersonNoteController::class, 'store'])->name('people.notes.store');
+    Route::get('/people/{person}/activities/modal/create', [RecruitingActivityController::class, 'personModalCreate'])->name('people.activities.modal.create');
     Route::get('/activities/create/drawer', [RecruitingActivityController::class, 'drawerCreate'])->name('activities.drawer.create');
     Route::get('/events/create/drawer', [EventController::class, 'drawerCreate'])->name('events.drawer.create');
     Route::get('/events/{event}/drawer/edit', [EventController::class, 'drawerEdit'])->name('events.drawer.edit');

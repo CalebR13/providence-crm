@@ -8,17 +8,42 @@
     $inactiveTags = $person->tags->reject->isActive()->values();
     $profileSummaries = collect($person->profileSummaries());
     $roleSummary = collect($person->roles)->join(', ') ?: ($person->ministry_role_label ?: 'No profiles assigned');
-    $homeChurchAddress = $person->homeChurch ? collect([
-        $person->homeChurch->address_street,
-        collect([$person->homeChurch->address_city, $person->homeChurch->address_state, $person->homeChurch->address_zip])->filter()->join(', '),
-    ])->filter()->join("\n") : null;
+    $homeChurchLocation = $person->homeChurch ? collect([$person->homeChurch->address_city, $person->homeChurch->address_state])->filter()->join(', ') : null;
+    $genderLabel = $person->gender ? str($person->gender)->title()->toString() : null;
+    $genderAbbr = match ($person->gender) {
+        'male' => 'M',
+        'female' => 'F',
+        default => null,
+    };
     $timelineItems = collect($timelineItems ?? []);
     $recentActivityItems = $timelineItems->whereIn('type', ['activity', 'attendance'])->take(6)->values();
     $noteItems = $timelineItems->where('type', 'note')->take(4)->values();
-    $hasProfileSnapshot = $person->showsRecruitingProfile()
-        || $person->showsAcademicProfile()
-        || $person->showsMinistryProfile()
-        || $person->guestSpeakerProfile;
+    $profileSnapshots = collect([
+        'recruiting' => [
+            'label' => 'Recruiting Snapshot',
+            'description' => 'Current recruiting signals for quick decisions.',
+            'visible' => $person->showsRecruitingProfile(),
+        ],
+        'academic' => [
+            'label' => 'Academic Snapshot',
+            'description' => 'Current student and academic profile details.',
+            'visible' => $person->showsAcademicProfile(),
+        ],
+        'ministry' => [
+            'label' => 'Ministry Snapshot',
+            'description' => 'Current ministry profile details.',
+            'visible' => $person->showsMinistryProfile(),
+        ],
+        'guest-speaker' => [
+            'label' => 'Guest Speaker Snapshot',
+            'description' => 'Current guest speaker profile details.',
+            'visible' => (bool) $person->guestSpeakerProfile,
+        ],
+    ])->filter(fn (array $snapshot) => $snapshot['visible']);
+    $requestedSnapshot = $drawerSnapshot ?? null;
+    $selectedSnapshotKey = $profileSnapshots->has($requestedSnapshot) ? $requestedSnapshot : $profileSnapshots->keys()->first();
+    $selectedSnapshot = $selectedSnapshotKey ? $profileSnapshots->get($selectedSnapshotKey) : null;
+    $hasProfileSnapshot = $selectedSnapshot !== null;
 @endphp
 
 <div class="fixed inset-0 z-50 bg-slate-950/30" onclick="window.crmDrawers?.closeRecordDrawer()"></div>
@@ -28,8 +53,12 @@
             <div class="flex min-w-0 items-start gap-3">
                 <div class="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-slate-950 text-sm font-bold text-white shadow-sm shadow-slate-950/20">{{ $initials }}</div>
                 <div class="min-w-0">
-                    <p class="text-xs font-semibold uppercase tracking-[0.16em] text-sky-600">Person</p>
-                    <h3 class="truncate text-xl font-semibold text-slate-950">{{ $person->full_name }}</h3>
+                    <div class="flex min-w-0 items-center gap-2">
+                        <h3 class="truncate text-xl font-semibold text-slate-950">{{ $person->full_name }}</h3>
+                        @if ($genderAbbr)
+                            <span class="inline-flex h-6 min-w-6 shrink-0 items-center justify-center rounded-full bg-slate-100 px-2 text-[11px] font-bold text-slate-600 ring-1 ring-slate-200" title="Gender: {{ $genderLabel }}">{{ $genderAbbr }}</span>
+                        @endif
+                    </div>
                     <div class="mt-2 flex flex-wrap gap-1.5">
                         @forelse ($profileSummaries as $summary)
                             <span @class([
@@ -46,20 +75,17 @@
                     </div>
                 </div>
             </div>
-            <button type="button" class="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-500 transition hover:border-slate-300 hover:bg-slate-50 hover:text-slate-950" onclick="window.crmDrawers?.closeRecordDrawer()" aria-label="Close drawer" title="Close (Esc)">
-                <x-lucide-x class="h-4 w-4" />
-            </button>
-        </div>
-
-        <div class="mt-4 flex flex-wrap items-center gap-2">
-            <a href="{{ route('people.edit', $person) }}" hx-get="{{ route('people.drawer.edit', $person) }}" hx-target="#record-drawer" hx-swap="innerHTML" class="crm-button-primary gap-2">
-                <x-lucide-pencil class="h-4 w-4" />
-                <span>Edit</span>
-            </a>
-            <a href="{{ route('people.show', $person) }}" class="crm-button-secondary gap-2">
-                <x-lucide-external-link class="h-4 w-4" />
-                <span>Full profile</span>
-            </a>
+            <div class="flex shrink-0 items-center gap-1.5">
+                <a href="{{ route('people.edit', $person) }}" hx-get="{{ route('people.drawer.edit', $person) }}" hx-target="#record-drawer" hx-swap="innerHTML" class="inline-flex h-9 w-9 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-500 transition hover:border-slate-300 hover:bg-slate-50 hover:text-slate-950" aria-label="Edit person" title="Edit">
+                    <x-lucide-pencil class="h-4 w-4" />
+                </a>
+                <a href="{{ route('people.show', $person) }}" class="inline-flex h-9 w-9 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-500 transition hover:border-slate-300 hover:bg-slate-50 hover:text-slate-950" aria-label="Open full profile" title="Full profile">
+                    <x-lucide-external-link class="h-4 w-4" />
+                </a>
+                <button type="button" class="inline-flex h-9 w-9 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-500 transition hover:border-slate-300 hover:bg-slate-50 hover:text-slate-950" onclick="window.crmDrawers?.closeRecordDrawer()" aria-label="Close drawer" title="Close (Esc)">
+                    <x-lucide-x class="h-4 w-4" />
+                </button>
+            </div>
         </div>
     </div>
 
@@ -73,36 +99,29 @@
                 </div>
             </div>
 
-            <div class="mt-4 grid gap-3 sm:grid-cols-2">
-                <div class="flex items-start gap-3 rounded-xl bg-slate-50 px-3 py-2.5">
+            <div class="mt-4 grid gap-2.5 sm:grid-cols-2">
+                <div class="flex items-start gap-2.5 rounded-xl bg-slate-50 px-3 py-2">
                     <x-lucide-mail class="mt-0.5 h-4 w-4 shrink-0 text-slate-400" />
                     <div class="min-w-0">
                         <p class="text-xs font-medium text-slate-500">Email</p>
                         <p class="mt-0.5 break-words font-semibold text-slate-950">{{ $person->email ?: 'No email' }}</p>
                     </div>
                 </div>
-                <div class="flex items-start gap-3 rounded-xl bg-slate-50 px-3 py-2.5">
+                <div class="flex items-start gap-2.5 rounded-xl bg-slate-50 px-3 py-2">
                     <x-lucide-phone class="mt-0.5 h-4 w-4 shrink-0 text-slate-400" />
                     <div class="min-w-0">
                         <p class="text-xs font-medium text-slate-500">Phone</p>
                         <p class="mt-0.5 font-semibold text-slate-950">{{ $person->formatted_phone ?: 'No phone' }}</p>
                     </div>
                 </div>
-                <div class="flex items-start gap-3 rounded-xl bg-slate-50 px-3 py-2.5">
-                    <x-lucide-user class="mt-0.5 h-4 w-4 shrink-0 text-slate-400" />
-                    <div class="min-w-0">
-                        <p class="text-xs font-medium text-slate-500">Gender</p>
-                        <p class="mt-0.5 font-semibold text-slate-950">{{ $person->gender ? str($person->gender)->title() : 'N/A' }}</p>
-                    </div>
-                </div>
-                <div class="flex items-start gap-3 rounded-xl bg-slate-50 px-3 py-2.5">
+                <div class="flex items-start gap-2.5 rounded-xl bg-slate-50 px-3 py-2">
                     <x-lucide-calendar-days class="mt-0.5 h-4 w-4 shrink-0 text-slate-400" />
                     <div class="min-w-0">
                         <p class="text-xs font-medium text-slate-500">Birthday</p>
                         <p class="mt-0.5 font-semibold text-slate-950">{{ optional($person->birthday)->format('M j, Y') ?: 'N/A' }}</p>
                     </div>
                 </div>
-                <div class="flex items-start gap-3 rounded-xl bg-slate-50 px-3 py-2.5 sm:col-span-2">
+                <div class="flex items-start gap-2.5 rounded-xl bg-slate-50 px-3 py-2 sm:col-span-2">
                     <x-lucide-map-pin class="mt-0.5 h-4 w-4 shrink-0 text-slate-400" />
                     <div class="min-w-0">
                         <p class="text-xs font-medium text-slate-500">Address</p>
@@ -124,12 +143,12 @@
             <div class="mt-4 rounded-xl bg-slate-50 px-4 py-3">
                 @if ($person->homeChurch)
                     <a href="{{ route('churches.show', $person->homeChurch) }}" hx-get="{{ route('churches.drawer', $person->homeChurch) }}" hx-target="#record-drawer" hx-swap="innerHTML" data-record-drawer-link data-drawer-key="churches:{{ $person->homeChurch->id }}" class="font-semibold text-sky-700 hover:text-sky-800">{{ $person->homeChurch->display_name }}</a>
-                    <div class="mt-2 space-y-1 text-xs text-slate-500">
+                    <div class="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs text-slate-500">
                         @if ($person->homeChurch->pastor)
                             <p class="flex items-center gap-1.5"><x-lucide-user class="h-3.5 w-3.5" /> Pastor {{ $person->homeChurch->pastor }}</p>
                         @endif
-                        @if ($homeChurchAddress)
-                            <p class="flex items-start gap-1.5"><x-lucide-map-pin class="mt-0.5 h-3.5 w-3.5" /> <span class="whitespace-pre-line">{{ $homeChurchAddress }}</span></p>
+                        @if ($homeChurchLocation)
+                            <p class="flex items-center gap-1.5"><x-lucide-map-pin class="h-3.5 w-3.5" /> {{ $homeChurchLocation }}</p>
                         @endif
                     </div>
                 @else
@@ -143,10 +162,26 @@
             <section class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm shadow-slate-950/5">
                 <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                     <div class="flex items-center gap-2">
-                        <span class="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-violet-50 text-violet-700 ring-1 ring-violet-100"><x-lucide-target class="h-4 w-4" /></span>
+                        <span @class([
+                            'inline-flex h-9 w-9 items-center justify-center rounded-xl ring-1',
+                            'bg-cyan-50 text-cyan-700 ring-cyan-100' => $selectedSnapshotKey === 'recruiting',
+                            'bg-violet-50 text-violet-700 ring-violet-100' => $selectedSnapshotKey === 'academic',
+                            'bg-emerald-50 text-emerald-700 ring-emerald-100' => $selectedSnapshotKey === 'ministry',
+                            'bg-amber-50 text-amber-700 ring-amber-100' => $selectedSnapshotKey === 'guest-speaker',
+                        ])>
+                            @if ($selectedSnapshotKey === 'academic')
+                                <x-lucide-graduation-cap class="h-4 w-4" />
+                            @elseif ($selectedSnapshotKey === 'ministry')
+                                <x-lucide-church class="h-4 w-4" />
+                            @elseif ($selectedSnapshotKey === 'guest-speaker')
+                                <x-lucide-mic class="h-4 w-4" />
+                            @else
+                                <x-lucide-target class="h-4 w-4" />
+                            @endif
+                        </span>
                         <div>
-                            <p class="text-xs font-semibold uppercase tracking-[0.16em] text-sky-600">Profile Snapshot</p>
-                            <p class="text-xs text-slate-500">Current profile signals for quick decisions.</p>
+                            <p class="text-xs font-semibold uppercase tracking-[0.16em] text-sky-600">{{ $selectedSnapshot['label'] }}</p>
+                            <p class="text-xs text-slate-500">{{ $selectedSnapshot['description'] }}</p>
                         </div>
                     </div>
                     <div class="rounded-xl bg-slate-50 px-3 py-2 sm:text-right">
@@ -155,9 +190,8 @@
                     </div>
                 </div>
 
-                @if ($person->showsRecruitingProfile())
-                    <div class="mt-4 border-t border-slate-100 pt-4 first:mt-0 first:border-t-0 first:pt-0">
-                        <p class="mb-3 flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.14em] text-slate-500"><x-lucide-target class="h-3.5 w-3.5" /> Recruiting</p>
+                @if ($selectedSnapshotKey === 'recruiting')
+                    <div class="mt-4 border-t border-slate-100 pt-4">
                         <div class="grid gap-3 sm:grid-cols-2">
                             @if ($person->recruitingProfile?->inactive_at)
                                 <div>
@@ -194,9 +228,8 @@
                     </div>
                 @endif
 
-                @if ($person->showsAcademicProfile())
-                    <div class="mt-4 border-t border-slate-100 pt-4 first:mt-0 first:border-t-0 first:pt-0">
-                        <p class="mb-3 flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.14em] text-slate-500"><x-lucide-graduation-cap class="h-3.5 w-3.5" /> Academic</p>
+                @if ($selectedSnapshotKey === 'academic')
+                    <div class="mt-4 border-t border-slate-100 pt-4">
                         <div class="grid gap-3 sm:grid-cols-2">
                             <div>
                                 <p class="crm-muted">Student status</p>
@@ -222,9 +255,8 @@
                     </div>
                 @endif
 
-                @if ($person->showsMinistryProfile())
-                    <div class="mt-4 border-t border-slate-100 pt-4 first:mt-0 first:border-t-0 first:pt-0">
-                        <p class="mb-3 flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.14em] text-slate-500"><x-lucide-church class="h-3.5 w-3.5" /> Ministry</p>
+                @if ($selectedSnapshotKey === 'ministry')
+                    <div class="mt-4 border-t border-slate-100 pt-4">
                         <div class="grid gap-3 sm:grid-cols-2">
                             @if ($person->ministry_role_label)
                                 <div>
@@ -246,87 +278,40 @@
                     </div>
                 @endif
 
-                @if ($person->guestSpeakerProfile)
-                    <div class="mt-4 border-t border-slate-100 pt-4 first:mt-0 first:border-t-0 first:pt-0">
-                        <p class="mb-3 flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.14em] text-slate-500"><x-lucide-mic class="h-3.5 w-3.5" /> Guest Speaker</p>
-                        <p class="text-sm font-semibold text-slate-950">Guest speaker profile on file.</p>
+                @if ($selectedSnapshotKey === 'guest-speaker')
+                    <div class="mt-4 border-t border-slate-100 pt-4">
+                        <div class="grid gap-3 sm:grid-cols-2">
+                            <div>
+                                <p class="crm-muted">Status</p>
+                                <p class="mt-1 font-semibold text-slate-950">Guest speaker profile on file</p>
+                            </div>
+                            @if ($person->guestSpeakerProfile?->shirt_size)
+                                <div>
+                                    <p class="crm-muted">Shirt size</p>
+                                    <p class="mt-1 font-semibold text-slate-950">{{ $person->guestSpeakerProfile->shirt_size }}</p>
+                                </div>
+                            @endif
+                            @if ($person->guestSpeakerProfile?->snack_preferences)
+                                <div class="sm:col-span-2">
+                                    <p class="crm-muted">Snack preferences</p>
+                                    <p class="mt-1 font-semibold text-slate-950">{{ $person->guestSpeakerProfile->snack_preferences }}</p>
+                                </div>
+                            @endif
+                        </div>
                     </div>
                 @endif
             </section>
         @endif
 
-        <section class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm shadow-slate-950/5">
-            <div class="flex items-center justify-between gap-3">
-                <div class="flex items-center gap-2">
-                    <span class="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700 ring-1 ring-emerald-100"><x-lucide-activity class="h-4 w-4" /></span>
-                    <div>
-                        <p class="text-xs font-semibold uppercase tracking-[0.16em] text-sky-600">Recent Activity</p>
-                        <p class="text-xs text-slate-500">Latest outreach and event signals.</p>
-                    </div>
-                </div>
-                <span class="crm-chip">{{ $recentActivityItems->count() }}</span>
-            </div>
+        @include('people._drawer-recent-activity-card', [
+            'person' => $person,
+            'recentActivityItems' => $recentActivityItems,
+        ])
 
-            <div class="mt-4 max-h-72 space-y-3 overflow-y-auto pr-1">
-                @forelse ($recentActivityItems as $item)
-                    <article class="rounded-xl border border-slate-100 bg-slate-50 px-3 py-3">
-                        <div class="flex items-start gap-3">
-                            <span class="mt-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-white text-slate-500 ring-1 ring-slate-200">
-                                @if ($item['type'] === 'attendance')
-                                    <x-lucide-calendar-check class="h-3.5 w-3.5" />
-                                @else
-                                    <x-lucide-activity class="h-3.5 w-3.5" />
-                                @endif
-                            </span>
-                            <div class="min-w-0 flex-1">
-                                <div class="flex flex-col gap-1 sm:flex-row sm:items-start sm:justify-between">
-                                    <p class="font-semibold text-slate-950">{{ $item['label'] }}</p>
-                                    <p class="text-xs font-medium text-slate-500">{{ optional($item['occurred_at'])->format('M j, Y g:i A') ?: 'Undated' }}</p>
-                                </div>
-                                @if ($item['meta'])
-                                    <p class="mt-1 text-xs font-medium uppercase tracking-[0.12em] text-slate-400">{{ $item['meta'] }}</p>
-                                @endif
-                                @if ($item['body'])
-                                    <p class="mt-2 whitespace-pre-line text-sm leading-6 text-slate-700">{{ $item['body'] }}</p>
-                                @endif
-                            </div>
-                        </div>
-                    </article>
-                @empty
-                    <div class="rounded-xl border border-dashed border-slate-300 px-4 py-6 text-center text-sm text-slate-500">No recent activity has been recorded.</div>
-                @endforelse
-            </div>
-        </section>
-
-        <section class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm shadow-slate-950/5">
-            <div class="flex items-center justify-between gap-3">
-                <div class="flex items-center gap-2">
-                    <span class="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-amber-50 text-amber-700 ring-1 ring-amber-100"><x-lucide-sticky-note class="h-4 w-4" /></span>
-                    <div>
-                        <p class="text-xs font-semibold uppercase tracking-[0.16em] text-sky-600">Notes</p>
-                        <p class="text-xs text-slate-500">Recent authored notes and legacy context.</p>
-                    </div>
-                </div>
-                <span class="crm-chip">{{ $noteItems->count() }}</span>
-            </div>
-
-            <div class="mt-4 max-h-64 space-y-3 overflow-y-auto pr-1">
-                @forelse ($noteItems as $item)
-                    <article class="rounded-xl border border-amber-100 bg-amber-50/50 px-3 py-3">
-                        <div class="flex flex-col gap-1 sm:flex-row sm:items-start sm:justify-between">
-                            <p class="font-semibold text-slate-950">{{ $item['label'] }}</p>
-                            <p class="text-xs font-medium text-slate-500">{{ optional($item['occurred_at'])->format('M j, Y g:i A') ?: 'Undated' }}</p>
-                        </div>
-                        @if ($item['meta'])
-                            <p class="mt-1 text-xs font-medium uppercase tracking-[0.12em] text-amber-700/70">{{ $item['meta'] }}</p>
-                        @endif
-                        <p class="mt-2 whitespace-pre-line text-sm leading-6 text-slate-700">{{ $item['body'] }}</p>
-                    </article>
-                @empty
-                    <div class="rounded-xl border border-dashed border-slate-300 px-4 py-6 text-center text-sm text-slate-500">No notes yet.</div>
-                @endforelse
-            </div>
-        </section>
+        @include('people._drawer-notes-card', [
+            'person' => $person,
+            'noteItems' => $noteItems,
+        ])
 
         @if ($activeTags->isNotEmpty() || $inactiveTags->isNotEmpty())
             <section class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm shadow-slate-950/5">
@@ -361,4 +346,5 @@
             </section>
         @endif
     </div>
+    <div id="person-drawer-modal"></div>
 </aside>

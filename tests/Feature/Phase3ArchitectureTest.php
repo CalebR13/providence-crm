@@ -167,7 +167,7 @@ class Phase3ArchitectureTest extends TestCase
             ->assertSee('2190 Lemon Street')
             ->assertSee('Church')
             ->assertSee('Home Baptist Church')
-            ->assertSee('Profile Snapshot')
+            ->assertSee('Recruiting Snapshot')
             ->assertSee('Last activity')
             ->assertSee('Jul 8, 2026')
             ->assertSee('Recent Activity')
@@ -223,9 +223,130 @@ class Phase3ArchitectureTest extends TestCase
         $this->actingAs($user)
             ->get(route('people.drawer', $person))
             ->assertOk()
-            ->assertSee('Profile Snapshot')
+            ->assertSee('Ministry Snapshot')
             ->assertSee('Ministry')
             ->assertSee('Pastor');
+    }
+
+    public function test_person_drawer_uses_requested_profile_snapshot_context(): void
+    {
+        $user = User::factory()->create();
+        $person = Person::create([
+            'first_name' => 'Context',
+            'last_name' => 'Person',
+            'relationship_status' => 'never_attended',
+        ]);
+        $person->recruitingProfile()->create([
+            'profile_status' => 'prospect',
+            'engagement_stage' => 'engaged',
+            'hs_grad_year' => 2027,
+        ]);
+        $person->academicProfile()->create([
+            'student_status' => 'current_student',
+            'pbc_grad_year' => 2029,
+        ]);
+        $person->ministryProfile()->create(['primary_role' => 'pastor']);
+        $person->guestSpeakerProfile()->create(['shirt_size' => 'L']);
+
+        $this->actingAs($user)
+            ->get(route('people.drawer', ['person' => $person, 'snapshot' => 'ministry']))
+            ->assertOk()
+            ->assertSee('Ministry Snapshot')
+            ->assertSee('Pastor')
+            ->assertDontSee('Recruiting Snapshot')
+            ->assertDontSee('Academic Snapshot')
+            ->assertDontSee('Guest Speaker Snapshot');
+
+        $this->actingAs($user)
+            ->get(route('people.drawer', ['person' => $person, 'snapshot' => 'guest-speaker']))
+            ->assertOk()
+            ->assertSee('Guest Speaker Snapshot')
+            ->assertSee('Shirt size')
+            ->assertDontSee('Recruiting Snapshot')
+            ->assertDontSee('Academic Snapshot')
+            ->assertDontSee('Ministry Snapshot');
+    }
+
+    public function test_person_drawer_quick_note_modal_creates_note_and_refreshes_notes_card(): void
+    {
+        $user = User::factory()->create(['name' => 'Quick Note User']);
+        $person = Person::create([
+            'first_name' => 'Quick',
+            'last_name' => 'Note',
+            'relationship_status' => 'never_attended',
+        ]);
+
+        $this->actingAs($user)
+            ->get(route('people.notes.modal.create', $person))
+            ->assertOk()
+            ->assertSee('Add Note')
+            ->assertSee('Quick Note');
+
+        $this->actingAs($user)
+            ->withHeader('HX-Request', 'true')
+            ->post(route('people.notes.store', $person), ['body' => 'Sidebar quick note.'])
+            ->assertOk()
+            ->assertSee('person-drawer-notes-card')
+            ->assertSee('hx-swap-oob="outerHTML"', false)
+            ->assertSee('Sidebar quick note.')
+            ->assertSee('Quick Note User');
+
+        $this->assertDatabaseHas('notes', [
+            'notable_type' => Person::class,
+            'notable_id' => $person->id,
+            'body' => 'Sidebar quick note.',
+            'created_by' => $user->id,
+        ]);
+    }
+
+    public function test_person_drawer_quick_activity_modal_creates_person_activity_and_refreshes_activity_card(): void
+    {
+        $user = User::factory()->create(['name' => 'Quick Activity User']);
+        $church = Church::create(['name' => 'Quick Activity Church']);
+        $person = Person::create([
+            'first_name' => 'Quick',
+            'last_name' => 'Activity',
+            'home_church_id' => $church->id,
+            'relationship_status' => 'never_attended',
+        ]);
+
+        $this->actingAs($user)
+            ->get(route('people.activities.modal.create', $person))
+            ->assertOk()
+            ->assertSee('Add Activity')
+            ->assertSee('Quick Activity')
+            ->assertSee('Quick Activity Church');
+
+        $this->actingAs($user)
+            ->withHeader('HX-Request', 'true')
+            ->post(route('activities.store'), [
+                'person_id' => $person->id,
+                'church_id' => $church->id,
+                'title' => 'Sidebar quick activity',
+                'type' => 'call',
+                'occurred_at' => '2026-07-08 09:30:00',
+                'body' => 'Logged from the sidebar.',
+            ])
+            ->assertOk()
+            ->assertSee('person-drawer-recent-activity-card')
+            ->assertSee('hx-swap-oob="outerHTML"', false)
+            ->assertSee('Sidebar quick activity')
+            ->assertSee('Logged from the sidebar.');
+
+        $activity = Activity::where('title', 'Sidebar quick activity')->firstOrFail();
+
+        $this->assertDatabaseHas('activity_targets', [
+            'activity_id' => $activity->id,
+            'target_type' => Person::class,
+            'target_id' => $person->id,
+            'role' => 'person',
+        ]);
+        $this->assertDatabaseHas('activity_targets', [
+            'activity_id' => $activity->id,
+            'target_type' => Church::class,
+            'target_id' => $church->id,
+            'role' => 'church',
+        ]);
     }
 
     public function test_recruiting_activities_resource_uses_generic_activities_and_targets(): void
