@@ -258,6 +258,7 @@
                 data-people-create-url="{{ route('people.drawer.create') }}"
                 data-churches-create-url="{{ route('churches.drawer.create') }}"
                 data-activities-create-url="{{ route('activities.drawer.create') }}"
+                data-admin-users-create-url="{{ route('admin.users.drawer.create') }}"
                 data-people-drawer-url-template="{{ route('people.drawer', ['person' => '__ID__']) }}"
                 data-churches-drawer-url-template="{{ route('churches.drawer', ['church' => '__ID__']) }}"
                 data-event-speakers-drawer-url-template="{{ route('event-speakers.drawer', ['eventSpeaker' => '__ID__']) }}"

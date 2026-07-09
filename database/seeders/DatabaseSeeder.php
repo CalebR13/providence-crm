@@ -38,6 +38,8 @@ class DatabaseSeeder extends Seeder
 
         $admin = User::factory()->create([
             'name' => 'Providence Admin',
+            'first_name' => 'Providence',
+            'last_name' => 'Admin',
             'email' => 'admin@example.com',
         ]);
 

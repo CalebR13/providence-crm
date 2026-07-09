@@ -88,8 +88,12 @@ Route::middleware(['auth', 'active_user'])->group(function () {
         Route::delete('/admin/settings/events/{event}', [AdminEventController::class, 'destroy'])->name('admin.settings.events.destroy');
         Route::get('/admin/settings/users', [AdminUserController::class, 'index'])->name('admin.settings.users.index');
         Route::get('/admin/users', [AdminUserController::class, 'index'])->name('admin.users.index');
+        Route::get('/admin/users/create', [AdminUserController::class, 'drawerCreate'])->name('admin.users.drawer.create');
         Route::post('/admin/users/invitations', [AdminUserController::class, 'invite'])->name('admin.users.invitations.store');
         Route::delete('/admin/users/invitations/{invitation}', [AdminUserController::class, 'destroyInvitation'])->name('admin.users.invitations.destroy');
+        Route::get('/admin/users/{user}/edit', [AdminUserController::class, 'drawerEdit'])->name('admin.users.drawer.edit');
+        Route::patch('/admin/users/{user}', [AdminUserController::class, 'update'])->name('admin.users.update');
+        Route::post('/admin/users/{user}/welcome-email', [AdminUserController::class, 'resendWelcome'])->name('admin.users.welcome-email.store');
         Route::patch('/admin/users/{user}/roles', [AdminUserController::class, 'updateRoles'])->name('admin.users.roles.update');
         Route::patch('/admin/users/{user}/status', [AdminUserController::class, 'updateStatus'])->name('admin.users.status.update');
         Route::delete('/admin/users/{user}', [AdminUserController::class, 'destroy'])->name('admin.users.destroy');

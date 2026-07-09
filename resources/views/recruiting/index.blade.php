@@ -35,7 +35,11 @@
             ->values();
         $churchLabel = $selectedChurchNames->isNotEmpty()
             ? str($selectedChurchNames->first())->limit(24).($selectedChurchNames->count() > 1 ? ' +'.($selectedChurchNames->count() - 1) : '')
-            : null;
+            : match ($filters['church_status']) {
+                'has' => 'Has Church',
+                'none' => 'No Church',
+                default => null,
+            };
         $recruiterLabel = match (true) {
             $selectedRecruiterLabels->isNotEmpty() => str($selectedRecruiterLabels->first())->limit(24).($selectedRecruiterLabels->count() > 1 ? ' +'.($selectedRecruiterLabels->count() - 1) : ''),
             $filters['recruiter_status'] === 'assigned' => 'Assigned',
@@ -65,6 +69,8 @@
             $filters['search'] !== '' ? 'Search: '.$filters['search'] : null,
             $selectedStages->isNotEmpty() ? 'Stage: '.$selectedStages->join(', ') : null,
             $selectedChurchNames->isNotEmpty() ? 'Church: '.$selectedChurchNames->join(', ') : null,
+            $selectedChurchNames->isEmpty() && $filters['church_status'] === 'has' ? 'Church: Has Church' : null,
+            $selectedChurchNames->isEmpty() && $filters['church_status'] === 'none' ? 'Church: No Church' : null,
             $recruiterLabel ? 'Recruiter: '.$recruiterLabel : null,
             $selectedGradeLabels->isNotEmpty() ? 'Grade: '.$selectedGradeLabels->join(', ') : null,
             $filters['age_min'] !== '' || $filters['age_max'] !== '' ? 'Age: '.($filters['age_min'] ?: '0').' - '.($filters['age_max'] ?: 'any') : null,
@@ -303,7 +309,7 @@
                 </div>
 
                 <div class="relative" @click.outside="open === 'church' && (open = null)">
-                    <button type="button" @click="toggle('church')" @class(['crm-chip h-9 border transition hover:border-sky-300 hover:bg-white', 'border-sky-300 bg-sky-50 text-sky-800' => $selectedChurchNames->isNotEmpty()])>
+                    <button type="button" @click="toggle('church')" @class(['crm-chip h-9 border transition hover:border-sky-300 hover:bg-white', 'border-sky-300 bg-sky-50 text-sky-800' => $selectedChurchNames->isNotEmpty() || $filters['church_status'] !== ''])>
                         Church{{ $churchLabel ? ': '.$churchLabel : '' }}
                     </button>
                     <div x-show="open === 'church'" x-transition class="crm-popover w-[30rem] p-0" style="display: none;">
@@ -313,6 +319,7 @@
                                 hx-trigger="load-recruiting-church-options from:body once"
                                 hx-swap="innerHTML"
                             >
+                                <input type="hidden" name="church_status" value="{{ $filters['church_status'] }}">
                                 @foreach ($filters['home_church_ids'] as $churchId)
                                     <input type="hidden" name="home_church_ids[]" value="{{ $churchId }}">
                                 @endforeach

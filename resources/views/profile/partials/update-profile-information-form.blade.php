@@ -5,7 +5,7 @@
         </h2>
 
         <p class="mt-1 text-sm text-gray-600">
-            {{ __("Update your account's profile information and email address.") }}
+            {{ __('Update your account profile, email address, and optional sender identity.') }}
         </p>
     </header>
 
@@ -17,10 +17,18 @@
         @csrf
         @method('patch')
 
-        <div>
-            <x-input-label for="name" :value="__('Name')" />
-            <x-text-input id="name" name="name" type="text" class="mt-1 block w-full" :value="old('name', $user->name)" required autofocus autocomplete="name" />
-            <x-input-error class="mt-2" :messages="$errors->get('name')" />
+        <div class="grid gap-4 sm:grid-cols-2">
+            <div>
+                <x-input-label for="first_name" :value="__('First name')" />
+                <x-text-input id="first_name" name="first_name" type="text" class="mt-1 block w-full" :value="old('first_name', $user->first_name)" required autofocus autocomplete="given-name" />
+                <x-input-error class="mt-2" :messages="$errors->get('first_name')" />
+            </div>
+
+            <div>
+                <x-input-label for="last_name" :value="__('Last name')" />
+                <x-text-input id="last_name" name="last_name" type="text" class="mt-1 block w-full" :value="old('last_name', $user->last_name)" required autocomplete="family-name" />
+                <x-input-error class="mt-2" :messages="$errors->get('last_name')" />
+            </div>
         </div>
 
         <div>
@@ -45,6 +53,25 @@
                     @endif
                 </div>
             @endif
+        </div>
+
+        <div class="rounded-2xl border border-slate-200 p-4">
+            <p class="text-sm font-semibold text-slate-950">Email sender identity</p>
+            <p class="mt-1 text-sm text-slate-500">Leave blank to use {{ config('mail.from.name') }} &lt;{{ config('mail.from.address') }}&gt;.</p>
+
+            <div class="mt-4 grid gap-4 sm:grid-cols-2">
+                <div>
+                    <x-input-label for="mail_from_name" :value="__('From name optional')" />
+                    <x-text-input id="mail_from_name" name="mail_from_name" type="text" class="mt-1 block w-full" :value="old('mail_from_name', $user->mail_from_name)" />
+                    <x-input-error class="mt-2" :messages="$errors->get('mail_from_name')" />
+                </div>
+
+                <div>
+                    <x-input-label for="mail_from_address" :value="__('From email optional')" />
+                    <x-text-input id="mail_from_address" name="mail_from_address" type="email" class="mt-1 block w-full" :value="old('mail_from_address', $user->mail_from_address)" />
+                    <x-input-error class="mt-2" :messages="$errors->get('mail_from_address')" />
+                </div>
+            </div>
         </div>
 
         <div class="flex items-center gap-4">

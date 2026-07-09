@@ -2,9 +2,12 @@
 
 namespace Tests\Feature\Admin;
 
+use App\Mail\UserWelcomeMail;
 use App\Models\User;
 use App\Models\UserInvitation;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Mail;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
@@ -26,7 +29,44 @@ class UserManagementTest extends TestCase
             ->assertForbidden();
     }
 
-    public function test_system_admin_can_generate_invitation_link(): void
+    public function test_system_admin_can_create_user_and_setup_link(): void
+    {
+        Role::findOrCreate('system_admin');
+        Role::findOrCreate('recruiting');
+        Role::findOrCreate('user');
+
+        $admin = User::factory()->create();
+        $admin->assignRole('system_admin');
+
+        $response = $this->actingAs($admin)->post(route('admin.users.invitations.store'), [
+            'first_name' => 'Invited',
+            'last_name' => 'User',
+            'email' => 'invited@example.com',
+            'roles' => ['recruiting'],
+        ]);
+
+        $response->assertRedirect();
+        $response->assertSessionHas('invite_url');
+        $this->assertDatabaseHas('users', [
+            'first_name' => 'Invited',
+            'last_name' => 'User',
+            'name' => 'Invited User',
+            'email' => 'invited@example.com',
+        ]);
+        $this->assertDatabaseHas('user_invitations', [
+            'email' => 'invited@example.com',
+            'accepted_at' => null,
+        ]);
+        $this->assertSame(['user', 'recruiting'], UserInvitation::where('email', 'invited@example.com')->first()->roles);
+        $this->assertTrue(User::where('email', 'invited@example.com')->first()->hasAllRoles(['user', 'recruiting']));
+        $this->assertDatabaseHas('model_has_roles', [
+            'model_id' => User::where('email', 'invited@example.com')->first()->id,
+            'role_id' => Role::where('name', 'recruiting')->first()->id,
+        ]);
+        $this->assertTrue(UserInvitation::where('email', 'invited@example.com')->first()->expires_at->isSameDay(now()->addDays(90)));
+    }
+
+    public function test_new_user_requires_first_and_last_name(): void
     {
         Role::findOrCreate('system_admin');
         Role::findOrCreate('user');
@@ -34,18 +74,137 @@ class UserManagementTest extends TestCase
         $admin = User::factory()->create();
         $admin->assignRole('system_admin');
 
-        $response = $this->actingAs($admin)->post(route('admin.users.invitations.store'), [
-            'name' => 'Invited User',
+        $this->actingAs($admin)->post(route('admin.users.invitations.store'), [
             'email' => 'invited@example.com',
+        ])->assertSessionHasErrors(['first_name', 'last_name']);
+
+        $this->assertDatabaseMissing('users', [
+            'email' => 'invited@example.com',
+        ]);
+    }
+
+    public function test_welcome_email_is_optional_when_creating_user(): void
+    {
+        Mail::fake();
+        Role::findOrCreate('system_admin');
+        Role::findOrCreate('user');
+
+        $admin = User::factory()->create([
+            'mail_from_name' => 'CRM Admin',
+            'mail_from_address' => 'admin@example.com',
+        ]);
+        $admin->assignRole('system_admin');
+
+        $this->actingAs($admin)->post(route('admin.users.invitations.store'), [
+            'first_name' => 'Invited',
+            'last_name' => 'User',
+            'email' => 'invited@example.com',
+            'send_welcome_email' => '1',
+        ])->assertRedirect();
+
+        Mail::assertSent(UserWelcomeMail::class, fn (UserWelcomeMail $mail) => $mail->hasTo('invited@example.com')
+            && $mail->fromAddress === 'admin@example.com'
+            && $mail->fromName === 'CRM Admin');
+
+        Mail::fake();
+
+        $this->actingAs($admin)->post(route('admin.users.invitations.store'), [
+            'first_name' => 'Manual',
+            'last_name' => 'Share',
+            'email' => 'manual@example.com',
+        ])->assertRedirect();
+
+        Mail::assertNothingSent();
+    }
+
+    public function test_system_admin_can_resend_welcome_email(): void
+    {
+        Mail::fake();
+        Role::findOrCreate('system_admin');
+        Role::findOrCreate('user');
+
+        $admin = User::factory()->create();
+        $admin->assignRole('system_admin');
+        $user = User::factory()->create([
+            'email' => 'pending@example.com',
+        ]);
+        $user->assignRole('user');
+
+        UserInvitation::create([
+            'user_id' => $user->id,
+            'name' => $user->name,
+            'email' => $user->email,
+            'token' => UserInvitation::generateToken(),
+            'token_hash' => UserInvitation::hashToken(UserInvitation::generateToken()),
+            'roles' => ['user'],
+            'invited_by' => $admin->id,
+            'expires_at' => now()->subDay(),
         ]);
 
-        $response->assertRedirect();
-        $response->assertSessionHas('invite_url');
-        $this->assertDatabaseHas('user_invitations', [
+        $this->actingAs($admin)
+            ->post(route('admin.users.welcome-email.store', $user))
+            ->assertRedirect();
+
+        Mail::assertSent(UserWelcomeMail::class, fn (UserWelcomeMail $mail) => $mail->hasTo('pending@example.com'));
+        $this->assertTrue($user->fresh('pendingInvitation')->pendingInvitation->expires_at->isFuture());
+    }
+
+    public function test_system_admin_can_fully_update_user_from_drawer(): void
+    {
+        Role::findOrCreate('system_admin');
+        Role::findOrCreate('recruiting');
+        Role::findOrCreate('user');
+
+        $admin = User::factory()->create();
+        $admin->assignRole('system_admin');
+        $user = User::factory()->create();
+
+        $this->actingAs($admin)->patch(route('admin.users.update', $user), [
+            'first_name' => 'Updated',
+            'last_name' => 'Person',
+            'email' => 'updated@example.com',
+            'mail_from_name' => 'Updated Sender',
+            'mail_from_address' => 'sender@example.com',
+            'roles' => ['recruiting'],
+            'disabled' => '1',
+        ])->assertRedirect();
+
+        $user->refresh();
+        $this->assertSame('Updated Person', $user->name);
+        $this->assertSame('sender@example.com', $user->mail_from_address);
+        $this->assertNotNull($user->disabled_at);
+        $this->assertTrue($user->hasAllRoles(['user', 'recruiting']));
+    }
+
+    public function test_invited_user_can_set_password_for_existing_account(): void
+    {
+        Role::findOrCreate('user');
+
+        $admin = User::factory()->create();
+        $user = User::factory()->create([
             'email' => 'invited@example.com',
-            'accepted_at' => null,
+            'password' => Hash::make('old-password'),
         ]);
-        $this->assertSame(['user'], UserInvitation::where('email', 'invited@example.com')->first()->roles);
+        $token = UserInvitation::generateToken();
+        UserInvitation::create([
+            'user_id' => $user->id,
+            'name' => $user->name,
+            'email' => $user->email,
+            'token' => $token,
+            'token_hash' => UserInvitation::hashToken($token),
+            'roles' => ['user'],
+            'invited_by' => $admin->id,
+            'expires_at' => now()->addDays(90),
+        ]);
+
+        $this->post(route('invitations.store', $token), [
+            'password' => 'new-password',
+            'password_confirmation' => 'new-password',
+        ])->assertRedirect(route('dashboard', absolute: false));
+
+        $this->assertAuthenticatedAs($user);
+        $this->assertTrue(Hash::check('new-password', $user->fresh()->password));
+        $this->assertNotNull(UserInvitation::where('email', 'invited@example.com')->first()->accepted_at);
     }
 
     public function test_system_admin_can_update_multiple_user_roles(): void

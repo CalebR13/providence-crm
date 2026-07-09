@@ -41,6 +41,7 @@
                     hx-trigger="load once"
                     hx-swap="innerHTML"
                 >
+                    <input type="hidden" name="church_status" value="{{ $filters['church_status'] }}">
                     @foreach ($filters['home_church_ids'] as $churchId)
                         <input type="hidden" name="home_church_ids[]" value="{{ $churchId }}">
                     @endforeach

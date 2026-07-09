@@ -80,6 +80,7 @@ class RecruitingController extends Controller
         return view('recruiting._church-filter-options', [
             'churches' => $this->activeRecruitingChurchOptions(),
             'selectedChurchIds' => collect($filters['home_church_ids'])->map(fn (mixed $id) => (string) $id),
+            'churchStatus' => $filters['church_status'],
         ]);
     }
 
@@ -375,6 +376,10 @@ class RecruitingController extends Controller
         $filters['home_church_ids'] = $this->normalizedIntegerSet(
             collect([$filters['home_church_ids'], $filters['home_church_id'], $legacyChurchValues])->flatten()->all()
         );
+        $filters['church_status'] = in_array($filters['church_status'], ['has', 'none'], true) ? $filters['church_status'] : '';
+        if ($filters['church_status'] === 'none') {
+            $filters['home_church_ids'] = [];
+        }
         $filters['recruiter_status'] = in_array($filters['recruiter_status'], ['assigned', 'unassigned'], true) ? $filters['recruiter_status'] : '';
         $rawRecruiterIds = collect([$filters['recruiter_ids'], $filters['recruiter_id']])->flatten();
         $filters['recruiter_id'] = $this->positiveInteger($filters['recruiter_id']) ?: '';
@@ -443,6 +448,7 @@ class RecruitingController extends Controller
             'interest_levels' => [],
             'home_church_id' => '',
             'home_church_ids' => [],
+            'church_status' => '',
             'recruiter_id' => '',
             'recruiter_ids' => [],
             'recruiter_status' => '',
@@ -622,6 +628,9 @@ class RecruitingController extends Controller
                 ->leftJoin('churches as sort_home_churches', 'sort_home_churches.id', '=', 'people.home_church_id')
                 ->select('people.*')
                 ->orderBy('sort_home_churches.name', $direction),
+            'age' => fn (Builder $query, string $direction) => $query
+                ->orderByRaw('case when birthday is null then 1 else 0 end')
+                ->orderBy('birthday', $direction === 'asc' ? 'desc' : 'asc'),
             'hs_grad_year' => fn (Builder $query, string $direction) => $query
                 ->leftJoin('recruiting_profiles as sort_recruiting_profiles', 'sort_recruiting_profiles.person_id', '=', 'people.id')
                 ->select('people.*')
@@ -670,6 +679,8 @@ class RecruitingController extends Controller
             })
             ->when($filters['interest_levels'] !== [], fn (Builder $query) => $query->whereHas('recruitingProfile', fn (Builder $profileQuery) => $profileQuery->whereIn('engagement_stage', collect($filters['interest_levels'])->map(fn (string $level) => Person::stageFromInterestLevel($level))->filter()->all())))
             ->when($filters['home_church_ids'] !== [], fn (Builder $query) => $query->whereIn('home_church_id', $filters['home_church_ids']))
+            ->when($filters['church_status'] === 'has', fn (Builder $query) => $query->whereNotNull('home_church_id'))
+            ->when($filters['church_status'] === 'none', fn (Builder $query) => $query->whereNull('home_church_id'))
             ->when($filters['recruiter_status'] === 'assigned', fn (Builder $query) => $query->whereHas('recruitingProfile', fn (Builder $profileQuery) => $profileQuery->whereNotNull('recruiter_id')))
             ->when($this->hasRecruiterFilter($filters), fn (Builder $query) => $query->whereHas('recruitingProfile', fn (Builder $profileQuery) => $this->applyRecruiterFilter($profileQuery, $filters)))
             ->when($this->hasSchoolYearFilter($filters), fn (Builder $query) => $this->applySchoolYearFilter($query, $filters))

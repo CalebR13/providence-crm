@@ -552,6 +552,7 @@ window.crmDrawers = {
             'people.create': target?.dataset.peopleCreateUrl,
             'churches.create': target?.dataset.churchesCreateUrl,
             'activities.create': target?.dataset.activitiesCreateUrl,
+            'admin.users.create': target?.dataset.adminUsersCreateUrl,
         };
 
         if (urls[drawerKey]) {

@@ -7,15 +7,17 @@
     <form method="POST" action="{{ route('invitations.store', $token) }}">
         @csrf
 
-        <div>
-            <x-input-label class="text-slate-200" for="name" :value="__('Name')" />
-            <x-text-input id="name" class="block mt-1 w-full border-white/10 bg-slate-950/60 !text-slate-100" type="text" name="name" :value="old('name', $invitation->name)" required autofocus autocomplete="name" />
-            <x-input-error :messages="$errors->get('name')" class="mt-2" />
-        </div>
+        @if ($invitation->user_id === null)
+            <div>
+                <x-input-label class="text-slate-200" for="name" :value="__('Name')" />
+                <x-text-input id="name" class="block mt-1 w-full border-white/10 bg-slate-950/60 !text-slate-100" type="text" name="name" :value="old('name', $invitation->name)" required autofocus autocomplete="name" />
+                <x-input-error :messages="$errors->get('name')" class="mt-2" />
+            </div>
+        @endif
 
-        <div class="mt-4">
+        <div @class(['mt-4' => $invitation->user_id === null])>
             <x-input-label class="text-slate-200" for="password" :value="__('Password')" />
-            <x-text-input id="password" class="block mt-1 w-full border-white/10 bg-slate-950/60 !text-slate-100" type="password" name="password" required autocomplete="new-password" />
+            <x-text-input id="password" class="block mt-1 w-full border-white/10 bg-slate-950/60 !text-slate-100" type="password" name="password" required autocomplete="new-password" :autofocus="$invitation->user_id !== null" />
             <x-input-error :messages="$errors->get('password')" class="mt-2" />
         </div>
 

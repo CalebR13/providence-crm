@@ -5,7 +5,6 @@ namespace App\Http\Controllers\Auth;
 use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Models\UserInvitation;
-use Illuminate\Auth\Events\Registered;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -23,7 +22,7 @@ class InvitationController extends Controller
         abort_unless($invitation?->isUsable(), 404);
 
         return view('auth.accept-invitation', [
-            'invitation' => $invitation,
+            'invitation' => $invitation->load('user'),
             'token' => $token,
         ]);
     }
@@ -34,17 +33,34 @@ class InvitationController extends Controller
 
         abort_unless($invitation?->isUsable(), 404);
 
-        $validated = $request->validate([
-            'name' => ['required', 'string', 'max:255'],
+        $rules = [
             'password' => ['required', 'confirmed', Rules\Password::defaults()],
-        ]);
+        ];
+
+        if ($invitation->user_id === null) {
+            $rules['name'] = ['required', 'string', 'max:255'];
+        }
+
+        $validated = $request->validate($rules);
 
         $user = DB::transaction(function () use ($invitation, $validated): User {
-            $user = User::create([
-                'name' => $validated['name'],
-                'email' => $invitation->email,
-                'password' => Hash::make($validated['password']),
-            ]);
+            $user = $invitation->user;
+
+            if (! $user) {
+                $nameParts = preg_split('/\s+/', trim($validated['name']), 2) ?: [];
+
+                $user = User::create([
+                    'name' => $validated['name'],
+                    'first_name' => $nameParts[0] ?? $validated['name'],
+                    'last_name' => $nameParts[1] ?? '',
+                    'email' => $invitation->email,
+                    'password' => Hash::make($validated['password']),
+                ]);
+            } else {
+                $user->forceFill([
+                    'password' => Hash::make($validated['password']),
+                ])->save();
+            }
 
             $user->syncRoles($invitation->roles ?? []);
 
@@ -52,8 +68,6 @@ class InvitationController extends Controller
 
             return $user;
         });
-
-        event(new Registered($user));
 
         Auth::login($user);
 

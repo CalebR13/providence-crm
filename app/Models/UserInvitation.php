@@ -9,7 +9,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Str;
 
-#[Fillable(['email', 'name', 'token', 'token_hash', 'roles', 'invited_by', 'accepted_at', 'expires_at'])]
+#[Fillable(['user_id', 'email', 'name', 'token', 'token_hash', 'roles', 'invited_by', 'accepted_at', 'expires_at'])]
 #[Hidden(['token', 'token_hash'])]
 class UserInvitation extends Model
 {
@@ -37,6 +37,11 @@ class UserInvitation extends Model
     public function invitedBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'invited_by');
+    }
+
+    public function user(): BelongsTo
+    {
+        return $this->belongsTo(User::class);
     }
 
     public function isUsable(): bool

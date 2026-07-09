@@ -305,7 +305,7 @@
                             @endphp
                             <th @class(['crm-sticky-col' => $key === 'name'])>
                                 @if (array_key_exists($key, $sortableColumns))
-                                    <a href="{{ $sortUrl }}" class="inline-flex items-center gap-1 hover:text-slate-900">
+                                    <a href="{{ $sortUrl }}" class="crm-sort-header-link hover:text-slate-900">
                                         {{ $label }}
                                         @if ($isSorted)
                                             <x-sort-direction-icon :direction="$sort['direction']" />
