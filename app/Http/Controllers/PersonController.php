@@ -316,6 +316,8 @@ class PersonController extends Controller
     {
         return [
             'name' => 'Name',
+            'gender' => 'Gender',
+            'age' => 'Age',
             'profiles' => 'Profiles',
             'tags' => 'Tags',
             'ministry_role' => 'Ministry Role',

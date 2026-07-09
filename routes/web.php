@@ -5,6 +5,7 @@ use App\Http\Controllers\Admin\EventController as AdminEventController;
 use App\Http\Controllers\Admin\GeneralSettingsController;
 use App\Http\Controllers\Admin\TagController as AdminTagController;
 use App\Http\Controllers\Admin\UserController as AdminUserController;
+use App\Http\Controllers\AcademicController;
 use App\Http\Controllers\ChurchController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DataQualityController;
@@ -44,11 +45,11 @@ Route::middleware(['auth', 'active_user'])->group(function () {
     Route::post('/segments/recruiting/bulk/recruiter', [RecruitingController::class, 'bulkRecruiter'])->name('recruiting.bulk-recruiter');
     Route::post('/segments/recruiting/bulk/stage', [RecruitingController::class, 'bulkStage'])->name('recruiting.bulk-stage');
     Route::post('/segments/recruiting/bulk/deactivate', [RecruitingController::class, 'bulkDeactivate'])->name('recruiting.bulk-deactivate');
-    Route::view('/segments/academic', 'segments.placeholder', [
-        'segmentKey' => 'academic',
-        'segmentName' => 'Academic',
-        'segmentDescription' => 'Current students, alumni, former students, academic history, and completion status.',
-    ])->name('segments.academic.index');
+    Route::get('/segments/academic', [AcademicController::class, 'index'])->name('segments.academic.index');
+    Route::get('/segments/academic/filters', [AcademicController::class, 'filters'])->name('segments.academic.filters');
+    Route::get('/segments/academic/bulk/emails', [AcademicController::class, 'bulkEmails'])->name('segments.academic.bulk-emails');
+    Route::post('/segments/academic/bulk/export', [AcademicController::class, 'bulkExport'])->name('segments.academic.bulk-export');
+    Route::post('/segments/academic/bulk/apply-tag', [AcademicController::class, 'bulkApplyTag'])->name('segments.academic.bulk-apply-tag');
     Route::get('/segments/ministry', [MinistryController::class, 'index'])->name('segments.ministry.index');
     Route::get('/segments/ministry/filters', [MinistryController::class, 'filters'])->name('segments.ministry.filters');
     Route::get('/segments/ministry/bulk/emails', [MinistryController::class, 'bulkEmails'])->name('segments.ministry.bulk-emails');

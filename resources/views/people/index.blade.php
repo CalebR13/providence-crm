@@ -134,6 +134,8 @@
                             @case('name')
                                 <td class="crm-sticky-col font-semibold text-slate-950"><a href="{{ route('people.show', $person) }}" hx-get="{{ route('people.drawer', $person) }}" hx-target="#record-drawer" hx-swap="innerHTML" data-record-drawer-link data-drawer-key="people:{{ $person->id }}" class="hover:text-sky-700">{{ $person->full_name }}</a></td>
                                 @break
+                            @case('gender')<td>{{ $person->gender ? str($person->gender)->title() : 'N/A' }}</td>@break
+                            @case('age')<td>{{ $person->age ?? 'N/A' }}</td>@break
                             @case('profiles')
                                 <td class="min-w-64">
                                     <div class="flex flex-wrap gap-1.5">
