@@ -71,6 +71,25 @@ class Phase2ArchitectureTest extends TestCase
             ->assertSee('Profile Prospect');
     }
 
+    public function test_ministry_index_filters_by_tags(): void
+    {
+        $tag = Tag::create(['name' => 'Ministry Mailout', 'slug' => 'ministry-mailout', 'status' => Tag::STATUS_ACTIVE]);
+
+        $tagged = Person::create(['first_name' => 'Tagged', 'last_name' => 'Minister']);
+        $tagged->ministryProfile()->create(['primary_role' => 'pastor']);
+        $tagged->tags()->attach($tag);
+
+        $untagged = Person::create(['first_name' => 'Untagged', 'last_name' => 'Minister']);
+        $untagged->ministryProfile()->create(['primary_role' => 'pastor']);
+
+        $this->actingAs(User::factory()->create())
+            ->get(route('segments.ministry.index', ['tag_ids' => [$tag->id]]))
+            ->assertOk()
+            ->assertSee('Tagged Minister')
+            ->assertDontSee('Untagged Minister')
+            ->assertSee('Tags: Ministry Mailout');
+    }
+
     public function test_recruiting_profile_can_store_optional_recruiter(): void
     {
         $recruiter = $this->recruitingUser(['name' => 'Rachel Recruiter']);

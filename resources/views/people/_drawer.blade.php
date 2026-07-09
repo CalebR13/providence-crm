@@ -3,18 +3,11 @@
         $person->address_street,
         collect([$person->address_city, $person->address_state, $person->address_zip])->filter()->join(', '),
     ])->filter()->join("\n");
-    $initials = strtoupper(substr($person->first_name ?: 'P', 0, 1).substr($person->last_name ?: '', 0, 1));
     $activeTags = $person->tags->filter->isActive()->values();
     $inactiveTags = $person->tags->reject->isActive()->values();
     $profileSummaries = collect($person->profileSummaries());
     $roleSummary = collect($person->roles)->join(', ') ?: ($person->ministry_role_label ?: 'No profiles assigned');
     $homeChurchLocation = $person->homeChurch ? collect([$person->homeChurch->address_city, $person->homeChurch->address_state])->filter()->join(', ') : null;
-    $genderLabel = $person->gender ? str($person->gender)->title()->toString() : null;
-    $genderAbbr = match ($person->gender) {
-        'male' => 'M',
-        'female' => 'F',
-        default => null,
-    };
     $timelineItems = collect($timelineItems ?? []);
     $recentActivityItems = $timelineItems->whereIn('type', ['activity', 'attendance'])->take(6)->values();
     $noteItems = $timelineItems->where('type', 'note')->take(4)->values();
@@ -44,35 +37,79 @@
     $selectedSnapshotKey = $profileSnapshots->has($requestedSnapshot) ? $requestedSnapshot : $profileSnapshots->keys()->first();
     $selectedSnapshot = $selectedSnapshotKey ? $profileSnapshots->get($selectedSnapshotKey) : null;
     $hasProfileSnapshot = $selectedSnapshot !== null;
+    $headerBadgeKey = $selectedSnapshotKey ?: ($person->ministry_role_label ? 'ministry' : null);
+    $headerTagLimit = 4;
+    $headerTags = $activeTags->take($headerTagLimit);
+    $remainingHeaderTagCount = max(0, $activeTags->count() - $headerTags->count());
+    $contactMethods = collect([
+        $person->email ? 'Email' : null,
+        $person->phone ? 'Phone' : null,
+    ])->filter()->values();
+    $contactSummary = $contactMethods->isNotEmpty() ? $contactMethods->join(' + ') : 'Missing email and phone';
 @endphp
 
 <div class="fixed inset-0 z-50 bg-slate-950/30" onclick="window.crmDrawers?.closeRecordDrawer()"></div>
 <aside class="crm-drawer max-w-2xl" data-drawer-key="people:{{ $person->id }}">
     <div class="sticky top-0 z-10 border-b border-slate-200 bg-white/95 px-5 py-4 shadow-sm shadow-slate-950/5 backdrop-blur">
         <div class="flex items-start justify-between gap-4">
-            <div class="flex min-w-0 items-start gap-3">
-                <div class="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-slate-950 text-sm font-bold text-white shadow-sm shadow-slate-950/20">{{ $initials }}</div>
+            <div class="flex min-w-0 flex-1 items-start gap-3">
+                <div @class([
+                    'flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl ring-1 shadow-sm',
+                    'bg-cyan-50 text-cyan-700 ring-cyan-100 shadow-cyan-950/5' => $headerBadgeKey === 'recruiting',
+                    'bg-violet-50 text-violet-700 ring-violet-100 shadow-violet-950/5' => $headerBadgeKey === 'academic',
+                    'bg-emerald-50 text-emerald-700 ring-emerald-100 shadow-emerald-950/5' => $headerBadgeKey === 'ministry',
+                    'bg-amber-50 text-amber-700 ring-amber-100 shadow-amber-950/5' => $headerBadgeKey === 'guest-speaker',
+                    'bg-slate-100 text-slate-600 ring-slate-200 shadow-slate-950/5' => ! $headerBadgeKey,
+                ])>
+                    @if ($headerBadgeKey === 'academic')
+                        <x-lucide-graduation-cap class="h-5 w-5" />
+                    @elseif ($headerBadgeKey === 'ministry')
+                        <x-lucide-church class="h-5 w-5" />
+                    @elseif ($headerBadgeKey === 'guest-speaker')
+                        <x-lucide-mic class="h-5 w-5" />
+                    @elseif ($headerBadgeKey === 'recruiting')
+                        <x-lucide-target class="h-5 w-5" />
+                    @else
+                        <x-lucide-user class="h-5 w-5" />
+                    @endif
+                </div>
                 <div class="min-w-0">
-                    <div class="flex min-w-0 items-center gap-2">
+                    <div class="min-w-0">
                         <h3 class="truncate text-xl font-semibold text-slate-950">{{ $person->full_name }}</h3>
-                        @if ($genderAbbr)
-                            <span class="inline-flex h-6 min-w-6 shrink-0 items-center justify-center rounded-full bg-slate-100 px-2 text-[11px] font-bold text-slate-600 ring-1 ring-slate-200" title="Gender: {{ $genderLabel }}">{{ $genderAbbr }}</span>
+                    </div>
+                    <div class="mt-1.5 flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 text-sm text-slate-600">
+                        @if ($person->ministry_role_label)
+                            <span class="font-semibold text-slate-900">{{ $person->ministry_role_label }}</span>
+                        @endif
+                        @if ($person->homeChurch)
+                            <span>{{ $person->ministry_role_label ? 'at' : 'Church' }}</span>
+                            <a href="{{ route('churches.show', $person->homeChurch) }}" hx-get="{{ route('churches.drawer', $person->homeChurch) }}" hx-target="#record-drawer" hx-swap="innerHTML" data-record-drawer-link data-drawer-key="churches:{{ $person->homeChurch->id }}" class="truncate font-semibold text-sky-700 hover:text-sky-800">{{ $person->homeChurch->display_name }}</a>
+                        @elseif ($person->ministry_role_label)
+                            <span class="text-slate-500">No church linked</span>
+                        @else
+                            <span class="text-slate-500">{{ $roleSummary }}</span>
                         @endif
                     </div>
-                    <div class="mt-2 flex flex-wrap gap-1.5">
-                        @forelse ($profileSummaries as $summary)
-                            <span @class([
-                                'inline-flex items-center rounded-full px-2.5 py-1 text-xs font-semibold ring-1',
-                                'bg-cyan-50 text-cyan-800 ring-cyan-200' => $summary['tone'] === 'recruiting',
-                                'bg-emerald-50 text-emerald-800 ring-emerald-200' => $summary['tone'] === 'ministry',
-                                'bg-violet-50 text-violet-800 ring-violet-200' => $summary['tone'] === 'academic',
-                                'bg-amber-50 text-amber-800 ring-amber-200' => $summary['tone'] === 'speaker',
-                                'bg-slate-100 text-slate-700 ring-slate-200' => ! in_array($summary['tone'], ['recruiting', 'ministry', 'academic', 'speaker'], true),
-                            ])>{{ collect([$summary['label'], $summary['detail']])->filter()->join(': ') }}</span>
-                        @empty
-                            <span class="inline-flex items-center rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-600 ring-1 ring-slate-200">{{ $roleSummary }}</span>
-                        @endforelse
-                    </div>
+                    @if ($profileSummaries->isNotEmpty() || $headerTags->isNotEmpty())
+                        <div class="mt-3 flex flex-wrap gap-1.5">
+                            @foreach ($profileSummaries as $summary)
+                                <span @class([
+                                    'inline-flex items-center rounded-full px-2.5 py-1 text-xs font-semibold ring-1',
+                                    'bg-cyan-50 text-cyan-800 ring-cyan-200' => $summary['tone'] === 'recruiting',
+                                    'bg-emerald-50 text-emerald-800 ring-emerald-200' => $summary['tone'] === 'ministry',
+                                    'bg-violet-50 text-violet-800 ring-violet-200' => $summary['tone'] === 'academic',
+                                    'bg-amber-50 text-amber-800 ring-amber-200' => $summary['tone'] === 'speaker',
+                                    'bg-slate-100 text-slate-700 ring-slate-200' => ! in_array($summary['tone'], ['recruiting', 'ministry', 'academic', 'speaker'], true),
+                                ])>{{ collect([$summary['label'], $summary['detail']])->filter()->join(': ') }}</span>
+                            @endforeach
+                            @foreach ($headerTags as $tag)
+                                <span class="inline-flex items-center rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700 ring-1 ring-slate-200">{{ $tag->name }}</span>
+                            @endforeach
+                            @if ($remainingHeaderTagCount > 0)
+                                <span class="inline-flex items-center rounded-full bg-white px-2.5 py-1 text-xs font-semibold text-slate-500 ring-1 ring-slate-200">+{{ $remainingHeaderTagCount }} tags</span>
+                            @endif
+                        </div>
+                    @endif
                 </div>
             </div>
             <div class="flex shrink-0 items-center gap-1.5">
@@ -104,32 +141,7 @@
             </div>
         </section>
 
-        <section class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm shadow-slate-950/5">
-            <div class="flex items-center gap-2">
-                <span class="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-cyan-50 text-cyan-700 ring-1 ring-cyan-100"><x-lucide-church class="h-4 w-4" /></span>
-                <div>
-                    <p class="text-xs font-semibold uppercase tracking-[0.16em] text-sky-600">Church</p>
-                    <p class="text-xs text-slate-500">Primary church connection.</p>
-                </div>
-            </div>
-
-            <div class="mt-4 rounded-xl bg-slate-50 px-4 py-3">
-                @if ($person->homeChurch)
-                    <a href="{{ route('churches.show', $person->homeChurch) }}" hx-get="{{ route('churches.drawer', $person->homeChurch) }}" hx-target="#record-drawer" hx-swap="innerHTML" data-record-drawer-link data-drawer-key="churches:{{ $person->homeChurch->id }}" class="font-semibold text-sky-700 hover:text-sky-800">{{ $person->homeChurch->display_name }}</a>
-                    <div class="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs text-slate-500">
-                        @if ($person->homeChurch->pastor)
-                            <p class="flex items-center gap-1.5"><x-lucide-user class="h-3.5 w-3.5" /> Pastor {{ $person->homeChurch->pastor }}</p>
-                        @endif
-                        @if ($homeChurchLocation)
-                            <p class="flex items-center gap-1.5"><x-lucide-map-pin class="h-3.5 w-3.5" /> {{ $homeChurchLocation }}</p>
-                        @endif
-                    </div>
-                @else
-                    <p class="font-semibold text-slate-950">Unassigned</p>
-                    <p class="mt-1 text-xs text-slate-500">No church is linked to this person yet.</p>
-                @endif
-            </div>
-        </section>
+        @include('people._drawer-church-card', ['person' => $person])
 
         @if ($hasProfileSnapshot)
             <section class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm shadow-slate-950/5">
@@ -247,6 +259,23 @@
                                     @endif
                                 </div>
                             @endif
+                            @if ($person->homeChurch)
+                                <div class="sm:col-span-2">
+                                    <p class="crm-muted">Church</p>
+                                    <a href="{{ route('churches.show', $person->homeChurch) }}" hx-get="{{ route('churches.drawer', $person->homeChurch) }}" hx-target="#record-drawer" hx-swap="innerHTML" data-record-drawer-link data-drawer-key="churches:{{ $person->homeChurch->id }}" class="mt-1 block font-semibold text-sky-700 hover:text-sky-800">{{ $person->homeChurch->display_name }}</a>
+                                    @if ($person->homeChurch->pastor || $homeChurchLocation)
+                                        <p class="mt-0.5 text-xs text-slate-500">{{ collect([$person->homeChurch->pastor ? 'Pastor '.$person->homeChurch->pastor : null, $homeChurchLocation])->filter()->join(' · ') }}</p>
+                                    @endif
+                                </div>
+                            @endif
+                            <div>
+                                <p class="crm-muted">Contact readiness</p>
+                                <p @class(['mt-1 font-semibold', 'text-slate-950' => $contactMethods->isNotEmpty(), 'text-rose-700' => $contactMethods->isEmpty()])>{{ $contactSummary }}</p>
+                            </div>
+                            <div>
+                                <p class="crm-muted">Active tags</p>
+                                <p class="mt-1 font-semibold text-slate-950">{{ $activeTags->isNotEmpty() ? $activeTags->take(3)->pluck('name')->join(', ') : 'No active tags' }}{{ $activeTags->count() > 3 ? ' +'.($activeTags->count() - 3).' more' : '' }}</p>
+                            </div>
                         </div>
                     </div>
                 @endif
@@ -286,24 +315,22 @@
             'noteItems' => $noteItems,
         ])
 
-        @if ($activeTags->isNotEmpty() || $inactiveTags->isNotEmpty())
+        @if ($activeTags->count() > $headerTags->count() || $inactiveTags->isNotEmpty())
             <section class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm shadow-slate-950/5">
                 <div class="flex items-center gap-2">
                     <span class="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-slate-100 text-slate-600 ring-1 ring-slate-200"><x-lucide-tags class="h-4 w-4" /></span>
                     <div>
-                        <p class="text-xs font-semibold uppercase tracking-[0.16em] text-sky-600">Tags</p>
-                        <p class="text-xs text-slate-500">Active tags stay visible; inactive tags are collapsed.</p>
+                        <p class="text-xs font-semibold uppercase tracking-[0.16em] text-sky-600">Additional Tags</p>
+                        <p class="text-xs text-slate-500">Header tags stay visible; inactive tags are collapsed.</p>
                     </div>
                 </div>
 
-                @if ($activeTags->isNotEmpty())
+                @if ($activeTags->count() > $headerTags->count())
                     <div class="mt-4 flex flex-wrap gap-2">
-                        @foreach ($activeTags as $tag)
+                        @foreach ($activeTags->skip($headerTags->count()) as $tag)
                             <span class="rounded-full bg-sky-50 px-3 py-1 text-xs font-semibold text-sky-700 ring-1 ring-sky-100">{{ $tag->name }}</span>
                         @endforeach
                     </div>
-                @else
-                    <p class="mt-4 text-sm text-slate-500">No active tags.</p>
                 @endif
 
                 @if ($inactiveTags->isNotEmpty())

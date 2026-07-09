@@ -197,6 +197,7 @@ class MinistryController extends Controller
             'home_church_id' => '',
             'missing_home_church' => '',
             'missing_contact' => '',
+            'tag_ids' => [],
         ];
     }
 
@@ -288,6 +289,7 @@ class MinistryController extends Controller
             })
             ->when($filters['ministry_role'] !== '', fn (Builder $query) => $query->whereHas('ministryProfile', fn (Builder $profileQuery) => $profileQuery->where('primary_role', $filters['ministry_role'])))
             ->when($filters['home_church_id'] !== '', fn (Builder $query) => $query->where('home_church_id', $filters['home_church_id']))
+            ->when($filters['tag_ids'] !== [], fn (Builder $query) => $query->whereHas('tags', fn (Builder $tagQuery) => $tagQuery->active()->whereIn('tags.id', collect($filters['tag_ids'])->map(fn (mixed $id) => (int) $id)->filter()->all())))
             ->when($filters['missing_home_church'] === 'yes', fn (Builder $query) => $query->whereNull('home_church_id'))
             ->when($filters['missing_contact'] === 'yes', function (Builder $query) {
                 $query

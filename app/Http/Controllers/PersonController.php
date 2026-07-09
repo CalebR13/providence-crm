@@ -369,6 +369,13 @@ class PersonController extends Controller
     {
         abort_unless(in_array($field, $this->drawerQuickEditFields(), true), 404);
 
+        if ($field === 'church') {
+            return view('people._drawer-church-card', [
+                'person' => $person->load('homeChurch'),
+                'editing' => true,
+            ]);
+        }
+
         return view('people._drawer-field', $this->drawerFieldData($person, $field, true));
     }
 
@@ -380,10 +387,37 @@ class PersonController extends Controller
             $attributes = $this->validatedDrawerFieldData($request, $field);
         } catch (ValidationException $exception) {
             $request->flash();
+            $errors = (new ViewErrorBag)->put('default', $exception->validator->errors());
+
+            if ($field === 'church') {
+                return response(view('people._drawer-church-card', [
+                    'person' => $person->load('homeChurch'),
+                    'editing' => true,
+                    'errors' => $errors,
+                ]), 422);
+            }
 
             return response(view('people._drawer-field', array_merge($this->drawerFieldData($person, $field, true), [
-                'errors' => (new ViewErrorBag)->put('default', $exception->validator->errors()),
+                'errors' => $errors,
             ])), 422);
+        }
+
+        if ($field === 'church') {
+            $originalChurchId = (string) ($person->home_church_id ?? '');
+
+            $person->update($attributes);
+            $person->syncFoundationFromLegacy();
+            $person->refresh()->load(['homeChurch', 'personRoles', 'recruitingProfile', 'academicProfile', 'ministryProfile', 'churchAffiliations']);
+
+            if ($originalChurchId !== (string) ($person->home_church_id ?? '')) {
+                $person->syncRecruitedChurchFromChurchForRecruitingOnly();
+            }
+
+            $person->syncRoles($person->derivedRoles());
+
+            return response()->view('people._drawer-church-card', [
+                'person' => $person->refresh()->load('homeChurch'),
+            ]);
         }
 
         $person->update($attributes);
@@ -570,6 +604,7 @@ class PersonController extends Controller
                 'phone_international' => ['nullable', 'boolean'],
             ],
             'birthday' => ['birthday' => ['nullable', 'date']],
+            'church' => ['home_church_id' => ['nullable', 'exists:churches,id']],
             'address' => [
                 'address_street' => ['nullable', 'string', 'max:255'],
                 'address_city' => ['nullable', 'string', 'max:255'],
@@ -638,7 +673,7 @@ class PersonController extends Controller
 
     protected function drawerQuickEditFields(): array
     {
-        return ['email', 'phone', 'birthday', 'address'];
+        return ['email', 'phone', 'birthday', 'address', 'church'];
     }
 
     protected function drawerFieldData(Person $person, string $field, bool $editing = false): array

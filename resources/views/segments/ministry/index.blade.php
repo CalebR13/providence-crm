@@ -1,11 +1,22 @@
 <x-segment-page segment-name="Ministry" segment-description="Pastors, assistants, church workers, youth contacts, and ministry prospects." :table-shell="true">
     @php
+        $selectedTagNames = $tagOptions->whereIn('id', collect($filters['tag_ids'])->map(fn ($id) => (int) $id))->pluck('name');
+        $roleLabel = $filters['ministry_role'] !== ''
+            ? (App\Models\Person::MINISTRY_ROLE_OPTIONS[$filters['ministry_role']] ?? $filters['ministry_role'])
+            : null;
+        $churchLabel = $filters['home_church_id'] !== ''
+            ? optional($selectedChurches->get((int) $filters['home_church_id']))->display_name
+            : null;
+        $tagLabel = $selectedTagNames->isNotEmpty()
+            ? $selectedTagNames->take(1)->join(', ').($selectedTagNames->count() > 1 ? ' +'.($selectedTagNames->count() - 1) : '')
+            : null;
         $activeFilters = collect([
             $filters['search'] !== '' ? 'Search: '.$filters['search'] : null,
-            $filters['ministry_role'] !== '' ? 'Role: '.(App\Models\Person::MINISTRY_ROLE_OPTIONS[$filters['ministry_role']] ?? $filters['ministry_role']) : null,
-            $filters['home_church_id'] !== '' ? 'Church: '.optional($selectedChurches->get((int) $filters['home_church_id']))->display_name : null,
+            $roleLabel ? 'Role: '.$roleLabel : null,
+            $churchLabel ? 'Church: '.$churchLabel : null,
             $filters['missing_home_church'] === 'yes' ? 'Missing church' : null,
             $filters['missing_contact'] === 'yes' ? 'Missing contact' : null,
+            $selectedTagNames->isNotEmpty() ? 'Tags: '.$selectedTagNames->join(', ') : null,
         ])->filter()->values();
     @endphp
 
@@ -29,7 +40,7 @@
         search-placeholder="Search ministry people..."
         empty-message="No ministry people match the current filters."
         :filters="$filters"
-        :active-filters="$activeFilters"
+        :active-filters="collect()"
         :available-columns="$availableColumns"
         :selected-columns="$selectedColumns"
         :sortable-columns="$sortableColumns"
@@ -50,6 +61,137 @@
         filter-drawer-url="{{ route('segments.ministry.filters', request()->query()) }}"
         loading-label="ministry people"
     >
+        <x-slot name="filtersBar">
+            <form
+                method="GET"
+                action="{{ route('segments.ministry.index') }}"
+                x-data="{ open: null, toggle(panel) { this.open = this.open === panel ? null : panel } }"
+                @keydown.escape.window="open = null"
+                class="flex flex-wrap items-center gap-2"
+            >
+                <input type="hidden" name="search" value="{{ $filters['search'] }}">
+                @foreach ($selectedColumns as $column)<input type="hidden" name="columns[]" value="{{ $column }}">@endforeach
+                <input type="hidden" name="sort" value="{{ $sort['column'] }}"><input type="hidden" name="direction" value="{{ $sort['direction'] }}"><input type="hidden" name="per_page" value="{{ $perPage }}">
+
+                <div class="relative" @click.outside="open === 'role' && (open = null)">
+                    <button type="button" @click="toggle('role')" @class(['crm-chip h-9 border transition hover:border-sky-300 hover:bg-white', 'border-sky-300 bg-sky-50 text-sky-800' => $roleLabel])>
+                        Role{{ $roleLabel ? ': '.$roleLabel : '' }}
+                    </button>
+                    <div x-show="open === 'role'" x-transition x-data='{ ministryRole: @json($filters['ministry_role']) }' class="crm-popover w-72 p-0" style="display: none;">
+                        <div class="grid gap-3 p-3">
+                            <div class="flex items-center justify-between gap-3">
+                                <span class="text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">Role</span>
+                                <span class="flex items-center gap-2">
+                                    <button type="button" class="text-xs font-semibold text-slate-500 transition hover:text-sky-700 disabled:cursor-not-allowed disabled:text-slate-300" :disabled="ministryRole === ''" @click="ministryRole = ''">Clear</button>
+                                    <button type="submit" class="crm-button-primary px-3 py-1.5 text-xs">Apply</button>
+                                </span>
+                            </div>
+                            <select name="ministry_role" x-model="ministryRole" class="crm-select-dense">
+                                <option value="">All ministry roles</option>
+                                @foreach (App\Models\Person::MINISTRY_ROLE_OPTIONS as $value => $label)
+                                    <option value="{{ $value }}" @selected($filters['ministry_role'] === $value)>{{ $label }}</option>
+                                @endforeach
+                            </select>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="relative" @click.outside="open === 'church' && (open = null)">
+                    <button type="button" @click="toggle('church')" @class(['crm-chip h-9 border transition hover:border-sky-300 hover:bg-white', 'border-sky-300 bg-sky-50 text-sky-800' => $churchLabel])>
+                        Church{{ $churchLabel ? ': '.str($churchLabel)->limit(24) : '' }}
+                    </button>
+                    <div x-show="open === 'church'" x-transition class="crm-popover w-[30rem] p-0" style="display: none;">
+                        <div class="grid gap-3 p-3">
+                            <div class="flex items-center justify-between gap-3">
+                                <span class="text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">Church</span>
+                                <span class="flex items-center gap-2">
+                                    <button type="button" class="text-xs font-semibold text-slate-500 transition hover:text-sky-700" @click="$el.closest('.crm-popover').querySelector('input[type=hidden][name=home_church_id]').value = ''; $el.closest('.crm-popover').querySelector('input[type=text]').value = ''">Clear</button>
+                                    <button type="submit" class="crm-button-primary px-3 py-1.5 text-xs">Apply</button>
+                                </span>
+                            </div>
+                            <x-church-search-select name="home_church_id" label="Church" :selected="$filters['home_church_id']" empty-option="All churches" dense :show-label="false" />
+                        </div>
+                    </div>
+                </div>
+
+                <div class="relative" @click.outside="open === 'church-status' && (open = null)">
+                    <button type="button" @click="toggle('church-status')" @class(['crm-chip h-9 border transition hover:border-sky-300 hover:bg-white', 'border-sky-300 bg-sky-50 text-sky-800' => $filters['missing_home_church'] === 'yes'])>
+                        Church Status{{ $filters['missing_home_church'] === 'yes' ? ': Missing church' : '' }}
+                    </button>
+                    <div x-show="open === 'church-status'" x-transition x-data='{ missingChurch: @json($filters['missing_home_church']) }' class="crm-popover w-72 p-0" style="display: none;">
+                        <div class="grid gap-3 p-3">
+                            <div class="flex items-center justify-between gap-3">
+                                <span class="text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">Church Status</span>
+                                <span class="flex items-center gap-2">
+                                    <button type="button" class="text-xs font-semibold text-slate-500 transition hover:text-sky-700 disabled:cursor-not-allowed disabled:text-slate-300" :disabled="missingChurch === ''" @click="missingChurch = ''">Clear</button>
+                                    <button type="submit" class="crm-button-primary px-3 py-1.5 text-xs">Apply</button>
+                                </span>
+                            </div>
+                            <select name="missing_home_church" x-model="missingChurch" class="crm-select-dense">
+                                <option value="">All ministry people</option>
+                                <option value="yes" @selected($filters['missing_home_church'] === 'yes')>Missing church</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="relative" @click.outside="open === 'contact' && (open = null)">
+                    <button type="button" @click="toggle('contact')" @class(['crm-chip h-9 border transition hover:border-sky-300 hover:bg-white', 'border-sky-300 bg-sky-50 text-sky-800' => $filters['missing_contact'] === 'yes'])>
+                        Contact{{ $filters['missing_contact'] === 'yes' ? ': Missing' : '' }}
+                    </button>
+                    <div x-show="open === 'contact'" x-transition x-data='{ missingContact: @json($filters['missing_contact']) }' class="crm-popover w-72 p-0" style="display: none;">
+                        <div class="grid gap-3 p-3">
+                            <div class="flex items-center justify-between gap-3">
+                                <span class="text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">Contact</span>
+                                <span class="flex items-center gap-2">
+                                    <button type="button" class="text-xs font-semibold text-slate-500 transition hover:text-sky-700 disabled:cursor-not-allowed disabled:text-slate-300" :disabled="missingContact === ''" @click="missingContact = ''">Clear</button>
+                                    <button type="submit" class="crm-button-primary px-3 py-1.5 text-xs">Apply</button>
+                                </span>
+                            </div>
+                            <select name="missing_contact" x-model="missingContact" class="crm-select-dense">
+                                <option value="">All ministry people</option>
+                                <option value="yes" @selected($filters['missing_contact'] === 'yes')>Missing email and phone</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="relative" @click.outside="open === 'tags' && (open = null)">
+                    <button type="button" @click="toggle('tags')" @class(['crm-chip h-9 border transition hover:border-sky-300 hover:bg-white', 'border-sky-300 bg-sky-50 text-sky-800' => $selectedTagNames->isNotEmpty()])>
+                        Tags{{ $tagLabel ? ': '.$tagLabel : '' }}
+                    </button>
+                    <div x-show="open === 'tags'" x-transition x-data='{ selectedTags: @json(collect($filters['tag_ids'])->map(fn ($id) => (string) $id)->values()) }' class="crm-popover w-[28rem] p-0" style="display: none;">
+                        <div class="max-h-[26rem] overflow-y-auto p-3">
+                            <div class="flex items-center justify-between gap-3">
+                                <span id="ministry-tags-filter-label" class="text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">Tags</span>
+                                <span class="flex items-center gap-2">
+                                    <button type="button" class="text-xs font-semibold text-slate-500 transition hover:text-sky-700 disabled:cursor-not-allowed disabled:text-slate-300" :disabled="selectedTags.length === 0" @click="selectedTags = []">Clear</button>
+                                    <button type="submit" class="crm-button-primary px-3 py-1.5 text-xs">Apply</button>
+                                </span>
+                            </div>
+                            <div role="group" aria-labelledby="ministry-tags-filter-label" class="mt-3 max-h-72 overflow-y-auto rounded-xl border border-slate-200 bg-white">
+                                @forelse ($tagOptions as $tag)
+                                    <label data-value="{{ $tag->id }}" class="flex cursor-pointer items-center gap-2 px-3 py-2.5 text-sm font-medium transition hover:bg-sky-50" :class="selectedTags.includes($el.dataset.value) ? 'bg-sky-50 text-sky-900' : 'text-slate-700'">
+                                        <input type="checkbox" name="tag_ids[]" value="{{ $tag->id }}" x-model="selectedTags" @checked(collect($filters['tag_ids'])->map(fn ($id) => (string) $id)->contains((string) $tag->id)) class="rounded border-slate-300 text-sky-600 focus:ring-sky-500">
+                                        <span>{{ $tag->name }}</span>
+                                    </label>
+                                @empty
+                                    <p class="px-3 py-2.5 text-sm text-slate-500">No tags available.</p>
+                                @endforelse
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                @if ($activeFilters->isNotEmpty())
+                    <a href="{{ route('segments.ministry.index', ['per_page' => $perPage, 'columns' => $selectedColumns, 'sort' => $sort['column'], 'direction' => $sort['direction']]) }}" class="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-slate-600 shadow-sm shadow-slate-950/5 transition hover:border-slate-400 hover:bg-slate-50 hover:text-slate-900">
+                        <x-lucide-x class="h-3.5 w-3.5 text-slate-400" />
+                        Clear
+                    </a>
+                @endif
+            </form>
+        </x-slot>
+
         @foreach ($people as $person)
             @include('segments.ministry._row', ['person' => $person])
         @endforeach
