@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Church;
 use App\Models\Person;
+use App\Models\RecruitingProfile;
 use App\Models\Tag;
 use App\Models\User;
 use App\Support\LocalDateTime;
@@ -16,6 +17,7 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\ViewErrorBag;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -640,6 +642,60 @@ class PersonController extends Controller
         $person->update($attributes);
 
         return response()->view('people._drawer-field', $this->drawerFieldData($person->fresh(), $field));
+    }
+
+    public function drawerRecruitingDeactivate(Request $request, Person $person): RedirectResponse|Response
+    {
+        abort_unless($person->hasActiveRecruitingProfile(), 404);
+
+        $validated = $request->validate([
+            'inactive_reason' => ['required', Rule::in(array_keys(RecruitingProfile::INACTIVE_REASONS))],
+        ]);
+
+        $person->recruitingProfile()
+            ->active()
+            ->update([
+                'inactive_at' => now(),
+                'inactive_reason' => $validated['inactive_reason'],
+            ]);
+
+        $person->refresh()->load(['recruitingProfile', 'academicProfile', 'ministryProfile', 'churchAffiliations']);
+        $person->syncRoles($person->derivedRoles());
+
+        if ($this->isHtmx($request)) {
+            return response()->view('people._drawer', $this->personDrawerData($person, 'recruiting'));
+        }
+
+        return redirect()->route('people.show', $person)
+            ->with('status', 'Recruit deactivated.');
+    }
+
+    public function drawerRecruitingAcceptApplication(Request $request, Person $person): RedirectResponse|Response
+    {
+        abort_unless($person->hasActiveRecruitingProfile(), 404);
+
+        DB::transaction(function () use ($person): void {
+            $person->academicProfile()->updateOrCreate([], [
+                'student_status' => 'application_submitted',
+            ]);
+
+            $person->recruitingProfile()
+                ->active()
+                ->update([
+                    'inactive_at' => now(),
+                    'inactive_reason' => 'converted_to_academic',
+                ]);
+        });
+
+        $person->refresh()->load(['recruitingProfile', 'academicProfile', 'ministryProfile', 'churchAffiliations']);
+        $person->syncRoles($person->derivedRoles());
+
+        if ($this->isHtmx($request)) {
+            return response()->view('people._drawer', $this->personDrawerData($person, 'academic'));
+        }
+
+        return redirect()->route('people.show', $person)
+            ->with('status', 'Application accepted.');
     }
 
     public function edit(Person $person): View

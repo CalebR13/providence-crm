@@ -129,6 +129,8 @@ Route::middleware(['auth', 'active_user'])->group(function () {
     Route::get('/people/{person}/drawer/edit', [PersonController::class, 'drawerEdit'])->name('people.drawer.edit');
     Route::get('/people/{person}/drawer/fields/{field}/edit', [PersonController::class, 'drawerFieldEdit'])->name('people.drawer.fields.edit');
     Route::patch('/people/{person}/drawer/fields/{field}', [PersonController::class, 'drawerFieldUpdate'])->name('people.drawer.fields.update');
+    Route::post('/people/{person}/drawer/recruiting/deactivate', [PersonController::class, 'drawerRecruitingDeactivate'])->name('people.drawer.recruiting.deactivate');
+    Route::post('/people/{person}/drawer/recruiting/accept-application', [PersonController::class, 'drawerRecruitingAcceptApplication'])->name('people.drawer.recruiting.accept-application');
     Route::get('/people/{person}/notes/modal/create', [PersonNoteController::class, 'modalCreate'])->name('people.notes.modal.create');
     Route::post('/people/{person}/notes', [PersonNoteController::class, 'store'])->name('people.notes.store');
     Route::get('/people/{person}/notes/{note}/modal/edit', [PersonNoteController::class, 'modalEdit'])->name('people.notes.modal.edit');

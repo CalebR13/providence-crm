@@ -174,6 +174,85 @@ class RecruitingDeactivateTest extends TestCase
             ->assertDontSee('Profile status');
     }
 
+    public function test_drawer_deactivate_preserves_profile_hides_recruit_and_syncs_roles(): void
+    {
+        $person = Person::create(['first_name' => 'Drawer', 'last_name' => 'Deactivate']);
+        $person->recruitingProfile()->create(['engagement_stage' => 'engaged']);
+        $person->syncRoles($person->derivedRoles());
+
+        $this->assertContains('Prospect', $person->refresh()->roles);
+
+        $this->actingAs(User::factory()->create())
+            ->post(route('people.drawer.recruiting.deactivate', $person), [
+                'inactive_reason' => 'no_response',
+            ])
+            ->assertRedirect(route('people.show', $person))
+            ->assertSessionHasNoErrors()
+            ->assertSessionHas('status', 'Recruit deactivated.');
+
+        $profile = $person->recruitingProfile()->firstOrFail();
+
+        $this->assertNotNull($profile->inactive_at);
+        $this->assertSame('no_response', $profile->inactive_reason);
+        $this->assertNotContains('Prospect', $person->refresh()->roles);
+
+        $this->actingAs(User::factory()->create())
+            ->get(route('recruiting.index'))
+            ->assertOk()
+            ->assertDontSee('Drawer Deactivate');
+    }
+
+    public function test_drawer_accept_application_creates_onboarding_academic_profile_and_deactivates_recruiting(): void
+    {
+        $person = Person::create(['first_name' => 'Accepted', 'last_name' => 'Applicant']);
+        $person->recruitingProfile()->create(['engagement_stage' => 'applied', 'hs_grad_year' => 2026]);
+        $person->syncRoles($person->derivedRoles());
+
+        $this->assertContains('Prospect', $person->refresh()->roles);
+
+        $this->actingAs(User::factory()->create())
+            ->post(route('people.drawer.recruiting.accept-application', $person))
+            ->assertRedirect(route('people.show', $person))
+            ->assertSessionHasNoErrors()
+            ->assertSessionHas('status', 'Application accepted.');
+
+        $profile = $person->recruitingProfile()->firstOrFail();
+
+        $this->assertNotNull($profile->inactive_at);
+        $this->assertSame('converted_to_academic', $profile->inactive_reason);
+        $this->assertDatabaseHas('academic_profiles', [
+            'person_id' => $person->id,
+            'student_status' => 'application_submitted',
+        ]);
+        $this->assertContains('Onboarding', $person->refresh()->roles);
+        $this->assertNotContains('Prospect', $person->roles);
+
+        $this->actingAs(User::factory()->create())
+            ->get(route('recruiting.index'))
+            ->assertOk()
+            ->assertDontSee('Accepted Applicant');
+    }
+
+    public function test_drawer_recruiting_actions_require_active_recruiting_profile(): void
+    {
+        $person = Person::create(['first_name' => 'Inactive', 'last_name' => 'Guard']);
+        $person->recruitingProfile()->create([
+            'engagement_stage' => 'engaged',
+            'inactive_at' => now(),
+            'inactive_reason' => 'no_response',
+        ]);
+
+        $this->actingAs(User::factory()->create())
+            ->post(route('people.drawer.recruiting.deactivate', $person), [
+                'inactive_reason' => 'other',
+            ])
+            ->assertNotFound();
+
+        $this->actingAs(User::factory()->create())
+            ->post(route('people.drawer.recruiting.accept-application', $person))
+            ->assertNotFound();
+    }
+
     public function test_inactive_recruits_are_excluded_from_dashboard_data_quality_and_bulk_all_deactivate(): void
     {
         $active = Person::create(['first_name' => 'Visible', 'last_name' => 'Recruit']);

@@ -53,6 +53,8 @@
         $person->phone ? 'Phone' : null,
     ])->filter()->values();
     $contactSummary = $contactMethods->isNotEmpty() ? $contactMethods->join(' + ') : 'Missing email and phone';
+    $hasActiveRecruitingProfile = $person->hasActiveRecruitingProfile();
+    $isAppliedRecruitingProfile = $person->effectiveRecruitingEngagementStage() === 'applied';
 @endphp
 
 <div class="fixed inset-0 z-50 bg-slate-950/30" onclick="window.crmDrawers?.closeRecordDrawer()"></div>
@@ -204,6 +206,101 @@
                             @include('people._drawer-recruiting-field', ['person' => $person, 'field' => 'origin'])
                             @include('people._drawer-recruiting-field', ['person' => $person, 'field' => 'majors_of_interest'])
                         </div>
+
+                        @if ($hasActiveRecruitingProfile)
+                            <div class="mt-4 rounded-2xl border border-slate-200 bg-slate-50 p-3" x-data="{ acceptApplicationOpen: false, deactivateRecruitOpen: false }">
+                                <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                                    <div>
+                                        <p class="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">Recruiting actions</p>
+                                        <p class="mt-1 text-xs text-slate-500">Move this prospect forward or remove them from active recruiting.</p>
+                                    </div>
+                                    <div class="flex flex-col gap-2 sm:flex-row">
+                                        <button type="button" @class([
+                                            'inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold shadow-sm transition',
+                                            'bg-sky-600 text-white shadow-sky-950/10 hover:bg-sky-700' => $isAppliedRecruitingProfile,
+                                            'border border-sky-200 bg-white text-sky-700 hover:bg-sky-50' => ! $isAppliedRecruitingProfile,
+                                        ]) @click="acceptApplicationOpen = true">
+                                            <x-lucide-check-circle class="h-4 w-4" />
+                                            Accept Application
+                                        </button>
+                                        <button type="button" class="inline-flex items-center justify-center gap-2 rounded-lg border border-red-200 bg-white px-3 py-2 text-xs font-semibold text-red-700 transition hover:bg-red-50" @click="deactivateRecruitOpen = true">
+                                            <x-lucide-user-x class="h-4 w-4" />
+                                            Deactivate Recruit
+                                        </button>
+                                    </div>
+                                </div>
+
+                                <div x-show="acceptApplicationOpen" x-transition.opacity class="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/30 p-4" style="display: none;" @click.self="acceptApplicationOpen = false">
+                                    <div class="w-full max-w-md rounded-2xl border border-sky-200 bg-white p-5 text-sm text-slate-700 shadow-2xl shadow-slate-950/20">
+                                        <form method="POST" action="{{ route('people.drawer.recruiting.accept-application', $person) }}" hx-post="{{ route('people.drawer.recruiting.accept-application', $person) }}" hx-target="#record-drawer" hx-swap="innerHTML" class="space-y-4">
+                                            @csrf
+                                            <div class="flex items-start gap-3">
+                                                <span class="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-sky-50 text-sky-700 ring-1 ring-sky-100"><x-lucide-graduation-cap class="h-5 w-5" /></span>
+                                                <div>
+                                                    <p class="text-xs font-semibold uppercase tracking-[0.16em] text-sky-600">Accept Application</p>
+                                                    <h4 class="mt-1 text-lg font-semibold text-slate-950">Move {{ $person->full_name }} to Academic Onboarding?</h4>
+                                                </div>
+                                            </div>
+
+                                            <div class="rounded-xl bg-slate-50 p-3 text-xs leading-5 text-slate-600 ring-1 ring-slate-200">
+                                                <p class="font-semibold text-slate-900">This will happen immediately:</p>
+                                                <ul class="mt-2 space-y-1">
+                                                    <li>They will be removed from active Recruiting.</li>
+                                                    <li>The recruiting profile will be marked inactive with reason <span class="font-semibold text-slate-900">Moved to Academic</span>.</li>
+                                                    <li>An Academic Profile will be created if needed.</li>
+                                                    <li>The academic status will be set to <span class="font-semibold text-slate-900">Onboarding</span>.</li>
+                                                </ul>
+                                            </div>
+
+                                            <div class="flex items-center justify-end gap-2">
+                                                <button type="button" class="rounded-lg px-3 py-2 text-xs font-semibold text-slate-500 transition hover:bg-slate-100 hover:text-slate-800" @click="acceptApplicationOpen = false">Cancel</button>
+                                                <button type="submit" class="inline-flex items-center gap-2 rounded-lg bg-sky-600 px-3 py-2 text-xs font-semibold text-white shadow-sm shadow-sky-950/10 transition hover:bg-sky-700"><x-lucide-check-circle class="h-4 w-4" />Accept Application</button>
+                                            </div>
+                                        </form>
+                                    </div>
+                                </div>
+
+                                <div x-show="deactivateRecruitOpen" x-transition.opacity class="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/30 p-4" style="display: none;" @click.self="deactivateRecruitOpen = false">
+                                    <div class="w-full max-w-md rounded-2xl border border-red-200 bg-white p-5 text-sm text-slate-700 shadow-2xl shadow-slate-950/20">
+                                        <form method="POST" action="{{ route('people.drawer.recruiting.deactivate', $person) }}" hx-post="{{ route('people.drawer.recruiting.deactivate', $person) }}" hx-target="#record-drawer" hx-swap="innerHTML" class="space-y-4">
+                                            @csrf
+                                            <div class="flex items-start gap-3">
+                                                <span class="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-red-50 text-red-700 ring-1 ring-red-100"><x-lucide-user-x class="h-5 w-5" /></span>
+                                                <div>
+                                                    <p class="text-xs font-semibold uppercase tracking-[0.16em] text-red-600">Deactivate Recruit</p>
+                                                    <h4 class="mt-1 text-lg font-semibold text-slate-950">Remove {{ $person->full_name }} from active Recruiting?</h4>
+                                                </div>
+                                            </div>
+
+                                            <div class="rounded-xl bg-slate-50 p-3 text-xs leading-5 text-slate-600 ring-1 ring-slate-200">
+                                                <p class="font-semibold text-slate-900">This will happen immediately:</p>
+                                                <ul class="mt-2 space-y-1">
+                                                    <li>They will no longer appear in the Recruiting segment.</li>
+                                                    <li>The recruiting profile will be kept for historical context.</li>
+                                                    <li>No Academic Profile will be created.</li>
+                                                    <li>The selected inactive reason will be saved on the recruiting profile.</li>
+                                                </ul>
+                                            </div>
+
+                                            <label class="block">
+                                                <span class="text-xs font-semibold uppercase tracking-[0.14em] text-slate-500">Inactive reason</span>
+                                                <select name="inactive_reason" class="crm-select-dense mt-1" required>
+                                                    <option value="" disabled selected>Choose a reason</option>
+                                                    @foreach (App\Models\RecruitingProfile::INACTIVE_REASONS as $reason => $label)
+                                                        <option value="{{ $reason }}">{{ $label }}</option>
+                                                    @endforeach
+                                                </select>
+                                            </label>
+
+                                            <div class="flex items-center justify-end gap-2">
+                                                <button type="button" class="rounded-lg px-3 py-2 text-xs font-semibold text-slate-500 transition hover:bg-slate-100 hover:text-slate-800" @click="deactivateRecruitOpen = false">Cancel</button>
+                                                <button type="submit" class="inline-flex items-center gap-2 rounded-lg bg-red-600 px-3 py-2 text-xs font-semibold text-white shadow-sm shadow-red-950/10 transition hover:bg-red-700"><x-lucide-user-x class="h-4 w-4" />Deactivate Recruit</button>
+                                            </div>
+                                        </form>
+                                    </div>
+                                </div>
+                            </div>
+                        @endif
                     </div>
                 @endif
 
