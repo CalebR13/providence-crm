@@ -177,7 +177,7 @@ class PersonDrawerQuickEditTest extends TestCase
         $this->actingAs($user)
             ->get(route('people.drawer', $person))
             ->assertOk()
-            ->assertSee('Recruiting: HS 2030')
+            ->assertSee("Recruiting: '30 Grad")
             ->assertDontSee('Recruiting: Recruiting');
     }
 

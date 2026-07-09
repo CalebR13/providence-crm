@@ -1321,7 +1321,7 @@ Alpine.data('personProfiles', (initialProfileEnabled = true, initialProfileStatu
     },
 
     isAttendeeStatus() {
-        return ['current_student', 'alumni', 'former_student'].includes(this.profileStatus);
+        return ['application_submitted', 'current_student', 'alumni', 'former_student'].includes(this.profileStatus);
     },
 }));
 

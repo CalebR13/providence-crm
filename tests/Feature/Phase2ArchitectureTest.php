@@ -3,6 +3,8 @@
 namespace Tests\Feature;
 
 use App\Models\Church;
+use App\Models\Event;
+use App\Models\EventYear;
 use App\Models\Person;
 use App\Models\Tag;
 use App\Models\User;
@@ -626,7 +628,7 @@ class Phase2ArchitectureTest extends TestCase
         ]);
 
         $this->assertSame([
-            ['label' => 'Recruiting', 'detail' => 'Engaged / HS 2028', 'tone' => 'recruiting'],
+            ['label' => 'Recruiting', 'detail' => "Engaged / '28 Grad", 'tone' => 'recruiting'],
         ], $person->fresh(['recruitingProfile'])->profileSummaries());
 
         $person->academicProfile()->create([
@@ -636,7 +638,7 @@ class Phase2ArchitectureTest extends TestCase
 
         $this->assertSame([
             ['label' => 'Academic', 'detail' => 'Former Student / PBC 2026', 'tone' => 'academic'],
-            ['label' => 'Recruiting', 'detail' => 'Engaged / HS 2028', 'tone' => 'recruiting'],
+            ['label' => 'Recruiting', 'detail' => "Engaged / '28 Grad", 'tone' => 'recruiting'],
         ], $person->fresh(['recruitingProfile', 'academicProfile'])->profileSummaries());
 
         $person->ministryProfile()->create(['primary_role' => 'pastor']);
@@ -644,8 +646,52 @@ class Phase2ArchitectureTest extends TestCase
         $this->assertSame([
             ['label' => 'Ministry', 'detail' => 'Pastor', 'tone' => 'ministry'],
             ['label' => 'Academic', 'detail' => 'Former Student / PBC 2026', 'tone' => 'academic'],
-            ['label' => 'Recruiting', 'detail' => 'Engaged / HS 2028', 'tone' => 'recruiting'],
+            ['label' => 'Recruiting', 'detail' => "Engaged / '28 Grad", 'tone' => 'recruiting'],
         ], $person->fresh(['recruitingProfile', 'academicProfile', 'ministryProfile'])->profileSummaries());
+
+        $person->recruitingProfile->update(['inactive_at' => now(), 'inactive_reason' => 'converted_to_academic']);
+
+        $this->assertSame([
+            ['label' => 'Ministry', 'detail' => 'Pastor', 'tone' => 'ministry'],
+            ['label' => 'Academic', 'detail' => 'Former Student / PBC 2026', 'tone' => 'academic'],
+        ], $person->fresh(['recruitingProfile', 'academicProfile', 'ministryProfile'])->profileSummaries());
+
+        $person->academicProfile->update(['student_status' => 'application_submitted', 'pbc_grad_year' => null]);
+
+        $this->assertSame([
+            ['label' => 'Ministry', 'detail' => 'Pastor', 'tone' => 'ministry'],
+            ['label' => 'Academic', 'detail' => 'Application Submitted', 'tone' => 'academic'],
+        ], $person->fresh(['recruitingProfile', 'academicProfile', 'ministryProfile'])->profileSummaries());
+
+        $person->academicProfile->update(['student_status' => 'current_student']);
+
+        $this->assertSame([
+            ['label' => 'Ministry', 'detail' => 'Pastor', 'tone' => 'ministry'],
+            ['label' => 'Academic', 'detail' => 'Enrolled', 'tone' => 'academic'],
+        ], $person->fresh(['recruitingProfile', 'academicProfile', 'ministryProfile'])->profileSummaries());
+
+        $person->academicProfile->update(['student_status' => 'alumni', 'completion_status' => 'graduated', 'pbc_grad_year' => 2012]);
+
+        $this->assertSame([
+            ['label' => 'Ministry', 'detail' => 'Pastor', 'tone' => 'ministry'],
+            ['label' => 'Academic', 'detail' => '2012 Grad', 'tone' => 'academic'],
+        ], $person->fresh(['recruitingProfile', 'academicProfile', 'ministryProfile'])->profileSummaries());
+
+        $church = Church::create(['name' => 'Fallback Baptist']);
+        $affiliationOnly = Person::create([
+            'first_name' => 'Affiliation',
+            'last_name' => 'Only',
+            'home_church_id' => $church->id,
+            'relationship_status' => 'never_attended',
+        ]);
+        $affiliationOnly->churchAffiliations()->create([
+            'church_id' => $church->id,
+            'role' => 'pastor',
+            'is_current' => true,
+            'is_primary' => true,
+        ]);
+
+        $this->assertSame([], $affiliationOnly->fresh(['churchAffiliations'])->profileSummaries());
 
         $speaker = Person::create([
             'first_name' => 'Guest',
@@ -653,10 +699,13 @@ class Phase2ArchitectureTest extends TestCase
             'relationship_status' => 'never_attended',
         ]);
         $speaker->guestSpeakerProfile()->create(['bio' => 'Guest speaker']);
+        $event = Event::create(['name' => 'Youth Conference', 'type' => 'conference']);
+        $eventYear = EventYear::create(['event_id' => $event->id, 'year' => 2026, 'status' => 'planned']);
+        $speaker->eventSpeakers()->create(['event_id' => $event->id, 'event_year_id' => $eventYear->id, 'status' => 'confirmed']);
 
         $this->assertSame([
-            ['label' => 'Guest Speaker', 'detail' => null, 'tone' => 'speaker'],
-        ], $speaker->fresh(['guestSpeakerProfile'])->profileSummaries());
+            ['label' => 'Guest Speaker', 'detail' => '1 event', 'tone' => 'speaker'],
+        ], $speaker->fresh(['guestSpeakerProfile', 'eventSpeakers'])->profileSummaries());
     }
 
     public function test_people_index_filters_by_new_multi_select_directory_filters(): void

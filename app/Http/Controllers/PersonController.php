@@ -40,11 +40,13 @@ class PersonController extends Controller
             'homeChurch:id,name,address_city,address_state',
             'personRoles:id,person_id,role',
             'recruitingProfile:id,person_id,engagement_stage,hs_grad_year,origin,recruited_church_id,inactive_at,inactive_reason',
-            'academicProfile:id,person_id,student_status,pbc_grad_year',
+            'academicProfile:id,person_id,student_status,pbc_grad_year,completion_status',
             'ministryProfile:id,person_id,primary_role',
             'guestSpeakerProfile:id,person_id',
             'churchAffiliations:id,person_id,church_id,role,is_current,is_primary',
             'tags' => fn ($query) => $query->active()->select('tags.id', 'name', 'slug', 'type', 'status'),
+        ])->withCount([
+            'eventSpeakers as used_speaker_event_count' => fn (Builder $query) => $query->whereIn('status', ['confirmed', 'pending']),
         ]);
         $selectedChurches = $this->selectedFilterChurches($filters);
 
@@ -811,7 +813,9 @@ class PersonController extends Controller
 
     protected function loadPersonForDrawer(Person $person): Person
     {
-        return $person->load(['homeChurch', 'spouse', 'personRoles', 'recruitingProfile.recruiter', 'academicProfile', 'ministryProfile', 'guestSpeakerProfile', 'churchAffiliations', 'notes.creator', 'tags']);
+        return $person
+            ->load(['homeChurch', 'spouse', 'personRoles', 'recruitingProfile.recruiter', 'academicProfile', 'ministryProfile', 'guestSpeakerProfile', 'churchAffiliations', 'notes.creator', 'tags'])
+            ->loadCount(['eventSpeakers as used_speaker_event_count' => fn (Builder $query) => $query->whereIn('status', ['confirmed', 'pending'])]);
     }
 
     protected function personDrawerData(Person $person, ?string $drawerSnapshot = null): array

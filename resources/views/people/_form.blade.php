@@ -156,6 +156,7 @@
                 <select id="relationship_status" name="relationship_status" class="crm-select" x-model="profileStatus">
                     <option value="never_attended">No active recruiting or academic profile</option>
                     <option value="prospect" @selected($selectedProfile === 'prospect')>Recruiting profile</option>
+                    <option value="application_submitted" @selected($selectedProfile === 'application_submitted')>Application submitted</option>
                     <option value="current_student" @selected($selectedProfile === 'current_student')>Current student</option>
                     <option value="alumni" @selected($selectedProfile === 'alumni')>Alumni</option>
                     <option value="former_student" @selected($selectedProfile === 'former_student')>Former student</option>

@@ -42,6 +42,7 @@ class Person extends Model
         'Spanish Pastor',
         'Teacher',
         'Staff',
+        'Application Submitted',
         'Student',
         'Alumni',
         'Former Student',
@@ -74,6 +75,7 @@ class Person extends Model
     public const RELATIONSHIP_STATUSES = [
         'prospect',
         'applicant',
+        'application_submitted',
         'current_student',
         'alumni',
         'former_student',
@@ -350,7 +352,7 @@ class Person extends Model
         $interestLevel = $data['interest_level'] ?? null;
         $studentStatus = $data['student_status'] ?? $this->studentStatusFromProfileStatus($profileStatus);
         $recruitingMajors = collect($data['majors_of_interest'] ?? [])->filter()->values()->all();
-        $shouldHaveAcademicProfile = in_array($studentStatus, ['current_student', 'alumni', 'former_student'], true)
+        $shouldHaveAcademicProfile = in_array($studentStatus, ['application_submitted', 'current_student', 'alumni', 'former_student'], true)
             || filled($data['pbc_grad_year'] ?? null)
             || filled($data['major_studied'] ?? null)
             || filled($data['completion_status'] ?? null);
@@ -604,7 +606,7 @@ class Person extends Model
 
     public function effectiveProfileStatus(): ?string
     {
-        if ($this->recruitingProfile) {
+        if ($this->hasActiveRecruitingProfile()) {
             return 'prospect';
         }
 
@@ -661,12 +663,10 @@ class Person extends Model
         }
 
         if ($this->academicProfile) {
-            $detail = $this->effectiveStudentStatus()
-                ? str($this->effectiveStudentStatus())->replace('_', ' ')->title()->toString()
-                : 'Academic';
+            $detail = $this->academicSummaryDetail();
 
-            if ($this->effectivePbcGradYear()) {
-                $detail .= ' / PBC '.$this->effectivePbcGradYear();
+            if ($this->effectivePbcGradYear() && ! str_contains((string) $detail, (string) $this->effectivePbcGradYear())) {
+                $detail = collect([$detail, 'PBC '.$this->effectivePbcGradYear()])->filter()->join(' / ');
             }
 
             $summaries[] = [
@@ -676,11 +676,11 @@ class Person extends Model
             ];
         }
 
-        if ($this->recruitingProfile) {
-            $detail = $this->effectiveInterestLevel() ?: ($this->recruitingProfile->inactive_at ? 'Inactive' : null);
+        if ($this->hasActiveRecruitingProfile()) {
+            $detail = $this->effectiveInterestLevel();
 
             if ($this->effectiveHsGradYear()) {
-                $detail = collect([$detail, 'HS '.$this->effectiveHsGradYear()])->filter()->join(' / ');
+                $detail = collect([$detail, "'".substr((string) $this->effectiveHsGradYear(), -2).' Grad'])->filter()->join(' / ');
             }
 
             $summaries[] = [
@@ -691,9 +691,11 @@ class Person extends Model
         }
 
         if ($this->guestSpeakerProfile) {
+            $usedSpeakerCount = $this->usedSpeakerEventCount();
+
             $summaries[] = [
                 'label' => 'Guest Speaker',
-                'detail' => null,
+                'detail' => $usedSpeakerCount > 0 ? $usedSpeakerCount.' '.str('event')->plural($usedSpeakerCount)->toString() : null,
                 'tone' => 'speaker',
             ];
         }
@@ -714,7 +716,45 @@ class Person extends Model
 
     public function effectiveMinistryRole(): ?string
     {
-        return $this->ministryProfile?->primary_role ?? $this->currentPrimaryChurchAffiliation()?->role;
+        return $this->ministryProfile?->primary_role;
+    }
+
+    protected function academicSummaryDetail(): ?string
+    {
+        if ($this->effectiveStudentStatus() === 'application_submitted') {
+            return 'Application Submitted';
+        }
+
+        if ($this->effectiveStudentStatus() === 'current_student') {
+            return 'Enrolled';
+        }
+
+        if ($this->effectiveStudentStatus() === 'alumni' && $this->effectiveCompletionStatus() === 'graduated' && $this->effectivePbcGradYear()) {
+            return $this->effectivePbcGradYear().' Grad';
+        }
+
+        return $this->effectiveStudentStatus()
+            ? str($this->effectiveStudentStatus())->replace('_', ' ')->title()->toString()
+            : null;
+    }
+
+    protected function usedSpeakerEventCount(): int
+    {
+        $usedStatuses = ['confirmed', 'pending'];
+
+        if (array_key_exists('used_speaker_event_count', $this->getAttributes())) {
+            return (int) $this->getAttribute('used_speaker_event_count');
+        }
+
+        if ($this->relationLoaded('eventSpeakers')) {
+            return $this->eventSpeakers
+                ->whereIn('status', $usedStatuses)
+                ->count();
+        }
+
+        return $this->eventSpeakers()
+            ->whereIn('status', $usedStatuses)
+            ->count();
     }
 
     public function derivedRoles(): array
@@ -726,13 +766,14 @@ class Person extends Model
         }
 
         $roles[] = match ($this->effectiveStudentStatus()) {
+            'application_submitted' => 'Application Submitted',
             'current_student' => 'Student',
             'alumni' => 'Alumni',
             'former_student' => 'Former Student',
             default => null,
         };
 
-        $ministryRole = $this->ministryProfile?->primary_role ?? $this->currentPrimaryChurchAffiliation()?->role;
+        $ministryRole = $this->ministryProfile?->primary_role;
 
         if ($ministryRole && $ministryRole !== 'member') {
             $roles[] = self::ministryRoleLabel($ministryRole);
@@ -785,6 +826,7 @@ class Person extends Model
     protected function studentStatusFromProfileStatus(?string $profileStatus): ?string
     {
         return match ($profileStatus) {
+            'application_submitted' => 'application_submitted',
             'current_student' => 'current_student',
             'alumni' => 'alumni',
             'former_student' => 'former_student',
