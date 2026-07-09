@@ -1028,7 +1028,7 @@ Alpine.data('activityDateTime', (initialValue = '') => ({
             this.timeOpen = false;
             this.visibleYear = this.year;
             this.visibleMonth = this.month;
-            this.datePopoverStyle = this.popoverStyle(this.$refs.dateButton, null, 288, 270);
+            this.datePopoverStyle = this.popoverStyle(this.$refs.dateButton, null, 264, 260);
             this.$nextTick(() => window.requestAnimationFrame(() => this.positionOpenPopovers()));
         }
     },
@@ -1046,7 +1046,7 @@ Alpine.data('activityDateTime', (initialValue = '') => ({
 
     positionOpenPopovers() {
         if (this.dateOpen) {
-            this.datePopoverStyle = this.popoverStyle(this.$refs.dateButton, this.$refs.datePopover, 288, 270);
+            this.datePopoverStyle = this.popoverStyle(this.$refs.dateButton, this.$refs.datePopover, 264, 260);
         }
 
         if (this.timeOpen) {
@@ -1085,10 +1085,14 @@ Alpine.data('activityDateTime', (initialValue = '') => ({
 
     calendarDays() {
         const firstDay = new Date(this.visibleYear, this.visibleMonth - 1, 1);
+        const lastDay = new Date(this.visibleYear, this.visibleMonth, 0);
         const startDate = new Date(firstDay);
         startDate.setDate(firstDay.getDate() - firstDay.getDay());
+        const endDate = new Date(lastDay);
+        endDate.setDate(lastDay.getDate() + (6 - lastDay.getDay()));
+        const dayCount = Math.round((endDate - startDate) / 86400000) + 1;
 
-        return Array.from({ length: 42 }, (_, index) => {
+        return Array.from({ length: dayCount }, (_, index) => {
             const date = new Date(startDate);
             date.setDate(startDate.getDate() + index);
             const year = date.getFullYear();
@@ -1119,12 +1123,12 @@ Alpine.data('activityDateTime', (initialValue = '') => ({
         this.visibleMonth = date.getMonth() + 1;
     },
 
-    selectCalendarDate(day) {
-        this.year = day.year;
-        this.month = day.month;
-        this.day = day.day;
-        this.visibleYear = day.year;
-        this.visibleMonth = day.month;
+    selectCalendarDate(calendarDay) {
+        this.year = calendarDay.year;
+        this.month = calendarDay.month;
+        this.day = calendarDay.day;
+        this.visibleYear = calendarDay.year;
+        this.visibleMonth = calendarDay.month;
         this.dateOpen = false;
     },
 
@@ -1138,14 +1142,14 @@ Alpine.data('activityDateTime', (initialValue = '') => ({
         this.dateOpen = false;
     },
 
-    isSelectedDate(day) {
-        return this.year === day.year && this.month === day.month && this.day === day.day;
+    isSelectedDate(calendarDay) {
+        return this.year === calendarDay.year && this.month === calendarDay.month && this.day === calendarDay.day;
     },
 
-    isToday(day) {
+    isToday(calendarDay) {
         const today = new Date();
 
-        return today.getFullYear() === day.year && today.getMonth() + 1 === day.month && today.getDate() === day.day;
+        return today.getFullYear() === calendarDay.year && today.getMonth() + 1 === calendarDay.month && today.getDate() === calendarDay.day;
     },
 
     selectedDate() {

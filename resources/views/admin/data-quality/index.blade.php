@@ -6,10 +6,12 @@
         </div>
     </x-slot>
 
-    <div class="crm-shell">
+    <div class="crm-shell space-y-3">
+        @include('admin.data-quality._tabs', ['tabs' => $tabs])
+
         <div class="grid gap-6 md:grid-cols-2 xl:grid-cols-3">
             @foreach ($categories as $category)
-                <a href="{{ route('admin.data-quality.show', $category['key']) }}" class="crm-panel p-6 transition hover:-translate-y-0.5 hover:shadow-2xl">
+                <a href="{{ $category['href'] }}" class="crm-panel p-6 transition hover:-translate-y-0.5 hover:shadow-2xl">
                     <p class="text-sm font-semibold uppercase tracking-[0.2em] text-sky-600">Issue</p>
                     <h3 class="mt-3 text-lg font-semibold text-slate-950">{{ $category['label'] }}</h3>
                     <div class="mt-6 flex items-end justify-between">

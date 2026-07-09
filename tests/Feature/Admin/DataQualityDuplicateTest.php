@@ -42,6 +42,18 @@ class DataQualityDuplicateTest extends TestCase
         $this->actingAs($admin)
             ->get(route('admin.data-quality.index'))
             ->assertOk()
+            ->assertSee('Overview')
+            ->assertSee('Duplicates')
+            ->assertSee('No Church')
+            ->assertSee('People with no roles assigned')
+            ->assertSee('Possible duplicates')
+            ->assertSee(route('admin.data-quality.duplicates.index'), false)
+            ->assertSee(route('admin.data-quality.no-church'), false);
+
+        $this->actingAs($admin)
+            ->get(route('admin.data-quality.duplicates.index'))
+            ->assertOk()
+            ->assertSee('Overview')
             ->assertSee('Duplicates')
             ->assertSee('No Church')
             ->assertSee('John Smith')
@@ -65,7 +77,7 @@ class DataQualityDuplicateTest extends TestCase
         ]);
 
         $this->actingAs($admin)
-            ->get(route('admin.data-quality.index'))
+            ->get(route('admin.data-quality.duplicates.index'))
             ->assertOk()
             ->assertSee('No open duplicate groups')
             ->assertDontSee('John Smith');

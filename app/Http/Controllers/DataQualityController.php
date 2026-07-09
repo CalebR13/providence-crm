@@ -16,9 +16,14 @@ use Illuminate\View\View;
 
 class DataQualityController extends Controller
 {
-    public function index(Request $request, PersonDuplicateFinder $duplicates): View
+    public function index(PersonDuplicateFinder $duplicates): View
     {
-        return $this->duplicates($request, $duplicates);
+        $duplicateSummary = $duplicates->summary();
+
+        return view('admin.data-quality.index', [
+            'categories' => $this->overviewCategories($duplicateSummary),
+            'tabs' => $this->dataQualityTabs('overview', $duplicateSummary),
+        ]);
     }
 
     public function duplicates(Request $request, PersonDuplicateFinder $duplicates): View
@@ -162,12 +167,20 @@ class DataQualityController extends Controller
 
         return [
             [
+                'key' => 'overview',
+                'name' => 'Overview',
+                'description' => 'All data quality issues.',
+                'count' => collect($this->overviewCategories($duplicateSummary))->sum('count'),
+                'route' => route('admin.data-quality.index'),
+                'active' => $active === 'overview' || ($active === null && request()->routeIs('admin.data-quality.index')),
+            ],
+            [
                 'key' => 'duplicates',
                 'name' => 'Duplicates',
                 'description' => 'Compare and merge likely duplicate people.',
                 'count' => $duplicateSummary['groups'],
                 'route' => route('admin.data-quality.duplicates.index'),
-                'active' => $active === 'duplicates' || ($active === null && request()->routeIs('admin.data-quality.index', 'admin.data-quality.duplicates.*')),
+                'active' => $active === 'duplicates' || ($active === null && request()->routeIs('admin.data-quality.duplicates.*')),
             ],
             [
                 'key' => 'no-church',
@@ -176,6 +189,56 @@ class DataQualityController extends Controller
                 'count' => $this->peopleWithoutChurchQuery()->count(),
                 'route' => route('admin.data-quality.no-church'),
                 'active' => $active === 'no-church' || ($active === null && request()->routeIs('admin.data-quality.no-church')),
+            ],
+        ];
+    }
+
+    protected function overviewCategories(?array $duplicateSummary = null): array
+    {
+        $duplicateSummary ??= app(PersonDuplicateFinder::class)->summary();
+
+        return [
+            [
+                'key' => 'people-without-roles',
+                'label' => 'People with no roles assigned',
+                'count' => $this->peopleWithoutRolesQuery()->count(),
+                'href' => route('admin.data-quality.show', 'people-without-roles'),
+            ],
+            [
+                'key' => 'people-without-contact',
+                'label' => 'People with no email and no phone',
+                'count' => $this->peopleWithoutContactQuery()->count(),
+                'href' => route('admin.data-quality.show', 'people-without-contact'),
+            ],
+            [
+                'key' => 'people-without-church',
+                'label' => 'People with no church',
+                'count' => $this->peopleWithoutChurchQuery()->count(),
+                'href' => route('admin.data-quality.no-church'),
+            ],
+            [
+                'key' => 'recruiting-without-hs-grad-year',
+                'label' => 'People with recruiting status but no HS grad year',
+                'count' => $this->recruitingWithoutHsGradYearQuery()->count(),
+                'href' => route('admin.data-quality.show', 'recruiting-without-hs-grad-year'),
+            ],
+            [
+                'key' => 'possible-duplicates',
+                'label' => 'Possible duplicates',
+                'count' => $duplicateSummary['groups'],
+                'href' => route('admin.data-quality.duplicates.index'),
+            ],
+            [
+                'key' => 'churches-without-pastor',
+                'label' => 'Churches with no pastor name',
+                'count' => $this->churchesWithoutPastorQuery()->count(),
+                'href' => route('admin.data-quality.show', 'churches-without-pastor'),
+            ],
+            [
+                'key' => 'churches-without-people',
+                'label' => 'Churches with no people',
+                'count' => $this->churchesWithoutPeopleQuery()->count(),
+                'href' => route('admin.data-quality.show', 'churches-without-people'),
             ],
         ];
     }
