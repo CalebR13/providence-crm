@@ -19,22 +19,24 @@ class DataQualityController extends Controller
     public function index(PersonDuplicateFinder $duplicates): View
     {
         $duplicateSummary = $duplicates->summary();
+        $categories = $this->overviewCategories($duplicateSummary);
 
         return view('admin.data-quality.index', [
-            'categories' => $this->overviewCategories($duplicateSummary),
-            'tabs' => $this->dataQualityTabs('overview', $duplicateSummary),
+            'categories' => $categories,
+            'tabs' => $this->dataQualityTabs('overview', $duplicateSummary, collect($categories)->sum('count')),
         ]);
     }
 
     public function duplicates(Request $request, PersonDuplicateFinder $duplicates): View
     {
+        $groups = $duplicates->paginatedGroups(10, $request->integer('page') ?: null, [
+            'path' => $request->url(),
+            'query' => $request->query(),
+        ]);
         $summary = $duplicates->summary();
 
         return view('admin.data-quality.duplicates.index', [
-            'groups' => $duplicates->paginatedGroups(20, $request->integer('page') ?: null, [
-                'path' => $request->url(),
-                'query' => $request->query(),
-            ]),
+            'groups' => $groups,
             'summary' => $summary,
             'tabs' => $this->dataQualityTabs('duplicates', $summary),
         ]);
@@ -161,7 +163,7 @@ class DataQualityController extends Controller
         ]);
     }
 
-    protected function dataQualityTabs(?string $active = null, ?array $duplicateSummary = null): array
+    protected function dataQualityTabs(?string $active = null, ?array $duplicateSummary = null, ?int $overviewCount = null): array
     {
         $duplicateSummary ??= app(PersonDuplicateFinder::class)->summary();
 
@@ -170,7 +172,7 @@ class DataQualityController extends Controller
                 'key' => 'overview',
                 'name' => 'Overview',
                 'description' => 'All data quality issues.',
-                'count' => collect($this->overviewCategories($duplicateSummary))->sum('count'),
+                'count' => $overviewCount ?? collect($this->overviewCategories($duplicateSummary))->sum('count'),
                 'route' => route('admin.data-quality.index'),
                 'active' => $active === 'overview' || ($active === null && request()->routeIs('admin.data-quality.index')),
             ],

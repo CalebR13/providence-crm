@@ -12,15 +12,21 @@ use Illuminate\Support\Str;
 
 class PersonDuplicateFinder
 {
-    protected ?EloquentCollection $peopleCache = null;
+    protected array $peopleCache = [];
 
     protected array $groupsCache = [];
 
+    protected const MIN_DUPLICATE_SCORE = 25;
+
+    protected const MAX_CANDIDATE_BLOCK_SIZE = 50;
+
     protected const KEY_WEIGHTS = [
         'email' => 55,
-        'phone' => 50,
-        'name_birthday' => 45,
-        'name_church' => 35,
+        'phone' => 45,
+        'name_birthday' => 60,
+        'similar_name_birthday' => 60,
+        'similar_name' => 30,
+        'name_church' => 25,
         'name' => 25,
     ];
 
@@ -28,8 +34,21 @@ class PersonDuplicateFinder
         'email' => 'same email',
         'phone' => 'same phone',
         'name_birthday' => 'same name and birthday',
+        'similar_name_birthday' => 'similar name and birthday',
+        'similar_name' => 'similar normalized name',
         'name_church' => 'same name and church',
         'name' => 'same normalized name',
+    ];
+
+    protected const INVALID_CONTACT_VALUES = [
+        'blank',
+        'didntprovideone',
+        'na',
+        'noemail',
+        'none',
+        'notgiven',
+        'null',
+        'unknown',
     ];
 
     public function paginatedGroups(int $perPage = 20, ?int $page = null, array $options = []): LengthAwarePaginator
@@ -46,35 +65,22 @@ class PersonDuplicateFinder
         );
     }
 
-    public function groups(bool $includeDismissed = false): Collection
+    public function groups(bool $includeDismissed = false, bool $withDetails = true): Collection
     {
-        if (array_key_exists($includeDismissed ? 'with-dismissed' : 'open', $this->groupsCache)) {
-            return $this->groupsCache[$includeDismissed ? 'with-dismissed' : 'open'];
+        $cacheKey = $this->groupCacheKey($includeDismissed, $withDetails);
+
+        if (array_key_exists($cacheKey, $this->groupsCache)) {
+            return $this->groupsCache[$cacheKey];
         }
 
-        $people = $this->people();
-        $keysByPerson = [];
-        $peopleByKey = [];
-
-        foreach ($people as $person) {
-            $keysByPerson[$person->id] = $this->keysFor($person);
-
-            foreach ($keysByPerson[$person->id] as $key) {
-                $peopleByKey[$key] ??= [];
-                $peopleByKey[$key][] = $person->id;
-            }
-        }
-
-        $duplicateKeys = collect($peopleByKey)
-            ->map(fn (array $ids) => collect($ids)->unique()->values()->all())
-            ->filter(fn (array $ids) => count($ids) > 1);
-
-        $components = $this->components($duplicateKeys);
+        $people = $this->people($withDetails);
+        $pairMatches = $this->candidatePairMatches($people);
+        $components = $this->components($pairMatches);
         $dismissedKeys = $includeDismissed ? collect() : $this->dismissedGroupKeys();
         $peopleById = $people->keyBy('id');
 
         $groups = collect($components)
-            ->map(function (array $ids) use ($duplicateKeys, $keysByPerson, $peopleById) {
+            ->map(function (array $ids) use ($pairMatches, $peopleById) {
                 $ids = collect($ids)->sort()->values()->all();
                 $groupPeople = collect($ids)
                     ->map(fn (int $id) => $peopleById->get($id))
@@ -86,8 +92,8 @@ class PersonDuplicateFinder
                     ])
                     ->values();
 
-                $signals = $this->signalsFor($ids, $duplicateKeys, $keysByPerson);
-                $score = collect($signals)->sum(fn (array $signal) => $signal['weight']);
+                $signals = $this->signalsFor($ids, $pairMatches);
+                $score = $this->scoreFor($ids, $pairMatches);
 
                 return [
                     'key' => $this->groupKey($ids),
@@ -104,7 +110,7 @@ class PersonDuplicateFinder
             ->sortByDesc(fn (array $group) => sprintf('%03d-%03d-%s', $group['score'], count($group['person_ids']), $group['primary_name']))
             ->values();
 
-        $this->groupsCache[$includeDismissed ? 'with-dismissed' : 'open'] = $groups;
+        $this->groupsCache[$cacheKey] = $groups;
 
         return $groups;
     }
@@ -116,7 +122,7 @@ class PersonDuplicateFinder
 
     public function summary(): array
     {
-        $groups = $this->groups();
+        $groups = $this->groupsCache[$this->groupCacheKey(false, true)] ?? $this->groups(withDetails: false);
 
         return [
             'groups' => $groups->count(),
@@ -133,9 +139,24 @@ class PersonDuplicateFinder
         return sha1($ids);
     }
 
-    protected function people(): EloquentCollection
+    protected function people(bool $withDetails = true): EloquentCollection
     {
-        return $this->peopleCache ??= Person::query()
+        $cacheKey = $withDetails ? 'details' : 'summary';
+
+        if (array_key_exists($cacheKey, $this->peopleCache)) {
+            return $this->peopleCache[$cacheKey];
+        }
+
+        $query = Person::query()
+            ->select(['id', 'first_name', 'last_name', 'email', 'phone', 'birthday', 'home_church_id', 'updated_at'])
+            ->orderBy('last_name')
+            ->orderBy('first_name');
+
+        if (! $withDetails) {
+            return $this->peopleCache[$cacheKey] = $query->get();
+        }
+
+        return $this->peopleCache[$cacheKey] = $query
             ->with([
                 'homeChurch:id,name,pastor,address_city,address_state',
                 'personRoles:id,person_id,role',
@@ -152,52 +173,170 @@ class PersonDuplicateFinder
                 'householdMemberships',
                 'notes',
             ])
-            ->orderBy('last_name')
-            ->orderBy('first_name')
             ->get();
     }
 
-    protected function keysFor(Person $person): array
+    protected function groupCacheKey(bool $includeDismissed, bool $withDetails): string
     {
-        $name = $this->normalizedFullName($person);
-        $keys = [];
+        return ($includeDismissed ? 'with-dismissed' : 'open').($withDetails ? ':details' : ':summary');
+    }
 
-        if (filled($person->email)) {
-            $keys[] = 'email:'.Str::lower(trim($person->email));
+    protected function candidatePairMatches(EloquentCollection $people): array
+    {
+        $fingerprints = [];
+        $blocks = [];
+
+        foreach ($people as $person) {
+            $fingerprint = $this->duplicateFingerprint($person);
+            $fingerprints[$person->id] = $fingerprint;
+
+            foreach ($this->blockingKeysFor($fingerprint) as $key) {
+                $blocks[$key] ??= [];
+                $blocks[$key][] = $person->id;
+            }
         }
 
-        if ($phone = $this->normalizedPhone($person->phone)) {
-            $keys[] = 'phone:'.$phone;
-        }
+        $seenPairs = [];
+        $matches = [];
 
-        if ($name !== null) {
-            $keys[] = 'name:'.$name;
+        foreach ($blocks as $ids) {
+            $ids = collect($ids)->unique()->sort()->values()->all();
 
-            if ($person->birthday) {
-                $keys[] = 'name_birthday:'.$name.'|'.$person->birthday->toDateString();
+            if (count($ids) < 2 || count($ids) > self::MAX_CANDIDATE_BLOCK_SIZE) {
+                continue;
             }
 
-            if ($person->home_church_id) {
-                $keys[] = 'name_church:'.$name.'|'.$person->home_church_id;
+            for ($left = 0; $left < count($ids); $left++) {
+                for ($right = $left + 1; $right < count($ids); $right++) {
+                    $pairKey = $this->pairKey($ids[$left], $ids[$right]);
+
+                    if (isset($seenPairs[$pairKey])) {
+                        continue;
+                    }
+
+                    $seenPairs[$pairKey] = true;
+                    $match = $this->matchPair($fingerprints[$ids[$left]], $fingerprints[$ids[$right]]);
+
+                    if ($match !== null) {
+                        $matches[$pairKey] = $match;
+                    }
+                }
+            }
+        }
+
+        return $matches;
+    }
+
+    protected function duplicateFingerprint(Person $person): array
+    {
+        $firstName = $this->normalizedNamePart($person->first_name);
+        $lastName = $this->normalizedNamePart($person->last_name);
+        $fullName = $this->normalizedFullName($person);
+
+        return [
+            'id' => (int) $person->id,
+            'first_name' => $firstName,
+            'last_name' => $lastName,
+            'full_name' => $fullName,
+            'birthday' => $person->birthday?->toDateString(),
+            'church_id' => $person->home_church_id ? (int) $person->home_church_id : null,
+            'email' => $this->normalizedEmail($person->email),
+            'phone' => $this->normalizedPhone($person->phone),
+        ];
+    }
+
+    protected function blockingKeysFor(array $person): array
+    {
+        $keys = [];
+
+        if ($person['full_name'] !== null) {
+            $keys[] = 'name:'.$person['full_name'];
+        }
+
+        if ($person['email'] !== null) {
+            $keys[] = 'email:'.$person['email'];
+        }
+
+        if ($person['phone'] !== null) {
+            $keys[] = 'phone:'.$person['phone'];
+        }
+
+        if ($person['birthday'] !== null) {
+            if ($this->isUsableNamePart($person['first_name'])) {
+                $keys[] = 'first_birthday:'.$person['first_name'].'|'.$person['birthday'];
+            }
+
+            if ($this->isUsableNamePart($person['last_name'])) {
+                $keys[] = 'last_birthday:'.$person['last_name'].'|'.$person['birthday'];
             }
         }
 
         return collect($keys)->unique()->values()->all();
     }
 
-    protected function components(Collection $duplicateKeys): array
+    protected function matchPair(array $left, array $right): ?array
+    {
+        $sameName = $left['full_name'] !== null && $left['full_name'] === $right['full_name'];
+        $similarName = ! $sameName && $this->similarNames($left, $right);
+        $nameCompatible = $sameName || $similarName;
+
+        if (! $nameCompatible) {
+            return null;
+        }
+
+        $signals = [];
+
+        if ($sameName) {
+            $signals[] = $this->signal('name', $left['full_name']);
+        } else {
+            $signals[] = $this->signal('similar_name', $left['full_name'].'|'.$right['full_name']);
+        }
+
+        $sameBirthday = $left['birthday'] !== null && $left['birthday'] === $right['birthday'];
+        $sameEmail = $left['email'] !== null && $left['email'] === $right['email'];
+        $samePhone = $left['phone'] !== null && $left['phone'] === $right['phone'];
+
+        if ($sameBirthday) {
+            $signals[] = $sameName
+                ? $this->signal('name_birthday', $left['full_name'].'|'.$left['birthday'])
+                : $this->signal('similar_name_birthday', $left['full_name'].'|'.$right['full_name'].'|'.$left['birthday']);
+        }
+
+        if ($sameName && $left['church_id'] !== null && $left['church_id'] === $right['church_id']) {
+            $signals[] = $this->signal('name_church', $left['full_name'].'|'.$left['church_id']);
+        }
+
+        if ($sameEmail) {
+            $signals[] = $this->signal('email', $left['email']);
+        }
+
+        if ($samePhone && ($sameName || $sameBirthday || $sameEmail)) {
+            $signals[] = $this->signal('phone', $left['phone']);
+        }
+
+        $score = collect($signals)->sum(fn (array $signal) => $signal['weight']);
+
+        if ($score < self::MIN_DUPLICATE_SCORE) {
+            return null;
+        }
+
+        return [
+            'ids' => [$left['id'], $right['id']],
+            'score' => min(100, $score),
+            'signals' => $signals,
+        ];
+    }
+
+    protected function components(array $pairMatches): array
     {
         $adjacent = [];
 
-        foreach ($duplicateKeys as $ids) {
-            $firstId = $ids[0];
-            $adjacent[$firstId] ??= [];
-
-            foreach (array_slice($ids, 1) as $id) {
-                $adjacent[$firstId][] = $id;
-                $adjacent[$id] ??= [];
-                $adjacent[$id][] = $firstId;
-            }
+        foreach ($pairMatches as $match) {
+            [$leftId, $rightId] = $match['ids'];
+            $adjacent[$leftId] ??= [];
+            $adjacent[$rightId] ??= [];
+            $adjacent[$leftId][] = $rightId;
+            $adjacent[$rightId][] = $leftId;
         }
 
         $seen = [];
@@ -236,22 +375,23 @@ class PersonDuplicateFinder
         return $components;
     }
 
-    protected function signalsFor(array $ids, Collection $duplicateKeys, array $keysByPerson): array
+    protected function scoreFor(array $ids, array $pairMatches): int
     {
-        return $duplicateKeys
-            ->filter(fn (array $keyIds) => collect($keyIds)->intersect($ids)->count() > 1)
-            ->keys()
-            ->map(function (string $key) {
-                $type = Str::before($key, ':');
+        $idLookup = array_flip($ids);
 
-                return [
-                    'type' => $type,
-                    'label' => self::KEY_LABELS[$type] ?? str($type)->replace('_', ' ')->toString(),
-                    'value' => Str::after($key, ':'),
-                    'weight' => self::KEY_WEIGHTS[$type] ?? 10,
-                ];
-            })
-            ->unique('label')
+        return collect($pairMatches)
+            ->filter(fn (array $match) => isset($idLookup[$match['ids'][0]], $idLookup[$match['ids'][1]]))
+            ->max('score') ?? 0;
+    }
+
+    protected function signalsFor(array $ids, array $pairMatches): array
+    {
+        $idLookup = array_flip($ids);
+
+        return collect($pairMatches)
+            ->filter(fn (array $match) => isset($idLookup[$match['ids'][0]], $idLookup[$match['ids'][1]]))
+            ->flatMap(fn (array $match) => $match['signals'])
+            ->unique('type')
             ->sortByDesc('weight')
             ->values()
             ->all();
@@ -269,7 +409,7 @@ class PersonDuplicateFinder
         $first = $this->normalizedNamePart($person->first_name);
         $last = $this->normalizedNamePart($person->last_name);
 
-        if ($first === '' || $last === '') {
+        if (! $this->isUsableNamePart($first) || ! $this->isUsableNamePart($last)) {
             return null;
         }
 
@@ -285,11 +425,75 @@ class PersonDuplicateFinder
             ->toString();
     }
 
+    protected function normalizedEmail(?string $value): ?string
+    {
+        $email = Str::lower(trim((string) $value));
+        $normalized = $this->normalizedContactValue($email);
+
+        if ($email === '' || in_array($normalized, self::INVALID_CONTACT_VALUES, true)) {
+            return null;
+        }
+
+        return filter_var($email, FILTER_VALIDATE_EMAIL) ? $email : null;
+    }
+
     protected function normalizedPhone(?string $value): ?string
     {
         $digits = preg_replace('/\D+/', '', (string) $value);
 
-        return strlen($digits) >= 7 ? $digits : null;
+        if (strlen($digits) < 7 || count(array_unique(str_split($digits))) === 1) {
+            return null;
+        }
+
+        return $digits;
+    }
+
+    protected function normalizedContactValue(?string $value): string
+    {
+        return Str::of((string) $value)
+            ->ascii()
+            ->lower()
+            ->replaceMatches('/[^a-z0-9]+/', '')
+            ->toString();
+    }
+
+    protected function isUsableNamePart(?string $value): bool
+    {
+        return $value !== null && $value !== '' && ! in_array($value, self::INVALID_CONTACT_VALUES, true);
+    }
+
+    protected function similarNames(array $left, array $right): bool
+    {
+        if (! $this->isUsableNamePart($left['first_name'])
+            || ! $this->isUsableNamePart($right['first_name'])
+            || ! $this->isUsableNamePart($left['last_name'])
+            || ! $this->isUsableNamePart($right['last_name'])) {
+            return false;
+        }
+
+        return ($left['first_name'] === $right['first_name'] && $this->withinDistance($left['last_name'], $right['last_name'], 2, 4))
+            || ($left['last_name'] === $right['last_name'] && $this->withinDistance($left['first_name'], $right['first_name'], 1, 4));
+    }
+
+    protected function withinDistance(string $left, string $right, int $distance, int $minimumLength): bool
+    {
+        return min(strlen($left), strlen($right)) >= $minimumLength
+            && levenshtein($left, $right) <= $distance;
+    }
+
+    protected function signal(string $type, string $value): array
+    {
+        return [
+            'type' => $type,
+            'label' => self::KEY_LABELS[$type] ?? str($type)->replace('_', ' ')->toString(),
+            'value' => $value,
+            'weight' => self::KEY_WEIGHTS[$type] ?? 10,
+        ];
+    }
+
+    protected function pairKey(int $leftId, int $rightId): string
+    {
+        return min($leftId, $rightId).':'.max($leftId, $rightId);
     }
 
     protected function confidence(int $score): string

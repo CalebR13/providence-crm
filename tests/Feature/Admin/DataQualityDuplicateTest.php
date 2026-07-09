@@ -83,6 +83,135 @@ class DataQualityDuplicateTest extends TestCase
             ->assertDontSee('John Smith');
     }
 
+    public function test_duplicate_groups_are_paginated_at_ten_per_page(): void
+    {
+        $admin = $this->systemAdmin();
+
+        foreach (range(1, 11) as $index) {
+            Person::create([
+                'first_name' => 'Duplicate',
+                'last_name' => str_pad((string) $index, 2, '0', STR_PAD_LEFT),
+                'email' => "duplicate-{$index}@example.com",
+            ]);
+            Person::create([
+                'first_name' => 'Duplicate',
+                'last_name' => str_pad((string) $index, 2, '0', STR_PAD_LEFT),
+                'email' => "duplicate-{$index}@example.com",
+            ]);
+        }
+
+        $this->actingAs($admin)
+            ->get(route('admin.data-quality.duplicates.index'))
+            ->assertOk()
+            ->assertSee('Duplicate 11')
+            ->assertDontSee('Duplicate 01');
+
+        $this->actingAs($admin)
+            ->get(route('admin.data-quality.duplicates.index', ['page' => 2]))
+            ->assertOk()
+            ->assertSee('Duplicate 01');
+    }
+
+    public function test_placeholder_email_and_shared_family_phone_do_not_chain_duplicate_groups(): void
+    {
+        $church = Church::create(['name' => 'Valley Baptist Church']);
+
+        $joshua = Person::create([
+            'first_name' => 'Joshua',
+            'last_name' => 'Burke',
+            'birthday' => '2009-03-03',
+            'home_church_id' => $church->id,
+        ]);
+        $joshuaImport = Person::create([
+            'first_name' => 'Joshua',
+            'last_name' => 'Burke',
+            'email' => 'n/a',
+            'birthday' => '2009-03-03',
+        ]);
+
+        Person::create([
+            'first_name' => 'Abigail',
+            'last_name' => 'Medianick',
+            'email' => 'abigail@example.com',
+            'phone' => '484-657-3570',
+            'home_church_id' => $church->id,
+        ]);
+        Person::create([
+            'first_name' => 'Rachel',
+            'last_name' => 'Medianick',
+            'birthday' => '2012-08-23',
+            'home_church_id' => $church->id,
+        ]);
+        Person::create([
+            'first_name' => 'Rachel',
+            'last_name' => 'Medianick',
+            'email' => 'n/a',
+            'phone' => '484-657-3570',
+            'birthday' => '2012-08-23',
+        ]);
+        Person::create([
+            'first_name' => 'Elijah',
+            'last_name' => 'Medianick',
+            'phone' => '215-584-0829',
+            'home_church_id' => $church->id,
+        ]);
+        Person::create([
+            'first_name' => 'Elijah',
+            'last_name' => 'Medianick',
+            'email' => 'n/a',
+            'phone' => '215-584-0829',
+        ]);
+
+        $groups = app(PersonDuplicateFinder::class)->groups();
+        $joshuaGroup = $groups->first(fn (array $group) => in_array($joshua->id, $group['person_ids'], true));
+
+        $this->assertNotNull($joshuaGroup);
+        $this->assertEqualsCanonicalizing([$joshua->id, $joshuaImport->id], $joshuaGroup['person_ids']);
+        $this->assertSame('High', $joshuaGroup['confidence']);
+        $this->assertSame(2, count($joshuaGroup['person_ids']));
+    }
+
+    public function test_shared_contact_details_without_matching_names_are_ignored(): void
+    {
+        Person::create([
+            'first_name' => 'John',
+            'last_name' => 'Family',
+            'email' => 'family@example.com',
+            'phone' => '555-111-2222',
+        ]);
+        Person::create([
+            'first_name' => 'Jane',
+            'last_name' => 'Family',
+            'email' => 'family@example.com',
+            'phone' => '555-111-2222',
+        ]);
+
+        $this->assertCount(0, app(PersonDuplicateFinder::class)->groups());
+    }
+
+    public function test_similar_name_with_matching_birthday_and_phone_is_detected(): void
+    {
+        $person = Person::create([
+            'first_name' => 'Emma',
+            'last_name' => 'Petersen',
+            'phone' => '269-213-9717',
+            'birthday' => '2015-05-02',
+        ]);
+        $typo = Person::create([
+            'first_name' => 'Emma',
+            'last_name' => 'Petersom',
+            'phone' => '269-213-9717',
+            'birthday' => '2015-05-02',
+        ]);
+
+        $group = app(PersonDuplicateFinder::class)->groups()->first();
+
+        $this->assertNotNull($group);
+        $this->assertEqualsCanonicalizing([$person->id, $typo->id], $group['person_ids']);
+        $this->assertSame('High', $group['confidence']);
+        $this->assertContains('similar normalized name', collect($group['signals'])->pluck('label')->all());
+    }
+
     public function test_merge_moves_related_data_dedupes_collisions_and_records_audit_snapshot(): void
     {
         $admin = $this->systemAdmin();
