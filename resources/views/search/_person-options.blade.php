@@ -9,7 +9,7 @@
     @php
         $church = $person->homeChurch;
         $location = $church ? collect([$church->address_city, $church->address_state])->filter()->join(', ') : '';
-        $subtitle = collect([$church?->display_name, $church?->pastor ? 'Pastor '.$church->pastor : null, $location])->filter()->join(' · ');
+        $subtitle = collect([$person->maiden_name ? 'Maiden name: '.$person->maiden_name : null, $church?->display_name, $church?->pastor ? 'Pastor '.$church->pastor : null, $location])->filter()->join(' · ');
     @endphp
     <button type="button" class="block w-full px-4 py-3 text-left hover:bg-sky-50 {{ (string) $person->id === (string) $selected ? 'bg-sky-50 text-sky-700' : '' }}" data-search-select-option data-value="{{ $person->id }}" data-label="{{ $person->full_name }}">
         <p class="text-sm font-medium {{ (string) $person->id === (string) $selected ? 'text-sky-700' : 'text-slate-700' }}">{{ $person->full_name }}</p>

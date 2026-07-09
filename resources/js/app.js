@@ -939,36 +939,28 @@ Alpine.data('mobileGlobalSearch', (suggestionsUrl, resultsUrl) => ({
 }));
 
 Alpine.data('activityDateTime', (initialValue = '') => ({
-    months: [
-        { value: 1, label: 'January' },
-        { value: 2, label: 'February' },
-        { value: 3, label: 'March' },
-        { value: 4, label: 'April' },
-        { value: 5, label: 'May' },
-        { value: 6, label: 'June' },
-        { value: 7, label: 'July' },
-        { value: 8, label: 'August' },
-        { value: 9, label: 'September' },
-        { value: 10, label: 'October' },
-        { value: 11, label: 'November' },
-        { value: 12, label: 'December' },
-    ],
-    minuteOptions: ['00', '05', '10', '15', '20', '25', '30', '35', '40', '45', '50', '55'],
+    weekdays: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'],
+    dateOpen: false,
+    timeOpen: false,
+    year: new Date().getFullYear(),
     month: 1,
     day: 1,
-    year: new Date().getFullYear(),
-    hour: 12,
-    minute: '00',
-    meridiem: 'PM',
+    hour24: 12,
+    minute: 0,
+    second: 0,
+    visibleYear: new Date().getFullYear(),
+    visibleMonth: 1,
+    timeOptions: [],
+    datePopoverStyle: '',
+    timePopoverStyle: '',
 
     init() {
+        this.timeOptions = this.buildTimeOptions();
         this.setFromDate(this.parseInitialDate(initialValue) ?? new Date());
     },
 
     get value() {
-        const hour24 = this.to24Hour();
-
-        return `${this.year}-${this.pad(this.month)}-${this.pad(this.day)} ${this.pad(hour24)}:${this.minute}`;
+        return `${this.year}-${this.pad(this.month)}-${this.pad(this.day)} ${this.pad(this.hour24)}:${this.pad(this.minute)}:${this.pad(this.second)}`;
     },
 
     parseInitialDate(value) {
@@ -976,86 +968,248 @@ Alpine.data('activityDateTime', (initialValue = '') => ({
             return null;
         }
 
-        const normalized = String(value).replace(' ', 'T');
-        const parsed = new Date(normalized);
+        const normalized = String(value).trim();
+        const localDateTime = normalized.match(/^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{1,2}):(\d{2})(?::(\d{2}))?)?/);
+
+        if (localDateTime) {
+            return new Date(
+                Number(localDateTime[1]),
+                Number(localDateTime[2]) - 1,
+                Number(localDateTime[3]),
+                Number(localDateTime[4] ?? 0),
+                Number(localDateTime[5] ?? 0),
+                Number(localDateTime[6] ?? 0),
+            );
+        }
+
+        const parsed = new Date(normalized.replace(' ', 'T'));
 
         return Number.isNaN(parsed.getTime()) ? null : parsed;
     },
 
     setFromDate(date) {
-        const roundedMinute = Math.round(date.getMinutes() / 5) * 5;
-        const adjustedDate = new Date(date);
-        adjustedDate.setMinutes(roundedMinute === 60 ? 0 : roundedMinute);
-
-        if (roundedMinute === 60) {
-            adjustedDate.setHours(adjustedDate.getHours() + 1);
-        }
-
-        const adjustedHours = adjustedDate.getHours();
-        this.month = adjustedDate.getMonth() + 1;
-        this.day = adjustedDate.getDate();
-        this.year = adjustedDate.getFullYear();
-        this.hour = adjustedHours % 12 || 12;
-        this.minute = this.pad(adjustedDate.getMinutes());
-        this.meridiem = adjustedHours >= 12 ? 'PM' : 'AM';
-        this.clampDay();
+        this.year = date.getFullYear();
+        this.month = date.getMonth() + 1;
+        this.day = date.getDate();
+        this.hour24 = date.getHours();
+        this.minute = date.getMinutes();
+        this.second = date.getSeconds();
+        this.visibleYear = this.year;
+        this.visibleMonth = this.month;
     },
 
     setNow() {
         this.setFromDate(new Date());
+        this.dateOpen = false;
+        this.timeOpen = false;
     },
 
-    setRelativeDate(offsetDays) {
-        const date = this.toDate();
-        const current = Number.isNaN(date.getTime()) ? new Date() : date;
-        const next = new Date();
-        next.setDate(next.getDate() + offsetDays);
-        next.setHours(current.getHours(), current.getMinutes(), 0, 0);
-        this.setFromDate(next);
+    buildTimeOptions() {
+        const options = [];
+
+        for (let totalMinutes = 8 * 60; totalMinutes <= 22 * 60; totalMinutes += 15) {
+            const hour24 = Math.floor(totalMinutes / 60);
+            const minute = totalMinutes % 60;
+
+            options.push({
+                value: `${this.pad(hour24)}:${this.pad(minute)}`,
+                label: this.formatTime(hour24, minute),
+            });
+        }
+
+        return options;
     },
 
-    daysInMonth() {
-        const lastDay = new Date(Number(this.year) || new Date().getFullYear(), Number(this.month) || 1, 0).getDate();
+    toggleDatePopover() {
+        const opening = !this.dateOpen;
+        this.dateOpen = opening;
 
-        return Array.from({ length: lastDay }, (_, index) => index + 1);
-    },
-
-    clampDay() {
-        const days = this.daysInMonth();
-
-        if (!days.includes(Number(this.day))) {
-            this.day = days[days.length - 1];
+        if (opening) {
+            this.timeOpen = false;
+            this.visibleYear = this.year;
+            this.visibleMonth = this.month;
+            this.datePopoverStyle = this.popoverStyle(this.$refs.dateButton, null, 288, 270);
+            this.$nextTick(() => window.requestAnimationFrame(() => this.positionOpenPopovers()));
         }
     },
 
-    to24Hour() {
-        let hour = Number(this.hour) || 12;
+    toggleTimePopover() {
+        const opening = !this.timeOpen;
+        this.timeOpen = opening;
 
-        if (this.meridiem === 'AM') {
-            return hour === 12 ? 0 : hour;
+        if (opening) {
+            this.dateOpen = false;
+            this.timePopoverStyle = this.popoverStyle(this.$refs.timeButton, null, 256, 360);
+            this.$nextTick(() => window.requestAnimationFrame(() => this.positionOpenPopovers()));
+        }
+    },
+
+    positionOpenPopovers() {
+        if (this.dateOpen) {
+            this.datePopoverStyle = this.popoverStyle(this.$refs.dateButton, this.$refs.datePopover, 288, 270);
         }
 
-        return hour === 12 ? 12 : hour + 12;
+        if (this.timeOpen) {
+            this.timePopoverStyle = this.popoverStyle(this.$refs.timeButton, this.$refs.timePopover, 256, 360);
+        }
     },
 
-    toDate() {
-        return new Date(Number(this.year), Number(this.month) - 1, Number(this.day), this.to24Hour(), Number(this.minute));
+    popoverStyle(anchor, popover, preferredWidth, fallbackHeight) {
+        if (!anchor) {
+            return '';
+        }
+
+        const margin = 12;
+        const gap = 8;
+        const rect = anchor.getBoundingClientRect();
+        const width = Math.min(preferredWidth, window.innerWidth - margin * 2);
+        const height = popover?.offsetHeight || fallbackHeight;
+        const spaceBelow = window.innerHeight - rect.bottom - gap - margin;
+        const spaceAbove = rect.top - gap - margin;
+        const openAbove = height > spaceBelow && spaceAbove > spaceBelow;
+        const availableHeight = Math.max(160, openAbove ? spaceAbove : spaceBelow);
+        const maxHeight = Math.min(height, availableHeight);
+        const left = Math.max(margin, Math.min(rect.left, window.innerWidth - width - margin));
+        const defaultTop = openAbove ? rect.top - gap - maxHeight : rect.bottom + gap;
+        const top = Math.max(margin, Math.min(defaultTop, window.innerHeight - maxHeight - margin));
+
+        return `width: ${width}px; left: ${left}px; top: ${top}px; max-height: ${maxHeight}px;`;
     },
 
-    summary() {
-        const date = this.toDate();
+    calendarTitle() {
+        return new Intl.DateTimeFormat(undefined, {
+            month: 'long',
+            year: 'numeric',
+        }).format(new Date(this.visibleYear, this.visibleMonth - 1, 1));
+    },
 
-        if (Number.isNaN(date.getTime())) {
-            return 'Choose a valid date and time';
+    calendarDays() {
+        const firstDay = new Date(this.visibleYear, this.visibleMonth - 1, 1);
+        const startDate = new Date(firstDay);
+        startDate.setDate(firstDay.getDate() - firstDay.getDay());
+
+        return Array.from({ length: 42 }, (_, index) => {
+            const date = new Date(startDate);
+            date.setDate(startDate.getDate() + index);
+            const year = date.getFullYear();
+            const month = date.getMonth() + 1;
+            const day = date.getDate();
+
+            return {
+                key: `${year}-${this.pad(month)}-${this.pad(day)}`,
+                year,
+                month,
+                day,
+                currentMonth: year === this.visibleYear && month === this.visibleMonth,
+            };
+        });
+    },
+
+    previousMonth() {
+        this.shiftVisibleMonth(-1);
+    },
+
+    nextMonth() {
+        this.shiftVisibleMonth(1);
+    },
+
+    shiftVisibleMonth(offset) {
+        const date = new Date(this.visibleYear, this.visibleMonth - 1 + offset, 1);
+        this.visibleYear = date.getFullYear();
+        this.visibleMonth = date.getMonth() + 1;
+    },
+
+    selectCalendarDate(day) {
+        this.year = day.year;
+        this.month = day.month;
+        this.day = day.day;
+        this.visibleYear = day.year;
+        this.visibleMonth = day.month;
+        this.dateOpen = false;
+    },
+
+    selectToday() {
+        const today = new Date();
+        this.year = today.getFullYear();
+        this.month = today.getMonth() + 1;
+        this.day = today.getDate();
+        this.visibleYear = this.year;
+        this.visibleMonth = this.month;
+        this.dateOpen = false;
+    },
+
+    isSelectedDate(day) {
+        return this.year === day.year && this.month === day.month && this.day === day.day;
+    },
+
+    isToday(day) {
+        const today = new Date();
+
+        return today.getFullYear() === day.year && today.getMonth() + 1 === day.month && today.getDate() === day.day;
+    },
+
+    selectedDate() {
+        return new Date(this.year, this.month - 1, this.day);
+    },
+
+    dateLabel() {
+        const date = this.selectedDate();
+        const today = new Date();
+        const selectedDay = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+        const currentDay = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+        const diffDays = Math.round((selectedDay - currentDay) / 86400000);
+        const shortDate = new Intl.DateTimeFormat(undefined, {
+            month: 'short',
+            day: 'numeric',
+        }).format(date);
+
+        if (diffDays === 0) {
+            return `Today, ${shortDate}`;
+        }
+
+        if (diffDays === 1) {
+            return `Tomorrow, ${shortDate}`;
+        }
+
+        if (diffDays === -1) {
+            return `Yesterday, ${shortDate}`;
+        }
+
+        if (date.getFullYear() === today.getFullYear()) {
+            return shortDate;
         }
 
         return new Intl.DateTimeFormat(undefined, {
             month: 'short',
             day: 'numeric',
             year: 'numeric',
+        }).format(date);
+    },
+
+    selectTime(value) {
+        const [hour, minute] = value.split(':').map(Number);
+
+        this.hour24 = hour;
+        this.minute = minute;
+        this.second = 0;
+        this.timeOpen = false;
+    },
+
+    isSelectedTimeOption(value) {
+        const [hour, minute] = value.split(':').map(Number);
+
+        return this.second === 0 && this.hour24 === hour && this.minute === minute;
+    },
+
+    timeLabel() {
+        return this.formatTime(this.hour24, this.minute);
+    },
+
+    formatTime(hour24, minute) {
+        return new Intl.DateTimeFormat(undefined, {
             hour: 'numeric',
             minute: '2-digit',
-        }).format(date);
+        }).format(new Date(2000, 0, 1, hour24, minute));
     },
 
     pad(value) {

@@ -28,7 +28,7 @@
     };
     $selectedPerson = $selectedValue !== ''
         ? App\Models\Person::query()
-            ->select(['id', 'first_name', 'last_name', 'home_church_id'])
+            ->select(['id', 'first_name', 'last_name', 'maiden_name', 'home_church_id'])
             ->with($contextRelations)
             ->find($selectedValue)
         : null;

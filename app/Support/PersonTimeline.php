@@ -49,8 +49,11 @@ class PersonTimeline
                 'occurred_at_display' => LocalDateTime::format($target->activity->occurred_at),
                 'occurred_at_date' => LocalDateTime::format($target->activity->occurred_at, 'M j'),
                 'occurred_at_time' => LocalDateTime::format($target->activity->occurred_at, 'g:i A'),
+                'occurred_at_year' => LocalDateTime::format($target->activity->occurred_at, 'Y'),
+                'occurred_at_full' => LocalDateTime::format($target->activity->occurred_at, 'F j, Y g:i A'),
                 'created_by' => $target->activity->created_by,
                 'activity_label' => str($target->activity->type)->replace('_', ' ')->title()->toString(),
+                'activity_icon' => $this->activityIcon($target->activity->type, $target->activity->category),
                 'actor_label' => $target->activity->creator?->name,
                 'meta' => collect([
                     str($target->activity->type)->replace('_', ' ')->title()->toString(),
@@ -73,7 +76,10 @@ class PersonTimeline
                 'occurred_at_display' => LocalDateTime::formatStoredDate($attendance->occurred_at ?? $attendance->eventYear?->starts_at ?? $attendance->created_at),
                 'occurred_at_date' => LocalDateTime::formatStoredDate($attendance->occurred_at ?? $attendance->eventYear?->starts_at ?? $attendance->created_at, 'M j'),
                 'occurred_at_time' => null,
+                'occurred_at_year' => LocalDateTime::formatStoredDate($attendance->occurred_at ?? $attendance->eventYear?->starts_at ?? $attendance->created_at, 'Y'),
+                'occurred_at_full' => LocalDateTime::formatStoredDate($attendance->occurred_at ?? $attendance->eventYear?->starts_at ?? $attendance->created_at, 'F j, Y'),
                 'created_by' => null,
+                'activity_icon' => 'calendar-days',
                 'actor_label' => null,
                 'meta' => collect([
                     $attendance->church?->display_name,
@@ -104,5 +110,23 @@ class PersonTimeline
             ->merge($attendances)
             ->sortByDesc('occurred_at')
             ->values();
+    }
+
+    private function activityIcon(?string $type, ?string $category): string
+    {
+        return match ($type) {
+            'call' => 'phone',
+            'email' => 'mail',
+            'text_sms' => 'message-square',
+            'event' => 'calendar-days',
+            'meeting' => 'users',
+            'campus_visit', 'church_presentation', 'info_session', 'pbc_tour', 'tour_stop' => 'map-pin',
+            default => match ($category) {
+                'communication' => 'message-square',
+                'visit' => 'map-pin',
+                'outreach' => 'target',
+                default => 'activity',
+            },
+        };
     }
 }

@@ -8,7 +8,6 @@ use App\Models\Person;
 use App\Models\RecruitingProfile;
 use App\Models\Tag;
 use App\Models\User;
-use App\Support\PhoneNumber;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -667,21 +666,7 @@ class RecruitingController extends Controller
     {
         return $query
             ->when($filters['search'] !== '', function (Builder $query) use ($filters) {
-                $term = '%'.$filters['search'].'%';
-                $phoneTerm = PhoneNumber::normalizeUs($filters['search']);
-
-                $query->where(function (Builder $searchQuery) use ($term, $phoneTerm) {
-                    $searchQuery
-                        ->where('first_name', 'like', $term)
-                        ->orWhere('last_name', 'like', $term)
-                        ->orWhereRaw("CONCAT(first_name, ' ', last_name) LIKE ?", [$term])
-                        ->orWhere('email', 'like', $term)
-                        ->orWhere('phone', 'like', $term);
-
-                    if ($phoneTerm) {
-                        $searchQuery->orWhere('phone', 'like', '%'.$phoneTerm.'%');
-                    }
-                });
+                $query->searchNameContact($filters['search']);
             })
             ->when($filters['interest_levels'] !== [], fn (Builder $query) => $query->whereHas('recruitingProfile', fn (Builder $profileQuery) => $profileQuery->whereIn('engagement_stage', collect($filters['interest_levels'])->map(fn (string $level) => Person::stageFromInterestLevel($level))->filter()->all())))
             ->when($filters['home_church_ids'] !== [], fn (Builder $query) => $query->whereIn('home_church_id', $filters['home_church_ids']))

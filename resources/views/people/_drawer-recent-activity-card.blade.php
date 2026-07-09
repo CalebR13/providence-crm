@@ -20,33 +20,72 @@
     <div class="mt-3 max-h-72 space-y-2 overflow-y-auto pr-1">
         @php($currentUser = auth()->user())
         @forelse ($recentActivityItems as $item)
-            <article class="group rounded-xl border border-slate-200/70 bg-slate-50/70 px-2.5 py-2.5 transition hover:border-slate-300 hover:bg-slate-50">
+            <article class="group rounded-xl border border-emerald-100/80 bg-white px-2.5 py-2.5 transition hover:border-emerald-200 hover:bg-emerald-50/30">
                 @php($canManage = $currentUser && $item['type'] === 'activity' && $item['id'] && ((int) $item['created_by'] === $currentUser->id || $currentUser->hasRole('system_admin')))
                 @php($dateLabel = $item['occurred_at_date'] ?? null)
-                @php($timeLabel = $item['occurred_at_time'] ?? null)
+                @php($yearLabel = $item['occurred_at_year'] ?? null)
+                @php($timestampLabel = $item['occurred_at_full'] ?? $item['occurred_at_display'] ?? null)
                 @php($contextLabel = $item['type'] === 'activity' ? ($item['activity_label'] ?? null) : ($item['meta'] ?? null))
+                @php($authorLabel = $item['actor_label'] ?? null)
+                @php($activityIcon = $item['activity_icon'] ?? 'activity')
                 <div class="flex items-start gap-2.5">
-                    <div class="w-14 shrink-0 rounded-lg border border-slate-200 bg-white px-1.5 py-1.5 text-center shadow-sm shadow-slate-950/5" title="{{ $item['occurred_at_display'] ?? 'Undated' }}">
+                    <div class="w-16 shrink-0 rounded-lg border border-emerald-100 bg-emerald-50/60 px-1.5 py-1.5 text-center shadow-sm shadow-emerald-950/5" title="{{ $timestampLabel ?? 'Undated' }}">
                         @if ($dateLabel)
-                            <p class="text-[11px] font-semibold uppercase leading-none tracking-[0.08em] text-slate-600">{{ $dateLabel }}</p>
-                            @if ($timeLabel)
-                                <p class="mt-1 text-[10px] font-medium leading-none tabular-nums text-slate-400">{{ $timeLabel }}</p>
+                            <p class="text-[13px] font-bold uppercase leading-none tracking-tight text-emerald-950">{{ $dateLabel }}</p>
+                            @if ($yearLabel)
+                                <p class="mt-1 text-[10px] font-semibold leading-none tracking-[0.12em] text-emerald-700">{{ $yearLabel }}</p>
                             @endif
                         @else
                             <p class="text-[10px] font-semibold uppercase leading-none tracking-[0.08em] text-slate-400">Undated</p>
                         @endif
+                        <div class="mt-1.5 flex justify-center text-emerald-700">
+                            @switch($activityIcon)
+                                @case('phone')
+                                    <x-lucide-phone class="h-3.5 w-3.5" />
+                                    @break
+                                @case('mail')
+                                    <x-lucide-mail class="h-3.5 w-3.5" />
+                                    @break
+                                @case('message-square')
+                                    <x-lucide-message-square class="h-3.5 w-3.5" />
+                                    @break
+                                @case('calendar-days')
+                                    <x-lucide-calendar-days class="h-3.5 w-3.5" />
+                                    @break
+                                @case('users')
+                                    <x-lucide-users class="h-3.5 w-3.5" />
+                                    @break
+                                @case('map-pin')
+                                    <x-lucide-map-pin class="h-3.5 w-3.5" />
+                                    @break
+                                @case('target')
+                                    <x-lucide-target class="h-3.5 w-3.5" />
+                                    @break
+                                @default
+                                    <x-lucide-activity class="h-3.5 w-3.5" />
+                            @endswitch
+                        </div>
                     </div>
                     <div class="min-w-0 flex-1">
                         <div class="flex items-start justify-between gap-2">
-                            <div class="min-w-0">
+                            <div class="min-w-0 flex-1">
                                 <p class="text-sm font-semibold leading-5 text-slate-950">{{ $item['label'] }}</p>
-                                @if ($contextLabel || ($item['actor_label'] ?? null))
-                                    <div class="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] font-medium leading-4 text-slate-500">
+                                @if ($contextLabel || $authorLabel || $timestampLabel)
+                                    <div class="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] font-medium leading-4 text-slate-500">
                                         @if ($contextLabel)
                                             <span>{{ $contextLabel }}</span>
                                         @endif
-                                        @if ($item['actor_label'] ?? null)
-                                            <span class="inline-flex items-center gap-1 text-slate-500"><x-lucide-user class="h-3 w-3 text-slate-400" />{{ $item['actor_label'] }}</span>
+                                        @if ($contextLabel && ($authorLabel || $timestampLabel))
+                                            <span aria-hidden="true">&middot;</span>
+                                        @endif
+                                        @if ($authorLabel)
+                                            <span>{{ $authorLabel }}</span>
+                                        @endif
+                                        @if ($authorLabel && $timestampLabel)
+                                            <span aria-hidden="true">&middot;</span>
+                                        @endif
+                                        @if ($timestampLabel)
+                                            <span>{{ $timestampLabel }}</span>
                                         @endif
                                     </div>
                                 @endif

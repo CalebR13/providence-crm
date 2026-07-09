@@ -8,7 +8,6 @@ use App\Models\EventSpeaker;
 use App\Models\EventYear;
 use App\Models\Person;
 use App\Models\Tag;
-use App\Support\PhoneNumber;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -316,19 +315,11 @@ class GuestSpeakerController extends Controller
         return $query
             ->when($filters['search'] !== '', function (Builder $query) use ($filters) {
                 $term = '%'.$filters['search'].'%';
-                $phoneTerm = PhoneNumber::normalizeUs($filters['search']);
 
-                $query->where(function (Builder $searchQuery) use ($term, $phoneTerm) {
+                $query->where(function (Builder $searchQuery) use ($term, $filters) {
                     $searchQuery
-                        ->where('first_name', 'like', $term)
-                        ->orWhere('last_name', 'like', $term)
-                        ->orWhere('email', 'like', $term)
-                        ->orWhere('phone', 'like', $term)
+                        ->searchNameContact($filters['search'])
                         ->orWhereHas('eventSpeakers.eventYear.event', fn (Builder $eventQuery) => $eventQuery->where('name', 'like', $term));
-
-                    if ($phoneTerm) {
-                        $searchQuery->orWhere('phone', 'like', '%'.$phoneTerm.'%');
-                    }
                 });
             })
             ->when($filters['ministry_role'] !== '', fn (Builder $query) => $query->whereHas('ministryProfile', fn (Builder $profileQuery) => $profileQuery->where('primary_role', $filters['ministry_role'])))

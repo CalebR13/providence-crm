@@ -26,24 +26,15 @@ class GlobalSearch
     protected function searchPeople(string $query, int $limit): Collection
     {
         $like = '%'.$query.'%';
-        $phoneLike = PhoneNumber::normalizeUs($query);
 
         return Person::query()
             ->with(['homeChurch', 'personRoles'])
-            ->where(function ($builder) use ($like, $phoneLike) {
+            ->where(function ($builder) use ($query, $like) {
                 $builder
-                    ->where('first_name', 'like', $like)
-                    ->orWhere('last_name', 'like', $like)
-                    ->orWhereRaw("CONCAT(first_name, ' ', last_name) LIKE ?", [$like])
-                    ->orWhere('email', 'like', $like)
-                    ->orWhere('phone', 'like', $like)
+                    ->searchNameContact($query)
                     ->orWhereHas('homeChurch', function ($churchQuery) use ($like) {
                         $churchQuery->where('name', 'like', $like);
                     });
-
-                if ($phoneLike) {
-                    $builder->orWhere('phone', 'like', '%'.$phoneLike.'%');
-                }
             })
             ->limit(40)
             ->get()
@@ -70,8 +61,13 @@ class GlobalSearch
     protected function mapPersonResult(Person $person, string $query): ?array
     {
         $fullName = $person->full_name;
+        $maidenFullName = $person->maiden_name ? trim($person->first_name.' '.$person->maiden_name) : null;
+        $maidenNameReversed = $person->maiden_name ? trim($person->maiden_name.', '.$person->first_name) : null;
         $match = $this->bestMatch($query, [
             'name' => $fullName,
+            'maiden name' => $person->maiden_name,
+            'maiden full name' => $maidenFullName,
+            'maiden name reversed' => $maidenNameReversed,
             'email' => $person->email,
             'phone' => $person->formatted_phone,
             'church' => $person->homeChurch?->display_name,
@@ -84,6 +80,7 @@ class GlobalSearch
         $subtitleParts = collect([
             collect($person->roles)->join(', ') ?: null,
             $person->homeChurch?->display_name,
+            $person->maiden_name ? 'Maiden name: '.$person->maiden_name : null,
             $person->email,
         ])->filter()->values();
 

@@ -43,6 +43,12 @@
                                 <p class="crm-muted">Last name</p>
                                 <p class="mt-2 text-lg font-semibold text-slate-950">{{ $person->last_name }}</p>
                             </div>
+                            @if ($person->maiden_name)
+                                <div>
+                                    <p class="crm-muted">Maiden name</p>
+                                    <p class="mt-2 text-lg font-semibold text-slate-950">{{ $person->maiden_name }}</p>
+                                </div>
+                            @endif
                             @if ($person->gender)
                                 <div>
                                     <p class="crm-muted">Gender</p>

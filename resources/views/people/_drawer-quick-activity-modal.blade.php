@@ -15,7 +15,7 @@
                 ?? data_get($groupedTypes->flatten(1)->firstWhere('slug', $selectedType), 'name')
                 ?? str($selectedType)->replace('_', ' ')->title())
             : '';
-        $initialOccurredAt = old('occurred_at', \App\Support\LocalDateTime::inputValue($activity->occurred_at ?? now()));
+        $initialOccurredAt = old('occurred_at', \App\Support\LocalDateTime::local($activity->occurred_at ?? now())?->format('Y-m-d\TH:i:s'));
     @endphp
 
     <div class="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/45 p-3 sm:p-4" onclick="if (event.target === this) document.getElementById('person-drawer-modal')?.replaceChildren()">
@@ -42,7 +42,7 @@
                 x-data="{ selectedType: @js($selectedType), selectedTypeLabel: @js($selectedTypeLabel), moreOpen: false }"
                 class="max-h-[calc(92vh-5rem)] overflow-y-auto"
             >
-                <div class="space-y-5 p-5">
+                <div class="space-y-5 px-5 pb-5 pt-3">
                     @csrf
                     @if ($isEditing)
                         @method('PATCH')
@@ -51,7 +51,7 @@
                     <input type="hidden" name="type" value="{{ $selectedType }}" :value="selectedType">
 
                     <div>
-                        <label for="quick-activity-title" class="flex items-center gap-2 text-sm font-semibold text-slate-700">
+                        <label for="quick-activity-title" class="flex items-center gap-1 text-sm font-semibold text-slate-700">
                             Activity title
                             <span class="text-rose-500" aria-hidden="true">*</span>
                         </label>
@@ -60,7 +60,7 @@
                     </div>
 
                     <div>
-                        <label class="flex items-center gap-2 text-sm font-semibold text-slate-700">
+                        <label class="flex items-center gap-1 text-sm font-semibold text-slate-700">
                             Type
                             <span class="text-rose-500" aria-hidden="true">*</span>
                         </label>
@@ -100,52 +100,84 @@
                         <x-input-error :messages="$errors->get('type')" class="mt-2" />
                     </div>
 
-                    <div x-data="activityDateTime(@js($initialOccurredAt))" class="rounded-2xl border border-slate-200 bg-slate-50/80 p-4">
+                    <div x-data="activityDateTime(@js($initialOccurredAt))" @resize.window="positionOpenPopovers()" @scroll.window="positionOpenPopovers()">
                         <input type="hidden" name="occurred_at" value="{{ $initialOccurredAt }}" :value="value">
-                        <div class="flex flex-wrap items-center justify-between gap-3">
-                            <label class="flex items-center gap-2 text-sm font-semibold text-slate-700">
-                                Date and time
-                                <span class="text-rose-500" aria-hidden="true">*</span>
-                            </label>
-                            <div class="flex flex-wrap gap-2">
-                                <button type="button" @click="setNow()" class="rounded-full border border-cyan-200 bg-white px-3 py-1.5 text-xs font-semibold text-cyan-800 transition hover:bg-cyan-50">Now</button>
+                        <label class="flex items-center gap-1 text-sm font-semibold text-slate-700">
+                            Activity Date/Time
+                            <span class="text-rose-500" aria-hidden="true">*</span>
+                        </label>
+
+                        <div class="mt-2 flex flex-wrap items-center gap-2">
+                            <div class="relative" @click.outside="dateOpen = false">
+                                <button type="button" x-ref="dateButton" @click="toggleDatePopover()" class="inline-flex h-10 items-center gap-2 rounded-full border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-800 shadow-sm transition hover:border-cyan-300 hover:bg-cyan-50 hover:text-cyan-900" :class="dateOpen ? 'border-cyan-400 bg-cyan-50 text-cyan-900 ring-2 ring-cyan-100' : ''" aria-haspopup="dialog" :aria-expanded="dateOpen.toString()">
+                                    <x-lucide-calendar-days class="h-4 w-4 text-cyan-700" />
+                                    <span class="text-xs font-bold uppercase tracking-[0.14em] text-slate-400">Date</span>
+                                    <span x-text="dateLabel()"></span>
+                                    <x-lucide-chevron-down class="h-4 w-4 text-slate-400" />
+                                </button>
+
+                                <div x-show="dateOpen" x-ref="datePopover" x-transition :style="datePopoverStyle" class="fixed z-[80] overflow-y-auto rounded-xl border border-slate-200 bg-white p-2 shadow-xl shadow-slate-950/15" style="display: none;">
+                                    <div class="flex items-center justify-between gap-2">
+                                        <button type="button" @click="previousMonth()" class="inline-flex h-6 w-6 items-center justify-center rounded-full text-slate-500 transition hover:bg-slate-100 hover:text-slate-950" aria-label="Previous month">
+                                            <x-lucide-chevron-left class="h-4 w-4" />
+                                        </button>
+                                        <p class="text-sm font-semibold text-slate-900" x-text="calendarTitle()"></p>
+                                        <button type="button" @click="nextMonth()" class="inline-flex h-6 w-6 items-center justify-center rounded-full text-slate-500 transition hover:bg-slate-100 hover:text-slate-950" aria-label="Next month">
+                                            <x-lucide-chevron-right class="h-4 w-4" />
+                                        </button>
+                                    </div>
+
+                                    <div class="mt-1.5 grid grid-cols-7 gap-0 text-center text-[9px] font-bold uppercase tracking-[0.12em] text-slate-400">
+                                        <template x-for="weekday in weekdays" :key="weekday">
+                                            <div x-text="weekday"></div>
+                                        </template>
+                                    </div>
+
+                                    <div class="mt-0.5 grid grid-cols-7 gap-0">
+                                        <template x-for="calendarDay in calendarDays()" :key="calendarDay.key">
+                                            <button type="button" @click="selectCalendarDate(calendarDay)" class="h-7 rounded-full border text-xs font-semibold transition" :class="{
+                                                'border-cyan-700 bg-cyan-700 text-white shadow-sm shadow-cyan-950/20': isSelectedDate(calendarDay),
+                                                'border-cyan-200 bg-cyan-50 text-cyan-800': isToday(calendarDay) && !isSelectedDate(calendarDay),
+                                                'border-transparent text-slate-400 hover:bg-slate-50 hover:text-slate-600': !calendarDay.currentMonth && !isSelectedDate(calendarDay) && !isToday(calendarDay),
+                                                'border-transparent text-slate-700 hover:bg-slate-100': calendarDay.currentMonth && !isSelectedDate(calendarDay) && !isToday(calendarDay)
+                                            }">
+                                                <span x-text="calendarDay.day"></span>
+                                            </button>
+                                        </template>
+                                    </div>
+
+                                    <div class="mt-1.5 flex justify-end border-t border-slate-100 pt-1.5">
+                                        <button type="button" @click="selectToday()" class="rounded-full border border-cyan-200 bg-white px-2.5 py-1 text-xs font-semibold text-cyan-800 transition hover:bg-cyan-50">Today</button>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="relative" @click.outside="timeOpen = false">
+                                <button type="button" x-ref="timeButton" @click="toggleTimePopover()" class="inline-flex h-10 items-center gap-2 rounded-full border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-800 shadow-sm transition hover:border-cyan-300 hover:bg-cyan-50 hover:text-cyan-900" :class="timeOpen ? 'border-cyan-400 bg-cyan-50 text-cyan-900 ring-2 ring-cyan-100' : ''" aria-haspopup="listbox" :aria-expanded="timeOpen.toString()">
+                                    <x-lucide-clock class="h-4 w-4 text-cyan-700" />
+                                    <span class="text-xs font-bold uppercase tracking-[0.14em] text-slate-400">Time</span>
+                                    <span x-text="timeLabel()"></span>
+                                    <x-lucide-chevron-down class="h-4 w-4 text-slate-400" />
+                                </button>
+
+                                <div x-show="timeOpen" x-ref="timePopover" x-transition :style="timePopoverStyle" class="fixed z-[80] overflow-hidden rounded-2xl border border-slate-200 bg-white p-2 shadow-xl shadow-slate-950/15" style="display: none;">
+                                    <button type="button" @click="setNow(); timeOpen = false" class="flex w-full items-center justify-between rounded-xl px-3 py-2 text-left text-sm font-semibold text-cyan-800 transition hover:bg-cyan-50">
+                                        <span>Now</span>
+                                        <span class="text-xs font-medium text-cyan-600">Exact current time</span>
+                                    </button>
+                                    <div class="my-2 h-px bg-slate-100"></div>
+                                    <div class="max-h-64 overflow-y-auto pr-1" role="listbox" aria-label="Choose time">
+                                        <template x-for="option in timeOptions" :key="option.value">
+                                            <button type="button" @click="selectTime(option.value)" class="flex w-full items-center justify-between rounded-xl px-3 py-2 text-left text-sm font-semibold transition" :class="isSelectedTimeOption(option.value) ? 'bg-cyan-700 text-white' : 'text-slate-700 hover:bg-slate-100 hover:text-slate-950'" role="option" :aria-selected="isSelectedTimeOption(option.value).toString()">
+                                                <span x-text="option.label"></span>
+                                                <span x-show="isSelectedTimeOption(option.value)" class="text-xs font-semibold text-cyan-100">Selected</span>
+                                            </button>
+                                        </template>
+                                    </div>
+                                </div>
                             </div>
                         </div>
 
-                        <div class="mt-3 grid gap-3 sm:grid-cols-[1fr_auto]">
-                            <div class="grid grid-cols-[1fr_5rem_5.75rem] gap-2">
-                                <select x-model.number="month" x-init="$nextTick(() => $el.value = String(month))" x-effect="$el.value = String(month)" @change="clampDay()" class="rounded-xl border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 shadow-sm focus:border-sky-500 focus:ring-sky-500" aria-label="Month">
-                                    <template x-for="option in months" :key="option.value">
-                                        <option :value="option.value" x-text="option.label"></option>
-                                    </template>
-                                </select>
-                                <select x-model.number="day" x-init="$nextTick(() => $el.value = String(day))" x-effect="$el.value = String(day)" class="rounded-xl border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 shadow-sm focus:border-sky-500 focus:ring-sky-500" aria-label="Day">
-                                    <template x-for="option in daysInMonth()" :key="option">
-                                        <option :value="option" x-text="option"></option>
-                                    </template>
-                                </select>
-                                <input x-model="year" @input="clampDay()" type="number" min="1900" max="2100" class="rounded-xl border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 shadow-sm focus:border-sky-500 focus:ring-sky-500" aria-label="Year">
-                            </div>
-
-                            <div class="grid grid-cols-[4.5rem_4.5rem_5rem] gap-2">
-                                <select x-model.number="hour" x-init="$nextTick(() => $el.value = String(hour))" x-effect="$el.value = String(hour)" class="rounded-xl border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 shadow-sm focus:border-sky-500 focus:ring-sky-500" aria-label="Hour">
-                                    <template x-for="option in 12" :key="option">
-                                        <option :value="option" x-text="option"></option>
-                                    </template>
-                                </select>
-                                <select x-model="minute" x-init="$nextTick(() => $el.value = minute)" x-effect="$el.value = minute" class="rounded-xl border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 shadow-sm focus:border-sky-500 focus:ring-sky-500" aria-label="Minute">
-                                    <template x-for="option in minuteOptions" :key="option">
-                                        <option :value="option" x-text="option"></option>
-                                    </template>
-                                </select>
-                                <select x-model="meridiem" class="rounded-xl border-slate-300 bg-white px-3 py-2.5 text-sm font-semibold text-slate-900 shadow-sm focus:border-sky-500 focus:ring-sky-500" aria-label="AM or PM">
-                                    <option>AM</option>
-                                    <option>PM</option>
-                                </select>
-                            </div>
-                        </div>
-
-                        <p class="mt-3 text-xs font-medium text-slate-500">Saving as <span class="text-slate-800" x-text="summary()"></span></p>
                         <x-input-error :messages="$errors->get('occurred_at')" class="mt-2" />
                     </div>
 

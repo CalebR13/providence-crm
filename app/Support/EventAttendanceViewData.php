@@ -133,7 +133,7 @@ class EventAttendanceViewData
     private static function allPeopleForAttendanceChurch(Church $church): Collection
     {
         return Person::query()
-            ->select(['id', 'first_name', 'last_name', 'birthday', 'home_church_id'])
+            ->select(['id', 'first_name', 'last_name', 'maiden_name', 'birthday', 'home_church_id'])
             ->with('recruitingProfile')
             ->where('home_church_id', $church->id)
             ->orderBy('last_name')
@@ -144,7 +144,7 @@ class EventAttendanceViewData
     private static function peopleForAttendanceChurch(Church $church, array $excludePersonIds): Collection
     {
         return Person::query()
-            ->select(['id', 'first_name', 'last_name', 'birthday', 'home_church_id'])
+            ->select(['id', 'first_name', 'last_name', 'maiden_name', 'birthday', 'home_church_id'])
             ->with('recruitingProfile')
             ->where('home_church_id', $church->id)
             ->whereNotIn('id', $excludePersonIds)

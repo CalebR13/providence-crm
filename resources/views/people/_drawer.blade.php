@@ -77,6 +77,9 @@
                     <div class="min-w-0">
                         <h3 class="truncate text-xl font-semibold text-slate-950">{{ $person->full_name }}</h3>
                     </div>
+                    @if ($person->maiden_name)
+                        <p class="mt-1 truncate text-sm text-slate-500">Maiden name: {{ $person->maiden_name }}</p>
+                    @endif
                     <div class="mt-1.5 flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 text-sm text-slate-600">
                         @if ($person->ministry_role_label)
                             <span class="font-semibold text-slate-900">{{ $person->ministry_role_label }}</span>

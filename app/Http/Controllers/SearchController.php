@@ -87,24 +87,15 @@ class SearchController extends Controller
         $excludeId = (int) $request->query('exclude_id', 0);
 
         $people = Person::query()
-            ->select(['id', 'first_name', 'last_name', 'home_church_id'])
+            ->select(['id', 'first_name', 'last_name', 'maiden_name', 'home_church_id'])
             ->with([
                 'homeChurch' => fn ($query) => $query->select(['churches.id', 'name', 'pastor', 'address_city', 'address_state']),
             ])
             ->when($excludeId > 0, fn ($builder) => $builder->whereKeyNot($excludeId))
             ->when(mb_strlen($query) < 2, fn ($builder) => $builder->orderBy('first_name')->orderBy('last_name')->limit(10))
             ->when(mb_strlen($query) >= 2, function ($builder) use ($query) {
-                $like = '%'.$query.'%';
-
                 $builder
-                    ->where(function ($search) use ($like) {
-                        $search
-                            ->where('first_name', 'like', $like)
-                            ->orWhere('last_name', 'like', $like)
-                            ->orWhereRaw("CONCAT(first_name, ' ', last_name) LIKE ?", [$like])
-                            ->orWhere('email', 'like', $like)
-                            ->orWhere('phone', 'like', $like);
-                    })
+                    ->searchNameContact($query)
                     ->orderBy('first_name')
                     ->orderBy('last_name')
                     ->limit(20);
@@ -127,19 +118,10 @@ class SearchController extends Controller
         $people = mb_strlen($query) < 2
             ? collect()
             : Person::query()
-                ->select(['id', 'first_name', 'last_name', 'home_church_id'])
+                ->select(['id', 'first_name', 'last_name', 'maiden_name', 'home_church_id'])
                 ->with(['homeChurch:id,name,pastor,address_city,address_state', 'ministryProfile:id,person_id,primary_role'])
                 ->whereHas('ministryProfile')
-                ->where(function ($search) use ($query) {
-                    $like = '%'.$query.'%';
-
-                    $search
-                        ->where('first_name', 'like', $like)
-                        ->orWhere('last_name', 'like', $like)
-                        ->orWhereRaw("CONCAT(first_name, ' ', last_name) LIKE ?", [$like])
-                        ->orWhere('email', 'like', $like)
-                        ->orWhere('phone', 'like', $like);
-                })
+                ->searchNameContact($query)
                 ->orderBy('first_name')
                 ->orderBy('last_name')
                 ->limit(20)
@@ -161,19 +143,10 @@ class SearchController extends Controller
         $ministryPeople = mb_strlen($query) < 2
             ? collect()
             : Person::query()
-                ->select(['id', 'first_name', 'last_name', 'home_church_id'])
+                ->select(['id', 'first_name', 'last_name', 'maiden_name', 'home_church_id'])
                 ->with(['homeChurch:id,name,pastor,address_city,address_state', 'ministryProfile:id,person_id,primary_role'])
                 ->whereHas('ministryProfile')
-                ->where(function ($search) use ($query) {
-                    $like = '%'.$query.'%';
-
-                    $search
-                        ->where('first_name', 'like', $like)
-                        ->orWhere('last_name', 'like', $like)
-                        ->orWhereRaw("CONCAT(first_name, ' ', last_name) LIKE ?", [$like])
-                        ->orWhere('email', 'like', $like)
-                        ->orWhere('phone', 'like', $like);
-                })
+                ->searchNameContact($query)
                 ->orderBy('first_name')
                 ->orderBy('last_name')
                 ->limit(20)
@@ -181,19 +154,10 @@ class SearchController extends Controller
 
         $peopleWithoutMinistryProfiles = mb_strlen($query) >= 2 && $ministryPeople->isEmpty()
             ? Person::query()
-                ->select(['id', 'first_name', 'last_name', 'home_church_id'])
+                ->select(['id', 'first_name', 'last_name', 'maiden_name', 'home_church_id'])
                 ->with(['homeChurch:id,name,pastor,address_city,address_state'])
                 ->whereDoesntHave('ministryProfile')
-                ->where(function ($search) use ($query) {
-                    $like = '%'.$query.'%';
-
-                    $search
-                        ->where('first_name', 'like', $like)
-                        ->orWhere('last_name', 'like', $like)
-                        ->orWhereRaw("CONCAT(first_name, ' ', last_name) LIKE ?", [$like])
-                        ->orWhere('email', 'like', $like)
-                        ->orWhere('phone', 'like', $like);
-                })
+                ->searchNameContact($query)
                 ->orderBy('first_name')
                 ->orderBy('last_name')
                 ->limit(20)

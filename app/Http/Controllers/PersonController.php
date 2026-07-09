@@ -784,21 +784,7 @@ class PersonController extends Controller
     {
         return $query
             ->when($filters['search'] !== '', function (Builder $query) use ($filters) {
-                $term = '%'.$filters['search'].'%';
-                $phoneTerm = PhoneNumber::normalizeUs($filters['search']);
-
-                $query->where(function (Builder $searchQuery) use ($term, $phoneTerm) {
-                    $searchQuery
-                        ->where('first_name', 'like', $term)
-                        ->orWhere('last_name', 'like', $term)
-                        ->orWhereRaw("CONCAT(first_name, ' ', last_name) LIKE ?", [$term])
-                        ->orWhere('email', 'like', $term)
-                        ->orWhere('phone', 'like', $term);
-
-                    if ($phoneTerm) {
-                        $searchQuery->orWhere('phone', 'like', '%'.$phoneTerm.'%');
-                    }
-                });
+                $query->searchNameContact($filters['search']);
             })
             ->when($filters['tag_ids'] !== [], fn (Builder $query) => $query->whereHas('tags', fn (Builder $tagQuery) => $tagQuery->active()->whereIn('tags.id', collect($filters['tag_ids'])->map(fn (mixed $id) => (int) $id)->filter()->all())))
             ->when($filters['profiles'] !== [], fn (Builder $query) => $this->applyProfileFilter($query, $filters['profiles']))

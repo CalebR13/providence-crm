@@ -186,6 +186,48 @@ class Person extends Model
         return PhoneNumber::format($this->phone);
     }
 
+    public function scopeSearchNameContact(Builder $query, string $search): Builder
+    {
+        $search = trim($search);
+
+        if ($search === '') {
+            return $query;
+        }
+
+        $term = '%'.$search.'%';
+        $phoneTerm = PhoneNumber::normalizeUs($search);
+        $firstName = $this->qualifyColumn('first_name');
+        $lastName = $this->qualifyColumn('last_name');
+        $maidenName = $this->qualifyColumn('maiden_name');
+        $email = $this->qualifyColumn('email');
+        $phone = $this->qualifyColumn('phone');
+
+        return $query->where(function (Builder $searchQuery) use ($query, $term, $phoneTerm, $firstName, $lastName, $maidenName, $email, $phone) {
+            $searchQuery
+                ->where($firstName, 'like', $term)
+                ->orWhere($lastName, 'like', $term)
+                ->orWhere($maidenName, 'like', $term)
+                ->orWhereRaw($this->concatForSearch($query, $firstName, ' ', $lastName).' LIKE ?', [$term])
+                ->orWhereRaw($this->concatForSearch($query, $firstName, ' ', $maidenName).' LIKE ?', [$term])
+                ->orWhereRaw($this->concatForSearch($query, $maidenName, ', ', $firstName).' LIKE ?', [$term])
+                ->orWhere($email, 'like', $term)
+                ->orWhere($phone, 'like', $term);
+
+            if ($phoneTerm) {
+                $searchQuery->orWhere($phone, 'like', '%'.$phoneTerm.'%');
+            }
+        });
+    }
+
+    protected function concatForSearch(Builder $query, string $left, string $separator, string $right): string
+    {
+        $separator = str_replace("'", "''", $separator);
+
+        return $query->getConnection()->getDriverName() === 'sqlite'
+            ? "{$left} || '{$separator}' || {$right}"
+            : "CONCAT({$left}, '{$separator}', {$right})";
+    }
+
     public function recruitedChurch(): HasOneThrough
     {
         return $this->hasOneThrough(

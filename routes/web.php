@@ -94,6 +94,11 @@ Route::middleware(['auth', 'active_user'])->group(function () {
         Route::patch('/admin/users/{user}/status', [AdminUserController::class, 'updateStatus'])->name('admin.users.status.update');
         Route::delete('/admin/users/{user}', [AdminUserController::class, 'destroy'])->name('admin.users.destroy');
         Route::get('/admin/data-quality', [DataQualityController::class, 'index'])->name('admin.data-quality.index');
+        Route::get('/admin/data-quality/duplicates', [DataQualityController::class, 'duplicates'])->name('admin.data-quality.duplicates.index');
+        Route::get('/admin/data-quality/duplicates/{groupKey}', [DataQualityController::class, 'compare'])->name('admin.data-quality.duplicates.compare');
+        Route::post('/admin/data-quality/duplicates/{groupKey}/merge', [DataQualityController::class, 'merge'])->name('admin.data-quality.duplicates.merge');
+        Route::post('/admin/data-quality/duplicates/{groupKey}/dismiss', [DataQualityController::class, 'dismiss'])->name('admin.data-quality.duplicates.dismiss');
+        Route::get('/admin/data-quality/no-church', [DataQualityController::class, 'noChurch'])->name('admin.data-quality.no-church');
         Route::get('/admin/data-quality/{category}', [DataQualityController::class, 'show'])->name('admin.data-quality.show');
         Route::get('/import', [ImportController::class, 'index'])->name('import.index');
         Route::post('/import/preview', [ImportController::class, 'preview'])->name('import.preview');

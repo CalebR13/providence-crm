@@ -38,7 +38,13 @@
             <div class="mt-3 max-h-96 overflow-y-auto rounded-2xl border border-slate-200 bg-white">
                 @forelse ($churchPeople as $person)
                     @php
-                        $searchName = str($person->first_name.' '.$person->last_name.' '.$person->last_name.', '.$person->first_name)->lower();
+                        $searchName = str(collect([
+                            $person->first_name.' '.$person->last_name,
+                            $person->last_name.', '.$person->first_name,
+                            $person->maiden_name,
+                            $person->maiden_name ? $person->first_name.' '.$person->maiden_name : null,
+                            $person->maiden_name ? $person->maiden_name.', '.$person->first_name : null,
+                        ])->filter()->join(' '))->lower();
                     @endphp
                     <label class="flex items-center gap-3 border-b border-slate-100 px-3 py-2 text-sm text-slate-700 last:border-b-0 hover:bg-sky-50" data-person-name="{{ $searchName }}" x-show="$el.dataset.personName.includes(personFilter.trim().toLowerCase())">
                         <input type="checkbox" name="person_ids[]" value="{{ $person->id }}" class="rounded border-slate-300 text-sky-600" data-person-checkbox @checked(in_array($person->id, $selectedChurchPersonIds, true))>

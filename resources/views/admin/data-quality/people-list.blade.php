@@ -5,11 +5,13 @@
                 <h2 class="text-3xl font-semibold text-white">{{ $title }}</h2>
                 <p class="mt-2 text-sm text-slate-300">{{ $people->total() === 0 ? '0 of 0 affected records' : number_format($people->firstItem()).'-'.number_format($people->lastItem()).' of '.number_format($people->total()).' affected records' }}</p>
             </div>
-            <a href="{{ route('admin.data-quality.index') }}" class="crm-button-secondary bg-white/10 text-white hover:bg-white/15">Back to report</a>
+            <a href="{{ route('admin.data-quality.index') }}" class="crm-button-secondary bg-white/10 text-white hover:bg-white/15">Back to duplicates</a>
         </div>
     </x-slot>
 
-    <div class="crm-shell">
+    <div class="crm-shell space-y-3">
+        @include('admin.data-quality._tabs', ['tabs' => $tabs])
+
         <div class="crm-panel p-6 sm:p-8">
             <div class="overflow-hidden rounded-2xl border border-slate-200">
                 <table class="min-w-full divide-y divide-slate-200 text-left text-sm">
