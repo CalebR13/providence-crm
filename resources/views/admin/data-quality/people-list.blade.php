@@ -24,13 +24,12 @@
                             <th class="px-4 py-3 font-semibold">Church</th>
                             <th class="px-4 py-3 font-semibold">HS Grad Year</th>
                             <th class="px-4 py-3 font-semibold">Status</th>
-                            <th class="px-4 py-3"></th>
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-slate-200 bg-white">
                         @forelse ($people as $person)
                             <tr>
-                                <td class="px-4 py-4 font-medium text-slate-950">{{ $person->full_name }}</td>
+                                <td class="px-4 py-4 font-medium text-slate-950"><a href="{{ route('people.show', $person) }}" hx-get="{{ route('people.drawer', ['person' => $person, 'snapshot' => 'recruiting']) }}" hx-target="#record-drawer" hx-swap="innerHTML" data-record-drawer-link data-drawer-key="people:{{ $person->id }}" class="hover:text-sky-700">{{ $person->full_name }}</a></td>
                                 <td class="px-4 py-4 text-slate-600">{{ collect($person->roles)->join(', ') ?: 'None' }}</td>
                                 <td class="px-4 py-4 text-slate-600">{{ $person->email ?: 'N/A' }}</td>
                                 <td class="px-4 py-4 text-slate-600">{{ $person->formatted_phone ?: 'N/A' }}</td>
@@ -43,12 +42,11 @@
                                     @endif
                                 </td>
                                 <td class="px-4 py-4 text-slate-600">{{ $person->effectiveHsGradYear() ?: 'N/A' }}</td>
-                                <td class="px-4 py-4 text-slate-600">{{ $person->effectiveInterestLevel() ?: 'N/A' }}</td>
-                                <td class="px-4 py-4 text-right"><a href="{{ route('people.show', $person) }}" class="font-semibold text-sky-700">View</a></td>
+                                <td class="px-4 py-4 text-slate-600">{{ $person->recruitingStageLabel('Stage N/A') ?: 'N/A' }}</td>
                             </tr>
                         @empty
                             <tr>
-                                <td colspan="8" class="px-4 py-6 text-center text-slate-500">No matching records.</td>
+                                <td colspan="7" class="px-4 py-6 text-center text-slate-500">No matching records.</td>
                             </tr>
                         @endforelse
                     </tbody>

@@ -115,8 +115,8 @@
                 <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                     <p class="text-sm font-semibold uppercase tracking-[0.2em] text-sky-600">Recruiting Profile</p>
                     <div class="sm:text-right">
-                        <p class="text-xs font-semibold uppercase tracking-[0.18em] text-slate-400">Last activity</p>
-                        <p class="mt-1 text-sm font-medium text-slate-700">{{ optional($person->last_activity_date)->format('M j, Y') ?: 'No activity yet' }}</p>
+                        <p class="text-xs font-semibold uppercase tracking-[0.18em] text-slate-400">Last engagement</p>
+                        <p class="mt-1 text-sm font-medium text-slate-700">{{ optional($person->last_engagement_at)->format('M j, Y') ?: 'No engagement yet' }}</p>
                     </div>
                 </div>
                 <div class="mt-6 grid gap-6 md:grid-cols-2 xl:grid-cols-4">
@@ -141,12 +141,10 @@
                                 <p class="mt-2 text-lg font-semibold text-slate-950">{{ $person->effectiveHsGradYear() }}</p>
                             </div>
                         @endif
-                        @if ($person->effectiveInterestLevel())
-                            <div>
-                                <p class="crm-muted">Interest Level</p>
-                                <p class="mt-2 text-lg font-semibold text-slate-950">{{ $person->effectiveInterestLevel() }}</p>
-                            </div>
-                        @endif
+                        <div>
+                            <p class="crm-muted">Stage</p>
+                            <p class="mt-2 text-lg font-semibold text-slate-950">{{ $person->recruitingStageLabel() ?: 'No Stage' }}</p>
+                        </div>
                         @if ($person->effectiveOrigin())
                             <div>
                                 <p class="crm-muted">Origin</p>
@@ -172,12 +170,10 @@
                                     <p class="mt-2 text-slate-700">{{ $person->effectiveHsGradYear() }}</p>
                                 </div>
                             @endif
-                            @if ($person->effectiveInterestLevel())
-                                <div>
-                                    <p class="crm-muted">Interest Level</p>
-                                    <p class="mt-2 text-slate-700">{{ $person->effectiveInterestLevel() }}</p>
-                                </div>
-                            @endif
+                            <div>
+                                <p class="crm-muted">Stage</p>
+                                <p class="mt-2 text-slate-700">{{ $person->recruitingStageLabel() ?: 'No Stage' }}</p>
+                            </div>
                             @if ($person->effectiveOrigin())
                                 <div>
                                     <p class="crm-muted">Origin</p>

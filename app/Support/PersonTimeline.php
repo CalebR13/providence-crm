@@ -4,7 +4,10 @@ namespace App\Support;
 
 use App\Models\ActivityTarget;
 use App\Models\EventAttendance;
+use App\Models\EventAttendanceStatusEvent;
+use App\Models\EventSpeaker;
 use App\Models\Person;
+use App\Models\PersonChangeEvent;
 use Illuminate\Support\Collection;
 
 class PersonTimeline
@@ -61,16 +64,42 @@ class PersonTimeline
                 ])->filter()->join(' · '),
             ]);
 
-        $attendances = EventAttendance::query()
+        $eventStatuses = EventAttendanceStatusEvent::query()
             ->with('event:id,name,type', 'eventYear:id,event_id,year,name,starts_at', 'church:id,name,address_city,address_state')
             ->where('person_id', $person->id)
             ->get()
             ->toBase()
+            ->map(fn (EventAttendanceStatusEvent $event) => [
+                'type' => 'event_status',
+                'id' => $event->id,
+                'label' => 'Event '.str($event->status)->replace('_', ' ')->title()->toString(),
+                'body' => $event->eventYear?->display_name ?: $event->event?->name,
+                'format' => 'plain',
+                'occurred_at' => $event->occurred_at ?? $event->eventYear?->starts_at ?? $event->created_at,
+                'occurred_at_display' => LocalDateTime::formatStoredDate($event->occurred_at ?? $event->eventYear?->starts_at ?? $event->created_at),
+                'occurred_at_date' => LocalDateTime::formatStoredDate($event->occurred_at ?? $event->eventYear?->starts_at ?? $event->created_at, 'M j'),
+                'occurred_at_time' => null,
+                'occurred_at_year' => LocalDateTime::formatStoredDate($event->occurred_at ?? $event->eventYear?->starts_at ?? $event->created_at, 'Y'),
+                'occurred_at_full' => LocalDateTime::formatStoredDate($event->occurred_at ?? $event->eventYear?->starts_at ?? $event->created_at, 'F j, Y'),
+                'created_by' => null,
+                'activity_icon' => 'calendar-days',
+                'actor_label' => null,
+                'meta' => collect([
+                    $event->church?->display_name,
+                ])->filter()->join(' · '),
+            ]);
+
+        $attendanceFallback = EventAttendance::query()
+            ->with('event:id,name,type', 'eventYear:id,event_id,year,name,starts_at', 'church:id,name,address_city,address_state')
+            ->where('person_id', $person->id)
+            ->whereDoesntHave('statusEvents')
+            ->get()
+            ->toBase()
             ->map(fn (EventAttendance $attendance) => [
-                'type' => 'attendance',
+                'type' => 'event_status',
                 'id' => $attendance->id,
-                'label' => 'Event '.$attendance->status,
-                'body' => collect([$attendance->event->name, $attendance->eventYear?->year])->filter()->join(' '),
+                'label' => 'Event '.str($attendance->status)->replace('_', ' ')->title()->toString(),
+                'body' => $attendance->eventYear?->display_name ?: $attendance->event?->name,
                 'format' => 'plain',
                 'occurred_at' => $attendance->occurred_at ?? $attendance->eventYear?->starts_at ?? $attendance->created_at,
                 'occurred_at_display' => LocalDateTime::formatStoredDate($attendance->occurred_at ?? $attendance->eventYear?->starts_at ?? $attendance->created_at),
@@ -81,9 +110,75 @@ class PersonTimeline
                 'created_by' => null,
                 'activity_icon' => 'calendar-days',
                 'actor_label' => null,
-                'meta' => collect([
-                    $attendance->church?->display_name,
-                ])->filter()->join(' · '),
+                'meta' => collect([$attendance->church?->display_name])->filter()->join(' · '),
+            ]);
+
+        $speakers = EventSpeaker::query()
+            ->with('event:id,name,type', 'eventYear:id,event_id,year,name,starts_at')
+            ->where('person_id', $person->id)
+            ->get()
+            ->toBase()
+            ->map(fn (EventSpeaker $speaker) => [
+                'type' => 'speaker',
+                'id' => $speaker->id,
+                'label' => 'Speaker '.str($speaker->status)->replace('_', ' ')->title()->toString(),
+                'body' => collect([$speaker->eventYear?->display_name ?: $speaker->event?->name, $speaker->notes])->filter()->join("\n\n"),
+                'format' => 'plain',
+                'occurred_at' => $speaker->eventYear?->starts_at ?? $speaker->updated_at ?? $speaker->created_at,
+                'occurred_at_display' => LocalDateTime::formatStoredDate($speaker->eventYear?->starts_at ?? $speaker->updated_at ?? $speaker->created_at),
+                'occurred_at_date' => LocalDateTime::formatStoredDate($speaker->eventYear?->starts_at ?? $speaker->updated_at ?? $speaker->created_at, 'M j'),
+                'occurred_at_time' => null,
+                'occurred_at_year' => LocalDateTime::formatStoredDate($speaker->eventYear?->starts_at ?? $speaker->updated_at ?? $speaker->created_at, 'Y'),
+                'occurred_at_full' => LocalDateTime::formatStoredDate($speaker->eventYear?->starts_at ?? $speaker->updated_at ?? $speaker->created_at, 'F j, Y'),
+                'created_by' => null,
+                'activity_icon' => 'mic',
+                'actor_label' => null,
+                'meta' => $speaker->event?->name,
+            ]);
+
+        $affiliations = $person->churchAffiliations()
+            ->with('church:id,name,address_city,address_state')
+            ->get()
+            ->toBase()
+            ->map(fn ($affiliation) => [
+                'type' => 'church_affiliation',
+                'id' => $affiliation->id,
+                'label' => $affiliation->is_current ? 'Current Church Affiliation' : 'Past Church Affiliation',
+                'body' => $affiliation->church?->display_name,
+                'format' => 'plain',
+                'occurred_at' => $affiliation->started_at ?? $affiliation->ended_at ?? $affiliation->updated_at ?? $affiliation->created_at,
+                'occurred_at_display' => LocalDateTime::formatStoredDate($affiliation->started_at ?? $affiliation->ended_at ?? $affiliation->updated_at ?? $affiliation->created_at),
+                'occurred_at_date' => LocalDateTime::formatStoredDate($affiliation->started_at ?? $affiliation->ended_at ?? $affiliation->updated_at ?? $affiliation->created_at, 'M j'),
+                'occurred_at_time' => null,
+                'occurred_at_year' => LocalDateTime::formatStoredDate($affiliation->started_at ?? $affiliation->ended_at ?? $affiliation->updated_at ?? $affiliation->created_at, 'Y'),
+                'occurred_at_full' => LocalDateTime::formatStoredDate($affiliation->started_at ?? $affiliation->ended_at ?? $affiliation->updated_at ?? $affiliation->created_at, 'F j, Y'),
+                'created_by' => null,
+                'activity_icon' => 'church',
+                'actor_label' => null,
+                'meta' => collect([$affiliation->title, $affiliation->dateRangeLabel()])->filter()->join(' · '),
+            ]);
+
+        $changes = PersonChangeEvent::query()
+            ->with('creator:id,name')
+            ->where('person_id', $person->id)
+            ->get()
+            ->toBase()
+            ->map(fn (PersonChangeEvent $event) => [
+                'type' => 'change',
+                'id' => $event->id,
+                'label' => str($event->event_type)->replace('_', ' ')->title()->toString(),
+                'body' => $event->summary,
+                'format' => 'plain',
+                'occurred_at' => $event->occurred_at,
+                'occurred_at_display' => LocalDateTime::format($event->occurred_at),
+                'occurred_at_date' => LocalDateTime::format($event->occurred_at, 'M j'),
+                'occurred_at_time' => LocalDateTime::format($event->occurred_at, 'g:i A'),
+                'occurred_at_year' => LocalDateTime::format($event->occurred_at, 'Y'),
+                'occurred_at_full' => LocalDateTime::format($event->occurred_at, 'F j, Y g:i A'),
+                'created_by' => $event->created_by,
+                'activity_icon' => 'history',
+                'actor_label' => $event->creator?->name,
+                'meta' => collect(['Profile change', $event->creator?->name])->filter()->join(' · '),
             ]);
 
         if ($notes->isEmpty() && filled($person->notes)) {
@@ -107,7 +202,11 @@ class PersonTimeline
 
         return $notes
             ->merge($activities)
-            ->merge($attendances)
+            ->merge($eventStatuses)
+            ->merge($attendanceFallback)
+            ->merge($speakers)
+            ->merge($affiliations)
+            ->merge($changes)
             ->sortByDesc('occurred_at')
             ->values();
     }
@@ -120,6 +219,7 @@ class PersonTimeline
             'text_sms' => 'message-square',
             'event' => 'calendar-days',
             'meeting' => 'users',
+            'speaker' => 'mic',
             'campus_visit', 'church_presentation', 'info_session', 'pbc_tour', 'tour_stop' => 'map-pin',
             default => match ($category) {
                 'communication' => 'message-square',

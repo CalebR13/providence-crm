@@ -12,7 +12,7 @@ class ActivityType extends Model
 
     public const STATUS_INACTIVE = 'inactive';
 
-    public const CATEGORIES = ['communication', 'visit', 'outreach', 'activity'];
+    public const CATEGORIES = ['communication', 'visit', 'outreach', 'activity', 'recruiting'];
 
     protected $fillable = ['name', 'slug', 'description', 'category', 'status'];
 

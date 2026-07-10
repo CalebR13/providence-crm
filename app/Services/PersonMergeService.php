@@ -36,7 +36,6 @@ class PersonMergeService
             ['key' => 'nationality', 'label' => 'Nationality', 'section' => 'Family and source'],
             ['key' => 'card_photo_url', 'label' => 'Card photo URL', 'section' => 'Family and source'],
             ['key' => 'notes', 'label' => 'Legacy notes', 'section' => 'Family and source'],
-            ['key' => 'last_activity_date', 'label' => 'Last activity date', 'section' => 'Family and source'],
         ];
     }
 
@@ -66,14 +65,16 @@ class PersonMergeService
             $this->mergeTags($survivor, $duplicate, $summary);
             $this->mergeActivityTargets($survivor, $duplicate, $summary);
             $this->mergeEventAttendances($survivor, $duplicate, $summary);
+            $this->mergeEventAttendanceStatusEvents($survivor, $duplicate, $summary);
             $this->mergeEventSpeakers($survivor, $duplicate, $summary);
+            $this->mergePersonChangeEvents($survivor, $duplicate, $summary);
             $this->ensureHomeChurchAffiliation($survivor->fresh(), $summary);
             $this->refreshRoles($survivor->fresh(), $summary);
 
             $duplicateId = $duplicate->id;
             $duplicate->delete();
 
-            return PersonMerge::create([
+            $merge = PersonMerge::create([
                 'survivor_person_id' => $survivor->id,
                 'duplicate_person_id' => $duplicateId,
                 'merged_by' => $user?->id,
@@ -83,6 +84,18 @@ class PersonMergeService
                 'duplicate_snapshot' => $duplicateSnapshot,
                 'related_summary' => $summary,
             ]);
+
+            app(PersonHistoryRecorder::class)->record(
+                $survivor->fresh(),
+                'person_merged',
+                'Duplicate person #'.$duplicateId.' was merged into '.$survivor->full_name.'.',
+                subject: $merge,
+                user: $user,
+                metadata: ['related_summary' => $summary],
+            );
+            app(PersonActivityProjection::class)->recalculate($survivor->id);
+
+            return $merge;
         });
     }
 
@@ -454,6 +467,13 @@ class PersonMergeService
                         'external_reference_id' => $existing->external_reference_id ?: $attendance->external_reference_id,
                         'updated_at' => now(),
                     ]);
+                    DB::table('event_attendance_status_events')
+                        ->where('event_attendance_id', $attendance->id)
+                        ->update([
+                            'event_attendance_id' => $existing->id,
+                            'person_id' => $survivor->id,
+                            'updated_at' => now(),
+                        ]);
                     DB::table('event_attendances')->where('id', $attendance->id)->delete();
                     $this->increment($summary, 'event_attendances_deduped');
                 } else {
@@ -461,9 +481,29 @@ class PersonMergeService
                         'person_id' => $survivor->id,
                         'updated_at' => now(),
                     ]);
+                    DB::table('event_attendance_status_events')
+                        ->where('event_attendance_id', $attendance->id)
+                        ->update([
+                            'person_id' => $survivor->id,
+                            'updated_at' => now(),
+                        ]);
                     $this->increment($summary, 'event_attendances');
                 }
             });
+    }
+
+    protected function mergeEventAttendanceStatusEvents(Person $survivor, Person $duplicate, array &$summary): void
+    {
+        $updated = DB::table('event_attendance_status_events')
+            ->where('person_id', $duplicate->id)
+            ->update([
+                'person_id' => $survivor->id,
+                'updated_at' => now(),
+            ]);
+
+        if ($updated > 0) {
+            $this->increment($summary, 'event_attendance_status_events', $updated);
+        }
     }
 
     protected function mergeEventSpeakers(Person $survivor, Person $duplicate, array &$summary): void
@@ -495,6 +535,20 @@ class PersonMergeService
                     $this->increment($summary, 'event_speakers');
                 }
             });
+    }
+
+    protected function mergePersonChangeEvents(Person $survivor, Person $duplicate, array &$summary): void
+    {
+        $updated = DB::table('person_change_events')
+            ->where('person_id', $duplicate->id)
+            ->update([
+                'person_id' => $survivor->id,
+                'updated_at' => now(),
+            ]);
+
+        if ($updated > 0) {
+            $this->increment($summary, 'person_change_events', $updated);
+        }
     }
 
     protected function ensureHomeChurchAffiliation(Person $survivor, array &$summary): void

@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\Activity;
 use App\Models\Person;
 use App\Models\User;
+use App\Services\PersonActivityProjection;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
@@ -20,7 +21,7 @@ class DashboardTest extends TestCase
         $assigned = Person::create([
             'first_name' => 'Assigned',
             'last_name' => 'Prospect',
-            'last_activity_date' => now()->subDays(45)->toDateString(),
+            'last_contacted_at' => now()->subDays(45),
         ]);
         $assigned->recruitingProfile()->create([
             'engagement_stage' => 'committed',
@@ -69,21 +70,18 @@ class DashboardTest extends TestCase
         $neverContacted = $this->assignedRecruit($recruiter, [
             'first_name' => 'Never',
             'last_name' => 'Contacted',
-            'last_activity_date' => now()->toDateString(),
         ]);
         $this->activityFor($neverContacted, 'note', 'general', now());
 
         $staleCommunication = $this->assignedRecruit($recruiter, [
             'first_name' => 'Stale',
             'last_name' => 'Communication',
-            'last_activity_date' => now()->toDateString(),
         ]);
         $this->activityFor($staleCommunication, 'email', 'communication', now()->subDays(45));
 
         $freshCommunication = $this->assignedRecruit($recruiter, [
             'first_name' => 'Fresh',
             'last_name' => 'Communication',
-            'last_activity_date' => now()->subDays(45)->toDateString(),
         ]);
         $this->activityFor($freshCommunication, 'email', 'communication', now()->subDays(5));
 
@@ -140,6 +138,7 @@ class DashboardTest extends TestCase
             'target_id' => $person->id,
             'role' => 'person',
         ]);
+        app(PersonActivityProjection::class)->touchForActivity($activity);
 
         return $activity;
     }

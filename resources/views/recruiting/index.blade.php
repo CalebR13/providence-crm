@@ -9,6 +9,13 @@
             ? $selectedTagNames->take(1)->join(', ').($selectedTagNames->count() > 1 ? ' +'.($selectedTagNames->count() - 1) : '')
             : null;
         $selectedStages = collect($filters['interest_levels']);
+        $selectedStageLabels = $selectedStages
+            ->map(fn ($stage) => $stage === $missingStageFilterValue ? 'No stage' : $stage)
+            ->values();
+        $stageFilterOptions = collect(App\Models\Person::INTEREST_LEVELS)
+            ->map(fn ($stage) => ['value' => $stage, 'label' => $stage])
+            ->push(['value' => $missingStageFilterValue, 'label' => 'No stage'])
+            ->values();
         $selectedGradYears = collect($filters['hs_grad_years'])->sortDesc()->values();
         $selectedGradYearGroups = collect($filters['hs_grad_year_groups']);
         $selectedGradYearGroupLabels = $selectedGradYearGroups
@@ -74,7 +81,7 @@
         $communicationStatusLabel = $communicationStatusLabels[$filters['communication_status']] ?? null;
         $activeFilters = collect([
             $filters['search'] !== '' ? 'Search: '.$filters['search'] : null,
-            $selectedStages->isNotEmpty() ? 'Stage: '.$selectedStages->join(', ') : null,
+            $selectedStageLabels->isNotEmpty() ? 'Stage: '.$selectedStageLabels->join(', ') : null,
             $selectedChurchNames->isNotEmpty() ? 'Church: '.$selectedChurchNames->join(', ') : null,
             $selectedChurchNames->isEmpty() && $filters['church_status'] === 'has' ? 'Church: Has Church' : null,
             $selectedChurchNames->isEmpty() && $filters['church_status'] === 'none' ? 'Church: No Church' : null,
@@ -188,7 +195,7 @@
 
                 <div class="relative" @click.outside="open === 'stage' && (open = null)">
                     <button type="button" @click="toggle('stage')" @class(['crm-chip h-9 border transition hover:border-sky-300 hover:bg-white', 'border-sky-300 bg-sky-50 text-sky-800' => $selectedStages->isNotEmpty()])>
-                        Stage{{ $selectedStages->isNotEmpty() ? ': '.$selectedStages->take(1)->join(', ').($selectedStages->count() > 1 ? ' +'.($selectedStages->count() - 1) : '') : '' }}
+                        Stage{{ $selectedStageLabels->isNotEmpty() ? ': '.$selectedStageLabels->take(1)->join(', ').($selectedStageLabels->count() > 1 ? ' +'.($selectedStageLabels->count() - 1) : '') : '' }}
                     </button>
                     <div x-show="open === 'stage'" x-transition x-data='{ selectedStages: @json($selectedStages->values()) }' class="crm-popover w-72 p-0" style="display: none;">
                         <div class="max-h-[26rem] overflow-y-auto p-3">
@@ -200,10 +207,10 @@
                                 </span>
                             </div>
                             <div role="group" aria-labelledby="recruiting-stage-filter-label" class="mt-3 overflow-hidden rounded-xl border border-slate-200 bg-white">
-                                @foreach (App\Models\Person::INTEREST_LEVELS as $stage)
-                                    <label data-value="{{ $stage }}" class="flex cursor-pointer items-center gap-2 px-3 py-2.5 text-sm font-medium transition hover:bg-sky-50" :class="selectedStages.includes($el.dataset.value) ? 'bg-sky-50 text-sky-900' : 'text-slate-700'">
-                                        <input type="checkbox" name="interest_levels[]" value="{{ $stage }}" x-model="selectedStages" @checked($selectedStages->contains($stage)) class="rounded border-slate-300 text-sky-600 focus:ring-sky-500">
-                                        <span>{{ $stage }}</span>
+                                @foreach ($stageFilterOptions as $stageOption)
+                                    <label data-value="{{ $stageOption['value'] }}" class="flex cursor-pointer items-center gap-2 px-3 py-2.5 text-sm font-medium transition hover:bg-sky-50" :class="selectedStages.includes($el.dataset.value) ? 'bg-sky-50 text-sky-900' : 'text-slate-700'">
+                                        <input type="checkbox" name="interest_levels[]" value="{{ $stageOption['value'] }}" x-model="selectedStages" @checked($selectedStages->contains($stageOption['value'])) class="rounded border-slate-300 text-sky-600 focus:ring-sky-500">
+                                        <span>{{ $stageOption['label'] }}</span>
                                     </label>
                                 @endforeach
                             </div>

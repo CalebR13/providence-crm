@@ -74,8 +74,11 @@
             @case('phone')
                 <td>{{ $person->formatted_phone ?: 'No phone' }}</td>
                 @break
-            @case('last_activity_date')
-                <td>{{ $person->last_activity_date?->format('M j, Y') ?: 'N/A' }}</td>
+            @case('last_contacted_at')
+                <td>{{ $person->last_contacted_at?->format('M j, Y') ?: 'N/A' }}</td>
+                @break
+            @case('last_engagement_at')
+                <td>{{ $person->last_engagement_at?->format('M j, Y') ?: 'N/A' }}</td>
                 @break
             @case('updated_at')
                 <td>{{ $person->updated_at?->format('M j, Y') }}</td>

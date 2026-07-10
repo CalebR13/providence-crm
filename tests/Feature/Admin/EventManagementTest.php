@@ -165,10 +165,13 @@ class EventManagementTest extends TestCase
         $potentialSpeaker = Person::create(['first_name' => 'Paul', 'last_name' => 'Potential']);
         $declinedSpeaker = Person::create(['first_name' => 'Dan', 'last_name' => 'Declined']);
         $cancelledSpeaker = Person::create(['first_name' => 'Carl', 'last_name' => 'Cancelled']);
+        $registeredOne = Person::create(['first_name' => 'Rita', 'last_name' => 'Registered']);
+        $registeredTwo = Person::create(['first_name' => 'Rick', 'last_name' => 'Registered']);
+        $attended = Person::create(['first_name' => 'Ada', 'last_name' => 'Attended']);
 
-        EventAttendance::create(['event_id' => $event->id, 'event_year_id' => $eventYear->id, 'status' => 'registered', 'source' => 'manual']);
-        EventAttendance::create(['event_id' => $event->id, 'event_year_id' => $eventYear->id, 'status' => 'registered', 'source' => 'manual']);
-        EventAttendance::create(['event_id' => $event->id, 'event_year_id' => $eventYear->id, 'status' => 'attended', 'source' => 'manual']);
+        EventAttendance::create(['event_id' => $event->id, 'event_year_id' => $eventYear->id, 'person_id' => $registeredOne->id, 'status' => 'registered', 'source' => 'manual']);
+        EventAttendance::create(['event_id' => $event->id, 'event_year_id' => $eventYear->id, 'person_id' => $registeredTwo->id, 'status' => 'registered', 'source' => 'manual']);
+        EventAttendance::create(['event_id' => $event->id, 'event_year_id' => $eventYear->id, 'person_id' => $attended->id, 'status' => 'attended', 'source' => 'manual']);
         EventSpeaker::create(['event_id' => $event->id, 'event_year_id' => $eventYear->id, 'person_id' => $confirmedSpeaker->id, 'status' => 'confirmed']);
         EventSpeaker::create(['event_id' => $event->id, 'event_year_id' => $eventYear->id, 'person_id' => $pendingSpeaker->id, 'status' => 'pending']);
         EventSpeaker::create(['event_id' => $event->id, 'event_year_id' => $eventYear->id, 'person_id' => $potentialSpeaker->id, 'status' => 'potential']);

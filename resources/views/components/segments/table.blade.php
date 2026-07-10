@@ -300,7 +300,7 @@
                             @php
                                 $label = $availableColumns[$key];
                                 $isSorted = $sort['column'] === $key;
-                                $dateFirstSortColumns = ['last_communication', 'last_activity_date', 'updated_at', 'created_at'];
+                                $dateFirstSortColumns = ['last_communication', 'last_contacted_at', 'last_engagement_at', 'updated_at', 'created_at'];
                                 $nextDirection = $isSorted && $sort['direction'] === 'asc' ? 'desc' : ($isSorted ? 'asc' : (in_array($key, $dateFirstSortColumns, true) ? 'desc' : 'asc'));
                                 $sortUrl = route($routeName, array_merge(request()->except('page'), ['sort' => $key, 'direction' => $nextDirection]));
                                 $isCenteredContactIcon = $resource === 'recruiting' && in_array($key, ['phone', 'email'], true);

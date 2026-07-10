@@ -183,7 +183,7 @@ class Phase3ArchitectureTest extends TestCase
             'address_city' => 'Wildomar',
             'address_state' => 'CA',
             'address_zip' => '92595',
-            'last_activity_date' => '2026-07-08',
+            'last_engagement_at' => '2026-07-08 12:00:00',
         ]);
         $person->recruitingProfile()->create([
             'profile_status' => 'prospect',

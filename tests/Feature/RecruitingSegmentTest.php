@@ -6,7 +6,9 @@ use App\Models\Activity;
 use App\Models\Church;
 use App\Models\Person;
 use App\Models\User;
+use App\Services\PersonActivityProjection;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 class RecruitingSegmentTest extends TestCase
@@ -37,6 +39,30 @@ class RecruitingSegmentTest extends TestCase
             ->assertOk()
             ->assertSee($withChurch->full_name)
             ->assertDontSee($noChurch->full_name);
+    }
+
+    public function test_recruiting_segment_can_filter_profiles_with_missing_stage(): void
+    {
+        $missingStage = $this->prospect('Missing', 'Stage');
+        $aware = $this->prospect('Aware', 'Stage');
+
+        DB::table('recruiting_profiles')
+            ->where('person_id', $missingStage->id)
+            ->update(['engagement_stage' => null]);
+
+        $this->actingAs(User::factory()->create())
+            ->get(route('recruiting.index', ['interest_levels' => ['__missing_stage']]))
+            ->assertOk()
+            ->assertSee('No Stage')
+            ->assertSee('No stage')
+            ->assertSee($missingStage->full_name)
+            ->assertDontSee($aware->full_name);
+
+        $this->actingAs(User::factory()->create())
+            ->get(route('people.show', $missingStage))
+            ->assertOk()
+            ->assertSee('Stage')
+            ->assertSee('No Stage');
     }
 
     public function test_no_church_status_ignores_specific_church_ids(): void
@@ -150,20 +176,46 @@ class RecruitingSegmentTest extends TestCase
         $this->assertStringOrder($thead, ['Name', 'Stage', 'Recruiter', 'Last Comms', 'Age', 'HS Grad', 'Church']);
     }
 
-    public function test_recruiting_segment_shows_last_activity_details_tooltip(): void
+    public function test_recruiting_segment_shows_last_engagement_projection(): void
     {
         $person = $this->prospect('Activity', 'Tooltip');
-        $person->update(['last_activity_date' => now()->toDateString()]);
         $activityAt = now()->subYear();
 
         $this->activity($person, 'campus_visit', 'visit', $activityAt);
 
         $this->actingAs(User::factory()->create())
-            ->get(route('recruiting.index', ['columns' => ['name', 'last_activity_date']]))
+            ->get(route('recruiting.index', ['columns' => ['name', 'last_engagement_at']]))
             ->assertOk()
-            ->assertSee('Campus Visit')
             ->assertSee($activityAt->format('M j, Y'))
             ->assertDontSee(now()->format('M j, Y'));
+    }
+
+    public function test_recruiting_segment_sorts_by_last_engagement_projection(): void
+    {
+        $never = $this->prospect('Never', 'Activity');
+        $old = $this->prospect('Old', 'Activity');
+        $recent = $this->prospect('Recent', 'Activity');
+
+        $this->activity($old, 'meeting', 'visit', now()->subDays(20));
+        $this->activity($recent, 'call', 'communication', now()->subDay());
+
+        $this->actingAs(User::factory()->create())
+            ->get(route('recruiting.index', ['sort' => 'last_engagement_at', 'direction' => 'asc', 'columns' => ['name', 'last_engagement_at']]))
+            ->assertOk()
+            ->assertSeeInOrder([
+                $never->full_name,
+                $old->full_name,
+                $recent->full_name,
+            ]);
+
+        $this->actingAs(User::factory()->create())
+            ->get(route('recruiting.index', ['sort' => 'last_engagement_at', 'direction' => 'desc', 'columns' => ['name', 'last_engagement_at']]))
+            ->assertOk()
+            ->assertSeeInOrder([
+                $recent->full_name,
+                $old->full_name,
+                $never->full_name,
+            ]);
     }
 
     public function test_recruiting_segment_filters_by_communication_status(): void
@@ -230,6 +282,7 @@ class RecruitingSegmentTest extends TestCase
             'target_id' => $person->id,
             'role' => 'person',
         ]);
+        app(PersonActivityProjection::class)->touchForActivity($activity);
 
         return $activity;
     }

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Church;
+use App\Support\ChurchTimeline;
 use App\Support\PhoneNumber;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
@@ -238,8 +239,11 @@ class ChurchController extends Controller
         }
 
         if ($this->isHtmx($request)) {
+            $church = $this->loadChurchForDrawer($church->fresh());
+
             return response()->view('churches._drawer', [
-                'church' => $this->loadChurchForDrawer($church->fresh()),
+                'church' => $church,
+                'timelineItems' => app(ChurchTimeline::class)->itemsFor($church)->take(6),
             ]);
         }
 
@@ -253,6 +257,7 @@ class ChurchController extends Controller
             'church' => $church->load([
                 'homePeople' => fn ($query) => $query->with('personRoles')->orderBy('last_name')->orderBy('first_name'),
             ]),
+            'timelineItems' => app(ChurchTimeline::class)->itemsFor($church),
         ]);
     }
 
@@ -260,6 +265,7 @@ class ChurchController extends Controller
     {
         return view('churches._drawer', [
             'church' => $this->loadChurchForDrawer($church),
+            'timelineItems' => app(ChurchTimeline::class)->itemsFor($church)->take(6),
         ]);
     }
 
@@ -295,8 +301,11 @@ class ChurchController extends Controller
         }
 
         if ($this->isHtmx($request)) {
+            $church = $this->loadChurchForDrawer($church->fresh());
+
             return response()->view('churches._drawer', [
-                'church' => $this->loadChurchForDrawer($church->fresh()),
+                'church' => $church,
+                'timelineItems' => app(ChurchTimeline::class)->itemsFor($church)->take(6),
             ]);
         }
 

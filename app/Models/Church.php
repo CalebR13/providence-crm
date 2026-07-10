@@ -205,6 +205,11 @@ class Church extends Model
         return $this->hasMany(EventAttendance::class);
     }
 
+    public function eventAttendanceStatusEvents(): HasMany
+    {
+        return $this->hasMany(EventAttendanceStatusEvent::class);
+    }
+
     protected function displayName(): Attribute
     {
         return Attribute::make(

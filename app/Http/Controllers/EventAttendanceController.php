@@ -7,6 +7,9 @@ use App\Models\EventAttendance;
 use App\Models\EventSpeaker;
 use App\Models\EventYear;
 use App\Models\Person;
+use App\Services\EventAttendanceStatusRecorder;
+use App\Services\PersonActivityProjection;
+use App\Services\PersonHistoryRecorder;
 use App\Support\EventAttendanceViewData;
 use App\Support\LocalDateTime;
 use Illuminate\Http\RedirectResponse;
@@ -35,7 +38,8 @@ class EventAttendanceController extends Controller
 
         $this->ensureNotDuplicate($event, $validated);
 
-        $event->attendances()->create($validated + ['source' => 'manual']);
+        $attendance = $event->attendances()->create($validated + ['source' => 'manual']);
+        app(EventAttendanceStatusRecorder::class)->recordCurrent($attendance->load('eventYear', 'externalReference'), $request->user());
 
         if ($this->isHtmx($request)) {
             if ($this->isAttendanceTarget($request)) {
@@ -80,7 +84,7 @@ class EventAttendanceController extends Controller
         $churchId = (int) $validated['church_id'];
 
         if ($includeChurch) {
-            $event->attendances()->updateOrCreate([
+            $churchAttendance = $event->attendances()->updateOrCreate([
                 'event_year_id' => $event->id,
                 'church_id' => $churchId,
                 'person_id' => null,
@@ -90,6 +94,7 @@ class EventAttendanceController extends Controller
                 'occurred_at' => $occurredAt,
                 'source' => 'manual',
             ]);
+            app(EventAttendanceStatusRecorder::class)->recordCurrent($churchAttendance->load('eventYear', 'externalReference'), $request->user());
         } else {
             $event->attendances()
                 ->where('church_id', $churchId)
@@ -97,14 +102,21 @@ class EventAttendanceController extends Controller
                 ->delete();
         }
 
+        $removedPersonIds = $event->attendances()
+            ->where('church_id', $churchId)
+            ->whereNotNull('person_id')
+            ->whereNotIn('person_id', $personIds)
+            ->pluck('person_id');
+
         $event->attendances()
             ->where('church_id', $churchId)
             ->whereNotNull('person_id')
             ->whereNotIn('person_id', $personIds)
             ->delete();
+        app(PersonActivityProjection::class)->recalculateMany($removedPersonIds);
 
         foreach ($personIds as $personId) {
-            $event->attendances()->updateOrCreate([
+            $attendance = $event->attendances()->updateOrCreate([
                 'event_year_id' => $event->id,
                 'church_id' => $churchId,
                 'person_id' => $personId,
@@ -114,6 +126,7 @@ class EventAttendanceController extends Controller
                 'occurred_at' => $occurredAt,
                 'source' => 'manual',
             ]);
+            app(EventAttendanceStatusRecorder::class)->recordCurrent($attendance->load('eventYear', 'externalReference'), $request->user());
         }
 
         if ($this->isHtmx($request)) {
@@ -132,7 +145,9 @@ class EventAttendanceController extends Controller
     {
         $event = $eventAttendance->eventYear;
         $church = $eventAttendance->church;
+        $personId = $eventAttendance->person_id;
         $eventAttendance->delete();
+        app(PersonActivityProjection::class)->recalculate($personId);
 
         if ($event && $this->isHtmx($request)) {
             return $this->attendanceTargetResponse($event, $church);
@@ -146,7 +161,18 @@ class EventAttendanceController extends Controller
     public function destroySpeaker(Request $request, EventSpeaker $eventSpeaker): RedirectResponse|Response|View
     {
         $event = $eventSpeaker->eventYear;
+        $personId = $eventSpeaker->person_id;
+        if ($person = $eventSpeaker->person) {
+            app(PersonHistoryRecorder::class)->record(
+                $person,
+                'event_speaker_removed',
+                $person->full_name.' was removed as a speaker for '.$event?->display_name.'.',
+                subject: $eventSpeaker,
+                user: $request->user(),
+            );
+        }
         $eventSpeaker->delete();
+        app(PersonActivityProjection::class)->recalculate($personId);
 
         if ($event && $this->isHtmx($request)) {
             if ($request->headers->get('HX-Target') === 'record-drawer') {
@@ -215,7 +241,7 @@ class EventAttendanceController extends Controller
 
         $person = $this->speakerPerson($validated);
 
-        $event->speakers()->updateOrCreate([
+        $speaker = $event->speakers()->updateOrCreate([
             'event_year_id' => $event->id,
             'person_id' => $person->id,
         ], [
@@ -224,6 +250,14 @@ class EventAttendanceController extends Controller
             'notes' => $validated['notes'] ?? null,
             'source' => 'manual',
         ]);
+        app(PersonActivityProjection::class)->touchForSpeaker($speaker);
+        app(PersonHistoryRecorder::class)->record(
+            $person,
+            'event_speaker_saved',
+            $person->full_name.' was saved as a '.str($validated['status'])->replace('_', ' ')->title()->toString().' speaker for '.$event->display_name.'.',
+            subject: $speaker,
+            user: $request->user(),
+        );
 
         if ($this->isHtmx($request)) {
             return $this->speakerUpdateResponse($event);
@@ -236,6 +270,7 @@ class EventAttendanceController extends Controller
     public function updateSpeaker(Request $request, EventSpeaker $eventSpeaker): RedirectResponse|Response|View
     {
         $event = $eventSpeaker->eventYear;
+        $previousPersonId = $eventSpeaker->person_id;
         $validated = $request->validate([
             'person_id' => [
                 'required',
@@ -259,6 +294,14 @@ class EventAttendanceController extends Controller
             'notes' => $validated['notes'] ?? null,
             'source' => 'manual',
         ]);
+        app(PersonActivityProjection::class)->recalculateMany([$previousPersonId, $person->id]);
+        app(PersonHistoryRecorder::class)->record(
+            $person,
+            'event_speaker_updated',
+            $person->full_name.' speaker status was updated to '.str($validated['status'])->replace('_', ' ')->title()->toString().' for '.$event->display_name.'.',
+            subject: $eventSpeaker,
+            user: $request->user(),
+        );
 
         if ($this->isHtmx($request)) {
             return $this->speakerUpdateResponse($event, closeDrawer: true);

@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class EventAttendance extends Model
 {
@@ -41,5 +42,10 @@ class EventAttendance extends Model
     public function externalReference(): BelongsTo
     {
         return $this->belongsTo(ExternalReference::class);
+    }
+
+    public function statusEvents(): HasMany
+    {
+        return $this->hasMany(EventAttendanceStatusEvent::class);
     }
 }

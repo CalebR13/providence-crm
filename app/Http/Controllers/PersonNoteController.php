@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Note;
 use App\Models\Person;
+use App\Services\PersonActivityProjection;
 use App\Support\PersonTimeline;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -53,12 +54,13 @@ class PersonNoteController extends Controller
             throw $exception;
         }
 
-        $person->notes()->create([
+        $note = $person->notes()->create([
             'body' => $validated['body'],
             'format' => 'markdown',
             'created_by' => $request->user()?->id,
             'updated_by' => $request->user()?->id,
         ]);
+        app(PersonActivityProjection::class)->touchForNote($note);
 
         if ($this->isHtmx($request)) {
             $person = $person->fresh(['notes.creator']);
@@ -106,6 +108,7 @@ class PersonNoteController extends Controller
             'format' => 'markdown',
             'updated_by' => $request->user()?->id,
         ]);
+        app(PersonActivityProjection::class)->touchForNote($note);
 
         if ($this->isHtmx($request)) {
             return $this->notesCardResponse($person);
@@ -124,6 +127,7 @@ class PersonNoteController extends Controller
         }
 
         $note->delete();
+        app(PersonActivityProjection::class)->recalculate($person);
 
         if ($this->isHtmx($request)) {
             return $this->notesCardResponse($person);

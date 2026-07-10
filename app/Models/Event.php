@@ -34,6 +34,11 @@ class Event extends Model
         return $this->hasMany(EventAttendance::class);
     }
 
+    public function attendanceStatusEvents(): HasMany
+    {
+        return $this->hasMany(EventAttendanceStatusEvent::class);
+    }
+
     public function speakers(): HasMany
     {
         return $this->hasMany(EventSpeaker::class);

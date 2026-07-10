@@ -4,6 +4,7 @@
         collect([$church->address_city, $church->address_state, $church->address_zip])->filter()->join(', '),
     ])->filter()->join("\n");
     $location = collect([$church->address_city, $church->address_state])->filter()->join(', ');
+    $timelineItems = collect($timelineItems ?? []);
 @endphp
 
 <div class="fixed inset-0 z-50 bg-slate-950/30" onclick="window.crmDrawers?.closeRecordDrawer()"></div>
@@ -88,6 +89,35 @@
             @if ($church->home_people_count > 12)
                 <p class="mt-3 text-xs font-semibold text-slate-500">{{ $church->home_people_count - 12 }} more on the full record.</p>
             @endif
+        </section>
+
+        <section class="rounded-2xl border border-slate-200 p-4">
+            <div class="flex items-start justify-between gap-4">
+                <div>
+                    <p class="text-xs font-semibold uppercase tracking-[0.16em] text-sky-600">Timeline</p>
+                    <p class="mt-1 text-xs text-slate-500">Recent church notes, activity, events, and affiliations.</p>
+                </div>
+                @if ($timelineItems->count() > 1)
+                    <span class="crm-chip">{{ $timelineItems->count() }}</span>
+                @endif
+            </div>
+            <div class="mt-4 space-y-2">
+                @forelse ($timelineItems as $item)
+                    <article class="rounded-xl border border-slate-100 bg-slate-50 px-3 py-2">
+                        <div class="flex items-start justify-between gap-3">
+                            <div class="min-w-0">
+                                <p class="truncate text-sm font-semibold text-slate-950">{{ $item['label'] }}</p>
+                                @if ($item['body'])
+                                    <x-markdown-render :content="$item['body']" :format="$item['format'] ?? 'plain'" class="mt-1 text-xs leading-5 text-slate-600 [&_p]:my-0" />
+                                @endif
+                            </div>
+                            <p class="shrink-0 text-xs text-slate-400">{{ $item['occurred_at_display'] ?? 'Undated' }}</p>
+                        </div>
+                    </article>
+                @empty
+                    <p class="text-sm text-slate-500">No church timeline records yet.</p>
+                @endforelse
+            </div>
         </section>
 
     </div>

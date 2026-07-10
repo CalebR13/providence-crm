@@ -38,9 +38,21 @@ class EventController extends Controller
                 ->orderBy('status')])
             ->withCount([
                 'attendances',
-                'attendances as registered_count' => fn (Builder $query) => $query->where('status', 'registered'),
-                'attendances as attended_count' => fn (Builder $query) => $query->where('status', 'attended'),
             ])
+            ->selectSub(function ($query): void {
+                $query->from('event_attendances')
+                    ->selectRaw('count(distinct person_id)')
+                    ->whereColumn('event_attendances.event_year_id', 'event_years.id')
+                    ->where('status', 'registered')
+                    ->whereNotNull('person_id');
+            }, 'registered_count')
+            ->selectSub(function ($query): void {
+                $query->from('event_attendances')
+                    ->selectRaw('count(distinct person_id)')
+                    ->whereColumn('event_attendances.event_year_id', 'event_years.id')
+                    ->where('status', 'attended')
+                    ->whereNotNull('person_id');
+            }, 'attended_count')
             ->selectSub(function ($query): void {
                 $query->from('event_attendances')
                     ->selectRaw('count(distinct church_id)')

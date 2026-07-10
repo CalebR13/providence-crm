@@ -4,7 +4,7 @@
             <span class="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-50 text-emerald-700 ring-1 ring-emerald-100"><x-lucide-activity class="h-4 w-4" /></span>
             <div>
                 <p class="text-xs font-semibold uppercase tracking-[0.16em] text-sky-600">Recent Activity</p>
-                <p class="text-xs text-slate-500">Communications, meetings, and other activity.</p>
+                <p class="text-xs text-slate-500">Communications, event participation, and speaking.</p>
             </div>
         </div>
         <div class="flex items-center gap-2">
@@ -60,6 +60,9 @@
                                     @break
                                 @case('target')
                                     <x-lucide-target class="h-3.5 w-3.5" />
+                                    @break
+                                @case('mic')
+                                    <x-lucide-mic class="h-3.5 w-3.5" />
                                     @break
                                 @default
                                     <x-lucide-activity class="h-3.5 w-3.5" />

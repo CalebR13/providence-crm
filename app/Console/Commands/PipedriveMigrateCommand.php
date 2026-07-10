@@ -9,6 +9,7 @@ use App\Models\ImportRun;
 use App\Models\Note;
 use App\Models\Person;
 use App\Models\Tag;
+use App\Services\PersonActivityProjection;
 use App\Support\LocalDateTime;
 use App\Support\PhoneNumber;
 use Illuminate\Console\Command;
@@ -289,7 +290,6 @@ class PipedriveMigrateCommand extends Command
                     'spouse_id' => null,
                     'unsubscribe' => $this->jsonValue($this->resolveFieldValue($person, $fieldMap, ['Unsubscribe'])),
                     'nationality' => $this->stringValue($this->resolveFieldValue($person, $fieldMap, ['Nationality'])),
-                    'last_activity_date' => $this->dateValue($person['last_activity_date'] ?? null) ?? ($interestLevel ? LocalDateTime::todayDateString() : null),
                 ]);
 
                 $profileData = [
@@ -513,6 +513,7 @@ class PipedriveMigrateCommand extends Command
                 $this->syncExternalReference($noteModel, 'pipedrive', (string) $noteId, [
                     'pipedrive_type' => 'note',
                 ]);
+                app(PersonActivityProjection::class)->touchForNote($noteModel);
             }
 
             if ($processed === $total || $processed % 500 === 0) {
@@ -579,6 +580,7 @@ class PipedriveMigrateCommand extends Command
                     'pipedrive_type' => 'activity',
                 ]);
                 $this->syncActivityTargets($activityModel, $this->activityTargets($activity, $dealMap, $peopleByPipedrive, $churchesByPipedrive));
+                app(PersonActivityProjection::class)->touchForActivity($activityModel);
             }
 
             if ($processed === $total || $processed % 500 === 0) {

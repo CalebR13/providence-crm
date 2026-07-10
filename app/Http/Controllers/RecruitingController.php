@@ -22,6 +22,8 @@ class RecruitingController extends Controller
 {
     protected const UNASSIGNED_RECRUITER_FILTER = '__unassigned';
 
+    protected const MISSING_STAGE_FILTER = '__missing_stage';
+
     protected const OLDER_HS_GRAD_YEAR_CUTOFF = 2019;
 
     protected const HS_GRAD_YEAR_GROUP_OLDER = 'older';
@@ -36,37 +38,18 @@ class RecruitingController extends Controller
         $baseQuery = Person::query()
             ->activeRecruiting();
 
-        $pipeline = collect(Person::INTEREST_LEVELS)
-            ->map(fn (string $level) => [
-                'level' => $level,
-                'count' => (clone $baseQuery)->whereHas('recruitingProfile', fn (Builder $query) => $query->where('engagement_stage', Person::stageFromInterestLevel($level)))->count(),
-            ]);
+        $overview = $this->recruitingOverview($currentUserId);
 
-        $people = $this->withActivitySummaryData($this->applySort($this->applyFilters((clone $baseQuery), $data['filters']), $data['sort'], $data['sortableColumns']))
+        $people = $this->applySort($this->applyFilters((clone $baseQuery), $data['filters']), $data['sort'], $data['sortableColumns'])
             ->with(['homeChurch', 'personRoles', 'recruitingProfile.recruiter', 'tags' => fn ($query) => $query->active()->select('tags.id', 'name', 'slug', 'type', 'status')])
             ->paginate($data['perPage'])
             ->withQueryString();
+        $this->loadActivitySummaryData($people->getCollection());
 
         return view('recruiting.index', array_merge($data, $this->filterOptions(), [
-            'pipeline' => $pipeline,
+            'pipeline' => $overview['pipeline'],
             'people' => $people,
-            'stats' => [
-                'recruiting_people' => (clone $baseQuery)->count(),
-                'assigned_to_me' => (clone $baseQuery)
-                    ->whereHas('recruitingProfile', fn (Builder $query) => $query->where('recruiter_id', $currentUserId))
-                    ->count(),
-                'unassigned_recruiter' => (clone $baseQuery)
-                    ->whereHas('recruitingProfile', fn (Builder $query) => $query->whereNull('recruiter_id'))
-                    ->count(),
-                'missing_contact' => (clone $baseQuery)
-                    ->where(function (Builder $query) {
-                        $query->whereNull('email')->orWhere('email', '');
-                    })
-                    ->where(function (Builder $query) {
-                        $query->whereNull('phone')->orWhere('phone', '');
-                    })
-                    ->count(),
-            ],
+            'stats' => $overview['stats'],
         ]));
     }
 
@@ -152,7 +135,7 @@ class RecruitingController extends Controller
         }
 
         $tag = Tag::query()->active()->findOrFail((int) $validated['bulk_tag_id']);
-        $updated = $this->applyBulkTagToPeople($query, $tag);
+        $updated = $this->applyBulkTagToPeople($query, $tag, $request->user());
 
         return back()->with('status', $this->bulkApplyTagStatus($tag, $updated));
     }
@@ -333,6 +316,7 @@ class RecruitingController extends Controller
             'selectedChurches' => $this->selectedFilterChurches($filters),
             'selectedRecruiters' => $this->selectedFilterRecruiters($filters),
             'unassignedRecruiterFilterValue' => self::UNASSIGNED_RECRUITER_FILTER,
+            'missingStageFilterValue' => self::MISSING_STAGE_FILTER,
         ];
     }
 
@@ -368,12 +352,18 @@ class RecruitingController extends Controller
             $request->has('recruited_church_ids') ? $request->input('recruited_church_ids') : ($viewFilters['recruited_church_ids'] ?? []),
         ])->flatten()->all();
 
-        $filters['interest_levels'] = collect(array_merge($filters['interest_levels'], [$filters['interest_level']]))
+        $rawInterestLevels = collect(array_merge($filters['interest_levels'], [$filters['interest_level']]));
+        $includeMissingStage = $rawInterestLevels->contains(fn (mixed $level) => (string) $level === self::MISSING_STAGE_FILTER);
+
+        $filters['interest_levels'] = $rawInterestLevels
             ->map(fn (mixed $level) => Person::normalizeInterestLevel((string) $level))
             ->filter()
             ->unique()
             ->values()
             ->all();
+        if ($includeMissingStage) {
+            $filters['interest_levels'][] = self::MISSING_STAGE_FILTER;
+        }
         $filters['home_church_id'] = $this->positiveInteger($filters['home_church_id']) ?: '';
         $filters['home_church_ids'] = $this->normalizedIntegerSet(
             collect([$filters['home_church_ids'], $filters['home_church_id'], $legacyChurchValues])->flatten()->all()
@@ -551,7 +541,7 @@ class RecruitingController extends Controller
             'email' => 'Email',
             'phone' => 'Phone',
             'last_communication' => 'Last Comms',
-            'last_activity_date' => 'Last Activity',
+            'last_engagement_at' => 'Last Engagement',
             'updated_at' => 'Updated',
         ];
     }
@@ -575,7 +565,7 @@ class RecruitingController extends Controller
                 'age' => ['label' => 'Age', 'value' => fn (Person $person) => $person->age],
             ],
             'Recruiting' => [
-                'stage' => ['label' => 'Stage', 'value' => fn (Person $person) => $person->effectiveInterestLevel()],
+                'stage' => ['label' => 'Stage', 'value' => fn (Person $person) => $person->recruitingStageLabel()],
                 'engagement_stage' => ['label' => 'Engagement Stage Code', 'value' => fn (Person $person) => $person->recruitingProfile?->engagement_stage],
                 'profile_status' => ['label' => 'Profile Status', 'value' => fn (Person $person) => $this->csvTitle($person->recruitingProfile?->profile_status)],
                 'recruiter' => ['label' => 'Recruiter', 'value' => fn (Person $person) => $person->recruitingProfile?->recruiter?->name],
@@ -613,7 +603,8 @@ class RecruitingController extends Controller
             ],
             'Activity and Source' => [
                 'last_communication' => ['label' => 'Last Comms', 'value' => fn (Person $person) => $this->lastCommunicationExportValue($person)],
-                'last_activity_date' => ['label' => 'Last Activity', 'value' => fn (Person $person) => $this->csvDate($person->last_activity_date)],
+                'last_contacted_at' => ['label' => 'Last Contacted', 'value' => fn (Person $person) => $this->csvDate($person->last_contacted_at)],
+                'last_engagement_at' => ['label' => 'Last Engagement', 'value' => fn (Person $person) => $this->csvDate($person->last_engagement_at)],
                 'pipedrive_id' => ['label' => 'Pipedrive ID', 'value' => fn (Person $person) => $this->externalSourceId($person, 'pipedrive')],
                 'pipedrive_last_synced_at' => ['label' => 'Pipedrive Last Synced', 'value' => fn (Person $person) => $this->externalSourceLastSynced($person, 'pipedrive')],
                 'created_at' => ['label' => 'Created', 'value' => fn (Person $person) => $this->csvDate($person->created_at)],
@@ -658,7 +649,11 @@ class RecruitingController extends Controller
                 ->orderBy('sort_last_communications.last_communication_at', $direction)
                 ->orderBy('people.last_name')
                 ->orderBy('people.first_name'),
-            'last_activity_date' => 'last_activity_date',
+            'last_engagement_at' => fn (Builder $query, string $direction) => $query
+                ->orderByRaw('CASE WHEN people.last_engagement_at IS NULL THEN '.($direction === 'asc' ? '0' : '1').' ELSE '.($direction === 'asc' ? '1' : '0').' END')
+                ->orderBy('people.last_engagement_at', $direction)
+                ->orderBy('people.last_name')
+                ->orderBy('people.first_name'),
             'updated_at' => 'updated_at',
             'created_at' => 'created_at',
         ];
@@ -704,7 +699,7 @@ class RecruitingController extends Controller
             ->when($filters['search'] !== '', function (Builder $query) use ($filters) {
                 $query->searchNameContact($filters['search']);
             })
-            ->when($filters['interest_levels'] !== [], fn (Builder $query) => $query->whereHas('recruitingProfile', fn (Builder $profileQuery) => $profileQuery->whereIn('engagement_stage', collect($filters['interest_levels'])->map(fn (string $level) => Person::stageFromInterestLevel($level))->filter()->all())))
+            ->when($filters['interest_levels'] !== [], fn (Builder $query) => $query->whereHas('recruitingProfile', fn (Builder $profileQuery) => $this->applyInterestLevelFilter($profileQuery, $filters['interest_levels'])))
             ->when($filters['home_church_ids'] !== [], fn (Builder $query) => $query->whereIn('home_church_id', $filters['home_church_ids']))
             ->when($filters['church_status'] === 'has', fn (Builder $query) => $query->whereNotNull('home_church_id'))
             ->when($filters['church_status'] === 'none', fn (Builder $query) => $query->whereNull('home_church_id'))
@@ -739,56 +734,142 @@ class RecruitingController extends Controller
             });
     }
 
+    protected function recruitingOverview(int $currentUserId): array
+    {
+        $query = DB::table('recruiting_profiles')
+            ->join('people', 'people.id', '=', 'recruiting_profiles.person_id')
+            ->whereNull('recruiting_profiles.inactive_at')
+            ->selectRaw('COUNT(*) as recruiting_people')
+            ->selectRaw('SUM(CASE WHEN recruiting_profiles.recruiter_id = ? THEN 1 ELSE 0 END) as assigned_to_me', [$currentUserId])
+            ->selectRaw('SUM(CASE WHEN recruiting_profiles.recruiter_id IS NULL THEN 1 ELSE 0 END) as unassigned_recruiter')
+            ->selectRaw("SUM(CASE WHEN (people.email IS NULL OR people.email = '') AND (people.phone IS NULL OR people.phone = '') THEN 1 ELSE 0 END) as missing_contact")
+            ->selectRaw('SUM(CASE WHEN recruiting_profiles.engagement_stage IS NULL THEN 1 ELSE 0 END) as missing_stage');
+
+        foreach (Person::INTEREST_LEVELS as $level) {
+            $stage = Person::stageFromInterestLevel($level);
+            $query->selectRaw('SUM(CASE WHEN recruiting_profiles.engagement_stage = ? THEN 1 ELSE 0 END) as stage_'.$stage, [$stage]);
+        }
+
+        $overview = $query->first();
+
+        return [
+            'stats' => [
+                'recruiting_people' => (int) ($overview->recruiting_people ?? 0),
+                'assigned_to_me' => (int) ($overview->assigned_to_me ?? 0),
+                'unassigned_recruiter' => (int) ($overview->unassigned_recruiter ?? 0),
+                'missing_contact' => (int) ($overview->missing_contact ?? 0),
+                'missing_stage' => (int) ($overview->missing_stage ?? 0),
+            ],
+            'pipeline' => collect(Person::INTEREST_LEVELS)
+                ->map(function (string $level) use ($overview) {
+                    $stage = Person::stageFromInterestLevel($level);
+
+                    return [
+                        'level' => $level,
+                        'count' => (int) ($overview->{'stage_'.$stage} ?? 0),
+                    ];
+                }),
+        ];
+    }
+
+    protected function loadActivitySummaryData(Collection $people): void
+    {
+        if ($people->isEmpty()) {
+            return;
+        }
+
+        $personIds = $people->pluck('id')->map(fn (mixed $id) => (int) $id)->all();
+        $communications = $this->latestActivitySummaryRows($personIds, 'communication', true)->keyBy('person_id');
+        $people->each(function (Person $person) use ($communications): void {
+            $communication = $communications->get($person->id);
+
+            $person->setAttribute('last_communication_at', $communication?->occurred_at);
+            $person->setAttribute('last_communication_type', $communication?->type);
+            $person->setAttribute('last_communication_title', $communication?->title);
+            $person->setAttribute('last_communication_excerpt', $communication?->body !== null ? substr((string) $communication->body, 0, 180) : null);
+        });
+    }
+
+    // Keep activity summaries out of the paginated index query: joining these derived tables before paginate()
+    // makes the paginator count materialize them too. The index loads only the current page; exports use joins.
     protected function withActivitySummaryData(Builder $query): Builder
     {
-        $lastCommunicationBase = DB::table('activity_targets')
-            ->join('activities', 'activities.id', '=', 'activity_targets.activity_id')
-            ->where('activity_targets.target_type', Person::class)
-            ->where('activities.category', 'communication')
-            ->whereColumn('activity_targets.target_id', 'people.id');
-
-        $lastActivityBase = DB::table('activity_targets')
-            ->join('activities', 'activities.id', '=', 'activity_targets.activity_id')
-            ->where('activity_targets.target_type', Person::class)
-            ->whereColumn('activity_targets.target_id', 'people.id');
-
         return $query
             ->select('people.*')
-            ->selectSub((clone $lastCommunicationBase)
-                ->select('activities.occurred_at')
-                ->orderByDesc('activities.occurred_at')
-                ->orderByDesc('activities.id')
-                ->limit(1), 'last_communication_at')
-            ->selectSub((clone $lastCommunicationBase)
-                ->select('activities.type')
-                ->orderByDesc('activities.occurred_at')
-                ->orderByDesc('activities.id')
-                ->limit(1), 'last_communication_type')
-            ->selectSub((clone $lastCommunicationBase)
-                ->select('activities.title')
-                ->orderByDesc('activities.occurred_at')
-                ->orderByDesc('activities.id')
-                ->limit(1), 'last_communication_title')
-            ->selectSub((clone $lastCommunicationBase)
-                ->selectRaw('substr(activities.body, 1, 180)')
-                ->orderByDesc('activities.occurred_at')
-                ->orderByDesc('activities.id')
-                ->limit(1), 'last_communication_excerpt')
-            ->selectSub((clone $lastActivityBase)
-                ->select('activities.occurred_at')
-                ->orderByDesc('activities.occurred_at')
-                ->orderByDesc('activities.id')
-                ->limit(1), 'last_activity_occurred_at')
-            ->selectSub((clone $lastActivityBase)
-                ->select('activities.type')
-                ->orderByDesc('activities.occurred_at')
-                ->orderByDesc('activities.id')
-                ->limit(1), 'last_activity_type')
-            ->selectSub((clone $lastActivityBase)
-                ->select('activities.title')
-                ->orderByDesc('activities.occurred_at')
-                ->orderByDesc('activities.id')
-                ->limit(1), 'last_activity_title');
+            ->leftJoinSub($this->latestActivitySummaryQuery('communication', true), 'last_communications', fn ($join) => $join->on('last_communications.person_id', '=', 'people.id'))
+            ->addSelect([
+                'last_communications.occurred_at as last_communication_at',
+                'last_communications.type as last_communication_type',
+                'last_communications.title as last_communication_title',
+            ])
+            ->selectRaw('substr(last_communications.body, 1, 180) as last_communication_excerpt');
+    }
+
+    protected function latestActivitySummaryRows(array $personIds, ?string $category = null, bool $includeBody = false): Collection
+    {
+        $rankedActivities = DB::table('activity_targets')
+            ->join('activities', 'activities.id', '=', 'activity_targets.activity_id')
+            ->where('activity_targets.target_type', Person::class)
+            ->whereIn('activity_targets.target_id', $personIds)
+            ->when($category !== null, fn ($query) => $query->where('activities.category', $category))
+            ->select([
+                'activity_targets.target_id as person_id',
+                'activities.occurred_at',
+                'activities.type',
+                'activities.title',
+            ])
+            ->when($includeBody, fn ($query) => $query->addSelect('activities.body'))
+            // Window once over the current page instead of running seven correlated subqueries per visible row.
+            ->selectRaw('ROW_NUMBER() OVER (PARTITION BY activity_targets.target_id ORDER BY activities.occurred_at DESC, activities.id DESC) as activity_rank');
+
+        return DB::query()
+            ->fromSub($rankedActivities, 'ranked_activities')
+            ->where('activity_rank', 1)
+            ->get();
+    }
+
+    protected function latestActivitySummaryQuery(?string $category = null, bool $includeBody = false)
+    {
+        $rankedActivities = DB::table('activity_targets')
+            ->join('activities', 'activities.id', '=', 'activity_targets.activity_id')
+            ->where('activity_targets.target_type', Person::class)
+            ->when($category !== null, fn ($query) => $query->where('activities.category', $category))
+            ->select([
+                'activity_targets.target_id as person_id',
+                'activities.occurred_at',
+                'activities.type',
+                'activities.title',
+            ])
+            ->when($includeBody, fn ($query) => $query->addSelect('activities.body'))
+            ->selectRaw('ROW_NUMBER() OVER (PARTITION BY activity_targets.target_id ORDER BY activities.occurred_at DESC, activities.id DESC) as activity_rank');
+
+        return DB::query()
+            ->fromSub($rankedActivities, 'ranked_activities')
+            ->where('activity_rank', 1);
+    }
+
+    protected function applyInterestLevelFilter(Builder $query, array $interestLevels): Builder
+    {
+        $levels = collect($interestLevels);
+        $stages = $levels
+            ->reject(fn (string $level) => $level === self::MISSING_STAGE_FILTER)
+            ->map(fn (string $level) => Person::stageFromInterestLevel($level))
+            ->filter()
+            ->values()
+            ->all();
+        $includeMissingStage = $levels->contains(fn (string $level) => $level === self::MISSING_STAGE_FILTER);
+
+        return $query->where(function (Builder $stageQuery) use ($stages, $includeMissingStage) {
+            if ($stages !== []) {
+                $stageQuery->whereIn('engagement_stage', $stages);
+            }
+
+            if ($includeMissingStage) {
+                $stages === []
+                    ? $stageQuery->whereNull('engagement_stage')
+                    : $stageQuery->orWhereNull('engagement_stage');
+            }
+        });
     }
 
     protected function applyCommunicationStatusFilter(Builder $query, string $status): Builder

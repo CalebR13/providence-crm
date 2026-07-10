@@ -6,7 +6,7 @@
     $appliedHref = route('recruiting.index', ['interest_level' => 'Applied']);
     $allProspectsHref = route('recruiting.index');
     $quietMineHref = route('recruiting.index', ['recruiter_ids' => [$currentUser->id], 'communication_status' => 'stale_30', 'sort' => 'last_communication', 'direction' => 'asc']);
-    $attentionHref = route('recruiting.index', ['recruiter_ids' => [$currentUser->id], 'sort' => 'last_activity_date', 'direction' => 'asc']);
+    $attentionHref = route('recruiting.index', ['recruiter_ids' => [$currentUser->id], 'sort' => 'last_communication', 'direction' => 'asc']);
     $missingContactMineHref = route('recruiting.index', ['recruiter_ids' => [$currentUser->id], 'has_email' => 'no', 'has_phone' => 'no']);
     $lateStageMineHref = route('recruiting.index', ['recruiter_ids' => [$currentUser->id], 'interest_levels' => ['Applied', 'Committed']]);
     $activityIcon = fn (?string $type, ?string $category) => match ($type) {
@@ -133,7 +133,7 @@
                     <div class="divide-y divide-slate-100">
                         @forelse ($attentionRecruits as $person)
                             @php
-                                $level = $person->effectiveInterestLevel();
+                                $level = $person->recruitingStageLabel();
                                 $stageCode = $person->recruitingProfile?->engagement_stage;
                                 $missingContact = blank($person->email) && blank($person->phone);
                                 $lastCommunicationAt = $person->last_communication_at ? \Illuminate\Support\Carbon::parse($person->last_communication_at) : null;
@@ -170,7 +170,7 @@
                                 };
                                 $secondaryReasonCount = max(0, collect([$missingContact, $quiet, $lateStage])->filter()->count() - 1);
                                 $detail = collect([$level ?: 'No stage', $grade ? $grade.' grade' : null, $person->homeChurch?->shortened_name])->filter()->join(' / ') ?: 'No recruiting details';
-                                $lastTouch = $person->last_activity_date?->format('M j, Y') ?? 'Never touched';
+                                $lastTouch = $lastCommunicationAt?->format('M j, Y') ?? 'Never contacted';
                             @endphp
                             <article class="border-l-2 px-4 py-3 transition hover:bg-slate-50/80 {{ $reasonBarClasses }}">
                                 <div class="grid gap-2 lg:grid-cols-[minmax(0,1.3fr)_11rem_9rem_5rem] lg:items-center lg:gap-3">
@@ -201,7 +201,7 @@
 
                     @if ($stats['needs_attention'] > $attentionRecruits->count())
                         <div class="border-t border-slate-100 bg-slate-50/70 px-4 py-3 text-center">
-                            <a href="{{ $attentionHref }}" class="text-sm font-semibold text-sky-700 hover:text-sky-800">Open my assigned recruits sorted by oldest activity</a>
+                            <a href="{{ $attentionHref }}" class="text-sm font-semibold text-sky-700 hover:text-sky-800">Open my assigned recruits sorted by oldest contact</a>
                         </div>
                     @endif
                 </div>
@@ -250,7 +250,7 @@
                     @forelse ($unassignedRecruits as $person)
                         <article class="rounded-xl border border-slate-200 bg-white p-3 transition hover:border-sky-200 hover:bg-sky-50/40">
                             <a href="{{ route('people.show', $person) }}" hx-get="{{ route('people.drawer', ['person' => $person, 'snapshot' => 'recruiting']) }}" hx-target="#record-drawer" hx-swap="innerHTML" data-record-drawer-link data-drawer-key="people:{{ $person->id }}" class="text-sm font-semibold text-slate-950 hover:text-sky-700">{{ $person->full_name }}</a>
-                            <p class="mt-1 truncate text-xs text-slate-500">{{ collect([$person->effectiveInterestLevel(), $person->recruitingProfile?->grade ? $person->recruitingProfile->grade.' grade' : null, $person->homeChurch?->shortened_name])->filter()->join(' / ') ?: 'No recruiting details' }}</p>
+                            <p class="mt-1 truncate text-xs text-slate-500">{{ collect([$person->recruitingStageLabel(), $person->recruitingProfile?->grade ? $person->recruitingProfile->grade.' grade' : null, $person->homeChurch?->shortened_name])->filter()->join(' / ') ?: 'No recruiting details' }}</p>
                         </article>
                     @empty
                         <div class="rounded-xl border border-dashed border-slate-300 px-4 py-6 text-center text-sm text-slate-500">No unassigned recruits.</div>

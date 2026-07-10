@@ -11,12 +11,12 @@
     $currentAffiliation = $person->currentPrimaryAffiliation();
     $currentAffiliationTenure = $currentAffiliation?->tenureLabel();
     $timelineItems = collect($timelineItems ?? []);
-    $recentActivityItems = $timelineItems->whereIn('type', ['activity', 'attendance'])->take(6)->values();
+    $recentActivityItems = $timelineItems->whereIn('type', ['activity', 'event_status', 'speaker'])->take(6)->values();
     $headerLastActivity = $recentActivityItems->first();
     $headerLastActivityDate = $headerLastActivity ? collect([$headerLastActivity['occurred_at_date'] ?? null, $headerLastActivity['occurred_at_year'] ?? null])->filter()->join(', ') : null;
     $headerLastActivityLabel = $headerLastActivity
         ? collect([$headerLastActivity['activity_label'] ?? $headerLastActivity['label'] ?? null, $headerLastActivityDate])->filter()->join(' · ')
-        : (optional($person->last_activity_date)->format('M j, Y') ?: null);
+        : (optional($person->last_engagement_at)->format('M j, Y') ?: null);
     $noteItems = $timelineItems->where('type', 'note')->take(4)->values();
     $profileSnapshots = collect([
         'recruiting' => [

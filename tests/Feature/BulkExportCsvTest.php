@@ -25,7 +25,7 @@ class BulkExportCsvTest extends TestCase
             ->assertSee('Full Name Reversed')
             ->assertSee('Personal Phone')
             ->assertSee('Church Phone')
-            ->assertSee('Last Activity')
+            ->assertSee('Last Engagement')
             ->assertSee('Pipedrive ID')
             ->assertDontSee('Pipedrive URL');
     }
@@ -66,7 +66,7 @@ class BulkExportCsvTest extends TestCase
             'last_name' => 'Export',
             'phone' => '5559876543',
             'home_church_id' => $church->id,
-            'last_activity_date' => '2026-07-08',
+            'last_engagement_at' => '2026-07-08 12:00:00',
         ]);
         $person->ministryProfile()->create(['primary_role' => 'pastor']);
 
@@ -74,14 +74,14 @@ class BulkExportCsvTest extends TestCase
             ->post(route('segments.ministry.bulk-export'), [
                 'selection_mode' => 'explicit',
                 'ids' => [$person->id],
-                'export_columns' => ['id', 'name', 'full_name_reversed', 'church_name', 'phone', 'church_phone', 'last_activity_date', 'pipedrive_url', 'not_real'],
+                'export_columns' => ['id', 'name', 'full_name_reversed', 'church_name', 'phone', 'church_phone', 'last_engagement_at', 'pipedrive_url', 'not_real'],
             ])
             ->assertOk()
             ->streamedContent();
 
         $rows = $this->csvRows($csv);
 
-        $this->assertSame(['ID', 'Full Name', 'Full Name Reversed', 'Church Name', 'Personal Phone', 'Church Phone', 'Last Activity'], $rows[0]);
+        $this->assertSame(['ID', 'Full Name', 'Full Name Reversed', 'Church Name', 'Personal Phone', 'Church Phone', 'Last Engagement'], $rows[0]);
         $this->assertSame((string) $person->id, $rows[1][0]);
         $this->assertSame('Custom Export', $rows[1][1]);
         $this->assertSame('Export, Custom', $rows[1][2]);

@@ -1,6 +1,10 @@
 @php
     $selectedMajors = collect($filters['majors'])->push($filters['major'])->filter()->unique()->values();
     $selectedStages = collect($filters['interest_levels']);
+    $stageFilterOptions = collect(App\Models\Person::INTEREST_LEVELS)
+        ->map(fn ($stage) => ['value' => $stage, 'label' => $stage])
+        ->push(['value' => $missingStageFilterValue, 'label' => 'No stage'])
+        ->values();
     $selectedGradYears = collect($filters['hs_grad_years'])->sortDesc()->values();
     $selectedGradYearGroups = collect($filters['hs_grad_year_groups']);
     $selectedOrigins = collect($filters['origins']);
@@ -25,7 +29,7 @@
         <div class="flex items-center justify-between border-b border-slate-200 px-4 py-3"><div><p class="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">Filters</p><h3 class="text-lg font-semibold text-slate-950">Prospect list</h3></div><button type="button" class="crm-drawer-icon-button" onclick="document.getElementById('filter-drawer').replaceChildren()" aria-label="Close filters" title="Close (Esc)"><x-lucide-x class="h-4 w-4" /></button></div>
         <div class="grid flex-1 gap-4 overflow-y-auto p-4 sm:grid-cols-2">
             <div class="sm:col-span-2"><x-input-label for="drawer_search" :value="'Search'" /><input id="drawer_search" name="search" value="{{ $filters['search'] }}" class="crm-input-dense mt-1" placeholder="Name, email, or phone"></div>
-            <div class="sm:col-span-2"><x-multi-select-combobox mode="inline" name="interest_levels" label="Interest Level" :options="App\Models\Person::INTEREST_LEVELS" :selected="$selectedStages" placeholder="All interest levels" /></div>
+            <div class="sm:col-span-2"><x-multi-select-combobox mode="inline" name="interest_levels" label="Interest Level" :options="$stageFilterOptions" :selected="$selectedStages" placeholder="All interest levels" /></div>
             <div class="sm:col-span-2">
                 <x-input-label for="drawer_origins" :value="'Origin'" />
                 <div id="drawer_origins" role="group" aria-label="Origin" class="mt-1 overflow-hidden rounded-xl border border-slate-200 bg-white">

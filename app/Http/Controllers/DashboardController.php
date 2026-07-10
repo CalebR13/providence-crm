@@ -8,7 +8,6 @@ use App\Models\Person;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
-use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
 
 class DashboardController extends Controller
@@ -110,7 +109,8 @@ class DashboardController extends Controller
                 ->get(),
             'unassignedRecruits' => $unassigned()
                 ->with($personRelations)
-                ->orderByRaw('CASE WHEN last_activity_date IS NULL THEN 0 ELSE 1 END')
+                ->orderByRaw('CASE WHEN last_contacted_at IS NULL THEN 0 ELSE 1 END')
+                ->orderBy('last_contacted_at')
                 ->latest('updated_at')
                 ->take(6)
                 ->get(),
@@ -139,44 +139,16 @@ class DashboardController extends Controller
 
     protected function whereStaleCommunication(Builder $query, Carbon $cutoff): Builder
     {
-        return $query
-            ->whereNotExists($this->communicationExistsQuery())
-            ->orWhereExists($this->communicationBeforeQuery($cutoff));
+        return $query->where(function (Builder $communicationQuery) use ($cutoff) {
+            $communicationQuery
+                ->whereNull('last_contacted_at')
+                ->orWhere('last_contacted_at', '<=', $cutoff);
+        });
     }
 
     protected function withLastCommunicationAt(Builder $query): Builder
     {
         return $query->select('people.*')
-            ->selectSub($this->lastCommunicationAtQuery(), 'last_communication_at');
-    }
-
-    protected function communicationExistsQuery()
-    {
-        return DB::table('activity_targets')
-            ->join('activities', 'activities.id', '=', 'activity_targets.activity_id')
-            ->where('activity_targets.target_type', Person::class)
-            ->where('activities.category', 'communication')
-            ->whereColumn('activity_targets.target_id', 'people.id');
-    }
-
-    protected function communicationBeforeQuery(Carbon $cutoff)
-    {
-        return DB::table('activity_targets')
-            ->join('activities', 'activities.id', '=', 'activity_targets.activity_id')
-            ->where('activity_targets.target_type', Person::class)
-            ->where('activities.category', 'communication')
-            ->whereColumn('activity_targets.target_id', 'people.id')
-            ->groupBy('activity_targets.target_id')
-            ->havingRaw('MAX(activities.occurred_at) <= ?', [$cutoff]);
-    }
-
-    protected function lastCommunicationAtQuery()
-    {
-        return DB::table('activity_targets')
-            ->join('activities', 'activities.id', '=', 'activity_targets.activity_id')
-            ->where('activity_targets.target_type', Person::class)
-            ->where('activities.category', 'communication')
-            ->whereColumn('activity_targets.target_id', 'people.id')
-            ->selectRaw('MAX(activities.occurred_at)');
+            ->selectRaw('people.last_contacted_at as last_communication_at');
     }
 }

@@ -34,8 +34,8 @@
     $fieldMeta = [
         'recruiting_stage' => [
             'label' => 'Stage',
-            'value' => $stageLabels[$person->effectiveRecruitingEngagementStage()] ?? str($person->effectiveRecruitingEngagementStage())->replace('_', ' ')->title(),
-            'empty' => null,
+            'value' => $person->recruitingStageLabel(),
+            'empty' => 'No Stage',
         ],
         'recruiter' => [
             'label' => 'Recruiter',
@@ -71,6 +71,9 @@
 
             @if ($field === 'recruiting_stage')
                 <select id="quick-recruiting-stage" name="engagement_stage" class="crm-select-dense" autofocus>
+                    @if ($person->effectiveRecruitingEngagementStage() === null)
+                        <option value="" selected disabled>No Stage</option>
+                    @endif
                     @foreach (App\Models\Person::RECRUITING_ENGAGEMENT_STAGES as $label => $value)
                         <option value="{{ $value }}" @selected(old('engagement_stage', $person->effectiveRecruitingEngagementStage()) === $value)>{{ $label }}</option>
                     @endforeach

@@ -5,6 +5,8 @@ namespace App\Http\Controllers;
 use App\Models\Person;
 use App\Models\SavedView;
 use App\Models\Tag;
+use App\Models\User;
+use App\Services\PersonHistoryRecorder;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -24,7 +26,7 @@ abstract class Controller
         ]);
     }
 
-    protected function applyBulkTagToPeople(Builder $query, Tag $tag): int
+    protected function applyBulkTagToPeople(Builder $query, Tag $tag, ?User $user = null): int
     {
         $updated = 0;
 
@@ -32,8 +34,16 @@ abstract class Controller
             ->select('people.id')
             ->distinct()
             ->reorder('people.id')
-            ->chunkById(500, function ($people) use ($tag, &$updated): void {
+            ->chunkById(500, function ($people) use ($tag, $user, &$updated): void {
                 $timestamp = now();
+                $personIds = $people->pluck('id')->map(fn (mixed $id) => (int) $id);
+                $existingIds = DB::table('taggables')
+                    ->where('tag_id', $tag->id)
+                    ->where('taggable_type', Person::class)
+                    ->whereIn('taggable_id', $personIds)
+                    ->pluck('taggable_id')
+                    ->map(fn (mixed $id) => (int) $id);
+                $newIds = $personIds->diff($existingIds)->values();
                 $rows = $people
                     ->pluck('id')
                     ->map(fn (mixed $id) => [
@@ -49,6 +59,21 @@ abstract class Controller
                 if ($rows !== []) {
                     DB::table('taggables')->insertOrIgnore($rows);
                 }
+
+                Person::query()
+                    ->whereKey($newIds->all())
+                    ->get()
+                    ->each(fn (Person $person) => app(PersonHistoryRecorder::class)->record(
+                        $person,
+                        'tags_updated',
+                        $tag->name.' tag was applied in bulk.',
+                        'tags',
+                        null,
+                        $tag->name,
+                        $tag,
+                        $user,
+                        'bulk',
+                    ));
 
                 $updated += $people->count();
             }, 'people.id', 'id');

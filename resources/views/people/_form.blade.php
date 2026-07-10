@@ -205,8 +205,8 @@
                 <p class="mt-2 text-sm text-slate-600">Select the person’s active recruiting or academic profile. Recruiting stage and academic status are saved separately.</p>
             </div>
             <div class="sm:text-right">
-                <p class="text-xs font-semibold uppercase tracking-[0.18em] text-slate-400">Last activity</p>
-                <p class="mt-1 text-sm font-medium text-slate-700">{{ optional($person->last_activity_date)->format('M j, Y') ?: 'No activity yet' }}</p>
+                <p class="text-xs font-semibold uppercase tracking-[0.18em] text-slate-400">Last engagement</p>
+                <p class="mt-1 text-sm font-medium text-slate-700">{{ optional($person->last_engagement_at)->format('M j, Y') ?: 'No engagement yet' }}</p>
             </div>
         </div>
 
@@ -233,10 +233,16 @@
                     </div>
 
                     <div>
+                        @php
+                            $selectedInterestLevel = old('interest_level', $person->recruitingProfile && $person->effectiveRecruitingEngagementStage() === null ? '' : ($person->effectiveInterestLevel() ?? App\Models\Person::DEFAULT_INTEREST_LEVEL));
+                        @endphp
                         <x-input-label for="interest_level" :value="'Interest Level'" />
                         <select id="interest_level" name="interest_level" class="crm-select" :disabled="!isRecruitingStatus()">
+                            @if ($person->recruitingProfile && $person->effectiveRecruitingEngagementStage() === null)
+                                <option value="" @selected($selectedInterestLevel === '')>No Stage</option>
+                            @endif
                             @foreach ($interestLevels as $level)
-                                <option value="{{ $level }}" @selected(old('interest_level', $person->effectiveInterestLevel() ?? App\Models\Person::DEFAULT_INTEREST_LEVEL) === $level)>{{ $level }}</option>
+                                <option value="{{ $level }}" @selected($selectedInterestLevel === $level)>{{ $level }}</option>
                             @endforeach
                         </select>
                         <x-input-error :messages="$errors->get('interest_level')" class="mt-2" />

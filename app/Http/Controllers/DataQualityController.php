@@ -225,6 +225,12 @@ class DataQualityController extends Controller
                 'href' => route('admin.data-quality.show', 'recruiting-without-hs-grad-year'),
             ],
             [
+                'key' => 'recruiting-missing-stage',
+                'label' => 'Recruiting profiles with missing stage',
+                'count' => $this->recruitingMissingStageQuery()->count(),
+                'href' => route('recruiting.index', ['interest_levels' => ['__missing_stage']]),
+            ],
+            [
                 'key' => 'possible-duplicates',
                 'label' => 'Possible duplicates',
                 'count' => $duplicateSummary['groups'],
@@ -291,7 +297,7 @@ class DataQualityController extends Controller
             'home_church_id' => $person->homeChurch?->display_name ?: 'Blank',
             'spouse_id' => $person->spouse?->full_name ?: 'Blank',
             'phone' => $person->formatted_phone ?: 'Blank',
-            'birthday', 'last_activity_date' => $value ? $value->format('M j, Y') : 'Blank',
+            'birthday', 'last_contacted_at', 'last_engagement_at', 'last_timeline_at' => $value ? $value->format('M j, Y') : 'Blank',
             'mailing_list', 'is_minor', 'searchable' => $value ? 'Yes' : 'No',
             'unsubscribe' => collect($value)->filter()->isNotEmpty() ? collect($value)->map(fn ($flag, $key) => is_string($key) ? $key : $flag)->join(', ') : 'Blank',
             default => filled($value) ? (string) $value : 'Blank',
@@ -347,6 +353,12 @@ class DataQualityController extends Controller
     {
         return Person::query()
             ->whereHas('recruitingProfile', fn (Builder $query) => $query->active()->whereNull('hs_grad_year'));
+    }
+
+    protected function recruitingMissingStageQuery(): Builder
+    {
+        return Person::query()
+            ->whereHas('recruitingProfile', fn (Builder $query) => $query->active()->whereNull('engagement_stage'));
     }
 
     protected function possibleDuplicatesQuery(): Builder

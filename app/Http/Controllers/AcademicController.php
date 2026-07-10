@@ -135,7 +135,7 @@ class AcademicController extends Controller
         }
 
         $tag = Tag::query()->active()->findOrFail((int) $validated['bulk_tag_id']);
-        $updated = $this->applyBulkTagToPeople($query, $tag);
+        $updated = $this->applyBulkTagToPeople($query, $tag, $request->user());
 
         return back()->with('status', $this->bulkApplyTagStatus($tag, $updated));
     }
@@ -244,7 +244,8 @@ class AcademicController extends Controller
             'tags' => 'Tags',
             'email' => 'Email',
             'phone' => 'Phone',
-            'last_activity_date' => 'Last Activity',
+            'last_contacted_at' => 'Last Contacted',
+            'last_engagement_at' => 'Last Engagement',
             'updated_at' => 'Updated',
         ];
     }
@@ -289,7 +290,8 @@ class AcademicController extends Controller
                 'personal_zip' => ['label' => 'Personal Zip', 'value' => fn (Person $person) => $person->address_zip],
             ],
             'Activity and Source' => [
-                'last_activity_date' => ['label' => 'Last Activity', 'value' => fn (Person $person) => $this->csvDate($person->last_activity_date)],
+                'last_contacted_at' => ['label' => 'Last Contacted', 'value' => fn (Person $person) => $this->csvDate($person->last_contacted_at)],
+                'last_engagement_at' => ['label' => 'Last Engagement', 'value' => fn (Person $person) => $this->csvDate($person->last_engagement_at)],
                 'pipedrive_id' => ['label' => 'Pipedrive ID', 'value' => fn (Person $person) => $this->externalSourceId($person, 'pipedrive')],
                 'pipedrive_last_synced_at' => ['label' => 'Pipedrive Last Synced', 'value' => fn (Person $person) => $this->externalSourceLastSynced($person, 'pipedrive')],
                 'created_at' => ['label' => 'Created', 'value' => fn (Person $person) => $this->csvDate($person->created_at)],
@@ -328,7 +330,8 @@ class AcademicController extends Controller
             'gender' => 'gender',
             'email' => 'email',
             'phone' => 'phone',
-            'last_activity_date' => 'last_activity_date',
+            'last_contacted_at' => 'last_contacted_at',
+            'last_engagement_at' => 'last_engagement_at',
             'updated_at' => 'updated_at',
             'created_at' => 'created_at',
         ];

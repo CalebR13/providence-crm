@@ -86,5 +86,32 @@
                 @endforelse
             </div>
         </section>
+
+        <section class="crm-panel p-6 sm:p-8">
+            <p class="text-sm font-semibold uppercase tracking-[0.2em] text-sky-600">Timeline</p>
+
+            <div class="mt-6 space-y-4">
+                @forelse ($timelineItems as $item)
+                    <article class="rounded-2xl border border-slate-200 bg-white px-5 py-4">
+                        <div class="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+                            <div>
+                                <p class="text-sm font-semibold text-slate-950">{{ $item['label'] }}</p>
+                                @if ($item['meta'])
+                                    <p class="mt-1 text-xs font-medium uppercase tracking-[0.14em] text-slate-400">{{ $item['meta'] }}</p>
+                                @endif
+                            </div>
+                            <p class="text-sm text-slate-500">{{ $item['occurred_at_display'] ?? 'Undated' }}</p>
+                        </div>
+                        @if ($item['body'])
+                            <x-markdown-render :content="$item['body']" :format="$item['format'] ?? 'markdown'" class="mt-3 text-sm leading-6 text-slate-700" />
+                        @endif
+                    </article>
+                @empty
+                    <div class="rounded-2xl border border-dashed border-slate-300 px-5 py-8 text-center text-sm text-slate-500">
+                        No church timeline records have been recorded yet.
+                    </div>
+                @endforelse
+            </div>
+        </section>
     </div>
 </x-app-layout>

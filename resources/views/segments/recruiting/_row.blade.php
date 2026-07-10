@@ -1,4 +1,4 @@
-<tr class="hover:bg-sky-50/40" data-row-id="{{ $person->id }}" data-email="{{ $person->email }}" data-name="{{ $person->full_name }}" data-primary="{{ $person->effectiveInterestLevel() }}" data-secondary="{{ $person->homeChurch?->display_name }}" data-phone="{{ $person->formatted_phone }}" data-url="{{ route('people.show', $person) }}">
+<tr class="hover:bg-sky-50/40" data-row-id="{{ $person->id }}" data-email="{{ $person->email }}" data-name="{{ $person->full_name }}" data-primary="{{ $person->recruitingStageLabel() }}" data-secondary="{{ $person->homeChurch?->display_name }}" data-phone="{{ $person->formatted_phone }}" data-url="{{ route('people.show', $person) }}">
     <td><input type="checkbox" value="{{ $person->id }}" :checked="isRowSelected('{{ $person->id }}')" @click="toggleRow('{{ $person->id }}', $event.target.checked, $event)" class="row-checkbox rounded border-slate-300 text-sky-600 focus:ring-sky-500"></td>
     @foreach ($selectedColumns as $key)
         @switch($key)
@@ -6,7 +6,7 @@
                 <td class="crm-sticky-col font-semibold text-slate-950"><a href="{{ route('people.show', $person) }}" hx-get="{{ route('people.drawer', ['person' => $person, 'snapshot' => 'recruiting']) }}" hx-target="#record-drawer" hx-swap="innerHTML" data-record-drawer-link data-drawer-key="people:{{ $person->id }}" class="hover:text-sky-700">{{ $person->full_name }}</a></td>
                 @break
             @case('stage')
-                <td>{{ $person->effectiveInterestLevel() }}</td>
+                <td>{{ $person->recruitingStageLabel() }}</td>
                 @break
             @case('recruiter')
                 <td>{{ $person->recruitingProfile?->recruiter?->name ?: 'Unassigned' }}</td>
@@ -167,21 +167,9 @@
                     @endif
                 </td>
                 @break
-            @case('last_activity_date')
-                @php
-                    $lastActivityAt = $person->last_activity_occurred_at ? App\Support\LocalDateTime::local($person->last_activity_occurred_at) : null;
-                    $lastActivityType = $person->last_activity_type ? str($person->last_activity_type)->replace('_', ' ')->title()->toString() : null;
-                    $lastActivityTitle = filled($person->last_activity_title) ? $person->last_activity_title : $lastActivityType;
-                    $lastActivityTooltip = collect([
-                        $lastActivityTitle,
-                        $lastActivityType && $lastActivityType !== $lastActivityTitle ? $lastActivityType : null,
-                    ])->filter()->join(' · ') ?: 'No activity details';
-                @endphp
+            @case('last_engagement_at')
                 <td>
-                    <span class="group relative inline-flex">
-                        <span>{{ $lastActivityAt?->format('M j, Y') ?: 'N/A' }}</span>
-                        <span class="pointer-events-none absolute right-0 top-full z-20 mt-2 hidden max-w-xs whitespace-normal break-words rounded-lg bg-slate-950 px-2 py-1 text-left text-xs font-semibold leading-snug normal-case tracking-normal text-white shadow-lg group-hover:block">{{ $lastActivityTooltip }}</span>
-                    </span>
+                    {{ $person->last_engagement_at?->format('M j, Y') ?: 'N/A' }}
                 </td>
                 @break
             @case('updated_at')

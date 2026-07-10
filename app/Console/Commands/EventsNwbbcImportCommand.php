@@ -9,6 +9,7 @@ use App\Models\EventYear;
 use App\Models\ExternalReference;
 use App\Models\ImportRun;
 use App\Models\Person;
+use App\Services\EventAttendanceStatusRecorder;
 use App\Services\EventsNwbbcClient;
 use App\Support\PhoneNumber;
 use Illuminate\Console\Command;
@@ -112,11 +113,25 @@ class EventsNwbbcImportCommand extends Command
                     continue;
                 }
 
-                $status = $this->stringValue($registree['checked_in_at'] ?? null) ? 'attended' : 'registered';
-                $occurredAt = $this->dateTime($registree['checked_in_at'] ?? null)
-                    ?? $this->dateTime($registration['created_officially_at'] ?? null)
+                $registeredAt = $this->dateTime($registration['created_officially_at'] ?? null)
                     ?? $this->dateTime($registration['created_at'] ?? null)
                     ?? $this->dateTime($eventData['starts_at'] ?? null);
+                $attendedAt = $this->dateTime($registree['checked_in_at'] ?? null);
+                $status = $attendedAt ? 'attended' : 'registered';
+                $occurredAt = $attendedAt ?? $registeredAt;
+                $statusEvents = [[
+                    'status' => 'registered',
+                    'occurred_at' => $registeredAt,
+                    'metadata' => ['eventful_status_event' => 'registered'],
+                ]];
+
+                if ($attendedAt) {
+                    $statusEvents[] = [
+                        'status' => 'attended',
+                        'occurred_at' => $attendedAt,
+                        'metadata' => ['eventful_status_event' => 'attended'],
+                    ];
+                }
 
                 $this->syncAttendance($eventYear, $person, $church, $status, 'ticket:'.$registree['id'], $occurredAt, [
                     'eventful_type' => 'registree',
@@ -124,7 +139,7 @@ class EventsNwbbcImportCommand extends Command
                     'eventful_registration_id' => $registration['id'] ?? null,
                     'eventful_registree_id' => $registree['id'] ?? null,
                     'ticket_type' => $registree['ticket_type']['title'] ?? null,
-                ]);
+                ], $statusEvents);
             }
         }
     }
@@ -358,10 +373,27 @@ class EventsNwbbcImportCommand extends Command
             return;
         }
 
-        $status = ((int) ($registration['checkin_count'] ?? 0)) > 0 ? 'attended' : 'registered';
-        $occurredAt = $this->dateTime($registration['created_officially_at'] ?? null)
+        $registeredAt = $this->dateTime($registration['created_officially_at'] ?? null)
             ?? $this->dateTime($registration['created_at'] ?? null)
             ?? $this->dateTime($eventData['starts_at'] ?? null);
+        $attendedAt = ((int) ($registration['checkin_count'] ?? 0)) > 0
+            ? ($this->dateTime($eventData['starts_at'] ?? null) ?? $registeredAt)
+            : null;
+        $status = $attendedAt ? 'attended' : 'registered';
+        $occurredAt = $attendedAt ?? $registeredAt;
+        $statusEvents = [[
+            'status' => 'registered',
+            'occurred_at' => $registeredAt,
+            'metadata' => ['eventful_status_event' => 'registered'],
+        ]];
+
+        if ($attendedAt) {
+            $statusEvents[] = [
+                'status' => 'attended',
+                'occurred_at' => $attendedAt,
+                'metadata' => ['eventful_status_event' => 'attended'],
+            ];
+        }
 
         $churchKey = data_get($registration, 'church.id', $church->id ?: 'unknown');
 
@@ -369,10 +401,10 @@ class EventsNwbbcImportCommand extends Command
             'eventful_type' => 'registration',
             'eventful_event_id' => $eventData['id'] ?? null,
             'eventful_registration_id' => $registration['id'] ?? null,
-        ]);
+        ], $statusEvents);
     }
 
-    protected function syncAttendance(EventYear $eventYear, ?Person $person, ?Church $church, string $status, string $externalId, ?Carbon $occurredAt, array $metadata): void
+    protected function syncAttendance(EventYear $eventYear, ?Person $person, ?Church $church, string $status, string $externalId, ?Carbon $occurredAt, array $metadata, array $statusEvents = []): void
     {
         if (! $eventYear->exists || ($person && ! $person->exists) || ($church && ! $church->exists)) {
             $this->lineAndReport(($this->isDryRun() ? 'WOULD CREATE ' : 'SKIP ').$this->attendanceLabel($eventYear, $person, $church, $status).' from '.$externalId.'.');
@@ -420,6 +452,8 @@ class EventsNwbbcImportCommand extends Command
                 $this->lineAndReport('SKIP duplicate '.$externalId.' -> '.$eventYear->display_name.'.');
             }
 
+            $this->recordStatusEvents($existing->refresh(), $reference, $metadata, $occurredAt, $status, $statusEvents);
+
             return;
         }
 
@@ -434,8 +468,29 @@ class EventsNwbbcImportCommand extends Command
         ]);
         $reference = $this->syncExternalReference($attendance, $externalId, $metadata);
         $attendance->update(['external_reference_id' => $reference->id]);
+        $this->recordStatusEvents($attendance->refresh(), $reference, $metadata, $occurredAt, $status, $statusEvents);
         $this->summary['attendances_created']++;
         $this->lineAndReport('CREATE '.$this->attendanceLabel($eventYear, $person, $church, $status).' from '.$externalId.'.');
+    }
+
+    protected function recordStatusEvents(EventAttendance $attendance, ExternalReference $reference, array $metadata, ?Carbon $occurredAt, string $status, array $statusEvents): void
+    {
+        $events = $statusEvents ?: [[
+            'status' => $status,
+            'occurred_at' => $occurredAt,
+            'metadata' => [],
+        ]];
+
+        foreach ($events as $event) {
+            app(EventAttendanceStatusRecorder::class)->record(
+                attendance: $attendance,
+                status: $event['status'],
+                occurredAt: $event['occurred_at'] ?? $occurredAt,
+                source: 'events_nwbbc',
+                externalReference: $reference,
+                metadata: array_filter(array_merge($metadata, $event['metadata'] ?? []), fn ($value) => $value !== null),
+            );
+        }
     }
 
     protected function existingAttendance(EventYear $eventYear, ?Person $person, ?Church $church): ?EventAttendance

@@ -6,6 +6,7 @@ use App\Models\Activity;
 use App\Models\ActivityType;
 use App\Models\Church;
 use App\Models\Person;
+use App\Services\PersonActivityProjection;
 use App\Support\LocalDateTime;
 use App\Support\PersonTimeline;
 use Illuminate\Database\Eloquent\Builder;
@@ -205,6 +206,7 @@ class RecruitingActivityController extends Controller
             ]));
             $person = $this->syncPersonTarget($activity, (int) $validated['person_id']);
             $this->syncChurchTarget($activity, $person->home_church_id);
+            app(PersonActivityProjection::class)->touchForActivity($activity);
         } catch (ValidationException $exception) {
             if ($this->isHtmx($request)) {
                 $request->flash();
@@ -230,7 +232,7 @@ class RecruitingActivityController extends Controller
 
                 return response()->view('people._drawer-activity-store-response', [
                     'person' => $person,
-                    'recentActivityItems' => $timelineItems->whereIn('type', ['activity', 'attendance'])->take(6)->values(),
+                    'recentActivityItems' => $timelineItems->whereIn('type', ['activity', 'event_status', 'speaker'])->take(6)->values(),
                 ]);
             }
 
@@ -276,10 +278,14 @@ class RecruitingActivityController extends Controller
         $validated = $this->validatedData($request);
 
         $person = Person::query()->findOrFail($validated['person_id']);
+        $previousPersonIds = $activity->targets()
+            ->where('target_type', Person::class)
+            ->pluck('target_id');
 
         $activity->update($this->activityAttributes($validated));
         $this->syncPersonTarget($activity, $person->id);
         $this->syncChurchTarget($activity, $person->home_church_id);
+        app(PersonActivityProjection::class)->recalculateMany($previousPersonIds->push($person->id));
 
         if ($this->isHtmx($request) && $this->isPersonDrawerRequest($request)) {
             return $this->activityCardResponse($person);
@@ -296,8 +302,12 @@ class RecruitingActivityController extends Controller
         }
 
         $person = $this->isHtmx($request) ? $this->personTarget($activity) : null;
+        $personIds = $activity->targets()
+            ->where('target_type', Person::class)
+            ->pluck('target_id');
 
         $activity->delete();
+        app(PersonActivityProjection::class)->recalculateMany($personIds);
 
         if ($person) {
             return $this->activityCardResponse($person);
@@ -373,7 +383,7 @@ class RecruitingActivityController extends Controller
 
         return response()->view('people._drawer-activity-store-response', [
             'person' => $person,
-            'recentActivityItems' => $timelineItems->whereIn('type', ['activity', 'attendance'])->take(6)->values(),
+            'recentActivityItems' => $timelineItems->whereIn('type', ['activity', 'event_status', 'speaker'])->take(6)->values(),
         ]);
     }
 

@@ -15,6 +15,7 @@ use App\Models\Tag;
 use App\Models\User;
 use App\Services\PersonDuplicateFinder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
@@ -110,6 +111,29 @@ class DataQualityDuplicateTest extends TestCase
             ->get(route('admin.data-quality.duplicates.index', ['page' => 2]))
             ->assertOk()
             ->assertSee('Duplicate 01');
+    }
+
+    public function test_data_quality_tracks_active_recruiting_profiles_with_missing_stage(): void
+    {
+        $admin = $this->systemAdmin();
+        $missing = Person::create(['first_name' => 'Missing', 'last_name' => 'Stage']);
+        $missing->recruitingProfile()->create(['engagement_stage' => 'aware']);
+        $inactive = Person::create(['first_name' => 'Inactive', 'last_name' => 'Missingstage']);
+        $inactive->recruitingProfile()->create(['engagement_stage' => 'aware', 'inactive_at' => now(), 'inactive_reason' => 'no_response']);
+
+        DB::table('recruiting_profiles')
+            ->whereIn('person_id', [$missing->id, $inactive->id])
+            ->update(['engagement_stage' => null]);
+
+        $this->actingAs($admin)
+            ->get(route('admin.data-quality.index'))
+            ->assertOk()
+            ->assertSee('Recruiting profiles with missing stage')
+            ->assertSee(route('recruiting.index', ['interest_levels' => ['__missing_stage']]), false);
+
+        $this->actingAs($admin)
+            ->get(route('admin.data-quality.show', 'recruiting-missing-stage'))
+            ->assertNotFound();
     }
 
     public function test_placeholder_email_and_shared_family_phone_do_not_chain_duplicate_groups(): void

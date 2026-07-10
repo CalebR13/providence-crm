@@ -7,10 +7,13 @@ use App\Models\Person;
 use App\Models\RecruitingProfile;
 use App\Models\Tag;
 use App\Models\User;
+use App\Services\PersonActivityProjection;
+use App\Services\PersonHistoryRecorder;
 use App\Support\LocalDateTime;
 use App\Support\PersonTimeline;
 use App\Support\PhoneNumber;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -215,7 +218,7 @@ class PersonController extends Controller
         }
 
         $tag = Tag::query()->active()->findOrFail((int) $validated['bulk_tag_id']);
-        $updated = $this->applyBulkTagToPeople($query, $tag);
+        $updated = $this->applyBulkTagToPeople($query, $tag, $request->user());
 
         return back()->with('status', $this->bulkApplyTagStatus($tag, $updated));
     }
@@ -430,7 +433,7 @@ class PersonController extends Controller
             'Profiles' => [
                 'profiles' => ['label' => 'Profiles', 'value' => fn (Person $person) => collect($person->profileSummaries())->map(fn (array $summary) => trim($summary['label'].(! empty($summary['detail']) ? ': '.$summary['detail'] : '')))->join(', ')],
                 'ministry_role' => ['label' => 'Ministry Role', 'value' => fn (Person $person) => $person->ministry_role_label],
-                'stage' => ['label' => 'Stage', 'value' => fn (Person $person) => $person->effectiveInterestLevel()],
+                'stage' => ['label' => 'Stage', 'value' => fn (Person $person) => $person->recruitingStageLabel()],
                 'engagement_stage' => ['label' => 'Engagement Stage Code', 'value' => fn (Person $person) => $person->recruitingProfile?->engagement_stage],
                 'profile_status' => ['label' => 'Profile Status', 'value' => fn (Person $person) => $this->csvTitle($person->effectiveProfileStatus())],
                 'recruiter' => ['label' => 'Recruiter', 'value' => fn (Person $person) => $person->recruitingProfile?->recruiter?->name],
@@ -471,7 +474,8 @@ class PersonController extends Controller
             ],
             'Activity and Source' => [
                 'tags' => ['label' => 'Tags', 'value' => fn (Person $person) => $person->tags->pluck('name')->join(', ')],
-                'last_activity_date' => ['label' => 'Last Activity', 'value' => fn (Person $person) => $this->csvDate($person->last_activity_date)],
+                'last_contacted_at' => ['label' => 'Last Contacted', 'value' => fn (Person $person) => $this->csvDate($person->last_contacted_at)],
+                'last_engagement_at' => ['label' => 'Last Engagement', 'value' => fn (Person $person) => $this->csvDate($person->last_engagement_at)],
                 'pipedrive_id' => ['label' => 'Pipedrive ID', 'value' => fn (Person $person) => $this->externalSourceId($person, 'pipedrive')],
                 'pipedrive_last_synced_at' => ['label' => 'Pipedrive Last Synced', 'value' => fn (Person $person) => $this->externalSourceLastSynced($person, 'pipedrive')],
                 'created_at' => ['label' => 'Created', 'value' => fn (Person $person) => $this->csvDate($person->created_at)],
@@ -575,6 +579,12 @@ class PersonController extends Controller
         $person->refresh()->load(['recruitingProfile', 'academicProfile', 'ministryProfile', 'churchAffiliations']);
         $person->syncRecruitedChurchFromChurchForRecruitingOnly();
         $person->syncRoles($person->derivedRoles());
+        app(PersonHistoryRecorder::class)->record(
+            $person,
+            'person_created',
+            $person->full_name.' was created.',
+            user: $request->user(),
+        );
 
         if ($this->isHtmx($request)) {
             return response()->view('people._drawer', $this->personDrawerData($person->fresh()));
@@ -670,23 +680,43 @@ class PersonController extends Controller
         }
 
         if (in_array($field, $this->drawerRecruitingQuickEditFields(), true)) {
+            $profile = $person->recruitingProfile()->first();
+            $before = collect($attributes)
+                ->mapWithKeys(fn (mixed $value, string $key) => [$key => $profile?->getAttribute($key)])
+                ->all();
+
             $person->recruitingProfile()->update($attributes);
 
-            if ($field === 'recruiting_stage') {
-                $person->update(['last_activity_date' => LocalDateTime::todayDateString()]);
-            }
-
             $person->refresh()->load(['recruitingProfile.recruiter']);
+            $this->recordAttributeChanges(
+                $person,
+                'recruiting_profile_updated',
+                $before,
+                collect(array_keys($attributes))->mapWithKeys(fn (string $key) => [$key => $person->recruitingProfile?->getAttribute($key)])->all(),
+                $request,
+                $person->recruitingProfile,
+            );
 
             return response()->view('people._drawer-recruiting-field', $this->drawerFieldData($this->loadPersonForDrawer($person), $field));
         }
 
         if ($field === 'tags') {
+            $beforeTagNames = $person->tags()->orderBy('name')->pluck('name')->all();
             $syncPayload = collect($attributes['tag_ids'] ?? [])
                 ->mapWithKeys(fn (int $id) => [$id => ['source' => 'manual']])
                 ->all();
 
             $person->tags()->sync($syncPayload);
+            $afterTagNames = $person->tags()->orderBy('name')->pluck('name')->all();
+            app(PersonHistoryRecorder::class)->recordIfChanged(
+                $person,
+                'tags_updated',
+                'tags',
+                $beforeTagNames,
+                $afterTagNames,
+                'Tags',
+                user: $request->user(),
+            );
 
             return response()->view('people._drawer-tags-card', $this->drawerFieldData($this->loadPersonForDrawer($person), $field));
         }
@@ -695,6 +725,7 @@ class PersonController extends Controller
             $originalChurchId = (string) ($person->home_church_id ?? '');
             $originalChurchIdForHistory = $person->home_church_id;
             $originalRoleForHistory = $person->effectiveMinistryRole() ?: 'member';
+            $originalChurchName = $person->homeChurch?->display_name;
 
             $person->update(Arr::only($attributes, ['home_church_id']));
             $person->syncCurrentChurchAffiliation(
@@ -709,6 +740,22 @@ class PersonController extends Controller
 
             if ($originalChurchId !== (string) ($person->home_church_id ?? '')) {
                 $person->syncRecruitedChurchFromChurchForRecruitingOnly();
+                app(PersonHistoryRecorder::class)->record(
+                    $person,
+                    ($attributes['affiliation_change_mode'] ?? null) === 'history' ? 'church_affiliation_changed' : 'church_affiliation_corrected',
+                    collect([
+                        $person->full_name,
+                        ($attributes['affiliation_change_mode'] ?? null) === 'history' ? 'changed churches from' : 'church was corrected from',
+                        $originalChurchName ?: 'none',
+                        'to',
+                        $person->homeChurch?->display_name ?: 'none',
+                    ])->join(' ').'.',
+                    'home_church_id',
+                    $originalChurchIdForHistory,
+                    $person->home_church_id,
+                    $person->currentPrimaryAffiliation(),
+                    $request->user(),
+                );
             }
 
             $person->syncRoles($person->derivedRoles());
@@ -740,6 +787,16 @@ class PersonController extends Controller
 
         $person->refresh()->load(['recruitingProfile', 'academicProfile', 'ministryProfile', 'churchAffiliations']);
         $person->syncRoles($person->derivedRoles());
+        app(PersonHistoryRecorder::class)->record(
+            $person,
+            'recruiting_profile_deactivated',
+            $person->full_name.' recruiting profile was deactivated: '.(RecruitingProfile::INACTIVE_REASONS[$validated['inactive_reason']] ?? $validated['inactive_reason']).'.',
+            'inactive_reason',
+            null,
+            $validated['inactive_reason'],
+            $person->recruitingProfile,
+            $request->user(),
+        );
 
         if ($this->isHtmx($request)) {
             return response()->view('people._drawer', $this->personDrawerData($person, 'recruiting'));
@@ -768,6 +825,13 @@ class PersonController extends Controller
 
         $person->refresh()->load(['recruitingProfile', 'academicProfile', 'ministryProfile', 'churchAffiliations']);
         $person->syncRoles($person->derivedRoles());
+        app(PersonHistoryRecorder::class)->record(
+            $person,
+            'recruiting_converted_to_academic',
+            $person->full_name.' was converted from recruiting to academic onboarding.',
+            subject: $person->academicProfile,
+            user: $request->user(),
+        );
 
         if ($this->isHtmx($request)) {
             return response()->view('people._drawer', $this->personDrawerData($person, 'academic'));
@@ -809,6 +873,7 @@ class PersonController extends Controller
         $originalChurchId = $person->home_church_id;
         $originalRole = $person->effectiveMinistryRole() ?: 'member';
         $hadRecruitingProfile = $person->recruitingProfile()->exists();
+        $beforeHistory = $this->historySnapshot($person->loadMissing(['recruitingProfile', 'academicProfile', 'ministryProfile']));
 
         $person->update($this->personAttributes($attributes));
         $person->syncProfileData($this->profileAttributes($attributes), false);
@@ -827,6 +892,7 @@ class PersonController extends Controller
         }
 
         $person->syncRoles($person->derivedRoles());
+        $this->recordAttributeChanges($person, 'person_profile_updated', $beforeHistory, $this->historySnapshot($person), $request);
 
         if ($this->isHtmx($request)) {
             return response()->view('people._drawer', $this->personDrawerData($person->fresh()));
@@ -940,10 +1006,6 @@ class PersonController extends Controller
         if (in_array($validated['relationship_status'], ['prospect', 'applicant', 'never_attended'], true)) {
             $validated['interest_level'] = $validated['interest_level'] ?? Person::DEFAULT_INTEREST_LEVEL;
             $validated['completion_status'] = null;
-        }
-
-        if ($validated['interest_level'] ?? null) {
-            $validated['last_activity_date'] = LocalDateTime::todayDateString();
         }
 
         return $validated;
@@ -1167,6 +1229,57 @@ class PersonController extends Controller
             'interestLevels' => Person::INTEREST_LEVELS,
             'recruiterOptions' => $this->recruiterOptions(),
         ];
+    }
+
+    protected function historySnapshot(Person $person): array
+    {
+        return [
+            'home_church_id' => $person->home_church_id,
+            'engagement_stage' => $person->recruitingProfile?->engagement_stage,
+            'recruiter_id' => $person->recruitingProfile?->recruiter_id,
+            'hs_grad_year' => $person->recruitingProfile?->hs_grad_year,
+            'origin' => $person->recruitingProfile?->origin,
+            'majors_of_interest' => $person->recruitingProfile?->majors_of_interest,
+            'student_status' => $person->academicProfile?->student_status,
+            'pbc_grad_year' => $person->academicProfile?->pbc_grad_year,
+            'major_studied' => $person->academicProfile?->major_studied,
+            'completion_status' => $person->academicProfile?->completion_status,
+            'ministry_role' => $person->ministryProfile?->primary_role,
+        ];
+    }
+
+    protected function recordAttributeChanges(Person $person, string $eventType, array $before, array $after, Request $request, ?Model $subject = null): void
+    {
+        foreach (array_unique(array_merge(array_keys($before), array_keys($after))) as $field) {
+            app(PersonHistoryRecorder::class)->recordIfChanged(
+                $person,
+                $eventType,
+                $field,
+                $before[$field] ?? null,
+                $after[$field] ?? null,
+                $this->historyFieldLabel($field),
+                $subject,
+                $request->user(),
+            );
+        }
+    }
+
+    protected function historyFieldLabel(string $field): string
+    {
+        return match ($field) {
+            'home_church_id' => 'Home church',
+            'engagement_stage' => 'Recruiting stage',
+            'recruiter_id' => 'Recruiter',
+            'hs_grad_year' => 'High school graduation year',
+            'origin' => 'Origin',
+            'majors_of_interest' => 'Majors of interest',
+            'student_status' => 'Student status',
+            'pbc_grad_year' => 'PBC graduation year',
+            'major_studied' => 'Major studied',
+            'completion_status' => 'Completion status',
+            'ministry_role' => 'Ministry role',
+            default => str($field)->replace('_', ' ')->title()->toString(),
+        };
     }
 
     protected function recruiterOptions(): Collection

@@ -165,7 +165,9 @@ class Person extends Model
         'submitted_by',
         'nationality',
         'notes',
-        'last_activity_date',
+        'last_contacted_at',
+        'last_engagement_at',
+        'last_timeline_at',
         'visibility',
         'is_minor',
         'searchable',
@@ -175,7 +177,9 @@ class Person extends Model
     {
         return [
             'birthday' => 'date',
-            'last_activity_date' => 'date',
+            'last_contacted_at' => 'datetime',
+            'last_engagement_at' => 'datetime',
+            'last_timeline_at' => 'datetime',
             'mailing_list' => 'boolean',
             'is_minor' => 'boolean',
             'searchable' => 'boolean',
@@ -339,6 +343,21 @@ class Person extends Model
         return $this->morphMany(ActivityTarget::class, 'target');
     }
 
+    public function eventAttendances(): HasMany
+    {
+        return $this->hasMany(EventAttendance::class);
+    }
+
+    public function eventAttendanceStatusEvents(): HasMany
+    {
+        return $this->hasMany(EventAttendanceStatusEvent::class);
+    }
+
+    public function changeEvents(): HasMany
+    {
+        return $this->hasMany(PersonChangeEvent::class);
+    }
+
     public function notes(): MorphMany
     {
         return $this->morphMany(Note::class, 'notable');
@@ -354,7 +373,9 @@ class Person extends Model
     {
         $existingRecruitingProfile = $this->recruitingProfile()->first();
         $profileStatus = $data['profile_status'] ?? $data['relationship_status'] ?? null;
-        $interestLevel = $data['interest_level'] ?? null;
+        $hasInterestLevel = array_key_exists('interest_level', $data);
+        $hasEngagementStage = array_key_exists('engagement_stage', $data);
+        $interestLevel = $hasInterestLevel ? ($data['interest_level'] ?: null) : null;
         $studentStatus = $data['student_status'] ?? $this->studentStatusFromProfileStatus($profileStatus);
         $recruitingMajors = collect($data['majors_of_interest'] ?? [])->filter()->values()->all();
         $shouldHaveAcademicProfile = in_array($studentStatus, ['application_submitted', 'current_student', 'alumni', 'former_student'], true)
@@ -371,10 +392,11 @@ class Person extends Model
 
         if ($shouldHaveRecruitingProfile) {
             $recruitingAttributes = [
-                'engagement_stage' => self::stageFromInterestLevel($interestLevel)
-                    ?? self::normalizeRecruitingEngagementStage($data['engagement_stage'] ?? null)
-                    ?? $existingRecruitingProfile?->engagement_stage
-                    ?? self::DEFAULT_RECRUITING_ENGAGEMENT_STAGE,
+                'engagement_stage' => match (true) {
+                    $hasInterestLevel => self::stageFromInterestLevel($interestLevel),
+                    $hasEngagementStage => self::normalizeRecruitingEngagementStage($data['engagement_stage'] ?? null),
+                    default => $existingRecruitingProfile?->engagement_stage ?? self::DEFAULT_RECRUITING_ENGAGEMENT_STAGE,
+                },
                 'hs_grad_year' => $data['hs_grad_year'] ?? null,
                 'majors_of_interest' => $recruitingMajors ?: null,
                 'origin' => $data['origin'] ?? null,
@@ -732,12 +754,21 @@ class Person extends Model
             return null;
         }
 
-        return $this->recruitingProfile->engagement_stage ?: self::DEFAULT_RECRUITING_ENGAGEMENT_STAGE;
+        return $this->recruitingProfile->engagement_stage;
     }
 
     public function effectiveInterestLevel(): ?string
     {
         return self::interestLevelFromStage($this->effectiveRecruitingEngagementStage());
+    }
+
+    public function recruitingStageLabel(string $missingLabel = 'No Stage'): ?string
+    {
+        if (! $this->recruitingProfile) {
+            return null;
+        }
+
+        return $this->effectiveInterestLevel() ?: $missingLabel;
     }
 
     public function effectiveHsGradYear(): ?int
@@ -841,7 +872,7 @@ class Person extends Model
         }
 
         if ($this->hasActiveRecruitingProfile()) {
-            $detail = $this->effectiveInterestLevel();
+            $detail = $this->recruitingStageLabel();
 
             if ($this->effectiveHsGradYear()) {
                 $detail = collect([$detail, "'".substr((string) $this->effectiveHsGradYear(), -2).' Grad'])->filter()->join(' / ');

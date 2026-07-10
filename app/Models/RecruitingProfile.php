@@ -24,8 +24,13 @@ class RecruitingProfile extends Model
     protected static function booted(): void
     {
         static::saving(function (RecruitingProfile $profile): void {
-            $profile->engagement_stage = Person::normalizeRecruitingEngagementStage($profile->engagement_stage)
-                ?? Person::DEFAULT_RECRUITING_ENGAGEMENT_STAGE;
+            if (! array_key_exists('engagement_stage', $profile->getAttributes())) {
+                $profile->engagement_stage = Person::DEFAULT_RECRUITING_ENGAGEMENT_STAGE;
+
+                return;
+            }
+
+            $profile->engagement_stage = Person::normalizeRecruitingEngagementStage($profile->engagement_stage);
         });
     }
 

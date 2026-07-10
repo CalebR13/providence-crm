@@ -6,6 +6,8 @@ use App\Models\Event;
 use App\Models\EventSpeaker;
 use App\Models\EventYear;
 use App\Models\Person;
+use App\Services\PersonActivityProjection;
+use App\Services\PersonHistoryRecorder;
 use Illuminate\Console\Command;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -94,6 +96,12 @@ class ImportGuestSpeakerScheduleCommand extends Command
 
             if (! $dryRun) {
                 $person->guestSpeakerProfile()->create([]);
+                app(PersonHistoryRecorder::class)->record(
+                    $person,
+                    'guest_speaker_profile_created',
+                    $person->full_name.' was added as a guest speaker.',
+                    source: self::SOURCE,
+                );
             }
 
             $this->plannedGuestProfilePersonIds[$person->id] = true;
@@ -104,6 +112,15 @@ class ImportGuestSpeakerScheduleCommand extends Command
 
             if (! $dryRun) {
                 $person->update(['gender' => 'female']);
+                app(PersonHistoryRecorder::class)->record(
+                    $person,
+                    'person_field_updated',
+                    'Gender changed from blank to female.',
+                    'gender',
+                    null,
+                    'female',
+                    source: self::SOURCE,
+                );
             }
         }
 
@@ -120,6 +137,14 @@ class ImportGuestSpeakerScheduleCommand extends Command
 
             if ($speaker && ! $dryRun) {
                 $speaker->update($payload);
+                app(PersonActivityProjection::class)->touchForSpeaker($speaker);
+                app(PersonHistoryRecorder::class)->record(
+                    $person,
+                    'event_speaker_updated',
+                    $person->full_name.' speaker status was imported for '.$eventYear->display_name.'.',
+                    subject: $speaker,
+                    source: self::SOURCE,
+                );
             }
 
             return;
@@ -129,7 +154,15 @@ class ImportGuestSpeakerScheduleCommand extends Command
         $this->plannedSpeakerKeys[$speakerKey] = true;
 
         if (! $dryRun) {
-            EventSpeaker::query()->create($payload);
+            $speaker = EventSpeaker::query()->create($payload);
+            app(PersonActivityProjection::class)->touchForSpeaker($speaker);
+            app(PersonHistoryRecorder::class)->record(
+                $person,
+                'event_speaker_saved',
+                $person->full_name.' was imported as a speaker for '.$eventYear->display_name.'.',
+                subject: $speaker,
+                source: self::SOURCE,
+            );
         }
     }
 

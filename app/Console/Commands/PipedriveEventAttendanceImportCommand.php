@@ -9,6 +9,7 @@ use App\Models\EventYear;
 use App\Models\ExternalReference;
 use App\Models\ImportRun;
 use App\Models\Person;
+use App\Services\EventAttendanceStatusRecorder;
 use App\Support\LocalDateTime;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Http;
@@ -184,8 +185,37 @@ class PipedriveEventAttendanceImportCommand extends Command
 
         foreach ($targets as $target) {
             $externalId = $record['source_type'].':'.$record['source_id'].':'.$target['type'].':'.($target['person_id'] ?? $target['church_id']);
+            $existingReference = $this->existingExternalReference($externalId);
+            $existingAttendance = $existingReference
+                ? EventAttendance::query()->find($existingReference->referencable_id)
+                : $this->existingAttendance($eventYear, $target);
 
-            if ($this->existingExternalReference($externalId) || $this->existingAttendance($eventYear, $target)) {
+            if ($existingAttendance) {
+                if (! $this->isDryRun()) {
+                    $reference = $existingReference ?: $this->syncExternalReference($existingAttendance, $externalId, [
+                        'pipedrive_type' => $record['source_type'],
+                        'pipedrive_id' => $record['source_id'],
+                        'title' => $record['title'],
+                    ]);
+
+                    if (! $existingAttendance->external_reference_id) {
+                        $existingAttendance->update(['external_reference_id' => $reference->id]);
+                    }
+
+                    app(EventAttendanceStatusRecorder::class)->record(
+                        attendance: $existingAttendance->refresh(),
+                        status: $attendanceStatus,
+                        occurredAt: $record['occurred_at'],
+                        source: 'pipedrive_event_attendance',
+                        externalReference: $reference,
+                        metadata: [
+                            'pipedrive_type' => $record['source_type'],
+                            'pipedrive_id' => $record['source_id'],
+                            'title' => $record['title'],
+                        ],
+                    );
+                }
+
                 $this->summary['duplicates']++;
                 $this->lineAndReport('SKIP duplicate '.$externalId.' -> '.$eventYear->display_name);
 
@@ -210,6 +240,18 @@ class PipedriveEventAttendanceImportCommand extends Command
                     'title' => $record['title'],
                 ]);
                 $attendance->update(['external_reference_id' => $reference->id]);
+                app(EventAttendanceStatusRecorder::class)->record(
+                    attendance: $attendance->refresh(),
+                    status: $attendanceStatus,
+                    occurredAt: $record['occurred_at'],
+                    source: 'pipedrive_event_attendance',
+                    externalReference: $reference,
+                    metadata: [
+                        'pipedrive_type' => $record['source_type'],
+                        'pipedrive_id' => $record['source_id'],
+                        'title' => $record['title'],
+                    ],
+                );
             }
 
             $this->summary['created']++;
@@ -368,25 +410,25 @@ class PipedriveEventAttendanceImportCommand extends Command
         ]);
     }
 
-    protected function existingAttendance(EventYear $eventYear, array $target): bool
+    protected function existingAttendance(EventYear $eventYear, array $target): ?EventAttendance
     {
         if (! $eventYear->exists) {
-            return false;
+            return null;
         }
 
         return $eventYear->attendances()
             ->when($target['person_id'], fn ($query) => $query->where('person_id', $target['person_id']))
             ->when(! $target['person_id'], fn ($query) => $query->whereNull('person_id')->where('church_id', $target['church_id']))
-            ->exists();
+            ->first();
     }
 
-    protected function existingExternalReference(string $externalId): bool
+    protected function existingExternalReference(string $externalId): ?ExternalReference
     {
         return ExternalReference::query()
             ->where('source', 'pipedrive_event_attendance')
             ->where('external_id', $externalId)
             ->where('referencable_type', EventAttendance::class)
-            ->exists();
+            ->first();
     }
 
     protected function syncExternalReference(EventAttendance $attendance, string $externalId, array $metadata): ExternalReference
