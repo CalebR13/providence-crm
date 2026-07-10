@@ -271,7 +271,7 @@
 
                             <div x-show="deactivateRecruitOpen" x-transition.opacity class="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/30 p-4" style="display: none;" @click.self="deactivateRecruitOpen = false">
                                 <div class="w-full max-w-md rounded-2xl border border-red-200 bg-white p-5 text-sm text-slate-700 shadow-2xl shadow-slate-950/20">
-                                    <form method="POST" action="{{ route('people.drawer.recruiting.deactivate', $person) }}" hx-post="{{ route('people.drawer.recruiting.deactivate', $person) }}" hx-target="#record-drawer" hx-swap="innerHTML" class="space-y-4">
+                                    <form method="POST" action="{{ route('people.drawer.recruiting.deactivate', $person) }}" hx-post="{{ route('people.drawer.recruiting.deactivate', $person) }}" hx-target="#record-drawer" hx-swap="innerHTML" class="space-y-4" x-data="{ inactiveReason: '' }" @submit="if (inactiveReason === @js(App\Models\RecruitingProfile::DELETE_PROFILE_REASON) && !confirm('This will permanently delete the recruiting profile and its recruiting details. Continue?')) $event.preventDefault()">
                                         @csrf
                                         <div class="flex items-start gap-3">
                                             <span class="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-red-50 text-red-700 ring-1 ring-red-100"><x-lucide-user-x class="h-5 w-5" /></span>
@@ -293,13 +293,18 @@
 
                                         <label class="block">
                                             <span class="text-xs font-semibold uppercase tracking-[0.14em] text-slate-500">Inactive reason</span>
-                                            <select name="inactive_reason" class="crm-select-dense mt-1" required>
+                                            <select name="inactive_reason" x-model="inactiveReason" class="crm-select-dense mt-1" required>
                                                 <option value="" disabled selected>Choose a reason</option>
                                                 @foreach (App\Models\RecruitingProfile::INACTIVE_REASONS as $reason => $label)
                                                     <option value="{{ $reason }}">{{ $label }}</option>
                                                 @endforeach
                                             </select>
                                         </label>
+
+                                        <div x-show="inactiveReason === @js(App\Models\RecruitingProfile::DELETE_PROFILE_REASON)" x-transition class="rounded-xl border border-red-200 bg-red-50 p-3 text-xs leading-5 text-red-800" style="display: none;">
+                                            <p class="font-semibold text-red-950">This permanently deletes the recruiting profile.</p>
+                                            <p class="mt-1">Use this only if {{ $person->full_name }} never should have been considered a recruit. Recruiting history stored on the profile will not be kept.</p>
+                                        </div>
 
                                         <div class="flex items-center justify-end gap-2">
                                             <button type="button" class="rounded-lg px-3 py-2 text-xs font-semibold text-slate-500 transition hover:bg-slate-100 hover:text-slate-800" @click="deactivateRecruitOpen = false">Cancel</button>

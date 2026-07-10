@@ -267,18 +267,27 @@ class RecruitingController extends Controller
         $updated = count($personIds);
 
         if ($personIds !== []) {
-            RecruitingProfile::query()
+            $profileQuery = RecruitingProfile::query()
                 ->active()
-                ->whereIn('person_id', $personIds)
-                ->update([
+                ->whereIn('person_id', $personIds);
+
+            if ($validated['inactive_reason'] === RecruitingProfile::DELETE_PROFILE_REASON) {
+                $profileQuery->delete();
+            } else {
+                $profileQuery->update([
                     'inactive_at' => now(),
                     'inactive_reason' => $validated['inactive_reason'],
                 ]);
+            }
 
             Person::query()
                 ->with(['recruitingProfile', 'academicProfile', 'ministryProfile', 'churchAffiliations'])
                 ->whereKey($personIds)
                 ->chunkById(200, fn ($people) => $people->each(fn (Person $person) => $person->syncRoles($person->derivedRoles())));
+        }
+
+        if ($validated['inactive_reason'] === RecruitingProfile::DELETE_PROFILE_REASON) {
+            return back()->with('status', 'Deleted '.number_format($updated).' recruiting profiles.');
         }
 
         return back()->with('status', 'Deactivated '.number_format($updated).' recruits.');

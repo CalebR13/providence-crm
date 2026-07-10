@@ -2102,6 +2102,10 @@ Alpine.data('powerTable', ({ rowsId, initialNextUrl = '', resource = 'table', cr
             return;
         }
 
+        if (reason === 'delete_recruiting_profile' && !window.confirm('This will permanently delete the selected recruiting profiles and their recruiting details. Continue?')) {
+            return;
+        }
+
         const form = document.createElement('form');
         form.method = 'POST';
         form.action = this.bulkDeactivateUrl;

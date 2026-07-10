@@ -232,20 +232,24 @@
         @if ($bulkDeactivateUrl)
             <div x-show="selectionCount() > 0 && bulkDeactivateOpen" x-transition.opacity class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/30 p-4" style="display: none;" @click.self="bulkDeactivateOpen = false">
                 <div class="w-full max-w-sm rounded-2xl border border-red-200 bg-white p-4 text-sm text-slate-700 shadow-2xl shadow-slate-950/20">
-                    <form class="space-y-3" @submit.prevent="submitBulkDeactivate($refs.bulkInactiveReason.value)">
+                    <form class="space-y-3" x-data="{ inactiveReason: '' }" @submit.prevent="submitBulkDeactivate(inactiveReason)">
                         <div>
                             <p class="text-xs font-semibold uppercase tracking-[0.14em] text-red-600">Deactivate Recruits</p>
                             <p class="mt-1 text-xs text-slate-500"><span x-text="selectionCountText()"></span> selected recruits will be hidden from active Recruiting.</p>
                         </div>
                         <label class="block">
                             <span class="text-xs font-semibold uppercase tracking-[0.14em] text-slate-500">Reason</span>
-                            <select x-ref="bulkInactiveReason" class="crm-select-dense mt-1" required>
+                            <select x-ref="bulkInactiveReason" x-model="inactiveReason" class="crm-select-dense mt-1" required>
                                 <option value="" disabled selected>Choose reason</option>
                                 @foreach ($bulkInactiveReasons as $value => $label)
                                     <option value="{{ $value }}">{{ $label }}</option>
                                 @endforeach
                             </select>
                         </label>
+                        <div x-show="inactiveReason === @js(App\Models\RecruitingProfile::DELETE_PROFILE_REASON)" x-transition class="rounded-xl border border-red-200 bg-red-50 p-3 text-xs leading-5 text-red-800" style="display: none;">
+                            <p class="font-semibold text-red-950">This permanently deletes the selected recruiting profiles.</p>
+                            <p class="mt-1">Use this only for people who never should have been considered recruits. Recruiting history stored on the profile will not be kept.</p>
+                        </div>
                         <div class="flex items-center justify-between gap-2">
                             <button type="button" class="text-sm font-semibold text-slate-500 hover:text-slate-900" @click="bulkDeactivateOpen = false">Cancel</button>
                             <button type="submit" class="rounded-lg bg-red-600 px-3 py-1.5 text-xs font-semibold text-white shadow-sm shadow-red-950/10 transition hover:bg-red-700">Deactivate</button>

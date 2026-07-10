@@ -10,12 +10,15 @@ use Illuminate\Support\Carbon;
 
 class RecruitingProfile extends Model
 {
+    public const DELETE_PROFILE_REASON = 'delete_recruiting_profile';
+
     public const INACTIVE_REASONS = [
         'aged_out' => 'Aged out',
         'converted_to_academic' => 'Moved to Academic',
         'not_pursuing' => 'Not pursuing anymore',
         'no_response' => 'No response',
         'duplicate' => 'Duplicate record',
+        self::DELETE_PROFILE_REASON => 'Delete recruiting profile',
         'other' => 'Other',
     ];
 

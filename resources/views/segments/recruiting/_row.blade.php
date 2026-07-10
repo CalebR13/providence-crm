@@ -95,7 +95,7 @@
                     @if ($person->email)
                         <button type="button" x-data="{ copied: false, async copy() { await navigator.clipboard.writeText(@js($person->email)); this.copied = true; setTimeout(() => this.copied = false, 1200) } }" @click="copy()" class="group relative inline-flex h-7 w-7 items-center justify-center rounded-lg text-sky-600 transition hover:bg-sky-50 hover:text-sky-800 focus:outline-none focus:ring-2 focus:ring-sky-200" aria-label="Copy email" title="">
                             <x-lucide-mail class="h-4 w-4" />
-                            <span class="pointer-events-none absolute bottom-full left-1/2 z-20 mb-2 hidden -translate-x-1/2 whitespace-nowrap rounded-lg bg-slate-950 px-2 py-1 text-xs font-semibold text-white shadow-lg group-hover:block" x-text="copied ? 'Copied' : @js($person->email)"></span>
+                            <span class="pointer-events-none absolute bottom-full right-0 z-20 mb-2 hidden max-w-64 truncate whitespace-nowrap rounded-lg bg-slate-950 px-2 py-1 text-xs font-semibold text-white shadow-lg group-hover:block" x-text="copied ? 'Copied' : @js($person->email)"></span>
                         </button>
                     @endif
                 </td>
@@ -105,7 +105,7 @@
                     @if ($person->formatted_phone)
                         <button type="button" x-data="{ copied: false, async copy() { await navigator.clipboard.writeText(@js($person->formatted_phone)); this.copied = true; setTimeout(() => this.copied = false, 1200) } }" @click="copy()" class="group relative inline-flex h-7 w-7 items-center justify-center rounded-lg text-emerald-600 transition hover:bg-emerald-50 hover:text-emerald-800 focus:outline-none focus:ring-2 focus:ring-emerald-200" aria-label="Copy phone" title="">
                             <x-lucide-phone class="h-4 w-4" />
-                            <span class="pointer-events-none absolute bottom-full left-1/2 z-20 mb-2 hidden -translate-x-1/2 whitespace-nowrap rounded-lg bg-slate-950 px-2 py-1 text-xs font-semibold text-white shadow-lg group-hover:block" x-text="copied ? 'Copied' : @js($person->formatted_phone)"></span>
+                            <span class="pointer-events-none absolute bottom-full right-0 z-20 mb-2 hidden max-w-64 truncate whitespace-nowrap rounded-lg bg-slate-950 px-2 py-1 text-xs font-semibold text-white shadow-lg group-hover:block" x-text="copied ? 'Copied' : @js($person->formatted_phone)"></span>
                         </button>
                     @endif
                 </td>

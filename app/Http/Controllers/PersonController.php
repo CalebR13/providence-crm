@@ -778,23 +778,33 @@ class PersonController extends Controller
             'inactive_reason' => ['required', Rule::in(array_keys(RecruitingProfile::INACTIVE_REASONS))],
         ]);
 
-        $person->recruitingProfile()
-            ->active()
-            ->update([
-                'inactive_at' => now(),
-                'inactive_reason' => $validated['inactive_reason'],
-            ]);
+        $shouldDeleteProfile = $validated['inactive_reason'] === RecruitingProfile::DELETE_PROFILE_REASON;
+
+        if ($shouldDeleteProfile) {
+            $person->recruitingProfile()
+                ->active()
+                ->delete();
+        } else {
+            $person->recruitingProfile()
+                ->active()
+                ->update([
+                    'inactive_at' => now(),
+                    'inactive_reason' => $validated['inactive_reason'],
+                ]);
+        }
 
         $person->refresh()->load(['recruitingProfile', 'academicProfile', 'ministryProfile', 'churchAffiliations']);
         $person->syncRoles($person->derivedRoles());
         app(PersonHistoryRecorder::class)->record(
             $person,
-            'recruiting_profile_deactivated',
-            $person->full_name.' recruiting profile was deactivated: '.(RecruitingProfile::INACTIVE_REASONS[$validated['inactive_reason']] ?? $validated['inactive_reason']).'.',
-            'inactive_reason',
-            null,
-            $validated['inactive_reason'],
-            $person->recruitingProfile,
+            $shouldDeleteProfile ? 'recruiting_profile_deleted' : 'recruiting_profile_deactivated',
+            $shouldDeleteProfile
+                ? $person->full_name.' recruiting profile was deleted.'
+                : $person->full_name.' recruiting profile was deactivated: '.(RecruitingProfile::INACTIVE_REASONS[$validated['inactive_reason']] ?? $validated['inactive_reason']).'.',
+            $shouldDeleteProfile ? null : 'inactive_reason',
+            $shouldDeleteProfile ? null : null,
+            $shouldDeleteProfile ? null : $validated['inactive_reason'],
+            $shouldDeleteProfile ? null : $person->recruitingProfile,
             $request->user(),
         );
 
@@ -803,7 +813,7 @@ class PersonController extends Controller
         }
 
         return redirect()->route('people.show', $person)
-            ->with('status', 'Recruit deactivated.');
+            ->with('status', $shouldDeleteProfile ? 'Recruiting profile deleted.' : 'Recruit deactivated.');
     }
 
     public function drawerRecruitingAcceptApplication(Request $request, Person $person): RedirectResponse|Response

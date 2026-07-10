@@ -174,6 +174,38 @@ class RecruitingDeactivateTest extends TestCase
             ->assertDontSee('Profile status');
     }
 
+    public function test_bulk_delete_recruiting_profile_reason_hard_deletes_profile_and_syncs_roles(): void
+    {
+        $person = Person::create(['first_name' => 'Wrong', 'last_name' => 'Segment']);
+        $profile = $person->recruitingProfile()->create(['engagement_stage' => 'engaged', 'origin' => '2019 Attender']);
+        $person->syncRoles($person->derivedRoles());
+
+        $this->assertContains('Prospect', $person->refresh()->roles);
+
+        $this->actingAs(User::factory()->create())
+            ->post(route('recruiting.bulk-deactivate'), [
+                'selection_mode' => 'explicit',
+                'ids' => [$person->id],
+                'inactive_reason' => RecruitingProfile::DELETE_PROFILE_REASON,
+            ])
+            ->assertRedirect()
+            ->assertSessionHasNoErrors()
+            ->assertSessionHas('status', 'Deleted 1 recruiting profiles.');
+
+        $this->assertDatabaseMissing('recruiting_profiles', ['id' => $profile->id]);
+        $this->assertNotContains('Prospect', $person->refresh()->roles);
+
+        $this->actingAs(User::factory()->create())
+            ->get(route('recruiting.index'))
+            ->assertOk()
+            ->assertDontSee('Wrong Segment');
+
+        $this->actingAs(User::factory()->create())
+            ->get(route('people.show', $person))
+            ->assertOk()
+            ->assertDontSee('Recruiting Profile');
+    }
+
     public function test_drawer_deactivate_preserves_profile_hides_recruit_and_syncs_roles(): void
     {
         $person = Person::create(['first_name' => 'Drawer', 'last_name' => 'Deactivate']);
@@ -200,6 +232,31 @@ class RecruitingDeactivateTest extends TestCase
             ->get(route('recruiting.index'))
             ->assertOk()
             ->assertDontSee('Drawer Deactivate');
+    }
+
+    public function test_drawer_delete_recruiting_profile_reason_hard_deletes_profile_and_syncs_roles(): void
+    {
+        $person = Person::create(['first_name' => 'Drawer', 'last_name' => 'Delete']);
+        $profile = $person->recruitingProfile()->create(['engagement_stage' => 'engaged']);
+        $person->syncRoles($person->derivedRoles());
+
+        $this->assertContains('Prospect', $person->refresh()->roles);
+
+        $this->actingAs(User::factory()->create())
+            ->post(route('people.drawer.recruiting.deactivate', $person), [
+                'inactive_reason' => RecruitingProfile::DELETE_PROFILE_REASON,
+            ])
+            ->assertRedirect(route('people.show', $person))
+            ->assertSessionHasNoErrors()
+            ->assertSessionHas('status', 'Recruiting profile deleted.');
+
+        $this->assertDatabaseMissing('recruiting_profiles', ['id' => $profile->id]);
+        $this->assertNotContains('Prospect', $person->refresh()->roles);
+
+        $this->actingAs(User::factory()->create())
+            ->get(route('recruiting.index'))
+            ->assertOk()
+            ->assertDontSee('Drawer Delete');
     }
 
     public function test_drawer_accept_application_creates_onboarding_academic_profile_and_deactivates_recruiting(): void
