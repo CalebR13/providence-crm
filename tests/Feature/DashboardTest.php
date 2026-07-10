@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Activity;
 use App\Models\Person;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -61,6 +62,43 @@ class DashboardTest extends TestCase
             ->assertDontSee('Needs Attention');
     }
 
+    public function test_recruiting_dashboard_quiet_uses_communication_activity(): void
+    {
+        $recruiter = $this->recruitingUser();
+
+        $neverContacted = $this->assignedRecruit($recruiter, [
+            'first_name' => 'Never',
+            'last_name' => 'Contacted',
+            'last_activity_date' => now()->toDateString(),
+        ]);
+        $this->activityFor($neverContacted, 'note', 'general', now());
+
+        $staleCommunication = $this->assignedRecruit($recruiter, [
+            'first_name' => 'Stale',
+            'last_name' => 'Communication',
+            'last_activity_date' => now()->toDateString(),
+        ]);
+        $this->activityFor($staleCommunication, 'email', 'communication', now()->subDays(45));
+
+        $freshCommunication = $this->assignedRecruit($recruiter, [
+            'first_name' => 'Fresh',
+            'last_name' => 'Communication',
+            'last_activity_date' => now()->subDays(45)->toDateString(),
+        ]);
+        $this->activityFor($freshCommunication, 'email', 'communication', now()->subDays(5));
+
+        $this->actingAs($recruiter)
+            ->get(route('dashboard'))
+            ->assertOk()
+            ->assertViewHas('stats', fn (array $stats) => $stats['quiet_mine'] === 2 && $stats['attention_quiet'] === 2)
+            ->assertViewHas('attentionRecruits', fn ($recruits) => $recruits->pluck('id')->doesntContain($freshCommunication->id))
+            ->assertSee('communication_status=stale_30', false)
+            ->assertSee('sort=last_communication', false)
+            ->assertSee('direction=asc', false)
+            ->assertSee('Never contacted')
+            ->assertSee('Quiet since');
+    }
+
     protected function recruitingUser(array $attributes = []): User
     {
         Role::findOrCreate('recruiting');
@@ -69,5 +107,40 @@ class DashboardTest extends TestCase
         $user->assignRole('recruiting');
 
         return $user;
+    }
+
+    protected function assignedRecruit(User $recruiter, array $attributes = []): Person
+    {
+        $person = Person::create(array_merge([
+            'first_name' => 'Assigned',
+            'last_name' => 'Recruit',
+            'email' => fake()->unique()->safeEmail(),
+            'phone' => '555-0100',
+        ], $attributes));
+
+        $person->recruitingProfile()->create([
+            'engagement_stage' => 'aware',
+            'recruiter_id' => $recruiter->id,
+        ]);
+
+        return $person;
+    }
+
+    protected function activityFor(Person $person, string $type, string $category, mixed $occurredAt): Activity
+    {
+        $activity = Activity::create([
+            'type' => $type,
+            'category' => $category,
+            'title' => str($type)->replace('_', ' ')->title(),
+            'occurred_at' => $occurredAt,
+        ]);
+
+        $activity->targets()->create([
+            'target_type' => Person::class,
+            'target_id' => $person->id,
+            'role' => 'person',
+        ]);
+
+        return $activity;
     }
 }

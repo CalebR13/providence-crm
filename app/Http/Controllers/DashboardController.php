@@ -7,6 +7,8 @@ use App\Models\Church;
 use App\Models\Person;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
 
 class DashboardController extends Controller
@@ -53,13 +55,21 @@ class DashboardController extends Controller
     protected function recruitingDashboard(Request $request): View
     {
         $currentUserId = $request->user()->id;
-        $staleCutoff = now()->subDays(30)->toDateString();
+        $staleCutoffAt = now()->subDays(30);
+        $staleCutoff = $staleCutoffAt->toDateString();
         $activeRecruiting = fn (): Builder => Person::query()->activeRecruiting();
         $assignedToMe = fn (): Builder => $activeRecruiting()
             ->whereHas('recruitingProfile', fn (Builder $query) => $query->where('recruiter_id', $currentUserId));
         $unassigned = fn (): Builder => $activeRecruiting()
             ->whereHas('recruitingProfile', fn (Builder $query) => $query->whereNull('recruiter_id'));
         $personRelations = ['homeChurch', 'recruitingProfile.recruiter', 'tags' => fn ($query) => $query->active()->select('tags.id', 'name', 'slug', 'type', 'status')];
+        $quietFilter = fn (Builder $query) => $this->whereStaleCommunication($query, $staleCutoffAt);
+        $lateStageFilter = fn (Builder $query) => $query->whereHas('recruitingProfile', fn (Builder $profileQuery) => $profileQuery->whereIn('engagement_stage', ['committed', 'applied']));
+        $attentionFilter = function (Builder $query) use ($quietFilter, $lateStageFilter) {
+            $query->where($quietFilter)
+                ->orWhere($lateStageFilter)
+                ->orWhere(fn (Builder $contactQuery) => $this->whereMissingContact($contactQuery));
+        };
 
         $pipeline = collect(Person::INTEREST_LEVELS)
             ->map(fn (string $level) => [
@@ -81,22 +91,20 @@ class DashboardController extends Controller
                 'applied' => $activeRecruiting()
                     ->whereHas('recruitingProfile', fn (Builder $query) => $query->where('engagement_stage', 'applied'))
                     ->count(),
-                'quiet_mine' => $assignedToMe()
-                    ->where(fn (Builder $query) => $query->whereNull('last_activity_date')->orWhereDate('last_activity_date', '<=', $staleCutoff))
-                    ->count(),
+                'quiet_mine' => $assignedToMe()->where($quietFilter)->count(),
+                'needs_attention' => $assignedToMe()->where($attentionFilter)->count(),
+                'attention_quiet' => $assignedToMe()->where($quietFilter)->count(),
+                'attention_missing_contact' => $this->whereMissingContact($assignedToMe())->count(),
+                'attention_late_stage' => $assignedToMe()->where($lateStageFilter)->count(),
             ],
             'pipeline' => $pipeline,
             'pipelineMax' => max(1, (int) $pipeline->max('count')),
-            'attentionRecruits' => $assignedToMe()
+            'attentionRecruits' => $this->withLastCommunicationAt($assignedToMe())
                 ->with($personRelations)
-                ->where(function (Builder $query) use ($staleCutoff) {
-                    $query->whereNull('last_activity_date')
-                        ->orWhereDate('last_activity_date', '<=', $staleCutoff)
-                        ->orWhereHas('recruitingProfile', fn (Builder $profileQuery) => $profileQuery->whereIn('engagement_stage', ['committed', 'applied']))
-                        ->orWhere(fn (Builder $contactQuery) => $this->whereMissingContact($contactQuery));
-                })
-                ->orderByRaw('CASE WHEN last_activity_date IS NULL THEN 0 ELSE 1 END')
-                ->orderBy('last_activity_date')
+                ->where($attentionFilter)
+                ->orderByRaw("CASE WHEN (email IS NULL OR email = '') AND (phone IS NULL OR phone = '') THEN 0 ELSE 1 END")
+                ->orderByRaw('CASE WHEN last_communication_at IS NULL THEN 0 ELSE 1 END')
+                ->orderBy('last_communication_at')
                 ->latest('updated_at')
                 ->take(8)
                 ->get(),
@@ -127,5 +135,48 @@ class DashboardController extends Controller
             ->where(function (Builder $query) {
                 $query->whereNull('phone')->orWhere('phone', '');
             });
+    }
+
+    protected function whereStaleCommunication(Builder $query, Carbon $cutoff): Builder
+    {
+        return $query
+            ->whereNotExists($this->communicationExistsQuery())
+            ->orWhereExists($this->communicationBeforeQuery($cutoff));
+    }
+
+    protected function withLastCommunicationAt(Builder $query): Builder
+    {
+        return $query->select('people.*')
+            ->selectSub($this->lastCommunicationAtQuery(), 'last_communication_at');
+    }
+
+    protected function communicationExistsQuery()
+    {
+        return DB::table('activity_targets')
+            ->join('activities', 'activities.id', '=', 'activity_targets.activity_id')
+            ->where('activity_targets.target_type', Person::class)
+            ->where('activities.category', 'communication')
+            ->whereColumn('activity_targets.target_id', 'people.id');
+    }
+
+    protected function communicationBeforeQuery(Carbon $cutoff)
+    {
+        return DB::table('activity_targets')
+            ->join('activities', 'activities.id', '=', 'activity_targets.activity_id')
+            ->where('activity_targets.target_type', Person::class)
+            ->where('activities.category', 'communication')
+            ->whereColumn('activity_targets.target_id', 'people.id')
+            ->groupBy('activity_targets.target_id')
+            ->havingRaw('MAX(activities.occurred_at) <= ?', [$cutoff]);
+    }
+
+    protected function lastCommunicationAtQuery()
+    {
+        return DB::table('activity_targets')
+            ->join('activities', 'activities.id', '=', 'activity_targets.activity_id')
+            ->where('activity_targets.target_type', Person::class)
+            ->where('activities.category', 'communication')
+            ->whereColumn('activity_targets.target_id', 'people.id')
+            ->selectRaw('MAX(activities.occurred_at)');
     }
 }
