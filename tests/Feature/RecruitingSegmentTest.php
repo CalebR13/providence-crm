@@ -106,6 +106,50 @@ class RecruitingSegmentTest extends TestCase
             ->assertSee('Yesterday');
     }
 
+    public function test_recruiting_system_views_are_limited_to_all_and_my_prospects(): void
+    {
+        $user = User::factory()->create();
+
+        $myProspectsUrl = route('recruiting.index', [
+            'recruiter_ids' => [$user->id],
+            'interest_levels' => ['Aware', 'Engaged', 'Committed', 'Applied'],
+            'columns' => ['name', 'stage', 'recruiter', 'last_communication', 'age', 'hs_grad_year', 'home_church', 'origin', 'majors', 'phone', 'email'],
+            'sort' => 'last_communication',
+            'direction' => 'asc',
+        ]);
+
+        $response = $this->actingAs($user)
+            ->get(route('recruiting.index'))
+            ->assertOk()
+            ->assertSee('All Prospects')
+            ->assertSee('My Prospects')
+            ->assertSee($myProspectsUrl);
+
+        $systemViews = $this->sectionBetween($response->getContent(), 'System views', 'My views');
+
+        $this->assertStringContainsString('All Prospects', $systemViews);
+        $this->assertStringContainsString('My Prospects', $systemViews);
+        $this->assertStringContainsString(e($myProspectsUrl), $systemViews);
+        $this->assertStringNotContainsString('>Not Interested</a>', $systemViews);
+        $this->assertStringNotContainsString('>Aware</a>', $systemViews);
+        $this->assertStringNotContainsString('>Engaged</a>', $systemViews);
+        $this->assertStringNotContainsString('>Committed</a>', $systemViews);
+        $this->assertStringNotContainsString('>Applied</a>', $systemViews);
+    }
+
+    public function test_recruiting_default_columns_follow_requested_order(): void
+    {
+        $this->prospect('Column', 'Order');
+
+        $response = $this->actingAs(User::factory()->create())
+            ->get(route('recruiting.index'))
+            ->assertOk();
+
+        $thead = $this->sectionBetween($response->getContent(), '<thead>', '</thead>');
+
+        $this->assertStringOrder($thead, ['Name', 'Stage', 'Recruiter', 'Last Comms', 'Age', 'HS Grad', 'Church']);
+    }
+
     public function test_recruiting_segment_shows_last_activity_details_tooltip(): void
     {
         $person = $this->prospect('Activity', 'Tooltip');
@@ -158,7 +202,7 @@ class RecruitingSegmentTest extends TestCase
             ->assertDontSee($recent->full_name);
     }
 
-    private function prospect(string $firstName, string $lastName, ?Church $church = null): Person
+    private function prospect(string $firstName, string $lastName, ?Church $church = null, array $profile = []): Person
     {
         $person = Person::create([
             'first_name' => $firstName,
@@ -166,7 +210,7 @@ class RecruitingSegmentTest extends TestCase
             'home_church_id' => $church?->id,
         ]);
 
-        $person->recruitingProfile()->create(['engagement_stage' => 'aware']);
+        $person->recruitingProfile()->create(array_merge(['engagement_stage' => 'aware'], $profile));
 
         return $person;
     }
@@ -188,5 +232,30 @@ class RecruitingSegmentTest extends TestCase
         ]);
 
         return $activity;
+    }
+
+    private function sectionBetween(string $content, string $start, string $end): string
+    {
+        $startPosition = strpos($content, $start);
+        $this->assertNotFalse($startPosition, 'Start marker was not found.');
+
+        $endPosition = strpos($content, $end, $startPosition);
+        $this->assertNotFalse($endPosition, 'End marker was not found.');
+
+        return substr($content, $startPosition, $endPosition - $startPosition);
+    }
+
+    private function assertStringOrder(string $content, array $values): void
+    {
+        $lastPosition = -1;
+
+        foreach ($values as $value) {
+            $position = strpos($content, $value);
+
+            $this->assertNotFalse($position, 'Expected to find '.$value.'.');
+            $this->assertGreaterThan($lastPosition, $position, $value.' was not in the expected order.');
+
+            $lastPosition = $position;
+        }
     }
 }

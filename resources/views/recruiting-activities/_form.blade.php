@@ -8,6 +8,7 @@
             label="Person"
             :selected="old('person_id', $selectedPersonId)"
             :allow-empty="false"
+            :required="true"
             :search-on-focus="false"
             :min-chars="2"
             :error-messages="$errors->get('person_id')"

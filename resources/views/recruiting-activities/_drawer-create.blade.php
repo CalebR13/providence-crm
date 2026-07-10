@@ -52,6 +52,7 @@
                             label="Person"
                             :selected="old('person_id', $selectedPersonId)"
                             :allow-empty="false"
+                            :required="true"
                             :search-on-focus="false"
                             :autofocus="true"
                             :min-chars="2"

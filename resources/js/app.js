@@ -656,6 +656,7 @@ document.body.addEventListener('click', (event) => {
         const selectionLabel = root?.querySelector('[data-search-select-selection-label]');
         const profilePills = root?.querySelector('[data-search-select-profile-pills]');
         const details = root?.querySelector('[data-search-select-details]');
+        const age = root?.querySelector('[data-search-select-age]');
         const optionProfilePills = option.querySelector('[data-search-select-option-profile-pills]');
 
         if (field && input) {
@@ -663,7 +664,7 @@ document.body.addEventListener('click', (event) => {
             input.value = option.dataset.label ?? '';
 
             if (selection) {
-                selection.hidden = field.value === '';
+                selection.classList.toggle('invisible', field.value === '');
             }
 
             if (selectionLabel) {
@@ -677,6 +678,11 @@ document.body.addEventListener('click', (event) => {
             if (details) {
                 details.textContent = option.dataset.details ?? '';
                 details.hidden = details.textContent === '';
+            }
+
+            if (age) {
+                age.textContent = option.dataset.age ?? '';
+                age.hidden = age.textContent === '';
             }
 
             root?.dispatchEvent(new CustomEvent('search-select-selected', {

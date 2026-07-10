@@ -307,7 +307,7 @@ class RecruitingController extends Controller
         $currentView = $this->resolveCurrentView($request, $resource);
         $perPage = $this->resolvePerPage($request, $currentView);
         $availableColumns = $this->recruitingColumns();
-        $defaultColumns = ['name', 'stage', 'recruiter', 'home_church', 'age', 'hs_grad_year', 'origin', 'majors', 'phone', 'email', 'last_communication'];
+        $defaultColumns = $this->defaultRecruitingColumns();
         $sortableColumns = $this->recruitingSortableColumns();
         $filters = $this->resolveRecruitingFilters($request, $currentView);
         $selectedColumns = $this->resolveRecruitingColumns($request, $availableColumns, $defaultColumns, $currentView);
@@ -556,6 +556,11 @@ class RecruitingController extends Controller
         ];
     }
 
+    protected function defaultRecruitingColumns(): array
+    {
+        return ['name', 'stage', 'recruiter', 'last_communication', 'age', 'hs_grad_year', 'home_church', 'origin', 'majors', 'phone', 'email'];
+    }
+
     protected function recruitingExportColumns(): array
     {
         return [
@@ -661,12 +666,22 @@ class RecruitingController extends Controller
 
     protected function recruitingSystemViews(): array
     {
-        return collect([['name' => 'All prospects', 'url' => route('recruiting.index')]])
-            ->merge(collect(Person::INTEREST_LEVELS)->map(fn (string $level) => [
-                'name' => $level,
-                'url' => route('recruiting.index', ['interest_level' => $level]),
-            ]))
-            ->all();
+        return [
+            ['name' => 'All Prospects', 'url' => route('recruiting.index')],
+            [
+                'name' => 'My Prospects',
+                'url' => route('recruiting.index', [
+                    'recruiter_ids' => [request()->user()->id],
+                    'interest_levels' => collect(Person::INTEREST_LEVELS)
+                        ->reject(fn (string $level) => $level === 'Not Interested')
+                        ->values()
+                        ->all(),
+                    'columns' => $this->defaultRecruitingColumns(),
+                    'sort' => 'last_communication',
+                    'direction' => 'asc',
+                ]),
+            ],
+        ];
     }
 
     protected function stageOrderCaseSql(string $column): string
