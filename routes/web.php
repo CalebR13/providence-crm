@@ -113,6 +113,9 @@ Route::middleware(['auth', 'active_user'])->group(function () {
         Route::post('/import/pipedrive/process', [ImportController::class, 'pipedriveProcess'])->name('import.pipedrive.process');
         Route::post('/import/pipedrive/event-attendance/dry-run', [ImportController::class, 'pipedriveEventAttendanceDryRun'])->name('import.pipedrive.event-attendance.dry-run');
         Route::post('/import/pipedrive/event-attendance/process', [ImportController::class, 'pipedriveEventAttendanceProcess'])->name('import.pipedrive.event-attendance.process');
+        Route::post('/import/events-nwbbc/load', [ImportController::class, 'eventsNwbbcLoad'])->name('import.events-nwbbc.load');
+        Route::post('/import/events-nwbbc/dry-run', [ImportController::class, 'eventsNwbbcDryRun'])->name('import.events-nwbbc.dry-run');
+        Route::post('/import/events-nwbbc/process', [ImportController::class, 'eventsNwbbcProcess'])->name('import.events-nwbbc.process');
         Route::get('/import/pipedrive/runs/{importRun}/drawer', [ImportController::class, 'pipedriveRunDrawer'])->name('import.pipedrive.runs.drawer');
         Route::post('/import/pipedrive/runs/{importRun}/cancel', [ImportController::class, 'cancelPipedriveRun'])->name('import.pipedrive.runs.cancel');
     });

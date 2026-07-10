@@ -2,10 +2,14 @@
 
 namespace App\Http\Controllers;
 
+use App\Jobs\RunEventsNwbbcImport;
 use App\Jobs\RunPipedriveImport;
 use App\Models\Church;
+use App\Models\EventYear;
+use App\Models\ExternalReference;
 use App\Models\ImportRun;
 use App\Models\Person;
+use App\Services\EventsNwbbcClient;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
@@ -20,12 +24,18 @@ class ImportController extends Controller
 {
     public function index(): View
     {
+        $eventsNwbbcClient = app(EventsNwbbcClient::class);
+
         return view('import.index', [
             'activeTab' => 'interest-cards',
             'preview' => session('import.preview'),
             'result' => session('import.result'),
             'majors' => Person::MAJORS_OF_INTEREST,
             'pipedriveConfigured' => filled(config('services.pipedrive.api_key')),
+            'eventsNwbbcConfigured' => $eventsNwbbcClient->configured(),
+            'eventsNwbbcEvents' => session('import.events_nwbbc.events', []),
+            'eventsNwbbcLinkedEventIds' => $this->eventsNwbbcLinkedEventIds(),
+            'eventsNwbbcLinkedEventYears' => $this->eventsNwbbcLinkedEventYears(),
             'pipedriveRuns' => ImportRun::query()
                 ->where('type', 'pipedrive')
                 ->latest()
@@ -33,6 +43,11 @@ class ImportController extends Controller
                 ->get(),
             'pipedriveEventAttendanceRuns' => ImportRun::query()
                 ->where('type', 'pipedrive_event_attendance')
+                ->latest()
+                ->limit(10)
+                ->get(),
+            'eventsNwbbcRuns' => ImportRun::query()
+                ->where('type', 'events_nwbbc')
                 ->latest()
                 ->limit(10)
                 ->get(),
@@ -93,9 +108,60 @@ class ImportController extends Controller
         return $this->queuePipedriveImport(false, $request, 'pipedrive_event_attendance');
     }
 
+    public function eventsNwbbcLoad(EventsNwbbcClient $client): RedirectResponse
+    {
+        session()->forget(['import.preview', 'import.result']);
+
+        if (! $client->configured()) {
+            session(['import.result' => [
+                'tab' => 'events-nwbbc',
+                'mode' => 'load',
+                'status' => 'error',
+                'output' => 'EVENTS_NWBBC_URL and EVENTS_NWBBC_API_KEY must be configured before loading events.',
+            ]]);
+
+            return redirect()->route('import.index');
+        }
+
+        try {
+            $events = $client->events();
+        } catch (\Throwable $exception) {
+            session(['import.result' => [
+                'tab' => 'events-nwbbc',
+                'mode' => 'load',
+                'status' => 'error',
+                'output' => 'Unable to load events from events.nwbbc.com: '.$exception->getMessage(),
+            ]]);
+
+            return redirect()->route('import.index');
+        }
+
+        session([
+            'import.events_nwbbc.events' => $events,
+            'import.result' => [
+                'tab' => 'events-nwbbc',
+                'mode' => 'load',
+                'status' => 'success',
+                'output' => 'Loaded '.number_format(count($events)).' event(s) from events.nwbbc.com.',
+            ],
+        ]);
+
+        return redirect()->route('import.index');
+    }
+
+    public function eventsNwbbcDryRun(Request $request, EventsNwbbcClient $client): RedirectResponse
+    {
+        return $this->queueEventsNwbbcImport(true, $request, $client);
+    }
+
+    public function eventsNwbbcProcess(Request $request, EventsNwbbcClient $client): RedirectResponse
+    {
+        return $this->queueEventsNwbbcImport(false, $request, $client);
+    }
+
     public function pipedriveRunDrawer(ImportRun $importRun): View
     {
-        abort_unless(in_array($importRun->type, ['pipedrive', 'pipedrive_event_attendance'], true), 404);
+        abort_unless($this->isImportRunTypeSupported($importRun->type), 404);
 
         return view('import._pipedrive-run-drawer', [
             'run' => $importRun,
@@ -104,7 +170,7 @@ class ImportController extends Controller
 
     public function cancelPipedriveRun(ImportRun $importRun): RedirectResponse
     {
-        abort_unless(in_array($importRun->type, ['pipedrive', 'pipedrive_event_attendance'], true), 404);
+        abort_unless($this->isImportRunTypeSupported($importRun->type), 404);
 
         if (! in_array($importRun->status, ['queued', 'running'], true)) {
             session(['import.result' => [
@@ -118,8 +184,11 @@ class ImportController extends Controller
         }
 
         DB::table('jobs')
-            ->where('payload', 'like', '%RunPipedriveImport%')
             ->where('payload', 'like', '%importRunId";i:'.$importRun->id.';%')
+            ->where(function ($query): void {
+                $query->where('payload', 'like', '%RunPipedriveImport%')
+                    ->orWhere('payload', 'like', '%RunEventsNwbbcImport%');
+            })
             ->delete();
 
         $importRun->forceFill([
@@ -203,14 +272,112 @@ class ImportController extends Controller
         return redirect()->route('import.index');
     }
 
+    protected function queueEventsNwbbcImport(bool $dryRun, Request $request, EventsNwbbcClient $client): RedirectResponse
+    {
+        $validated = $request->validate([
+            'event_ids' => ['required', 'array', 'min:1'],
+            'event_ids.*' => ['required', 'integer', 'min:1'],
+        ]);
+        $eventIds = collect($validated['event_ids'])->map(fn (mixed $eventId) => (int) $eventId)->unique()->values()->all();
+
+        session()->forget(['import.preview', 'import.result']);
+
+        if (! $client->configured()) {
+            session(['import.result' => [
+                'tab' => 'events-nwbbc',
+                'mode' => $dryRun ? 'dry-run' : 'sync',
+                'status' => 'error',
+                'output' => 'EVENTS_NWBBC_URL and EVENTS_NWBBC_API_KEY must be configured before syncing events.',
+            ]]);
+
+            return redirect()->route('import.index');
+        }
+
+        $run = ImportRun::create([
+            'type' => 'events_nwbbc',
+            'mode' => $dryRun ? 'dry-run' : 'sync',
+            'source' => 'api',
+            'status' => 'queued',
+            'progress_step' => 'queued',
+            'progress_current' => 0,
+            'progress_total' => count($eventIds),
+            'progress_message' => 'Waiting for queue worker.',
+            'started_by' => auth()->id(),
+            'summary' => ['event_ids' => $eventIds],
+            'output' => 'Queued events.nwbbc.com '.($dryRun ? 'dry run' : 'sync').' for '.count($eventIds).' event(s).',
+        ]);
+
+        RunEventsNwbbcImport::dispatch($run->id);
+
+        session(['import.result' => [
+            'tab' => 'events-nwbbc',
+            'mode' => $dryRun ? 'dry-run' : 'sync',
+            'status' => 'queued',
+            'output' => 'events.nwbbc.com '.($dryRun ? 'dry run' : 'sync').' queued as run #'.$run->id.'. Refresh this page to follow progress.',
+        ]]);
+
+        return redirect()->route('import.index');
+    }
+
     protected function pipedriveImportTab(string $type): string
     {
-        return $type === 'pipedrive_event_attendance' ? 'pipedrive-event-attendance' : 'pipedrive';
+        return match ($type) {
+            'pipedrive_event_attendance' => 'pipedrive-event-attendance',
+            'events_nwbbc' => 'events-nwbbc',
+            default => 'pipedrive',
+        };
     }
 
     protected function pipedriveImportLabel(string $type): string
     {
-        return $type === 'pipedrive_event_attendance' ? 'Pipedrive event attendance' : 'Pipedrive';
+        return match ($type) {
+            'pipedrive_event_attendance' => 'Pipedrive event attendance',
+            'events_nwbbc' => 'events.nwbbc.com',
+            default => 'Pipedrive',
+        };
+    }
+
+    protected function isImportRunTypeSupported(string $type): bool
+    {
+        return in_array($type, ['pipedrive', 'pipedrive_event_attendance', 'events_nwbbc'], true);
+    }
+
+    protected function eventsNwbbcLinkedEventIds(): array
+    {
+        return ExternalReference::query()
+            ->where('source', 'events_nwbbc')
+            ->where('referencable_type', EventYear::class)
+            ->where('external_id', 'like', 'event:%')
+            ->pluck('external_id')
+            ->map(fn (string $externalId) => (int) Str::after($externalId, 'event:'))
+            ->filter()
+            ->values()
+            ->all();
+    }
+
+    protected function eventsNwbbcLinkedEventYears()
+    {
+        $references = ExternalReference::query()
+            ->where('source', 'events_nwbbc')
+            ->where('referencable_type', EventYear::class)
+            ->where('external_id', 'like', 'event:%')
+            ->latest('last_synced_at')
+            ->get();
+
+        $eventYears = EventYear::query()
+            ->with('event')
+            ->whereIn('id', $references->pluck('referencable_id'))
+            ->get()
+            ->keyBy('id');
+
+        return $references
+            ->map(fn (ExternalReference $reference) => [
+                'reference' => $reference,
+                'event_year' => $eventYears->get($reference->referencable_id),
+                'eventful_id' => (int) Str::after($reference->external_id, 'event:'),
+            ])
+            ->filter(fn (array $row) => $row['event_year'] !== null)
+            ->values();
     }
 
     protected function storeUploadedPipedriveArchive(Request $request): string

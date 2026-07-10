@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Jobs\RunEventsNwbbcImport;
 use App\Jobs\RunPipedriveImport;
 use App\Models\ImportRun;
 use App\Models\User;
@@ -43,6 +44,21 @@ class ImportTest extends TestCase
             ->assertSee('Pipedrive Event Attendance')
             ->assertSee('Run attendance dry run')
             ->assertSee('Import event attendance');
+    }
+
+    public function test_import_page_shows_events_site_sync_section(): void
+    {
+        config([
+            'services.events_nwbbc.url' => 'https://events.test',
+            'services.events_nwbbc.api_key' => 'test-key',
+        ]);
+
+        $this->actingAs($this->systemAdmin())
+            ->get('/import')
+            ->assertOk()
+            ->assertSee('Events Site Sync')
+            ->assertSee('Load production events')
+            ->assertSee('Configured');
     }
 
     public function test_import_page_shows_missing_pipedrive_key_state(): void
@@ -338,6 +354,64 @@ class ImportTest extends TestCase
         $response->assertSessionHas('import.result', fn (array $result) => $result['tab'] === 'pipedrive-event-attendance'
             && $result['status'] === 'error'
             && str_contains($result['output'], 'PIPEDRIVE_API_KEY is not configured'));
+    }
+
+    public function test_events_nwbbc_load_fetches_events_for_selection(): void
+    {
+        config([
+            'services.events_nwbbc.url' => 'https://events.test',
+            'services.events_nwbbc.api_key' => 'test-key',
+        ]);
+        Http::fake([
+            'https://events.test/api/nw-bridge/events' => Http::response([
+                'events' => [[
+                    'id' => 501,
+                    'title' => 'Youth Conference 2024',
+                    'starts_at' => '2024-06-17T14:00:00+00:00',
+                    'registree_count' => 120,
+                    'checkin_count' => 100,
+                ]],
+            ]),
+        ]);
+
+        $response = $this->actingAs($this->systemAdmin())
+            ->post(route('import.events-nwbbc.load'));
+
+        $response->assertRedirect(route('import.index'));
+        $response->assertSessionHas('import.events_nwbbc.events.0.title', 'Youth Conference 2024');
+        $response->assertSessionHas('import.result', fn (array $result) => $result['tab'] === 'events-nwbbc'
+            && $result['status'] === 'success'
+            && str_contains($result['output'], 'Loaded 1 event'));
+    }
+
+    public function test_events_nwbbc_process_queues_selected_events(): void
+    {
+        Queue::fake();
+        config([
+            'services.events_nwbbc.url' => 'https://events.test',
+            'services.events_nwbbc.api_key' => 'test-key',
+        ]);
+
+        $response = $this->actingAs($this->systemAdmin())
+            ->post(route('import.events-nwbbc.process'), [
+                'event_ids' => [501, 502],
+            ]);
+
+        $response->assertRedirect(route('import.index'));
+        $response->assertSessionHas('import.result', fn (array $result) => $result['tab'] === 'events-nwbbc'
+            && $result['mode'] === 'sync'
+            && $result['status'] === 'queued'
+            && str_contains($result['output'], 'queued as run'));
+
+        Queue::assertPushed(RunEventsNwbbcImport::class);
+        $this->assertDatabaseHas('import_runs', [
+            'type' => 'events_nwbbc',
+            'mode' => 'sync',
+            'source' => 'api',
+            'status' => 'queued',
+            'progress_total' => 2,
+        ]);
+        $this->assertSame([501, 502], ImportRun::where('type', 'events_nwbbc')->firstOrFail()->summary['event_ids']);
     }
 
     public function test_pipedrive_import_can_queue_uploaded_archive_zip_without_api_key(): void

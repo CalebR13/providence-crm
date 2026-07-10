@@ -1,6 +1,10 @@
 @php
     $progressPercentage = $run->progressPercentage();
-    $runLabel = $run->type === 'pipedrive_event_attendance' ? 'Pipedrive Event Attendance Run' : 'Pipedrive Run';
+    $runLabel = match ($run->type) {
+        'pipedrive_event_attendance' => 'Pipedrive Event Attendance Run',
+        'events_nwbbc' => 'events.nwbbc.com Run',
+        default => 'Pipedrive Run',
+    };
 @endphp
 
 <div class="fixed inset-0 z-50 bg-slate-950/30" onclick="window.crmDrawers?.closeRecordDrawer()"></div>

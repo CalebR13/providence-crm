@@ -32,6 +32,11 @@ return [
         'api_key' => env('PIPEDRIVE_API_KEY'),
     ],
 
+    'events_nwbbc' => [
+        'url' => env('EVENTS_NWBBC_URL', 'https://events.nwbbc.com'),
+        'api_key' => env('EVENTS_NWBBC_API_KEY'),
+    ],
+
     'slack' => [
         'notifications' => [
             'bot_user_oauth_token' => env('SLACK_BOT_USER_OAUTH_TOKEN'),

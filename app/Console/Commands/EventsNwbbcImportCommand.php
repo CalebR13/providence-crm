@@ -1,0 +1,784 @@
+<?php
+
+namespace App\Console\Commands;
+
+use App\Models\Church;
+use App\Models\Event;
+use App\Models\EventAttendance;
+use App\Models\EventYear;
+use App\Models\ExternalReference;
+use App\Models\ImportRun;
+use App\Models\Person;
+use App\Services\EventsNwbbcClient;
+use App\Support\PhoneNumber;
+use Illuminate\Console\Command;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Str;
+
+class EventsNwbbcImportCommand extends Command
+{
+    protected $signature = 'events-nwbbc:import {--event-ids=} {--event-id=*} {--dry-run} {--import-run-id=}';
+
+    protected $description = 'Import event attendance from production events.nwbbc.com into NW Bridge';
+
+    protected ?ImportRun $importRun = null;
+
+    protected array $summary = [
+        'events_processed' => 0,
+        'events_created' => 0,
+        'event_years_created' => 0,
+        'churches_created' => 0,
+        'churches_linked' => 0,
+        'people_created' => 0,
+        'people_linked' => 0,
+        'attendances_created' => 0,
+        'attendances_updated' => 0,
+        'duplicates' => 0,
+        'skipped' => 0,
+    ];
+
+    public function handle(EventsNwbbcClient $client): int
+    {
+        $eventIds = $this->eventIds();
+        $this->importRun = $this->option('import-run-id') ? ImportRun::find((int) $this->option('import-run-id')) : null;
+
+        if ($eventIds === []) {
+            $this->error('At least one --event-id or --event-ids value is required.');
+
+            return self::FAILURE;
+        }
+
+        try {
+            $this->abortIfCanceled();
+            $this->infoAndReport('Starting events.nwbbc.com '.($this->isDryRun() ? 'dry run' : 'sync').' for '.count($eventIds).' event(s).');
+            $this->reportProgress('events', 0, count($eventIds), 'Loading selected events from events.nwbbc.com.');
+
+            foreach ($eventIds as $index => $eventId) {
+                $this->abortIfCanceled();
+                $snapshot = $client->eventSnapshot($eventId);
+                $this->processSnapshot($snapshot);
+                $this->reportProgress('events', $index + 1, count($eventIds), 'Synced '.($index + 1).' of '.count($eventIds).' selected events.');
+            }
+
+            $this->newLine();
+            $this->infoAndReport($this->isDryRun() ? 'events.nwbbc.com dry-run summary' : 'events.nwbbc.com sync summary');
+            $this->table(['Metric', 'Count'], collect($this->summary)->map(fn (int $count, string $metric) => [str($metric)->replace('_', ' ')->title(), $count])->values()->all());
+            $this->updateImportRunSummary();
+
+            return self::SUCCESS;
+        } catch (EventsNwbbcImportCanceled) {
+            $this->warnAndReport('events.nwbbc.com '.($this->isDryRun() ? 'dry run' : 'sync').' canceled.');
+
+            return self::FAILURE;
+        }
+    }
+
+    protected function processSnapshot(array $snapshot): void
+    {
+        $eventData = $snapshot['event'] ?? [];
+        $sourceEventId = $this->intValue($eventData['id'] ?? null);
+
+        if (! $sourceEventId) {
+            $this->summary['skipped']++;
+            $this->lineAndReport('SKIP event snapshot without an event id.');
+
+            return;
+        }
+
+        $eventYear = $this->eventYearFor($eventData);
+        $this->summary['events_processed']++;
+
+        foreach ($snapshot['registrations'] ?? [] as $registration) {
+            $church = $this->churchFor($registration['church'] ?? null);
+            $this->syncChurchAttendance($eventYear, $eventData, $registration, $church);
+
+            foreach ($registration['registrees'] ?? [] as $registree) {
+                $personData = $registree['person'] ?? null;
+
+                if (! is_array($personData)) {
+                    $this->summary['skipped']++;
+                    $this->lineAndReport('SKIP registree #'.($registree['id'] ?? 'unknown').': no named person.');
+
+                    continue;
+                }
+
+                $person = $this->personFor($personData, $church);
+
+                if (! $person) {
+                    $this->summary['skipped']++;
+                    $this->lineAndReport('SKIP person #'.($personData['id'] ?? 'unknown').': no safe CRM match or create path.');
+
+                    continue;
+                }
+
+                $status = $this->stringValue($registree['checked_in_at'] ?? null) ? 'attended' : 'registered';
+                $occurredAt = $this->dateTime($registree['checked_in_at'] ?? null)
+                    ?? $this->dateTime($registration['created_officially_at'] ?? null)
+                    ?? $this->dateTime($registration['created_at'] ?? null)
+                    ?? $this->dateTime($eventData['starts_at'] ?? null);
+
+                $this->syncAttendance($eventYear, $person, $church, $status, 'ticket:'.$registree['id'], $occurredAt, [
+                    'eventful_type' => 'registree',
+                    'eventful_event_id' => $eventData['id'] ?? null,
+                    'eventful_registration_id' => $registration['id'] ?? null,
+                    'eventful_registree_id' => $registree['id'] ?? null,
+                    'ticket_type' => $registree['ticket_type']['title'] ?? null,
+                ]);
+            }
+        }
+    }
+
+    protected function eventYearFor(array $eventData): EventYear
+    {
+        $sourceEventId = (int) $eventData['id'];
+        $externalId = 'event:'.$sourceEventId;
+        $existingReference = $this->externalReference(EventYear::class, $externalId);
+
+        if ($existingReference) {
+            $eventYear = EventYear::find($existingReference->referencable_id);
+
+            if ($eventYear) {
+                $this->updateEventYearFromSource($eventYear, $eventData);
+
+                return $eventYear;
+            }
+        }
+
+        $startsAt = $this->dateTime($eventData['starts_at'] ?? null);
+        $year = (int) ($eventData['year'] ?? 0) ?: ($startsAt?->year ?: now()->year);
+        $event = $this->baseEventFor($eventData, $year);
+        $attributes = [
+            'name' => $this->stringValue($eventData['title'] ?? null),
+            'starts_at' => $this->dateTime($eventData['starts_at'] ?? null),
+            'ends_at' => $this->dateTime($eventData['ends_at'] ?? null),
+            'location' => $this->locationFromEvent($eventData),
+            'status' => $this->eventYearStatus($eventData),
+            'source' => 'events_nwbbc',
+        ];
+
+        if ($this->isDryRun()) {
+            if (! $event->exists || ! EventYear::where('event_id', $event->id)->where('year', $year)->exists()) {
+                $this->summary['event_years_created']++;
+                $this->lineAndReport('WOULD CREATE event occurrence "'.$attributes['name'].'" for '.$year.'.');
+            }
+
+            $eventYear = new EventYear(array_merge(['event_id' => $event->id, 'year' => $year], $attributes));
+            $eventYear->setRelation('event', $event);
+
+            return $eventYear;
+        }
+
+        $eventYear = EventYear::query()->firstOrCreate([
+            'event_id' => $event->id,
+            'year' => $year,
+        ], $attributes);
+
+        if ($eventYear->wasRecentlyCreated) {
+            $this->summary['event_years_created']++;
+            $this->lineAndReport('CREATE event occurrence '.$eventYear->display_name.'.');
+        } else {
+            $this->updateEventYearFromSource($eventYear, $eventData);
+        }
+
+        $this->syncExternalReference($eventYear, $externalId, [
+            'eventful_type' => 'event',
+            'eventful_event_id' => $sourceEventId,
+            'title' => $eventData['title'] ?? null,
+        ], $eventData['url'] ?? null);
+
+        return $eventYear->refresh();
+    }
+
+    protected function baseEventFor(array $eventData, int $year): Event
+    {
+        $name = $this->baseEventName((string) ($eventData['title'] ?? 'Event'), $year);
+        $existing = Event::query()
+            ->get()
+            ->first(fn (Event $event) => $this->normalize($event->name) === $this->normalize($name));
+
+        if ($existing) {
+            return $existing;
+        }
+
+        $attributes = [
+            'name' => $name,
+            'type' => $this->eventType($name),
+            'target_audience' => $this->targetAudience($name),
+            'default_location' => $this->locationFromEvent($eventData),
+            'active' => true,
+            'source' => 'events_nwbbc',
+        ];
+
+        if ($this->isDryRun()) {
+            $this->summary['events_created']++;
+            $this->lineAndReport('WOULD CREATE base event "'.$name.'".');
+
+            return new Event($attributes);
+        }
+
+        $event = Event::create($attributes);
+        $this->summary['events_created']++;
+        $this->lineAndReport('CREATE base event "'.$name.'".');
+
+        return $event;
+    }
+
+    protected function updateEventYearFromSource(EventYear $eventYear, array $eventData): void
+    {
+        if ($this->isDryRun()) {
+            return;
+        }
+
+        $eventYear->fill([
+            'name' => $this->stringValue($eventData['title'] ?? null) ?: $eventYear->name,
+            'starts_at' => $this->dateTime($eventData['starts_at'] ?? null),
+            'ends_at' => $this->dateTime($eventData['ends_at'] ?? null),
+            'location' => $this->locationFromEvent($eventData),
+            'status' => $this->eventYearStatus($eventData),
+            'source' => $eventYear->source ?: 'events_nwbbc',
+        ])->save();
+
+        $this->syncExternalReference($eventYear, 'event:'.$eventData['id'], [
+            'eventful_type' => 'event',
+            'eventful_event_id' => $eventData['id'] ?? null,
+            'title' => $eventData['title'] ?? null,
+        ], $eventData['url'] ?? null);
+    }
+
+    protected function churchFor(?array $churchData): ?Church
+    {
+        if (! is_array($churchData) || ! $this->intValue($churchData['id'] ?? null)) {
+            return null;
+        }
+
+        $externalId = 'church:'.$churchData['id'];
+        $existing = $this->modelForExternalReference(Church::class, $externalId)
+            ?? $this->findChurchBySignature(
+                $this->stringValue($churchData['name'] ?? $churchData['title'] ?? null),
+                $this->stringValue(data_get($churchData, 'address.city')),
+                $this->stateValue(data_get($churchData, 'address.state')),
+            );
+
+        $attributes = [
+            'name' => $this->stringValue($churchData['name'] ?? $churchData['title'] ?? null) ?: 'Unknown Church',
+            'pastor' => $this->stringValue($churchData['pastor'] ?? null),
+            'phone' => PhoneNumber::normalizeForStorage($this->stringValue($churchData['phone'] ?? null)),
+            'address_street' => $this->stringValue(data_get($churchData, 'address.street')),
+            'address_city' => $this->stringValue(data_get($churchData, 'address.city')),
+            'address_state' => $this->stateValue(data_get($churchData, 'address.state')),
+            'address_zip' => $this->stringValue(data_get($churchData, 'address.zip')),
+        ];
+
+        if ($this->isDryRun()) {
+            if ($existing) {
+                $this->summary['churches_linked']++;
+
+                return $existing;
+            }
+
+            $this->summary['churches_created']++;
+            $this->lineAndReport('WOULD CREATE church "'.$attributes['name'].'".');
+
+            return new Church($attributes);
+        }
+
+        if ($existing) {
+            $this->fillBlankAttributes($existing, $attributes);
+            $this->summary['churches_linked']++;
+            $church = $existing->refresh();
+        } else {
+            $church = Church::create($attributes);
+            $this->summary['churches_created']++;
+            $this->lineAndReport('CREATE church "'.$church->display_name.'".');
+        }
+
+        $this->syncExternalReference($church, $externalId, [
+            'eventful_type' => 'church',
+            'eventful_church_id' => $churchData['id'],
+        ]);
+
+        return $church;
+    }
+
+    protected function personFor(array $personData, ?Church $church): ?Person
+    {
+        $sourcePersonId = $this->intValue($personData['id'] ?? null);
+
+        if (! $sourcePersonId) {
+            return null;
+        }
+
+        $externalId = 'person:'.$sourcePersonId;
+        $existing = $this->modelForExternalReference(Person::class, $externalId)
+            ?? $this->findPersonByEmail($this->stringValue($personData['email'] ?? null))
+            ?? $this->findPersonByNameBirthday($personData)
+            ?? $this->findPersonByNameChurchPhone($personData, $church);
+
+        $attributes = $this->personAttributes($personData, $church);
+
+        if (! $existing && ! $this->canCreatePerson($attributes)) {
+            return null;
+        }
+
+        if ($this->isDryRun()) {
+            if ($existing) {
+                $this->summary['people_linked']++;
+
+                return $existing;
+            }
+
+            $this->summary['people_created']++;
+            $this->lineAndReport('WOULD CREATE person "'.trim($attributes['first_name'].' '.$attributes['last_name']).'".');
+
+            return new Person($attributes);
+        }
+
+        if ($existing) {
+            $this->fillBlankAttributes($existing, $attributes);
+            $this->summary['people_linked']++;
+            $person = $existing->refresh();
+        } else {
+            $person = Person::create($attributes);
+            $this->summary['people_created']++;
+            $this->lineAndReport('CREATE person "'.$person->full_name.'".');
+        }
+
+        $this->syncExternalReference($person, $externalId, [
+            'eventful_type' => 'person',
+            'eventful_person_id' => $sourcePersonId,
+        ]);
+
+        return $person;
+    }
+
+    protected function syncChurchAttendance(EventYear $eventYear, array $eventData, array $registration, ?Church $church): void
+    {
+        if (! $church || ! $this->intValue($registration['id'] ?? null)) {
+            return;
+        }
+
+        $status = ((int) ($registration['checkin_count'] ?? 0)) > 0 ? 'attended' : 'registered';
+        $occurredAt = $this->dateTime($registration['created_officially_at'] ?? null)
+            ?? $this->dateTime($registration['created_at'] ?? null)
+            ?? $this->dateTime($eventData['starts_at'] ?? null);
+
+        $churchKey = data_get($registration, 'church.id', $church->id ?: 'unknown');
+
+        $this->syncAttendance($eventYear, null, $church, $status, 'registration:'.$registration['id'].':church:'.$churchKey, $occurredAt, [
+            'eventful_type' => 'registration',
+            'eventful_event_id' => $eventData['id'] ?? null,
+            'eventful_registration_id' => $registration['id'] ?? null,
+        ]);
+    }
+
+    protected function syncAttendance(EventYear $eventYear, ?Person $person, ?Church $church, string $status, string $externalId, ?Carbon $occurredAt, array $metadata): void
+    {
+        if (! $eventYear->exists || ($person && ! $person->exists) || ($church && ! $church->exists)) {
+            $this->lineAndReport(($this->isDryRun() ? 'WOULD CREATE ' : 'SKIP ').$this->attendanceLabel($eventYear, $person, $church, $status).' from '.$externalId.'.');
+            $this->summary[$this->isDryRun() ? 'attendances_created' : 'skipped']++;
+
+            return;
+        }
+
+        $existing = $this->attendanceForExternalId($externalId) ?? $this->existingAttendance($eventYear, $person, $church);
+
+        if ($this->isDryRun()) {
+            if ($existing) {
+                $this->summary['duplicates']++;
+                $this->lineAndReport('SKIP duplicate '.$externalId.' -> '.$eventYear->display_name.'.');
+            } else {
+                $this->summary['attendances_created']++;
+                $this->lineAndReport('WOULD CREATE '.$this->attendanceLabel($eventYear, $person, $church, $status).' from '.$externalId.'.');
+            }
+
+            return;
+        }
+
+        if ($existing) {
+            $updated = false;
+
+            if ($this->shouldUpgradeStatus($existing->status, $status)) {
+                $existing->status = $status;
+                $existing->occurred_at = $occurredAt ?: $existing->occurred_at;
+                $updated = true;
+            }
+
+            $reference = $this->syncExternalReference($existing, $externalId, $metadata);
+
+            if (! $existing->external_reference_id) {
+                $existing->external_reference_id = $reference->id;
+                $updated = true;
+            }
+
+            if ($updated) {
+                $existing->save();
+                $this->summary['attendances_updated']++;
+                $this->lineAndReport('UPDATE '.$this->attendanceLabel($eventYear, $person, $church, $status).' from '.$externalId.'.');
+            } else {
+                $this->summary['duplicates']++;
+                $this->lineAndReport('SKIP duplicate '.$externalId.' -> '.$eventYear->display_name.'.');
+            }
+
+            return;
+        }
+
+        $attendance = EventAttendance::create([
+            'event_id' => $eventYear->event_id,
+            'event_year_id' => $eventYear->id,
+            'person_id' => $person?->id,
+            'church_id' => $church?->id,
+            'status' => $status,
+            'occurred_at' => $occurredAt,
+            'source' => 'events_nwbbc',
+        ]);
+        $reference = $this->syncExternalReference($attendance, $externalId, $metadata);
+        $attendance->update(['external_reference_id' => $reference->id]);
+        $this->summary['attendances_created']++;
+        $this->lineAndReport('CREATE '.$this->attendanceLabel($eventYear, $person, $church, $status).' from '.$externalId.'.');
+    }
+
+    protected function existingAttendance(EventYear $eventYear, ?Person $person, ?Church $church): ?EventAttendance
+    {
+        return EventAttendance::query()
+            ->where('event_year_id', $eventYear->id)
+            ->when($person, fn ($query) => $query->where('person_id', $person->id))
+            ->when(! $person && $church, fn ($query) => $query->whereNull('person_id')->where('church_id', $church->id))
+            ->first();
+    }
+
+    protected function attendanceForExternalId(string $externalId): ?EventAttendance
+    {
+        $reference = $this->externalReference(EventAttendance::class, $externalId);
+
+        return $reference ? EventAttendance::find($reference->referencable_id) : null;
+    }
+
+    protected function shouldUpgradeStatus(?string $current, string $incoming): bool
+    {
+        return $current !== 'attended' && $incoming === 'attended';
+    }
+
+    protected function attendanceLabel(EventYear $eventYear, ?Person $person, ?Church $church, string $status): string
+    {
+        $target = $person?->full_name ?: $church?->display_name ?: 'unknown target';
+
+        return $status.' attendance for '.$target.' at '.$eventYear->display_name;
+    }
+
+    protected function modelForExternalReference(string $modelClass, string $externalId): ?Model
+    {
+        $reference = $this->externalReference($modelClass, $externalId);
+
+        return $reference ? $modelClass::query()->find($reference->referencable_id) : null;
+    }
+
+    protected function externalReference(string $modelClass, string $externalId): ?ExternalReference
+    {
+        return ExternalReference::query()
+            ->where('source', 'events_nwbbc')
+            ->where('external_id', $externalId)
+            ->where('referencable_type', $modelClass)
+            ->first();
+    }
+
+    protected function syncExternalReference(Model $model, string $externalId, array $metadata = [], ?string $externalUrl = null): ExternalReference
+    {
+        return ExternalReference::query()->updateOrCreate([
+            'source' => 'events_nwbbc',
+            'external_id' => $externalId,
+            'referencable_type' => $model::class,
+        ], [
+            'referencable_id' => $model->getKey(),
+            'external_url' => $externalUrl,
+            'metadata' => array_filter($metadata, fn ($value) => $value !== null),
+            'last_synced_at' => now(),
+        ]);
+    }
+
+    protected function personAttributes(array $personData, ?Church $church): array
+    {
+        return [
+            'first_name' => $this->stringValue($personData['first_name'] ?? null),
+            'last_name' => $this->stringValue($personData['last_name'] ?? null),
+            'email' => $this->stringValue($personData['email'] ?? null),
+            'phone' => PhoneNumber::normalizeForStorage($this->stringValue($personData['phone'] ?? null)),
+            'home_church_id' => $church?->id,
+            'gender' => $this->genderValue($personData['gender']['value'] ?? $personData['gender']['title'] ?? null),
+            'birthday' => $this->dateValue($personData['birthdate'] ?? null),
+            'address_street' => $this->stringValue(data_get($personData, 'address.street')),
+            'address_city' => $this->stringValue(data_get($personData, 'address.city')),
+            'address_state' => $this->stateValue(data_get($personData, 'address.state')),
+            'address_zip' => $this->stringValue(data_get($personData, 'address.zip')),
+        ];
+    }
+
+    protected function canCreatePerson(array $attributes): bool
+    {
+        return filled($attributes['first_name'])
+            && filled($attributes['last_name'])
+            && (filled($attributes['email']) || filled($attributes['birthday']) || filled($attributes['phone']) || filled($attributes['home_church_id']));
+    }
+
+    protected function findPersonByEmail(?string $email): ?Person
+    {
+        if (! $email) {
+            return null;
+        }
+
+        $matches = Person::query()->where('email', $email)->limit(2)->get();
+
+        return $matches->count() === 1 ? $matches->first() : null;
+    }
+
+    protected function findPersonByNameBirthday(array $personData): ?Person
+    {
+        $firstName = $this->stringValue($personData['first_name'] ?? null);
+        $lastName = $this->stringValue($personData['last_name'] ?? null);
+        $birthday = $this->dateValue($personData['birthdate'] ?? null);
+
+        if (! $firstName || ! $lastName || ! $birthday) {
+            return null;
+        }
+
+        return Person::query()
+            ->where('first_name', $firstName)
+            ->where('last_name', $lastName)
+            ->whereDate('birthday', $birthday)
+            ->first();
+    }
+
+    protected function findPersonByNameChurchPhone(array $personData, ?Church $church): ?Person
+    {
+        $firstName = $this->stringValue($personData['first_name'] ?? null);
+        $lastName = $this->stringValue($personData['last_name'] ?? null);
+        $phone = PhoneNumber::normalizeForStorage($this->stringValue($personData['phone'] ?? null));
+
+        if (! $firstName || ! $lastName || ! $church || ! $phone) {
+            return null;
+        }
+
+        return Person::query()
+            ->where('first_name', $firstName)
+            ->where('last_name', $lastName)
+            ->where('home_church_id', $church->id)
+            ->where('phone', $phone)
+            ->first();
+    }
+
+    protected function findChurchBySignature(?string $name, ?string $city, ?string $state): ?Church
+    {
+        if (! $name || ! $city || ! $state) {
+            return null;
+        }
+
+        return Church::query()
+            ->get()
+            ->first(fn (Church $church) => $this->churchSignature($church->name, $church->address_city, $church->address_state) === $this->churchSignature($name, $city, $state));
+    }
+
+    protected function fillBlankAttributes(Model $model, array $attributes): void
+    {
+        $changed = false;
+
+        foreach ($attributes as $key => $value) {
+            if (blank($value) || filled($model->getAttribute($key))) {
+                continue;
+            }
+
+            $model->setAttribute($key, $value);
+            $changed = true;
+        }
+
+        if ($changed) {
+            $model->save();
+        }
+    }
+
+    protected function baseEventName(string $title, int $year): string
+    {
+        $name = Str::squish(preg_replace('/\b'.preg_quote((string) $year, '/').'\b/', '', $title) ?? $title);
+        $name = trim($name, " -\t\n\r\0\x0B");
+
+        return $name !== '' ? $name : $title;
+    }
+
+    protected function eventType(string $name): string
+    {
+        $normalized = $this->normalize($name);
+
+        return match (true) {
+            str_contains($normalized, 'camp') => 'camp',
+            str_contains($normalized, 'conference'), str_contains($normalized, 'retreat') => 'conference',
+            default => 'other',
+        };
+    }
+
+    protected function targetAudience(string $name): ?string
+    {
+        $normalized = $this->normalize($name);
+
+        return match (true) {
+            str_contains($normalized, 'youth'), str_contains($normalized, 'teen') => 'teens',
+            str_contains($normalized, 'ladies'), str_contains($normalized, 'lady') => 'ladies',
+            str_contains($normalized, 'men') => 'men',
+            str_contains($normalized, 'family') => 'families',
+            str_contains($normalized, 'pastor') => 'pastors',
+            default => null,
+        };
+    }
+
+    protected function eventYearStatus(array $eventData): string
+    {
+        $endsAt = $this->dateTime($eventData['ends_at'] ?? null) ?? $this->dateTime($eventData['starts_at'] ?? null);
+
+        if (! $endsAt) {
+            return 'planned';
+        }
+
+        return $endsAt->isPast() ? 'completed' : 'open';
+    }
+
+    protected function locationFromEvent(array $eventData): ?string
+    {
+        $venue = $eventData['venue'] ?? null;
+
+        if (! is_array($venue)) {
+            return null;
+        }
+
+        $location = collect([
+            $this->stringValue($venue['title'] ?? null),
+            collect([
+                $this->stringValue(data_get($venue, 'address.city')),
+                $this->stateValue(data_get($venue, 'address.state')),
+            ])->filter()->join(', '),
+        ])->filter()->join(' - ');
+
+        return $location ?: null;
+    }
+
+    protected function churchSignature(?string $name, ?string $city, ?string $state): string
+    {
+        return implode('|', [
+            $this->normalize((string) $name),
+            $this->normalize((string) $city),
+            strtoupper((string) $state),
+        ]);
+    }
+
+    protected function eventIds(): array
+    {
+        return collect(array_merge(
+            preg_split('/\s*,\s*/', (string) $this->option('event-ids')) ?: [],
+            (array) $this->option('event-id'),
+        ))
+            ->filter(fn (mixed $value) => is_numeric($value) && (int) $value > 0)
+            ->map(fn (mixed $value) => (int) $value)
+            ->unique()
+            ->values()
+            ->all();
+    }
+
+    protected function dateTime(mixed $value): ?Carbon
+    {
+        $value = $this->stringValue($value);
+
+        return $value ? Carbon::parse($value) : null;
+    }
+
+    protected function dateValue(mixed $value): ?string
+    {
+        return $this->dateTime($value)?->toDateString();
+    }
+
+    protected function stateValue(mixed $value): ?string
+    {
+        $value = $this->stringValue($value);
+
+        return $value ? strtoupper($value) : null;
+    }
+
+    protected function genderValue(mixed $value): ?string
+    {
+        return match ($this->normalize((string) $this->stringValue($value))) {
+            'male', 'm' => 'male',
+            'female', 'f' => 'female',
+            default => null,
+        };
+    }
+
+    protected function intValue(mixed $value): ?int
+    {
+        return is_numeric($value) ? (int) $value : null;
+    }
+
+    protected function stringValue(mixed $value): ?string
+    {
+        if (is_array($value)) {
+            $value = $value['value'] ?? $value['title'] ?? $value['name'] ?? null;
+        }
+
+        if ($value === null) {
+            return null;
+        }
+
+        $value = trim((string) $value);
+
+        return $value === '' ? null : $value;
+    }
+
+    protected function normalize(string $value): string
+    {
+        return preg_replace('/[^a-z0-9]+/', '', strtolower($value)) ?: '';
+    }
+
+    protected function isDryRun(): bool
+    {
+        return (bool) $this->option('dry-run');
+    }
+
+    protected function updateImportRunSummary(): void
+    {
+        $this->importRun?->forceFill(['summary' => array_merge($this->importRun->summary ?? [], ['result' => $this->summary])])->save();
+        $this->reportProgress('complete', 1, 1, 'events.nwbbc.com '.($this->isDryRun() ? 'dry run' : 'sync').' complete.');
+    }
+
+    protected function reportProgress(string $step, int $current, ?int $total, string $message): void
+    {
+        if (! $this->importRun) {
+            return;
+        }
+
+        $this->abortIfCanceled();
+        $this->importRun->updateProgress($step, $current, $total, $message);
+        $this->importRun->appendOutput($message);
+    }
+
+    protected function infoAndReport(string $message): void
+    {
+        $this->info($message);
+        $this->importRun?->appendOutput($message);
+    }
+
+    protected function lineAndReport(string $message): void
+    {
+        $this->line($message);
+        $this->importRun?->appendOutput($message);
+    }
+
+    protected function warnAndReport(string $message): void
+    {
+        $this->warn($message);
+        $this->importRun?->appendOutput($message);
+    }
+
+    protected function abortIfCanceled(): void
+    {
+        if ($this->importRun && $this->importRun->refresh()->status === 'canceled') {
+            throw new EventsNwbbcImportCanceled;
+        }
+    }
+}
+
+class EventsNwbbcImportCanceled extends \RuntimeException {}

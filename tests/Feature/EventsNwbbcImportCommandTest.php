@@ -1,0 +1,184 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Church;
+use App\Models\Event;
+use App\Models\EventAttendance;
+use App\Models\EventYear;
+use App\Models\ExternalReference;
+use App\Models\Person;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Http;
+use Tests\TestCase;
+
+class EventsNwbbcImportCommandTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_dry_run_reports_changes_without_writing_records(): void
+    {
+        $this->fakeEventful();
+
+        $this->artisan('events-nwbbc:import', ['--event-ids' => '501', '--dry-run' => true])
+            ->expectsOutputToContain('WOULD CREATE base event')
+            ->expectsOutputToContain('WOULD CREATE event occurrence')
+            ->expectsOutputToContain('WOULD CREATE person')
+            ->assertSuccessful();
+
+        $this->assertDatabaseCount('events', 0);
+        $this->assertDatabaseCount('event_years', 0);
+        $this->assertDatabaseCount('churches', 0);
+        $this->assertDatabaseCount('people', 0);
+        $this->assertDatabaseCount('event_attendances', 0);
+    }
+
+    public function test_import_creates_event_people_churches_attendance_and_dedupes(): void
+    {
+        $this->fakeEventful();
+
+        $this->artisan('events-nwbbc:import', ['--event-ids' => '501'])
+            ->expectsOutputToContain('CREATE base event')
+            ->expectsOutputToContain('CREATE person')
+            ->expectsOutputToContain('CREATE attended attendance')
+            ->assertSuccessful();
+
+        $event = Event::where('name', 'Youth Conference')->firstOrFail();
+        $eventYear = EventYear::where('event_id', $event->id)->where('year', 2024)->firstOrFail();
+        $church = Church::where('name', 'Eventful Baptist Church')->firstOrFail();
+        $person = Person::where('email', 'camper@example.com')->firstOrFail();
+
+        $this->assertDatabaseHas('event_attendances', [
+            'event_year_id' => $eventYear->id,
+            'person_id' => $person->id,
+            'church_id' => $church->id,
+            'status' => 'attended',
+            'source' => 'events_nwbbc',
+        ]);
+        $this->assertDatabaseHas('event_attendances', [
+            'event_year_id' => $eventYear->id,
+            'person_id' => null,
+            'church_id' => $church->id,
+            'status' => 'attended',
+            'source' => 'events_nwbbc',
+        ]);
+        $this->assertDatabaseHas('external_references', [
+            'source' => 'events_nwbbc',
+            'external_id' => 'event:501',
+            'referencable_type' => EventYear::class,
+        ]);
+        $this->assertDatabaseHas('external_references', [
+            'source' => 'events_nwbbc',
+            'external_id' => 'person:901',
+            'referencable_type' => Person::class,
+        ]);
+        $this->assertDatabaseHas('external_references', [
+            'source' => 'events_nwbbc',
+            'external_id' => 'ticket:801',
+            'referencable_type' => EventAttendance::class,
+        ]);
+
+        $this->fakeEventful();
+
+        $this->artisan('events-nwbbc:import', ['--event-ids' => '501'])
+            ->expectsOutputToContain('SKIP duplicate')
+            ->assertSuccessful();
+
+        $this->assertSame(1, Event::count());
+        $this->assertSame(1, EventYear::count());
+        $this->assertSame(1, Church::count());
+        $this->assertSame(1, Person::count());
+        $this->assertSame(2, EventAttendance::count());
+    }
+
+    public function test_sync_upgrades_registered_attendance_to_attended(): void
+    {
+        config([
+            'services.events_nwbbc.url' => 'https://events.test',
+            'services.events_nwbbc.api_key' => 'test-key',
+        ]);
+        Http::fake([
+            'https://events.test/api/nw-bridge/events/501/snapshot' => Http::sequence()
+                ->push($this->snapshot(['checked_in_at' => null, 'registration_checkin_count' => 0]))
+                ->push($this->snapshot(['checked_in_at' => '2024-06-18T14:30:00+00:00', 'registration_checkin_count' => 1])),
+        ]);
+
+        $this->artisan('events-nwbbc:import', ['--event-ids' => '501'])->assertSuccessful();
+
+        $personAttendance = EventAttendance::whereNotNull('person_id')->firstOrFail();
+        $this->assertSame('registered', $personAttendance->status);
+
+        $this->artisan('events-nwbbc:import', ['--event-ids' => '501'])->assertSuccessful();
+
+        $this->assertSame('attended', $personAttendance->refresh()->status);
+    }
+
+    protected function fakeEventful(array $overrides = []): void
+    {
+        config([
+            'services.events_nwbbc.url' => 'https://events.test',
+            'services.events_nwbbc.api_key' => 'test-key',
+        ]);
+
+        Http::fake([
+            'https://events.test/api/nw-bridge/events/501/snapshot' => Http::response($this->snapshot($overrides)),
+        ]);
+    }
+
+    protected function snapshot(array $overrides = []): array
+    {
+        $checkedInAt = array_key_exists('checked_in_at', $overrides) ? $overrides['checked_in_at'] : '2024-06-18T14:30:00+00:00';
+        $registrationCheckinCount = $overrides['registration_checkin_count'] ?? ($checkedInAt ? 1 : 0);
+
+        return [
+            'event' => [
+                'id' => 501,
+                'title' => 'Youth Conference 2024',
+                'url' => 'https://events.nwbbc.com/events/yc-2024/',
+                'year' => 2024,
+                'starts_at' => '2024-06-17T14:00:00+00:00',
+                'ends_at' => '2024-06-20T18:00:00+00:00',
+                'venue' => [
+                    'title' => 'Northwest Bible Baptist Church',
+                    'address' => ['city' => 'Elgin', 'state' => 'IL'],
+                ],
+            ],
+            'registrations' => [[
+                'id' => 601,
+                'created_at' => '2024-05-01T12:00:00+00:00',
+                'created_officially_at' => '2024-05-01T12:00:00+00:00',
+                'checkin_count' => $registrationCheckinCount,
+                'church' => [
+                    'id' => 701,
+                    'name' => 'Eventful Baptist Church',
+                    'pastor' => 'Pastor Example',
+                    'phone' => '555-111-2222',
+                    'address' => [
+                        'street' => '1 Church Way',
+                        'city' => 'Springfield',
+                        'state' => 'IL',
+                        'zip' => '62701',
+                    ],
+                ],
+                'registrees' => [[
+                    'id' => 801,
+                    'checked_in_at' => $checkedInAt,
+                    'ticket_type' => ['title' => 'Teen'],
+                    'person' => [
+                        'id' => 901,
+                        'first_name' => 'Eventful',
+                        'last_name' => 'Camper',
+                        'email' => 'camper@example.com',
+                        'phone' => '555-333-4444',
+                        'birthdate' => '2007-04-05',
+                        'gender' => ['value' => 'male'],
+                        'address' => [
+                            'city' => 'Springfield',
+                            'state' => 'IL',
+                        ],
+                    ],
+                ]],
+            ]],
+        ];
+    }
+}

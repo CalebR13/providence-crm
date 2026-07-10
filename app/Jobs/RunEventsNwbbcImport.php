@@ -1,0 +1,85 @@
+<?php
+
+namespace App\Jobs;
+
+use App\Models\ImportRun;
+use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Foundation\Queue\Queueable;
+use Illuminate\Support\Facades\Artisan;
+
+class RunEventsNwbbcImport implements ShouldQueue
+{
+    use Queueable;
+
+    public int $timeout = 0;
+
+    public int $tries = 1;
+
+    public function __construct(public int $importRunId) {}
+
+    public function handle(): void
+    {
+        $run = ImportRun::findOrFail($this->importRunId);
+
+        if ($run->status === 'canceled') {
+            return;
+        }
+
+        $run->forceFill([
+            'status' => 'running',
+            'started_at' => now(),
+            'error' => null,
+        ])->save();
+        $run->updateProgress('starting', 0, null, 'Queue worker started events.nwbbc.com '.$run->mode.'.');
+
+        $eventIds = collect($run->summary['event_ids'] ?? [])
+            ->filter(fn (mixed $eventId) => is_numeric($eventId) && (int) $eventId > 0)
+            ->map(fn (mixed $eventId) => (int) $eventId)
+            ->values()
+            ->all();
+
+        $arguments = [
+            '--import-run-id' => $run->id,
+            '--event-ids' => implode(',', $eventIds),
+        ];
+
+        if ($run->mode === 'dry-run') {
+            $arguments['--dry-run'] = true;
+        }
+
+        try {
+            $exitCode = Artisan::call('events-nwbbc:import', $arguments);
+
+            if ($run->refresh()->status === 'canceled') {
+                $run->forceFill([
+                    'finished_at' => $run->finished_at ?? now(),
+                    'exit_code' => 130,
+                    'output' => trim(($run->output ? $run->output."\n" : '').Artisan::output()),
+                ])->save();
+
+                return;
+            }
+
+            $run->refresh()->forceFill([
+                'status' => $exitCode === 0 ? 'completed' : 'failed',
+                'finished_at' => now(),
+                'exit_code' => $exitCode,
+                'output' => trim(($run->output ? $run->output."\n" : '').Artisan::output()),
+            ])->save();
+
+            if ($exitCode !== 0) {
+                $run->updateProgress($run->progress_step ?: 'failed', $run->progress_current ?: 0, $run->progress_total, 'events.nwbbc.com '.$run->mode.' failed.');
+            }
+        } catch (\Throwable $exception) {
+            $run->refresh()->forceFill([
+                'status' => 'failed',
+                'finished_at' => now(),
+                'exit_code' => 1,
+                'error' => $exception->getMessage(),
+            ])->save();
+            $run->updateProgress($run->progress_step ?: 'failed', $run->progress_current ?: 0, $run->progress_total, 'events.nwbbc.com '.$run->mode.' failed: '.$exception->getMessage());
+
+            throw $exception;
+        }
+    }
+}
