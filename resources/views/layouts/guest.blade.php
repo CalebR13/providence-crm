@@ -21,11 +21,11 @@
         <div class="min-h-screen overflow-hidden bg-[radial-gradient(circle_at_15%_15%,_rgba(83,198,242,0.22),_transparent_32rem),radial-gradient(circle_at_88%_8%,_rgba(58,104,173,0.24),_transparent_30rem),linear-gradient(135deg,_#020617_0%,_#0f172a_46%,_#172554_100%)] px-4 py-6 sm:px-6 lg:px-8">
             <div class="mx-auto grid min-h-[calc(100vh-3rem)] w-full max-w-6xl items-center gap-8 lg:grid-cols-[1.05fr_0.95fr] lg:gap-12">
                 <section class="hidden lg:block">
-                    <a href="/" class="inline-flex rounded-full focus:outline-none focus:ring-2 focus:ring-cyan-300 focus:ring-offset-2 focus:ring-offset-slate-950">
-                        <x-application-logo />
+                    <a href="/" class="inline-flex w-96 max-w-full rounded-full focus:outline-none focus:ring-2 focus:ring-cyan-300 focus:ring-offset-2 focus:ring-offset-slate-950">
+                        <img src="{{ asset('icon/NW Logo Bridge v2.svg') }}" alt="NW Bridge" class="h-auto w-full object-contain object-left">
                     </a>
 
-                    <div class="mt-14 max-w-xl">
+                    <div class="mt-6 max-w-xl">
                         <p class="text-sm font-semibold uppercase tracking-[0.32em] text-cyan-200/80">Making Connections</p>
                         <h1 class="mt-5 text-5xl font-semibold tracking-tight text-white xl:text-6xl">Connect people, churches, and follow-up in one place.</h1>
                         <p class="mt-6 max-w-lg text-base leading-8 text-slate-300">NW Bridge keeps recruiting relationships organized so your team can see the next step, track ministry connections, and move conversations forward.</p>
@@ -49,8 +49,8 @@
 
                 <main class="mx-auto flex w-full max-w-md flex-col gap-7 py-8 sm:py-10 lg:max-w-lg">
                     <div class="text-center lg:hidden">
-                        <a href="/" class="inline-flex rounded-full focus:outline-none focus:ring-2 focus:ring-cyan-300 focus:ring-offset-2 focus:ring-offset-slate-950">
-                            <x-application-logo class="justify-center" />
+                        <a href="/" class="inline-flex w-72 max-w-full rounded-full focus:outline-none focus:ring-2 focus:ring-cyan-300 focus:ring-offset-2 focus:ring-offset-slate-950">
+                            <img src="{{ asset('icon/NW Logo Bridge v2.svg') }}" alt="NW Bridge" class="h-auto w-full object-contain">
                         </a>
                         <p class="mt-5 text-sm font-medium leading-6 text-slate-300">Connect people, churches, and follow-up in one place.</p>
                     </div>
