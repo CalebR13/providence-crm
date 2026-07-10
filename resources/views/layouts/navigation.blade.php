@@ -9,7 +9,7 @@
                 <div data-crm-sidebar-expanded x-show="!$store.shell.sidebarCollapsed">
                     <div class="flex min-w-0 flex-col px-3 text-white">
                         <div class="h-12 w-full overflow-hidden">
-                            <img src="{{ asset('icon/NW Logo Bridge wide.svg') }}" alt="NW Bridge" class="h-20 w-full -translate-y-4 object-contain object-left">
+                            <img src="{{ asset('icon/NW Logo Bridge v2.svg') }}" alt="NW Bridge" class="h-20 w-full -translate-y-4 object-contain object-left">
                         </div>
                         <div class="min-w-0">
                             <div class="truncate text-[10px] font-semibold uppercase tracking-[0.18em] text-cyan-100/65">Making Connections</div>

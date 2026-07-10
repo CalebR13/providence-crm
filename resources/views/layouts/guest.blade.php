@@ -18,11 +18,11 @@
         @vite(['resources/css/app.css', 'resources/js/app.js'])
     </head>
     <body class="bg-slate-950 font-sans text-slate-100 antialiased">
-        <div class="min-h-screen overflow-hidden bg-[radial-gradient(circle_at_15%_15%,_rgba(83,198,242,0.22),_transparent_32rem),radial-gradient(circle_at_88%_8%,_rgba(58,104,173,0.24),_transparent_30rem),linear-gradient(135deg,_#020617_0%,_#0f172a_46%,_#172554_100%)] px-4 py-6 sm:px-6 lg:px-8">
+        <div class="min-h-screen overflow-hidden bg-[radial-gradient(circle_at_14%_13%,_rgba(86,197,241,0.16),_transparent_29rem),radial-gradient(circle_at_34%_36%,_rgba(37,99,235,0.12),_transparent_34rem),radial-gradient(circle_at_88%_8%,_rgba(30,64,175,0.26),_transparent_32rem),linear-gradient(135deg,_#020617_0%,_#0f172a_48%,_#111c4e_100%)] px-4 py-6 sm:px-6 lg:px-8">
             <div class="mx-auto grid min-h-[calc(100vh-3rem)] w-full max-w-6xl items-center gap-8 lg:grid-cols-[1.05fr_0.95fr] lg:gap-12">
                 <section class="hidden lg:block">
                     <a href="/" class="inline-flex w-96 max-w-full rounded-full focus:outline-none focus:ring-2 focus:ring-cyan-300 focus:ring-offset-2 focus:ring-offset-slate-950">
-                        <img src="{{ asset('icon/NW Logo Bridge v2.svg') }}" alt="NW Bridge" class="h-auto w-full object-contain object-left">
+                        <img src="{{ asset('icon/NW Logo Bridge v2.svg') }}" alt="NW Bridge" class="h-auto w-full object-contain object-left" style="filter: drop-shadow(0 0 14px rgba(86, 197, 241, 0.16)) drop-shadow(0 16px 30px rgba(2, 6, 23, 0.32));">
                     </a>
 
                     <div class="mt-6 max-w-xl">
@@ -50,7 +50,7 @@
                 <main class="mx-auto flex w-full max-w-md flex-col gap-7 py-8 sm:py-10 lg:max-w-lg">
                     <div class="text-center lg:hidden">
                         <a href="/" class="inline-flex w-72 max-w-full rounded-full focus:outline-none focus:ring-2 focus:ring-cyan-300 focus:ring-offset-2 focus:ring-offset-slate-950">
-                            <img src="{{ asset('icon/NW Logo Bridge v2.svg') }}" alt="NW Bridge" class="h-auto w-full object-contain">
+                            <img src="{{ asset('icon/NW Logo Bridge v2.svg') }}" alt="NW Bridge" class="h-auto w-full object-contain" style="filter: drop-shadow(0 0 14px rgba(86, 197, 241, 0.16)) drop-shadow(0 16px 30px rgba(2, 6, 23, 0.32));">
                         </a>
                         <p class="mt-5 text-sm font-medium leading-6 text-slate-300">Connect people, churches, and follow-up in one place.</p>
                     </div>
