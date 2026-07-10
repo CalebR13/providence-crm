@@ -53,11 +53,12 @@ class PersonDuplicateFinder
 
     public function paginatedGroups(int $perPage = 20, ?int $page = null, array $options = []): LengthAwarePaginator
     {
-        $groups = $this->groups();
+        $groups = $this->groups(withDetails: false);
         $page ??= Paginator::resolveCurrentPage();
+        $pageGroups = $this->hydrateGroups($groups->forPage($page, $perPage)->values());
 
         return new Paginator(
-            $groups->forPage($page, $perPage)->values(),
+            $pageGroups,
             $groups->count(),
             $perPage,
             $page,
@@ -117,7 +118,13 @@ class PersonDuplicateFinder
 
     public function findGroup(string $groupKey, bool $includeDismissed = true): ?array
     {
-        return $this->groups($includeDismissed)->firstWhere('key', $groupKey);
+        $group = $this->groups($includeDismissed, false)->firstWhere('key', $groupKey);
+
+        if (! $group) {
+            return null;
+        }
+
+        return $this->hydrateGroups(collect([$group]))->first();
     }
 
     public function summary(): array
@@ -169,11 +176,68 @@ class PersonDuplicateFinder
             ->withCount([
                 'activityTargets',
                 'churchAffiliations',
+                'eventAttendances',
+                'eventSpeakers',
                 'externalReferences',
                 'householdMemberships',
                 'notes',
+                'relationships',
+                'relatedRelationships',
+                'tags',
             ])
             ->get();
+    }
+
+    protected function hydrateGroups(Collection $groups): Collection
+    {
+        if ($groups->isEmpty()) {
+            return $groups;
+        }
+
+        $people = Person::query()
+            ->whereIn('id', $groups->pluck('person_ids')->flatten()->unique()->all())
+            ->with([
+                'homeChurch:id,name,pastor,address_city,address_state',
+                'personRoles:id,person_id,role',
+                'recruitingProfile:id,person_id,profile_status,engagement_stage,hs_grad_year,inactive_at,inactive_reason',
+                'academicProfile:id,person_id,student_status,pbc_grad_year,completion_status',
+                'ministryProfile:id,person_id,primary_role',
+                'guestSpeakerProfile:id,person_id',
+                'tags:id,name,slug,type,status',
+                'spouse:id,first_name,last_name',
+            ])
+            ->withCount([
+                'activityTargets',
+                'churchAffiliations',
+                'eventAttendances',
+                'eventSpeakers',
+                'externalReferences',
+                'householdMemberships',
+                'notes',
+                'relationships',
+                'relatedRelationships',
+                'tags',
+            ])
+            ->get()
+            ->keyBy('id');
+
+        return $groups
+            ->map(function (array $group) use ($people) {
+                $group['people'] = collect($group['person_ids'])
+                    ->map(fn (int $id) => $people->get($id))
+                    ->filter()
+                    ->sortBy([
+                        ['last_name', 'asc'],
+                        ['first_name', 'asc'],
+                        ['id', 'asc'],
+                    ])
+                    ->values();
+
+                $group['primary_name'] = $this->primaryName($group['people']);
+                $group['updated_at'] = $group['people']->max('updated_at');
+
+                return $group;
+            });
     }
 
     protected function groupCacheKey(bool $includeDismissed, bool $withDetails): string

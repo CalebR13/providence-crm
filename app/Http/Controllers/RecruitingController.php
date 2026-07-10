@@ -40,8 +40,15 @@ class RecruitingController extends Controller
 
         $overview = $this->recruitingOverview($currentUserId);
 
+        $relations = ['homeChurch', 'personRoles', 'recruitingProfile.recruiter', 'tags' => fn ($query) => $query->active()->select('tags.id', 'name', 'slug', 'type', 'status')];
+
+        if (in_array('profiles', $data['selectedColumns'], true)) {
+            $relations[] = 'academicProfile';
+            $relations[] = 'ministryProfile';
+        }
+
         $people = $this->applySort($this->applyFilters((clone $baseQuery), $data['filters']), $data['sort'], $data['sortableColumns'])
-            ->with(['homeChurch', 'personRoles', 'recruitingProfile.recruiter', 'tags' => fn ($query) => $query->active()->select('tags.id', 'name', 'slug', 'type', 'status')])
+            ->with($relations)
             ->paginate($data['perPage'])
             ->withQueryString();
         $this->loadActivitySummaryData($people->getCollection());
@@ -535,6 +542,7 @@ class RecruitingController extends Controller
     {
         return [
             'name' => 'Name',
+            'profiles' => 'Profiles',
             'stage' => 'Stage',
             'recruiter' => 'Recruiter',
             'home_church' => 'Church',
@@ -626,6 +634,19 @@ class RecruitingController extends Controller
     {
         return [
             'name' => fn (Builder $query, string $direction) => $query->orderBy('last_name', $direction)->orderBy('first_name', $direction),
+            'profiles' => fn (Builder $query, string $direction) => $query
+                ->leftJoin('ministry_profiles as sort_ministry_profiles', 'sort_ministry_profiles.person_id', '=', 'people.id')
+                ->leftJoin('academic_profiles as sort_academic_profiles', 'sort_academic_profiles.person_id', '=', 'people.id')
+                ->select('people.*')
+                ->orderByRaw("case
+                    when sort_ministry_profiles.id is null and sort_academic_profiles.id is null then 0
+                    when sort_ministry_profiles.id is not null and sort_academic_profiles.id is null then 1
+                    when sort_ministry_profiles.id is not null and sort_academic_profiles.id is not null then 2
+                    when sort_ministry_profiles.id is null and sort_academic_profiles.id is not null then 3
+                    else 4
+                end {$direction}")
+                ->orderBy('people.last_name')
+                ->orderBy('people.first_name'),
             'stage' => fn (Builder $query, string $direction) => $query
                 ->leftJoin('recruiting_profiles as sort_recruiting_profiles', 'sort_recruiting_profiles.person_id', '=', 'people.id')
                 ->select('people.*')

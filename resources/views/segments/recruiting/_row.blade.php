@@ -5,6 +5,22 @@
             @case('name')
                 <td class="crm-sticky-col font-semibold text-slate-950"><a href="{{ route('people.show', $person) }}" hx-get="{{ route('people.drawer', ['person' => $person, 'snapshot' => 'recruiting']) }}" hx-target="#record-drawer" hx-swap="innerHTML" data-record-drawer-link data-drawer-key="people:{{ $person->id }}" class="hover:text-sky-700">{{ $person->full_name }}</a></td>
                 @break
+            @case('profiles')
+                @php
+                    $profileSummaries = collect($person->profileSummaries())
+                        ->filter(fn (array $summary) => in_array($summary['tone'], ['ministry', 'academic'], true))
+                        ->values();
+                @endphp
+                <td class="min-w-64">
+                    <div class="flex flex-wrap gap-1.5">
+                        @forelse ($profileSummaries as $summary)
+                            <x-profile-summary-pill :summary="$summary" />
+                        @empty
+                            <span class="text-sm text-slate-400">No profiles</span>
+                        @endforelse
+                    </div>
+                </td>
+                @break
             @case('stage')
                 <td>{{ $person->recruitingStageLabel() }}</td>
                 @break

@@ -174,6 +174,50 @@ class RecruitingSegmentTest extends TestCase
         $thead = $this->sectionBetween($response->getContent(), '<thead>', '</thead>');
 
         $this->assertStringOrder($thead, ['Name', 'Stage', 'Recruiter', 'Last Comms', 'Age', 'HS Grad', 'Church']);
+        $this->assertStringNotContainsString('Profiles', $thead);
+    }
+
+    public function test_recruiting_segment_can_show_academic_and_ministry_profile_pills(): void
+    {
+        $person = $this->prospect('Profile', 'Visible');
+        $person->ministryProfile()->create(['primary_role' => 'pastor']);
+        $person->academicProfile()->create(['student_status' => 'current_student', 'pbc_grad_year' => 2028]);
+
+        $response = $this->actingAs(User::factory()->create())
+            ->get(route('recruiting.index', ['columns' => ['name', 'profiles']]))
+            ->assertOk()
+            ->assertSee('Profiles');
+
+        $tbody = $this->sectionBetween($response->getContent(), '<tbody id="recruiting-rows">', '</tbody>');
+
+        $this->assertStringContainsString('Ministry', $tbody);
+        $this->assertStringContainsString('Pastor', $tbody);
+        $this->assertStringContainsString('Academic', $tbody);
+        $this->assertStringContainsString('Enrolled', $tbody);
+        $this->assertStringNotContainsString('Recruiting', $tbody);
+    }
+
+    public function test_recruiting_segment_sorts_by_academic_and_ministry_profiles(): void
+    {
+        $none = $this->prospect('No', 'Profiles');
+        $ministry = $this->prospect('Ministry', 'Only');
+        $both = $this->prospect('Both', 'Profiles');
+        $academic = $this->prospect('Academic', 'Only');
+
+        $ministry->ministryProfile()->create(['primary_role' => 'pastor']);
+        $both->ministryProfile()->create(['primary_role' => 'missionary']);
+        $both->academicProfile()->create(['student_status' => 'alumni', 'pbc_grad_year' => 2020]);
+        $academic->academicProfile()->create(['student_status' => 'current_student', 'pbc_grad_year' => 2028]);
+
+        $this->actingAs(User::factory()->create())
+            ->get(route('recruiting.index', ['sort' => 'profiles', 'direction' => 'asc', 'columns' => ['name', 'profiles']]))
+            ->assertOk()
+            ->assertSeeInOrder([
+                $none->full_name,
+                $ministry->full_name,
+                $both->full_name,
+                $academic->full_name,
+            ]);
     }
 
     public function test_recruiting_segment_shows_last_engagement_projection(): void

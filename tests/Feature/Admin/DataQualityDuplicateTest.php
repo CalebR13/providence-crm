@@ -59,13 +59,15 @@ class DataQualityDuplicateTest extends TestCase
             ->assertSee('No Church')
             ->assertSee('John Smith')
             ->assertSee('High confidence')
+            ->assertSee('Merge')
             ->assertSee(route('admin.data-quality.duplicates.compare', $group['key']), false);
 
         $this->actingAs($admin)
             ->get(route('admin.data-quality.duplicates.compare', $group['key']))
             ->assertOk()
             ->assertSee('Field-Level Merge Choices')
-            ->assertSee('Merge duplicate');
+            ->assertSee('Merge')
+            ->assertSee('Merge and Show Next');
 
         $this->actingAs($admin)
             ->post(route('admin.data-quality.duplicates.dismiss', $group['key']))
@@ -111,6 +113,93 @@ class DataQualityDuplicateTest extends TestCase
             ->get(route('admin.data-quality.duplicates.index', ['page' => 2]))
             ->assertOk()
             ->assertSee('Duplicate 01');
+    }
+
+    public function test_duplicate_list_can_merge_two_record_group_without_compare_screen(): void
+    {
+        $admin = $this->systemAdmin();
+        $survivor = Person::create([
+            'first_name' => 'Quick',
+            'last_name' => 'Merge',
+            'phone' => '555-111-2222',
+        ]);
+        $duplicate = Person::create([
+            'first_name' => 'Quick',
+            'last_name' => 'Merge',
+            'email' => 'quick.merge@example.com',
+            'phone' => '555-111-2222',
+        ]);
+        $group = app(PersonDuplicateFinder::class)->groups()->first();
+
+        $this->actingAs($admin)
+            ->post(route('admin.data-quality.duplicates.merge', $group['key']), [
+                'survivor_id' => $survivor->id,
+                'duplicate_id' => $duplicate->id,
+                'confirm_merge' => '1',
+            ])
+            ->assertRedirect(route('admin.data-quality.duplicates.index'))
+            ->assertSessionHasNoErrors();
+
+        $this->assertDatabaseMissing('people', ['id' => $duplicate->id]);
+        $this->assertSame('quick.merge@example.com', $survivor->fresh()->email);
+    }
+
+    public function test_duplicate_pages_only_show_conflicting_fields(): void
+    {
+        $admin = $this->systemAdmin();
+        Person::create([
+            'first_name' => 'Conflict',
+            'last_name' => 'Fields',
+            'email' => 'left@example.com',
+            'phone' => '555-111-2222',
+        ]);
+        $duplicate = Person::create([
+            'first_name' => 'Conflict',
+            'last_name' => 'Fields',
+            'email' => 'right@example.com',
+            'phone' => '555-111-2222',
+        ]);
+        $duplicate->notes()->create(['body' => 'Only on one record.', 'format' => 'plain']);
+        $group = app(PersonDuplicateFinder::class)->groups()->first();
+
+        $this->actingAs($admin)
+            ->get(route('admin.data-quality.duplicates.index'))
+            ->assertOk()
+            ->assertSee('>Email</dt>', false)
+            ->assertSee('>Related: Notes</dt>', false)
+            ->assertDontSee('>Phone</dt>', false);
+
+        $this->actingAs($admin)
+            ->get(route('admin.data-quality.duplicates.compare', $group['key']))
+            ->assertOk()
+            ->assertSee('x-data="{ confirmed: false }"', false)
+            ->assertSee(':disabled="!confirmed"', false)
+            ->assertSee('Merge and Show Next')
+            ->assertSee('>Email</td>', false)
+            ->assertDontSee('>Phone</td>', false)
+            ->assertDontSee('>First name</td>', false);
+    }
+
+    public function test_compare_merge_can_redirect_to_next_duplicate_group(): void
+    {
+        $admin = $this->systemAdmin();
+        Person::create(['first_name' => 'Alpha', 'last_name' => 'Duplicate', 'email' => 'alpha@example.com']);
+        Person::create(['first_name' => 'Alpha', 'last_name' => 'Duplicate', 'email' => 'alpha@example.com']);
+        Person::create(['first_name' => 'Beta', 'last_name' => 'Duplicate', 'email' => 'beta@example.com']);
+        Person::create(['first_name' => 'Beta', 'last_name' => 'Duplicate', 'email' => 'beta@example.com']);
+        $groups = app(PersonDuplicateFinder::class)->groups();
+        $firstGroup = $groups->first();
+        $nextGroup = $groups->skip(1)->first();
+
+        $this->actingAs($admin)
+            ->post(route('admin.data-quality.duplicates.merge', $firstGroup['key']), [
+                'survivor_id' => $firstGroup['people']->first()->id,
+                'duplicate_id' => $firstGroup['people']->last()->id,
+                'confirm_merge' => '1',
+                'merge_next' => '1',
+            ])
+            ->assertRedirect(route('admin.data-quality.duplicates.compare', $nextGroup['key']))
+            ->assertSessionHasNoErrors();
     }
 
     public function test_data_quality_tracks_active_recruiting_profiles_with_missing_stage(): void

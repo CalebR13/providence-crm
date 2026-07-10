@@ -70,25 +70,6 @@
                         <a href="{{ route('people.show', $person) }}" class="text-sm font-semibold text-sky-700">Open record</a>
                     </div>
 
-                    <div class="mt-5 grid gap-3 sm:grid-cols-2">
-                        <div>
-                            <p class="crm-muted">Email</p>
-                            <p class="mt-1 font-medium text-slate-950">{{ $person->email ?: 'Blank' }}</p>
-                        </div>
-                        <div>
-                            <p class="crm-muted">Phone</p>
-                            <p class="mt-1 font-medium text-slate-950">{{ $person->formatted_phone ?: 'Blank' }}</p>
-                        </div>
-                        <div>
-                            <p class="crm-muted">Church</p>
-                            <p class="mt-1 font-medium text-slate-950">{{ $person->homeChurch?->display_name ?: 'Blank' }}</p>
-                        </div>
-                        <div>
-                            <p class="crm-muted">Profiles</p>
-                            <p class="mt-1 font-medium text-slate-950">{{ collect($person->profileSummaries())->map(fn ($profile) => $profile['label'].($profile['detail'] ? ': '.$profile['detail'] : ''))->join(', ') ?: 'None' }}</p>
-                        </div>
-                    </div>
-
                     <div class="mt-5 grid grid-cols-3 gap-2 text-center sm:grid-cols-5">
                         @foreach ($summary as $label => $count)
                             <div class="rounded-xl bg-slate-50 px-2 py-2">
@@ -101,17 +82,17 @@
             @endforeach
         </div>
 
-        <form method="POST" action="{{ route('admin.data-quality.duplicates.merge', $group['key']) }}" class="crm-panel overflow-hidden">
+        <form method="POST" action="{{ route('admin.data-quality.duplicates.merge', $group['key']) }}" class="crm-panel overflow-hidden" x-data="{ confirmed: false }">
             @csrf
             <input type="hidden" name="survivor_id" value="{{ $survivor->id }}">
             <input type="hidden" name="duplicate_id" value="{{ $duplicate->id }}">
 
             <div class="border-b border-slate-200 bg-slate-50 px-5 py-4">
                 <h3 class="text-lg font-semibold text-slate-950">Field-Level Merge Choices</h3>
-                <p class="mt-1 text-sm text-slate-500">Related history is always moved to the survivor. For field conflicts, keep the survivor value unless you explicitly choose the duplicate value.</p>
+                <p class="mt-1 text-sm text-slate-500">Only fields with different values are shown. Related history is always moved to the survivor. For field conflicts, keep the survivor value unless you explicitly choose the duplicate value.</p>
             </div>
 
-            @foreach ($fieldComparisons as $section => $fields)
+            @forelse ($fieldComparisons as $section => $fields)
                 <section class="border-b border-slate-200 last:border-b-0">
                     <div class="bg-white px-5 py-3">
                         <h4 class="text-sm font-semibold uppercase tracking-[0.16em] text-sky-700">{{ $section }}</h4>
@@ -128,7 +109,7 @@
                             </thead>
                             <tbody class="divide-y divide-slate-100 bg-white">
                                 @foreach ($fields as $field)
-                                    <tr @class(['bg-emerald-50/40' => $field['same']])>
+                                    <tr>
                                         <td class="px-5 py-3 font-medium text-slate-950">{{ $field['label'] }}</td>
                                         <td class="px-5 py-3 text-slate-700">
                                             <label class="flex items-start gap-2">
@@ -143,9 +124,7 @@
                                             </label>
                                         </td>
                                         <td class="px-5 py-3">
-                                            @if ($field['same'])
-                                                <span class="rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-700">Same</span>
-                                            @elseif ($field['recommended_source'] === 'duplicate')
+                                            @if ($field['recommended_source'] === 'duplicate')
                                                 <span class="rounded-full bg-sky-50 px-2 py-0.5 text-xs font-semibold text-sky-700">Auto-fill missing survivor field</span>
                                             @else
                                                 <span class="rounded-full bg-amber-50 px-2 py-0.5 text-xs font-semibold text-amber-700">Conflict</span>
@@ -157,17 +136,23 @@
                         </table>
                     </div>
                 </section>
-            @endforeach
+            @empty
+                <div class="px-5 py-6 text-sm font-medium text-slate-600">No field conflicts detected for this pair.</div>
+            @endforelse
 
             <div class="flex flex-col gap-4 bg-slate-50 px-5 py-4 lg:flex-row lg:items-center lg:justify-between">
                 <label class="flex items-start gap-2 text-sm text-slate-700">
-                    <input type="checkbox" name="confirm_merge" value="1" class="mt-1 rounded border-slate-300 text-sky-600 focus:ring-sky-500">
+                    <input type="checkbox" name="confirm_merge" value="1" x-model="confirmed" class="mt-1 rounded border-slate-300 text-sky-600 focus:ring-sky-500">
                     <span>I understand this will move related data to {{ $survivor->full_name }} and delete duplicate record #{{ $duplicate->id }}.</span>
                 </label>
                 <div class="flex shrink-0 flex-wrap gap-2">
-                    <button type="submit" class="crm-button-primary gap-2" onclick="return confirm('Merge {{ $duplicate->full_name }} into {{ $survivor->full_name }}? This cannot be undone from the UI.');">
+                    <button type="submit" class="crm-button-primary gap-2 disabled:cursor-not-allowed disabled:opacity-50" :disabled="!confirmed" :class="!confirmed ? 'cursor-not-allowed opacity-50' : ''">
                         <x-lucide-git-merge class="h-4 w-4" />
-                        Merge duplicate
+                        Merge
+                    </button>
+                    <button type="submit" name="merge_next" value="1" class="crm-button-secondary gap-2 disabled:cursor-not-allowed disabled:opacity-50" :disabled="!confirmed" :class="!confirmed ? 'cursor-not-allowed opacity-50' : ''">
+                        <x-lucide-arrow-right class="h-4 w-4" />
+                        Merge and Show Next
                     </button>
                 </div>
             </div>

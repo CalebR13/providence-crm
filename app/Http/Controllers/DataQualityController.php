@@ -33,6 +33,11 @@ class DataQualityController extends Controller
             'path' => $request->url(),
             'query' => $request->query(),
         ]);
+        $groups->setCollection($groups->getCollection()->map(function (array $group) {
+            $group['conflict_fields'] = $this->duplicateListConflictFields($group);
+
+            return $group;
+        }));
         $summary = $duplicates->summary();
 
         return view('admin.data-quality.duplicates.index', [
@@ -100,9 +105,22 @@ class DataQualityController extends Controller
         $survivor = Person::findOrFail((int) $validated['survivor_id']);
         $duplicate = Person::findOrFail((int) $validated['duplicate_id']);
         $merger->merge($survivor, $duplicate, $validated['field_sources'] ?? [], $request->user());
+        $status = $duplicate->full_name.' was merged into '.$survivor->full_name.'.';
+
+        if ($request->boolean('merge_next')) {
+            $nextGroup = app(PersonDuplicateFinder::class)->groups(withDetails: false)->first();
+
+            if ($nextGroup) {
+                return redirect()->route('admin.data-quality.duplicates.compare', $nextGroup['key'])
+                    ->with('status', $status.' Next duplicate loaded.');
+            }
+
+            return redirect()->route('admin.data-quality.duplicates.index')
+                ->with('status', $status.' No more duplicate groups are open.');
+        }
 
         return redirect()->route('admin.data-quality.duplicates.index')
-            ->with('status', $duplicate->full_name.' was merged into '.$survivor->full_name.'.');
+            ->with('status', $status);
     }
 
     public function dismiss(Request $request, string $groupKey, PersonDuplicateFinder $duplicates): RedirectResponse
@@ -270,6 +288,7 @@ class DataQualityController extends Controller
                     'recommended_source' => $recommendedSource,
                 ]);
             })
+            ->reject(fn (array $field) => $field['same'])
             ->groupBy('section')
             ->all();
     }
@@ -278,15 +297,119 @@ class DataQualityController extends Controller
     {
         return [
             'roles' => $person->personRoles->count(),
-            'tags' => $person->tags->count(),
-            'notes' => DB::table('notes')->where('notable_type', Person::class)->where('notable_id', $person->id)->count(),
-            'activities' => DB::table('activity_targets')->where('target_type', Person::class)->where('target_id', $person->id)->count(),
-            'church_affiliations' => DB::table('church_affiliations')->where('person_id', $person->id)->count(),
-            'households' => DB::table('household_members')->where('person_id', $person->id)->count(),
-            'event_attendances' => DB::table('event_attendances')->where('person_id', $person->id)->count(),
-            'event_speakers' => DB::table('event_speakers')->where('person_id', $person->id)->count(),
-            'external_refs' => DB::table('external_references')->where('referencable_type', Person::class)->where('referencable_id', $person->id)->count(),
+            'tags' => (int) $person->tags_count,
+            'notes' => (int) $person->notes_count,
+            'activities' => (int) $person->activity_targets_count,
+            'church_affiliations' => (int) $person->church_affiliations_count,
+            'households' => (int) $person->household_memberships_count,
+            'event_attendances' => (int) $person->event_attendances_count,
+            'event_speakers' => (int) $person->event_speakers_count,
+            'external_refs' => (int) $person->external_references_count,
         ];
+    }
+
+    protected function duplicateListConflictFields(array $group): array
+    {
+        $people = $group['people'];
+        $fields = [
+            [
+                'key' => 'email',
+                'label' => 'Email',
+                'value' => fn (Person $person) => $person->email ?: 'Blank',
+                'normal' => fn (Person $person) => strtolower(trim((string) $person->email)),
+            ],
+            [
+                'key' => 'phone',
+                'label' => 'Phone',
+                'value' => fn (Person $person) => $person->formatted_phone ?: 'Blank',
+                'normal' => fn (Person $person) => preg_replace('/\D+/', '', (string) $person->phone),
+            ],
+            [
+                'key' => 'church',
+                'label' => 'Church',
+                'value' => fn (Person $person) => $person->homeChurch?->shortened_name ?: 'Blank',
+                'normal' => fn (Person $person) => (string) ($person->home_church_id ?: ''),
+            ],
+            [
+                'key' => 'profiles',
+                'label' => 'Profiles',
+                'value' => fn (Person $person) => collect($person->profileSummaries())->pluck('label')->join(', ') ?: 'None',
+                'normal' => fn (Person $person) => collect($person->profileSummaries())->pluck('label')->sort()->values()->join('|'),
+            ],
+            [
+                'key' => 'roles',
+                'label' => 'Related: Roles',
+                'value' => fn (Person $person) => number_format($person->personRoles->count()),
+                'normal' => fn (Person $person) => (string) $person->personRoles->count(),
+            ],
+            [
+                'key' => 'tags',
+                'label' => 'Related: Tags',
+                'value' => fn (Person $person) => number_format((int) $person->tags_count),
+                'normal' => fn (Person $person) => (string) ((int) $person->tags_count),
+            ],
+            [
+                'key' => 'notes',
+                'label' => 'Related: Notes',
+                'value' => fn (Person $person) => number_format((int) $person->notes_count),
+                'normal' => fn (Person $person) => (string) ((int) $person->notes_count),
+            ],
+            [
+                'key' => 'activities',
+                'label' => 'Related: Activities',
+                'value' => fn (Person $person) => number_format((int) $person->activity_targets_count),
+                'normal' => fn (Person $person) => (string) ((int) $person->activity_targets_count),
+            ],
+            [
+                'key' => 'church_affiliations',
+                'label' => 'Related: Church affiliations',
+                'value' => fn (Person $person) => number_format((int) $person->church_affiliations_count),
+                'normal' => fn (Person $person) => (string) ((int) $person->church_affiliations_count),
+            ],
+            [
+                'key' => 'households',
+                'label' => 'Related: Households',
+                'value' => fn (Person $person) => number_format((int) $person->household_memberships_count),
+                'normal' => fn (Person $person) => (string) ((int) $person->household_memberships_count),
+            ],
+            [
+                'key' => 'event_attendances',
+                'label' => 'Related: Event attendance',
+                'value' => fn (Person $person) => number_format((int) $person->event_attendances_count),
+                'normal' => fn (Person $person) => (string) ((int) $person->event_attendances_count),
+            ],
+            [
+                'key' => 'event_speakers',
+                'label' => 'Related: Event speakers',
+                'value' => fn (Person $person) => number_format((int) $person->event_speakers_count),
+                'normal' => fn (Person $person) => (string) ((int) $person->event_speakers_count),
+            ],
+            [
+                'key' => 'external_refs',
+                'label' => 'Related: External refs',
+                'value' => fn (Person $person) => number_format((int) $person->external_references_count),
+                'normal' => fn (Person $person) => (string) ((int) $person->external_references_count),
+            ],
+        ];
+
+        return collect($fields)
+            ->map(function (array $field) use ($people) {
+                $values = $people->mapWithKeys(fn (Person $person) => [$person->id => $field['value']($person)]);
+                $normalValues = $people
+                    ->map(fn (Person $person) => trim((string) $field['normal']($person)))
+                    ->unique()
+                    ->values();
+
+                return [
+                    'key' => $field['key'],
+                    'label' => $field['label'],
+                    'values' => $values->all(),
+                    'conflict' => $normalValues->count() > 1,
+                ];
+            })
+            ->where('conflict', true)
+            ->values()
+            ->all();
     }
 
     protected function displayFieldValue(Person $person, string $key): string

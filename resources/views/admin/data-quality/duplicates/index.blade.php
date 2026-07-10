@@ -48,6 +48,22 @@
                                 <x-lucide-columns-2 class="h-4 w-4" />
                                 Compare
                             </a>
+                            @if ($group['people']->count() === 2)
+                                @php
+                                    $survivor = $group['people']->first();
+                                    $duplicate = $group['people']->last();
+                                @endphp
+                                <form method="POST" action="{{ route('admin.data-quality.duplicates.merge', $group['key']) }}" onsubmit="return confirm('Merge {{ $duplicate->full_name }} into {{ $survivor->full_name }}? This keeps the first record and cannot be undone from the UI.');">
+                                    @csrf
+                                    <input type="hidden" name="survivor_id" value="{{ $survivor->id }}">
+                                    <input type="hidden" name="duplicate_id" value="{{ $duplicate->id }}">
+                                    <input type="hidden" name="confirm_merge" value="1">
+                                    <button type="submit" class="crm-button-secondary gap-2">
+                                        <x-lucide-git-merge class="h-4 w-4" />
+                                        Merge
+                                    </button>
+                                </form>
+                            @endif
                             <form method="POST" action="{{ route('admin.data-quality.duplicates.dismiss', $group['key']) }}" onsubmit="return confirm('Mark this group as not a duplicate?');">
                                 @csrf
                                 <button type="submit" class="crm-button-secondary gap-2">
@@ -69,28 +85,18 @@
                                     <a href="{{ route('admin.data-quality.duplicates.compare', ['groupKey' => $group['key'], 'survivor_id' => $group['people']->first()->id, 'duplicate_id' => $person->id]) }}" class="text-xs font-semibold text-sky-700">Use in merge</a>
                                 </div>
 
-                                <dl class="mt-4 grid gap-2 text-sm">
-                                    <div class="flex justify-between gap-3">
-                                        <dt class="text-slate-500">Email</dt>
-                                        <dd class="text-right font-medium text-slate-800">{{ $person->email ?: 'Blank' }}</dd>
-                                    </div>
-                                    <div class="flex justify-between gap-3">
-                                        <dt class="text-slate-500">Phone</dt>
-                                        <dd class="text-right font-medium text-slate-800">{{ $person->formatted_phone ?: 'Blank' }}</dd>
-                                    </div>
-                                    <div class="flex justify-between gap-3">
-                                        <dt class="text-slate-500">Church</dt>
-                                        <dd class="text-right font-medium text-slate-800">{{ $person->homeChurch?->shortened_name ?: 'Blank' }}</dd>
-                                    </div>
-                                    <div class="flex justify-between gap-3">
-                                        <dt class="text-slate-500">Profiles</dt>
-                                        <dd class="text-right font-medium text-slate-800">{{ collect($person->profileSummaries())->pluck('label')->join(', ') ?: 'None' }}</dd>
-                                    </div>
-                                    <div class="flex justify-between gap-3">
-                                        <dt class="text-slate-500">Related data</dt>
-                                        <dd class="text-right font-medium text-slate-800">{{ number_format($person->notes_count + $person->activity_targets_count + $person->church_affiliations_count + $person->household_memberships_count + $person->external_references_count) }} linked</dd>
-                                    </div>
-                                </dl>
+                                @if ($group['conflict_fields'] === [])
+                                    <p class="mt-4 rounded-xl bg-emerald-50 px-3 py-2 text-sm font-medium text-emerald-700">No field conflicts detected.</p>
+                                @else
+                                    <dl class="mt-4 grid gap-2 text-sm">
+                                        @foreach ($group['conflict_fields'] as $field)
+                                            <div class="flex justify-between gap-3">
+                                                <dt class="text-slate-500">{{ $field['label'] }}</dt>
+                                                <dd class="text-right font-medium text-slate-800">{{ $field['values'][$person->id] ?? 'Blank' }}</dd>
+                                            </div>
+                                        @endforeach
+                                    </dl>
+                                @endif
                             </div>
                         @endforeach
                     </div>
