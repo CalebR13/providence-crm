@@ -95,6 +95,12 @@ class SearchController extends Controller
                 ->with([
                     'homeChurch' => fn ($query) => $query->select(['churches.id', 'name', 'pastor', 'address_city', 'address_state']),
                     'recruitingProfile:id,person_id,engagement_stage,hs_grad_year,inactive_at',
+                    'academicProfile:id,person_id,student_status,pbc_grad_year,completion_status',
+                    'ministryProfile:id,person_id,primary_role',
+                    'guestSpeakerProfile:id,person_id',
+                ])
+                ->withCount([
+                    'eventSpeakers as used_speaker_event_count' => fn ($query) => $query->whereIn('status', ['confirmed', 'pending']),
                 ])
                 ->when($excludeId > 0, fn ($builder) => $builder->whereKeyNot($excludeId))
                 ->when(mb_strlen($query) < 2, fn ($builder) => $builder->orderBy('first_name')->orderBy('last_name')->limit(10))
@@ -126,7 +132,16 @@ class SearchController extends Controller
             ? collect()
             : Person::query()
                 ->select(['id', 'first_name', 'last_name', 'maiden_name', 'birthday', 'home_church_id'])
-                ->with(['homeChurch:id,name,pastor,address_city,address_state', 'ministryProfile:id,person_id,primary_role', 'recruitingProfile:id,person_id,engagement_stage,hs_grad_year,inactive_at'])
+                ->with([
+                    'homeChurch:id,name,pastor,address_city,address_state',
+                    'ministryProfile:id,person_id,primary_role',
+                    'recruitingProfile:id,person_id,engagement_stage,hs_grad_year,inactive_at',
+                    'academicProfile:id,person_id,student_status,pbc_grad_year,completion_status',
+                    'guestSpeakerProfile:id,person_id',
+                ])
+                ->withCount([
+                    'eventSpeakers as used_speaker_event_count' => fn ($query) => $query->whereIn('status', ['confirmed', 'pending']),
+                ])
                 ->whereHas('ministryProfile')
                 ->searchNameContact($query)
                 ->orderBy('first_name')

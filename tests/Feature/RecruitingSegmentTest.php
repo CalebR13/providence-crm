@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Activity;
 use App\Models\Church;
 use App\Models\Person;
 use App\Models\User;
@@ -54,6 +55,109 @@ class RecruitingSegmentTest extends TestCase
             ->assertDontSee($withChurch->full_name);
     }
 
+    public function test_recruiting_segment_sorts_by_last_communication_date_with_nulls_by_direction(): void
+    {
+        $never = $this->prospect('Never', 'Contacted');
+        $old = $this->prospect('Old', 'Communication');
+        $recent = $this->prospect('Recent', 'Communication');
+        $visitOnly = $this->prospect('Visit', 'Only');
+
+        $this->activity($old, 'call', 'communication', now()->subDays(40));
+        $this->activity($recent, 'text_sms', 'communication', now()->subDays(2));
+        $this->activity($visitOnly, 'campus_visit', 'visit', now()->subDay());
+
+        $this->actingAs(User::factory()->create())
+            ->get(route('recruiting.index', ['sort' => 'last_communication', 'direction' => 'asc', 'columns' => ['name', 'last_communication']]))
+            ->assertOk()
+            ->assertSee('Last Comms')
+            ->assertSee('Never')
+            ->assertSee('Call')
+            ->assertSee('Text Sms')
+            ->assertSeeInOrder([
+                $never->full_name,
+                $visitOnly->full_name,
+                $old->full_name,
+                $recent->full_name,
+            ]);
+
+        $this->actingAs(User::factory()->create())
+            ->get(route('recruiting.index', ['sort' => 'last_communication', 'direction' => 'desc', 'columns' => ['name', 'last_communication']]))
+            ->assertOk()
+            ->assertSeeInOrder([
+                $recent->full_name,
+                $old->full_name,
+                $never->full_name,
+                $visitOnly->full_name,
+            ]);
+    }
+
+    public function test_recruiting_segment_shows_recent_last_communication_relative_dates(): void
+    {
+        $today = $this->prospect('Today', 'Communication');
+        $yesterday = $this->prospect('Yesterday', 'Communication');
+
+        $this->activity($today, 'email', 'communication', now()->setTime(9, 0));
+        $this->activity($yesterday, 'call', 'communication', now()->subDay()->setTime(9, 0));
+
+        $this->actingAs(User::factory()->create())
+            ->get(route('recruiting.index', ['columns' => ['name', 'last_communication']]))
+            ->assertOk()
+            ->assertSee('Today')
+            ->assertSee('Yesterday');
+    }
+
+    public function test_recruiting_segment_shows_last_activity_details_tooltip(): void
+    {
+        $person = $this->prospect('Activity', 'Tooltip');
+        $person->update(['last_activity_date' => now()->toDateString()]);
+        $activityAt = now()->subYear();
+
+        $this->activity($person, 'campus_visit', 'visit', $activityAt);
+
+        $this->actingAs(User::factory()->create())
+            ->get(route('recruiting.index', ['columns' => ['name', 'last_activity_date']]))
+            ->assertOk()
+            ->assertSee('Campus Visit')
+            ->assertSee($activityAt->format('M j, Y'))
+            ->assertDontSee(now()->format('M j, Y'));
+    }
+
+    public function test_recruiting_segment_filters_by_communication_status(): void
+    {
+        $never = $this->prospect('No', 'Comms');
+        $stale = $this->prospect('Stale', 'Comms');
+        $recent = $this->prospect('Fresh', 'Comms');
+        $visitOnly = $this->prospect('Visitonly', 'Comms');
+
+        $this->activity($stale, 'email', 'communication', now()->subDays(31));
+        $this->activity($recent, 'call', 'communication', now()->subDays(3));
+        $this->activity($visitOnly, 'meeting', 'visit', now()->subDays(40));
+
+        $this->actingAs(User::factory()->create())
+            ->get(route('recruiting.index', ['communication_status' => 'has']))
+            ->assertOk()
+            ->assertSee($stale->full_name)
+            ->assertSee($recent->full_name)
+            ->assertDontSee($never->full_name)
+            ->assertDontSee($visitOnly->full_name);
+
+        $this->actingAs(User::factory()->create())
+            ->get(route('recruiting.index', ['communication_status' => 'never']))
+            ->assertOk()
+            ->assertSee($never->full_name)
+            ->assertSee($visitOnly->full_name)
+            ->assertDontSee($stale->full_name)
+            ->assertDontSee($recent->full_name);
+
+        $this->actingAs(User::factory()->create())
+            ->get(route('recruiting.index', ['communication_status' => 'stale_30']))
+            ->assertOk()
+            ->assertSee($never->full_name)
+            ->assertSee($stale->full_name)
+            ->assertSee($visitOnly->full_name)
+            ->assertDontSee($recent->full_name);
+    }
+
     private function prospect(string $firstName, string $lastName, ?Church $church = null): Person
     {
         $person = Person::create([
@@ -65,5 +169,24 @@ class RecruitingSegmentTest extends TestCase
         $person->recruitingProfile()->create(['engagement_stage' => 'aware']);
 
         return $person;
+    }
+
+    private function activity(Person $person, string $type, string $category, mixed $occurredAt): Activity
+    {
+        $activity = Activity::create([
+            'type' => $type,
+            'category' => $category,
+            'title' => str($type)->replace('_', ' ')->title()->toString(),
+            'occurred_at' => $occurredAt,
+            'source' => 'manual',
+        ]);
+
+        $activity->targets()->create([
+            'target_type' => Person::class,
+            'target_id' => $person->id,
+            'role' => 'person',
+        ]);
+
+        return $activity;
     }
 }

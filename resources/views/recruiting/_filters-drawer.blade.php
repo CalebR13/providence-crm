@@ -8,6 +8,12 @@
     $recruiterFilterOptions = collect([['value' => $unassignedRecruiterFilterValue, 'label' => 'Unassigned']])
         ->merge($recruiterOptions->map(fn ($recruiter) => ['value' => (string) $recruiter->id, 'label' => $recruiter->name]))
         ->values();
+    $communicationStatusLabels = [
+        'has' => 'Has comms',
+        'never' => 'Never contacted',
+        'stale_14' => 'No comms 14+ days',
+        'stale_30' => 'No comms 30+ days',
+    ];
 @endphp
 
 <div class="fixed inset-0 z-40 bg-slate-950/30" onclick="document.getElementById('filter-drawer').replaceChildren()"></div>
@@ -102,6 +108,7 @@
             <div><x-input-label for="age_max" :value="'Age max'" /><input id="age_max" type="number" min="0" max="120" name="age_max" value="{{ $filters['age_max'] }}" class="crm-input-dense mt-1" placeholder="Any"></div>
             <div><x-input-label for="has_email" :value="'Email'" /><select id="has_email" name="has_email" class="crm-select-dense mt-1"><option value="">All</option><option value="yes" @selected($filters['has_email'] === 'yes')>Has email</option><option value="no" @selected($filters['has_email'] === 'no')>Missing email</option></select></div>
             <div><x-input-label for="has_phone" :value="'Phone'" /><select id="has_phone" name="has_phone" class="crm-select-dense mt-1"><option value="">All</option><option value="yes" @selected($filters['has_phone'] === 'yes')>Has phone</option><option value="no" @selected($filters['has_phone'] === 'no')>Missing phone</option></select></div>
+            <div class="sm:col-span-2"><x-input-label for="communication_status" :value="'Communication activity'" /><select id="communication_status" name="communication_status" class="crm-select-dense mt-1"><option value="">Any communication</option>@foreach ($communicationStatusLabels as $value => $label)<option value="{{ $value }}" @selected($filters['communication_status'] === $value)>{{ $label }}</option>@endforeach</select></div>
             <div class="sm:col-span-2"><x-multi-select-combobox mode="inline" name="majors" label="Majors of interest" :options="$majors" :selected="$selectedMajors" placeholder="All majors" /></div>
             <div class="sm:col-span-2"><x-multi-select-combobox mode="inline" name="tag_ids" label="Tags" :options="$tagOptions->map(fn ($tag) => ['value' => $tag->id, 'label' => $tag->name])->all()" :selected="$filters['tag_ids']" placeholder="All tags" /></div>
         </div>

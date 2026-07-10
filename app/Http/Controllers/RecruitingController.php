@@ -12,7 +12,9 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
@@ -40,7 +42,7 @@ class RecruitingController extends Controller
                 'count' => (clone $baseQuery)->whereHas('recruitingProfile', fn (Builder $query) => $query->where('engagement_stage', Person::stageFromInterestLevel($level)))->count(),
             ]);
 
-        $people = $this->applySort($this->applyFilters((clone $baseQuery), $data['filters']), $data['sort'], $data['sortableColumns'])
+        $people = $this->withActivitySummaryData($this->applySort($this->applyFilters((clone $baseQuery), $data['filters']), $data['sort'], $data['sortableColumns']))
             ->with(['homeChurch', 'personRoles', 'recruitingProfile.recruiter', 'tags' => fn ($query) => $query->active()->select('tags.id', 'name', 'slug', 'type', 'status')])
             ->paginate($data['perPage'])
             ->withQueryString();
@@ -110,8 +112,8 @@ class RecruitingController extends Controller
         $filters = $this->resolveRecruitingFilters($request);
         $ids = $this->selectedIds($request, 'ids');
         $excludedIds = $this->selectedIds($request, 'exclude_ids');
-        $exportColumns = $this->resolveExportColumns($request, $this->recruitingExportColumns(), ['name', 'stage', 'recruiter', 'home_church', 'age', 'hs_grad_year', 'origin', 'majors', 'email', 'phone']);
-        $query = Person::query()
+        $exportColumns = $this->resolveExportColumns($request, $this->recruitingExportColumns(), ['name', 'stage', 'recruiter', 'home_church', 'age', 'hs_grad_year', 'origin', 'majors', 'phone', 'email', 'last_communication']);
+        $query = $this->withActivitySummaryData(Person::query())
             ->activeRecruiting()
             ->with(['homeChurch', 'recruitingProfile.recruiter', 'recruitingProfile.recruitedChurch', 'externalReferences', 'tags' => fn ($query) => $query->active()]);
 
@@ -305,7 +307,7 @@ class RecruitingController extends Controller
         $currentView = $this->resolveCurrentView($request, $resource);
         $perPage = $this->resolvePerPage($request, $currentView);
         $availableColumns = $this->recruitingColumns();
-        $defaultColumns = ['name', 'stage', 'recruiter', 'home_church', 'age', 'hs_grad_year', 'origin', 'majors', 'email', 'phone'];
+        $defaultColumns = ['name', 'stage', 'recruiter', 'home_church', 'age', 'hs_grad_year', 'origin', 'majors', 'phone', 'email', 'last_communication'];
         $sortableColumns = $this->recruitingSortableColumns();
         $filters = $this->resolveRecruitingFilters($request, $currentView);
         $selectedColumns = $this->resolveRecruitingColumns($request, $availableColumns, $defaultColumns, $currentView);
@@ -408,6 +410,7 @@ class RecruitingController extends Controller
             array_merge($filters['origins'], [$filters['origin']]),
             Person::ORIGINS
         );
+        $filters['communication_status'] = in_array($filters['communication_status'], ['has', 'never', 'stale_14', 'stale_30'], true) ? $filters['communication_status'] : '';
 
         return $filters;
     }
@@ -465,6 +468,7 @@ class RecruitingController extends Controller
             'tag_ids' => [],
             'has_email' => '',
             'has_phone' => '',
+            'communication_status' => '',
         ];
     }
 
@@ -546,6 +550,7 @@ class RecruitingController extends Controller
             'tags' => 'Tags',
             'email' => 'Email',
             'phone' => 'Phone',
+            'last_communication' => 'Last Comms',
             'last_activity_date' => 'Last Activity',
             'updated_at' => 'Updated',
         ];
@@ -602,6 +607,7 @@ class RecruitingController extends Controller
                 'personal_zip' => ['label' => 'Personal Zip', 'value' => fn (Person $person) => $person->address_zip],
             ],
             'Activity and Source' => [
+                'last_communication' => ['label' => 'Last Comms', 'value' => fn (Person $person) => $this->lastCommunicationExportValue($person)],
                 'last_activity_date' => ['label' => 'Last Activity', 'value' => fn (Person $person) => $this->csvDate($person->last_activity_date)],
                 'pipedrive_id' => ['label' => 'Pipedrive ID', 'value' => fn (Person $person) => $this->externalSourceId($person, 'pipedrive')],
                 'pipedrive_last_synced_at' => ['label' => 'Pipedrive Last Synced', 'value' => fn (Person $person) => $this->externalSourceLastSynced($person, 'pipedrive')],
@@ -641,6 +647,12 @@ class RecruitingController extends Controller
                 ->orderBy('sort_recruiting_profiles.origin', $direction),
             'email' => 'email',
             'phone' => 'phone',
+            'last_communication' => fn (Builder $query, string $direction) => $query
+                ->leftJoinSub($this->lastCommunicationSortQuery(), 'sort_last_communications', fn ($join) => $join->on('sort_last_communications.person_id', '=', 'people.id'))
+                ->orderByRaw('CASE WHEN sort_last_communications.last_communication_at IS NULL THEN '.($direction === 'asc' ? '0' : '1').' ELSE '.($direction === 'asc' ? '1' : '0').' END')
+                ->orderBy('sort_last_communications.last_communication_at', $direction)
+                ->orderBy('people.last_name')
+                ->orderBy('people.first_name'),
             'last_activity_date' => 'last_activity_date',
             'updated_at' => 'updated_at',
             'created_at' => 'created_at',
@@ -706,7 +718,121 @@ class RecruitingController extends Controller
                     : $query->where(function (Builder $phoneQuery) {
                         $phoneQuery->whereNull('phone')->orWhere('phone', '');
                     });
+            })
+            ->when($filters['communication_status'] !== '', function (Builder $query) use ($filters) {
+                $this->applyCommunicationStatusFilter($query, $filters['communication_status']);
             });
+    }
+
+    protected function withActivitySummaryData(Builder $query): Builder
+    {
+        $lastCommunicationBase = DB::table('activity_targets')
+            ->join('activities', 'activities.id', '=', 'activity_targets.activity_id')
+            ->where('activity_targets.target_type', Person::class)
+            ->where('activities.category', 'communication')
+            ->whereColumn('activity_targets.target_id', 'people.id');
+
+        $lastActivityBase = DB::table('activity_targets')
+            ->join('activities', 'activities.id', '=', 'activity_targets.activity_id')
+            ->where('activity_targets.target_type', Person::class)
+            ->whereColumn('activity_targets.target_id', 'people.id');
+
+        return $query
+            ->select('people.*')
+            ->selectSub((clone $lastCommunicationBase)
+                ->select('activities.occurred_at')
+                ->orderByDesc('activities.occurred_at')
+                ->orderByDesc('activities.id')
+                ->limit(1), 'last_communication_at')
+            ->selectSub((clone $lastCommunicationBase)
+                ->select('activities.type')
+                ->orderByDesc('activities.occurred_at')
+                ->orderByDesc('activities.id')
+                ->limit(1), 'last_communication_type')
+            ->selectSub((clone $lastCommunicationBase)
+                ->select('activities.title')
+                ->orderByDesc('activities.occurred_at')
+                ->orderByDesc('activities.id')
+                ->limit(1), 'last_communication_title')
+            ->selectSub((clone $lastCommunicationBase)
+                ->selectRaw('substr(activities.body, 1, 180)')
+                ->orderByDesc('activities.occurred_at')
+                ->orderByDesc('activities.id')
+                ->limit(1), 'last_communication_excerpt')
+            ->selectSub((clone $lastActivityBase)
+                ->select('activities.occurred_at')
+                ->orderByDesc('activities.occurred_at')
+                ->orderByDesc('activities.id')
+                ->limit(1), 'last_activity_occurred_at')
+            ->selectSub((clone $lastActivityBase)
+                ->select('activities.type')
+                ->orderByDesc('activities.occurred_at')
+                ->orderByDesc('activities.id')
+                ->limit(1), 'last_activity_type')
+            ->selectSub((clone $lastActivityBase)
+                ->select('activities.title')
+                ->orderByDesc('activities.occurred_at')
+                ->orderByDesc('activities.id')
+                ->limit(1), 'last_activity_title');
+    }
+
+    protected function applyCommunicationStatusFilter(Builder $query, string $status): Builder
+    {
+        return match ($status) {
+            'has' => $query->whereExists($this->communicationExistsQuery()),
+            'never' => $query->whereNotExists($this->communicationExistsQuery()),
+            'stale_14' => $query->where(function (Builder $staleQuery) {
+                $staleQuery->whereNotExists($this->communicationExistsQuery())
+                    ->orWhereExists($this->communicationBeforeQuery(now()->subDays(14)));
+            }),
+            'stale_30' => $query->where(function (Builder $staleQuery) {
+                $staleQuery->whereNotExists($this->communicationExistsQuery())
+                    ->orWhereExists($this->communicationBeforeQuery(now()->subDays(30)));
+            }),
+            default => $query,
+        };
+    }
+
+    protected function communicationExistsQuery()
+    {
+        return DB::table('activity_targets')
+            ->join('activities', 'activities.id', '=', 'activity_targets.activity_id')
+            ->where('activity_targets.target_type', Person::class)
+            ->where('activities.category', 'communication')
+            ->whereColumn('activity_targets.target_id', 'people.id');
+    }
+
+    protected function communicationBeforeQuery(Carbon $cutoff)
+    {
+        return DB::table('activity_targets')
+            ->join('activities', 'activities.id', '=', 'activity_targets.activity_id')
+            ->where('activity_targets.target_type', Person::class)
+            ->where('activities.category', 'communication')
+            ->whereColumn('activity_targets.target_id', 'people.id')
+            ->groupBy('activity_targets.target_id')
+            ->havingRaw('MAX(activities.occurred_at) <= ?', [$cutoff]);
+    }
+
+    protected function lastCommunicationSortQuery()
+    {
+        return DB::table('activity_targets')
+            ->join('activities', 'activities.id', '=', 'activity_targets.activity_id')
+            ->where('activity_targets.target_type', Person::class)
+            ->where('activities.category', 'communication')
+            ->groupBy('activity_targets.target_id')
+            ->selectRaw('activity_targets.target_id as person_id, MAX(activities.occurred_at) as last_communication_at');
+    }
+
+    protected function lastCommunicationExportValue(Person $person): string
+    {
+        if (! $person->last_communication_at) {
+            return '';
+        }
+
+        return collect([
+            $person->last_communication_type ? str($person->last_communication_type)->replace('_', ' ')->title()->toString() : null,
+            $this->csvDate($person->last_communication_at),
+        ])->filter()->join(' - ');
     }
 
     protected function selectedMajorFilters(array $filters): Collection

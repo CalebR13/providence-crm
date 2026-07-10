@@ -8,18 +8,24 @@
 @forelse ($people as $person)
     @php
         $church = $person->homeChurch;
-        $location = $church ? collect([$church->address_city, $church->address_state])->filter()->join(', ') : '';
-        $subtitle = collect([$person->maiden_name ? 'Maiden name: '.$person->maiden_name : null, $church?->display_name, $church?->pastor ? 'Pastor '.$church->pastor : null, $location])->filter()->join(' · ');
+        $profileSummaries = $person->profileSummaries();
+        $subtitle = collect([$person->maiden_name ? 'Maiden name: '.$person->maiden_name : null, $church?->display_name, $church?->pastor ? 'Pastor '.$church->pastor : null])->filter()->join(' · ');
         $details = collect([
             $church?->display_name ? 'Church: '.$church->display_name : null,
             $church?->pastor ? 'Pastor: '.$church->pastor : null,
             $person->age ? 'Age '.$person->age : null,
             $person->recruitingProfile?->grade ? 'Grade '.$person->recruitingProfile->grade : null,
-            $person->effectiveInterestLevel(),
         ])->filter()->join(' · ');
     @endphp
     <button type="button" class="block w-full px-4 py-3 text-left hover:bg-sky-50 {{ (string) $person->id === (string) $selected ? 'bg-sky-50 text-sky-700' : '' }}" data-search-select-option data-value="{{ $person->id }}" data-label="{{ $person->full_name }}" data-details="{{ $details }}">
-        <p class="text-sm font-medium {{ (string) $person->id === (string) $selected ? 'text-sky-700' : 'text-slate-700' }}">{{ $person->full_name }}</p>
+        <span class="flex flex-wrap items-center justify-between gap-2">
+            <span class="text-sm font-medium {{ (string) $person->id === (string) $selected ? 'text-sky-700' : 'text-slate-700' }}">{{ $person->full_name }}</span>
+            <span class="flex flex-wrap gap-1.5" data-search-select-option-profile-pills>
+                @foreach ($profileSummaries as $summary)
+                    <x-profile-summary-pill :summary="$summary" />
+                @endforeach
+            </span>
+        </span>
         @if ($subtitle !== '')
             <p class="mt-1 text-xs {{ (string) $person->id === (string) $selected ? 'text-sky-600' : 'text-slate-500' }}">{{ $subtitle }}</p>
         @endif

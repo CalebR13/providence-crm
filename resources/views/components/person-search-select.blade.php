@@ -34,7 +34,13 @@
             ->select(['id', 'first_name', 'last_name', 'maiden_name', 'birthday', 'home_church_id'])
             ->with(array_merge($contextRelations, [
                 'recruitingProfile:id,person_id,engagement_stage,hs_grad_year,inactive_at',
+                'academicProfile:id,person_id,student_status,pbc_grad_year,completion_status',
+                'ministryProfile:id,person_id,primary_role',
+                'guestSpeakerProfile:id,person_id',
             ]))
+            ->withCount([
+                'eventSpeakers as used_speaker_event_count' => fn ($query) => $query->whereIn('status', ['confirmed', 'pending']),
+            ])
             ->find($selectedValue)
         : null;
     $searchUrl ??= route('search.people.options');
@@ -44,6 +50,7 @@
     $emptyOptionsText = $minimumQueryLength > 0
         ? 'Type at least '.$minimumQueryLength.' letters to search people.'
         : 'Type to search people.';
+    $selectedPersonProfileSummaries = $selectedPerson?->profileSummaries() ?? [];
     $selectedPersonDetails = '';
 
     if ($selectedPerson) {
@@ -54,7 +61,6 @@
             $church?->pastor ? 'Pastor: '.$church->pastor : null,
             $selectedPerson->age ? 'Age '.$selectedPerson->age : null,
             $selectedPerson->recruitingProfile?->grade ? 'Grade '.$selectedPerson->recruitingProfile->grade : null,
-            $selectedPerson->effectiveInterestLevel(),
         ])->filter()->join(' · ');
     }
 @endphp
@@ -68,7 +74,7 @@
             type="text"
             value="{{ $selectedPerson?->full_name ?? '' }}"
             @focus="open = minChars === 0 || $event.target.value.trim().length >= minChars"
-            @input="document.getElementById('{{ $valueId }}').value = ''; const details = $el.closest('[x-data]')?.querySelector('[data-search-select-details]'); if (details) { details.textContent = ''; details.hidden = true; } open = minChars === 0 || $event.target.value.trim().length >= minChars"
+            @input="document.getElementById('{{ $valueId }}').value = ''; const root = $el.closest('[x-data]'); const selection = root?.querySelector('[data-search-select-selection]'); const profilePills = root?.querySelector('[data-search-select-profile-pills]'); const details = root?.querySelector('[data-search-select-details]'); if (selection) selection.hidden = true; if (profilePills) profilePills.replaceChildren(); if (details) { details.textContent = ''; details.hidden = true; } open = minChars === 0 || $event.target.value.trim().length >= minChars"
             hx-get="{{ $searchUrl }}"
             hx-trigger="{{ $trigger }}"
             hx-target="#{{ $optionsId }}"
@@ -91,7 +97,17 @@
     </div>
 
     @if ($showSelectedDetails)
-        <p class="mt-2 text-sm leading-5 text-slate-600" data-search-select-details @if ($selectedPersonDetails === '') hidden @endif>{{ $selectedPersonDetails }}</p>
+        <div class="mt-2" data-search-select-selection @if (! $selectedPerson) hidden @endif>
+            <div class="flex flex-wrap items-center gap-2">
+                <span class="text-sm font-semibold text-slate-900" data-search-select-selection-label>{{ $selectedPerson?->full_name }}</span>
+                <span class="flex flex-wrap gap-1.5" data-search-select-profile-pills>
+                    @foreach ($selectedPersonProfileSummaries as $summary)
+                        <x-profile-summary-pill :summary="$summary" />
+                    @endforeach
+                </span>
+            </div>
+            <p class="mt-1 text-sm leading-5 text-slate-600" data-search-select-details @if ($selectedPersonDetails === '') hidden @endif>{{ $selectedPersonDetails }}</p>
+        </div>
     @endif
 
     @if (! $showSelectedDetails && $selectedPerson && $contextChurch !== 'none')

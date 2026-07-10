@@ -65,6 +65,13 @@
             $filters['has_phone'] === 'no' => 'missing_phone',
             default => '',
         };
+        $communicationStatusLabels = [
+            'has' => 'Has comms',
+            'never' => 'Never contacted',
+            'stale_14' => 'No comms 14+ days',
+            'stale_30' => 'No comms 30+ days',
+        ];
+        $communicationStatusLabel = $communicationStatusLabels[$filters['communication_status']] ?? null;
         $activeFilters = collect([
             $filters['search'] !== '' ? 'Search: '.$filters['search'] : null,
             $selectedStages->isNotEmpty() ? 'Stage: '.$selectedStages->join(', ') : null,
@@ -84,6 +91,7 @@
             $contactFilter === 'missing_email' ? 'Missing email' : null,
             $contactFilter === 'has_phone' ? 'Has phone' : null,
             $contactFilter === 'missing_phone' ? 'Missing phone' : null,
+            $communicationStatusLabel ? 'Comms: '.$communicationStatusLabel : null,
         ])->filter()->values();
     @endphp
 
@@ -128,7 +136,7 @@
         search-placeholder="Search prospects..."
         empty-message="No prospects match the current filters."
         :filters="$filters"
-        :active-filters="collect()"
+        :active-filters="$activeFilters"
         :available-columns="$availableColumns"
         :selected-columns="$selectedColumns"
         :export-columns="$exportColumns"
@@ -199,6 +207,29 @@
                                     </label>
                                 @endforeach
                             </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="relative" @click.outside="open === 'communication' && (open = null)">
+                    <button type="button" @click="toggle('communication')" @class(['crm-chip h-9 border transition hover:border-sky-300 hover:bg-white', 'border-sky-300 bg-sky-50 text-sky-800' => $communicationStatusLabel])>
+                        Comms{{ $communicationStatusLabel ? ': '.$communicationStatusLabel : '' }}
+                    </button>
+                    <div x-show="open === 'communication'" x-transition x-data='{ communicationStatus: @json($filters['communication_status']) }' class="crm-popover w-72 p-0" style="display: none;">
+                        <div class="grid gap-3 p-3">
+                            <div class="flex items-center justify-between gap-3">
+                                <span class="text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">Communication</span>
+                                <span class="flex items-center gap-2">
+                                    <button type="button" class="text-xs font-semibold text-slate-500 transition hover:text-sky-700 disabled:cursor-not-allowed disabled:text-slate-300" :disabled="communicationStatus === ''" @click="communicationStatus = ''">Clear</button>
+                                    <button type="submit" class="crm-button-primary px-3 py-1.5 text-xs">Apply</button>
+                                </span>
+                            </div>
+                            <select name="communication_status" x-model="communicationStatus" class="crm-select-dense">
+                                <option value="">Any communication</option>
+                                @foreach ($communicationStatusLabels as $value => $label)
+                                    <option value="{{ $value }}" @selected($filters['communication_status'] === $value)>{{ $label }}</option>
+                                @endforeach
+                            </select>
                         </div>
                     </div>
                 </div>

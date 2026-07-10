@@ -300,19 +300,33 @@
                             @php
                                 $label = $availableColumns[$key];
                                 $isSorted = $sort['column'] === $key;
-                                $nextDirection = $isSorted && $sort['direction'] === 'asc' ? 'desc' : 'asc';
+                                $dateFirstSortColumns = ['last_communication', 'last_activity_date', 'updated_at', 'created_at'];
+                                $nextDirection = $isSorted && $sort['direction'] === 'asc' ? 'desc' : ($isSorted ? 'asc' : (in_array($key, $dateFirstSortColumns, true) ? 'desc' : 'asc'));
                                 $sortUrl = route($routeName, array_merge(request()->except('page'), ['sort' => $key, 'direction' => $nextDirection]));
+                                $isCenteredContactIcon = $resource === 'recruiting' && in_array($key, ['phone', 'email'], true);
                             @endphp
                             <th @class(['crm-sticky-col' => $key === 'name'])>
                                 @if (array_key_exists($key, $sortableColumns))
-                                    <a href="{{ $sortUrl }}" class="crm-sort-header-link hover:text-slate-900">
-                                        {{ $label }}
+                                    <a href="{{ $sortUrl }}" @class(['crm-sort-header-link hover:text-slate-900', 'justify-center' => $isCenteredContactIcon])>
+                                        @if ($resource === 'recruiting' && $key === 'phone')
+                                            <x-lucide-phone class="h-3.5 w-3.5" /> <span class="sr-only">{{ $label }}</span>
+                                        @elseif ($resource === 'recruiting' && $key === 'email')
+                                            <x-lucide-mail class="h-3.5 w-3.5" /> <span class="sr-only">{{ $label }}</span>
+                                        @else
+                                            {{ $label }}
+                                        @endif
                                         @if ($isSorted)
                                             <x-sort-direction-icon :direction="$sort['direction']" />
                                         @endif
                                     </a>
                                 @else
-                                    {{ $label }}
+                                    @if ($resource === 'recruiting' && $key === 'phone')
+                                        <span class="inline-flex w-full justify-center"><x-lucide-phone class="h-3.5 w-3.5" /><span class="sr-only">{{ $label }}</span></span>
+                                    @elseif ($resource === 'recruiting' && $key === 'email')
+                                        <span class="inline-flex w-full justify-center"><x-lucide-mail class="h-3.5 w-3.5" /><span class="sr-only">{{ $label }}</span></span>
+                                    @else
+                                        {{ $label }}
+                                    @endif
                                 @endif
                             </th>
                         @endforeach

@@ -472,6 +472,23 @@ window.crmDrawers = {
         });
     },
 
+    scrollLayerToTarget(layer, targetId = '') {
+        const scrollTarget = targetId || layer?.dataset.drawerScrollTarget || '';
+
+        if (!layer || !scrollTarget) {
+            return;
+        }
+
+        delete layer.dataset.drawerScrollTarget;
+
+        requestAnimationFrame(() => {
+            layer.querySelector(`#${CSS.escape(scrollTarget)}`)?.scrollIntoView({
+                block: 'start',
+                behavior: 'smooth',
+            });
+        });
+    },
+
     openRecordDrawer(drawerUrl, drawerKey = '', fallbackUrl = '', options = {}) {
         const target = this.root();
 
@@ -488,6 +505,7 @@ window.crmDrawers = {
         if (existingLayer && existingLayer !== this.topLayer()) {
             this.popToLayer(existingLayer);
             this.setDrawerParam(drawerKey, options.replaceHistory ?? false);
+            this.scrollLayerToTarget(existingLayer, options.scrollTarget ?? '');
 
             return;
         }
@@ -504,6 +522,10 @@ window.crmDrawers = {
 
         if (drawerKey) {
             this.setDrawerParam(drawerKey, options.replaceHistory ?? false);
+        }
+
+        if (options.scrollTarget) {
+            layer.dataset.drawerScrollTarget = options.scrollTarget;
         }
 
         window.htmx.ajax('GET', drawerUrl, {
@@ -630,11 +652,27 @@ document.body.addEventListener('click', (event) => {
         const root = option.closest('[x-data]');
         const field = root?.querySelector('input[type="hidden"]');
         const input = root?.querySelector('[data-search-select-input]');
+        const selection = root?.querySelector('[data-search-select-selection]');
+        const selectionLabel = root?.querySelector('[data-search-select-selection-label]');
+        const profilePills = root?.querySelector('[data-search-select-profile-pills]');
         const details = root?.querySelector('[data-search-select-details]');
+        const optionProfilePills = option.querySelector('[data-search-select-option-profile-pills]');
 
         if (field && input) {
             field.value = option.dataset.value ?? '';
             input.value = option.dataset.label ?? '';
+
+            if (selection) {
+                selection.hidden = field.value === '';
+            }
+
+            if (selectionLabel) {
+                selectionLabel.textContent = input.value;
+            }
+
+            if (profilePills) {
+                profilePills.innerHTML = optionProfilePills?.innerHTML ?? '';
+            }
 
             if (details) {
                 details.textContent = option.dataset.details ?? '';
@@ -680,6 +718,7 @@ document.body.addEventListener('click', (event) => {
     event.stopPropagation();
     window.crmDrawers?.openRecordDrawer(link.getAttribute('hx-get'), link.dataset.drawerKey, link.href, {
         parentLayer: link.closest('[data-record-drawer-layer]'),
+        scrollTarget: link.dataset.drawerScrollTarget ?? '',
     });
 }, true);
 
@@ -715,6 +754,7 @@ document.body.addEventListener('htmx:afterSwap', (event) => {
     if (swappedRecordDrawer && recordDrawerLayer) {
         window.crmDrawers?.syncParamFromDrawer(recordDrawerLayer);
         recordDrawerLayer.querySelector('[autofocus]')?.focus();
+        window.crmDrawers?.scrollLayerToTarget(recordDrawerLayer);
     }
 
     requestAnimationFrame(() => initializeMarkdownEditors(event.detail.target ?? document));

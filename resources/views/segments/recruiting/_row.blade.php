@@ -91,13 +91,98 @@
                 </td>
                 @break
             @case('email')
-                <td>{{ $person->email ?: 'No email' }}</td>
+                <td class="text-center">
+                    @if ($person->email)
+                        <button type="button" x-data="{ copied: false, async copy() { await navigator.clipboard.writeText(@js($person->email)); this.copied = true; setTimeout(() => this.copied = false, 1200) } }" @click="copy()" class="group relative inline-flex h-7 w-7 items-center justify-center rounded-lg text-sky-600 transition hover:bg-sky-50 hover:text-sky-800 focus:outline-none focus:ring-2 focus:ring-sky-200" aria-label="Copy email" title="">
+                            <x-lucide-mail class="h-4 w-4" />
+                            <span class="pointer-events-none absolute bottom-full left-1/2 z-20 mb-2 hidden -translate-x-1/2 whitespace-nowrap rounded-lg bg-slate-950 px-2 py-1 text-xs font-semibold text-white shadow-lg group-hover:block" x-text="copied ? 'Copied' : @js($person->email)"></span>
+                        </button>
+                    @endif
+                </td>
                 @break
             @case('phone')
-                <td>{{ $person->formatted_phone ?: 'No phone' }}</td>
+                <td class="text-center">
+                    @if ($person->formatted_phone)
+                        <button type="button" x-data="{ copied: false, async copy() { await navigator.clipboard.writeText(@js($person->formatted_phone)); this.copied = true; setTimeout(() => this.copied = false, 1200) } }" @click="copy()" class="group relative inline-flex h-7 w-7 items-center justify-center rounded-lg text-emerald-600 transition hover:bg-emerald-50 hover:text-emerald-800 focus:outline-none focus:ring-2 focus:ring-emerald-200" aria-label="Copy phone" title="">
+                            <x-lucide-phone class="h-4 w-4" />
+                            <span class="pointer-events-none absolute bottom-full left-1/2 z-20 mb-2 hidden -translate-x-1/2 whitespace-nowrap rounded-lg bg-slate-950 px-2 py-1 text-xs font-semibold text-white shadow-lg group-hover:block" x-text="copied ? 'Copied' : @js($person->formatted_phone)"></span>
+                        </button>
+                    @endif
+                </td>
+                @break
+            @case('last_communication')
+                @php
+                    $lastCommunicationAt = $person->last_communication_at ? App\Support\LocalDateTime::local($person->last_communication_at) : null;
+                    $lastCommunicationType = $person->last_communication_type ? str($person->last_communication_type)->replace('_', ' ')->title()->toString() : 'Communication';
+                    $lastCommunicationDateLabel = null;
+                    $lastCommunicationFullLabel = null;
+                    $lastCommunicationTitle = filled($person->last_communication_title ?? null) ? $person->last_communication_title : $lastCommunicationType;
+                    $lastCommunicationExcerpt = filled($person->last_communication_excerpt ?? null) ? str($person->last_communication_excerpt)->squish()->toString() : null;
+
+                    if ($lastCommunicationAt) {
+                        $today = now(App\Support\LocalDateTime::timezone())->startOfDay();
+                        $activityDay = $lastCommunicationAt->copy()->startOfDay();
+                        $daysAgo = (int) $activityDay->diffInDays($today, false);
+                        $lastCommunicationDateLabel = match (true) {
+                            $daysAgo === 0 => 'Today',
+                            $daysAgo === 1 => 'Yesterday',
+                            $daysAgo > 1 && $daysAgo <= 60 => $daysAgo.' days ago',
+                            $activityDay->year === $today->year => $lastCommunicationAt->format('M j'),
+                            default => $lastCommunicationAt->format('M j, Y'),
+                        };
+                        $lastCommunicationFullLabel = $lastCommunicationAt->format('F j, Y g:i A');
+                    }
+                @endphp
+                <td class="whitespace-nowrap">
+                    @if ($lastCommunicationAt)
+                        <a href="{{ route('people.show', $person) }}" hx-get="{{ route('people.drawer', ['person' => $person, 'snapshot' => 'recruiting']) }}" hx-target="#record-drawer" hx-swap="innerHTML" data-record-drawer-link data-drawer-key="people:{{ $person->id }}" data-drawer-scroll-target="person-drawer-recent-activity-card" class="group relative inline-flex items-center gap-1.5 rounded-full px-2 py-1 -ml-2 transition hover:bg-slate-100 focus:bg-slate-100 focus:outline-none focus:ring-2 focus:ring-sky-200">
+                            <span>{{ $lastCommunicationDateLabel }}</span>
+                            <span class="text-slate-400">&middot;</span>
+                            <span class="inline-flex h-5 w-5 items-center justify-center rounded-full bg-slate-100 text-slate-500 ring-1 ring-slate-200 transition group-hover:bg-white group-hover:text-slate-700">
+                                @switch($person->last_communication_type)
+                                    @case('call')
+                                        <x-lucide-phone class="h-3 w-3" />
+                                        @break
+                                    @case('email')
+                                        <x-lucide-mail class="h-3 w-3" />
+                                        @break
+                                    @case('text_sms')
+                                        <x-lucide-message-square class="h-3 w-3" />
+                                        @break
+                                    @default
+                                        <x-lucide-message-circle class="h-3 w-3" />
+                                @endswitch
+                                <span class="sr-only">{{ $lastCommunicationType }}</span>
+                            </span>
+                            <span class="pointer-events-none absolute left-0 top-full z-30 mt-2 hidden w-64 whitespace-normal rounded-xl border border-slate-800/10 bg-slate-950 px-3 py-2 text-left text-xs leading-5 text-white shadow-xl shadow-slate-950/20 group-hover:block group-focus:block">
+                                <span class="block truncate font-semibold">{{ $lastCommunicationTitle }}</span>
+                                <span class="mt-0.5 block text-[11px] font-medium text-slate-300">{{ $lastCommunicationType }}{{ $lastCommunicationFullLabel ? ' · '.$lastCommunicationFullLabel : '' }}</span>
+                                @if ($lastCommunicationExcerpt)
+                                    <span class="mt-1 block text-slate-200">{{ $lastCommunicationExcerpt }}{{ str($lastCommunicationExcerpt)->length() >= 180 ? '...' : '' }}</span>
+                                @endif
+                            </span>
+                        </a>
+                    @else
+                        <span class="font-medium text-amber-700">Never</span>
+                    @endif
+                </td>
                 @break
             @case('last_activity_date')
-                <td>{{ $person->last_activity_date?->format('M j, Y') ?: 'N/A' }}</td>
+                @php
+                    $lastActivityAt = $person->last_activity_occurred_at ? App\Support\LocalDateTime::local($person->last_activity_occurred_at) : null;
+                    $lastActivityType = $person->last_activity_type ? str($person->last_activity_type)->replace('_', ' ')->title()->toString() : null;
+                    $lastActivityTitle = filled($person->last_activity_title) ? $person->last_activity_title : $lastActivityType;
+                    $lastActivityTooltip = collect([
+                        $lastActivityTitle,
+                        $lastActivityType && $lastActivityType !== $lastActivityTitle ? $lastActivityType : null,
+                    ])->filter()->join(' · ') ?: 'No activity details';
+                @endphp
+                <td>
+                    <span class="group relative inline-flex">
+                        <span>{{ $lastActivityAt?->format('M j, Y') ?: 'N/A' }}</span>
+                        <span class="pointer-events-none absolute right-0 top-full z-20 mt-2 hidden max-w-xs whitespace-normal break-words rounded-lg bg-slate-950 px-2 py-1 text-left text-xs font-semibold leading-snug normal-case tracking-normal text-white shadow-lg group-hover:block">{{ $lastActivityTooltip }}</span>
+                    </span>
+                </td>
                 @break
             @case('updated_at')
                 <td>{{ $person->updated_at?->format('M j, Y') }}</td>
