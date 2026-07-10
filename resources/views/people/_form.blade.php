@@ -5,6 +5,10 @@
     $selectedProfile = old('profile_selection', $person->showsAcademicProfile()
         ? $person->effectiveStudentStatus()
         : ($person->showsRecruitingProfile() ? 'recruiting' : 'none'));
+    $currentUser = auth()->user();
+    $canEditRecruitingProfile = $currentUser?->canAccessSegment('recruiting');
+    $canEditAcademicProfile = $currentUser?->canAccessSegment('academic');
+    $canEditMinistryProfile = $currentUser?->canAccessSegment('ministry');
 @endphp
 
 <div
@@ -85,16 +89,18 @@
                 />
             </div>
 
-            <div>
-                <x-input-label for="ministry_role" :value="'Ministry role'" />
-                <select id="ministry_role" name="ministry_role" class="crm-select" x-model="selectedMinistryRole">
-                    <option value="">Unknown / No Ministry Role</option>
-                    @foreach ($ministryRoleOptions as $value => $label)
-                        <option value="{{ $value }}" @selected(old('ministry_role', $person->effectiveMinistryRole()) === $value)>{{ $label }}</option>
-                    @endforeach
-                </select>
-                <x-input-error :messages="$errors->get('ministry_role')" class="mt-2" />
-            </div>
+            @if ($canEditMinistryProfile)
+                <div>
+                    <x-input-label for="ministry_role" :value="'Ministry role'" />
+                    <select id="ministry_role" name="ministry_role" class="crm-select" x-model="selectedMinistryRole">
+                        <option value="">Unknown / No Ministry Role</option>
+                        @foreach ($ministryRoleOptions as $value => $label)
+                            <option value="{{ $value }}" @selected(old('ministry_role', $person->effectiveMinistryRole()) === $value)>{{ $label }}</option>
+                        @endforeach
+                    </select>
+                    <x-input-error :messages="$errors->get('ministry_role')" class="mt-2" />
+                </div>
+            @endif
 
             <div class="xl:col-span-2">
                 <x-person-search-select
@@ -198,6 +204,7 @@
         </div>
     </section>
 
+    @if ($canEditRecruitingProfile || $canEditAcademicProfile)
     <section class="space-y-6 rounded-3xl border border-slate-200 px-6 py-6">
         <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
             <div>
@@ -215,15 +222,20 @@
                 <x-input-label for="profile_selection" :value="'Profile selection'" />
                 <select id="profile_selection" name="profile_selection" class="crm-select" x-model="profileStatus">
                     <option value="none">No active recruiting or academic profile</option>
-                    <option value="recruiting" @selected($selectedProfile === 'recruiting')>Recruiting profile</option>
-                    <option value="application_submitted" @selected($selectedProfile === 'application_submitted')>Onboarding</option>
-                    <option value="current_student" @selected($selectedProfile === 'current_student')>Current student</option>
-                    <option value="alumni" @selected($selectedProfile === 'alumni')>Alumni</option>
-                    <option value="former_student" @selected($selectedProfile === 'former_student')>Former student</option>
+                    @if ($canEditRecruitingProfile)
+                        <option value="recruiting" @selected($selectedProfile === 'recruiting')>Recruiting profile</option>
+                    @endif
+                    @if ($canEditAcademicProfile)
+                        <option value="application_submitted" @selected($selectedProfile === 'application_submitted')>Onboarding</option>
+                        <option value="current_student" @selected($selectedProfile === 'current_student')>Current student</option>
+                        <option value="alumni" @selected($selectedProfile === 'alumni')>Alumni</option>
+                        <option value="former_student" @selected($selectedProfile === 'former_student')>Former student</option>
+                    @endif
                 </select>
                 <x-input-error :messages="$errors->get('profile_selection')" class="mt-2" />
             </div>
 
+            @if ($canEditRecruitingProfile)
             <template x-if="isRecruitingStatus()">
                 <div class="contents">
                     <div>
@@ -285,7 +297,9 @@
                     </div>
                 </div>
             </template>
+            @endif
 
+            @if ($canEditAcademicProfile)
             <template x-if="isAttendeeStatus()">
                 <div class="contents">
                     <div>
@@ -317,8 +331,10 @@
                     </div>
                 </div>
             </template>
+            @endif
         </div>
     </section>
+    @endif
 
     <div class="flex items-center gap-3">
         <button type="submit" class="crm-button-primary">{{ $submitLabel }}</button>

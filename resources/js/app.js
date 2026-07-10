@@ -1306,6 +1306,12 @@ Alpine.data('phoneInput', (initialValue = '', initialInternational = false) => (
         this.formatInput();
     },
 
+    fill(value = '', international = false) {
+        this.phone = value ?? '';
+        this.international = Boolean(international);
+        this.formatInput();
+    },
+
     formatInput() {
         if (this.international) {
             this.phone = this.phone.replace(/[^\d+()\s.-]/g, '').replace(/(?!^)\+/g, '');

@@ -72,7 +72,9 @@
                 @include('events._event-metrics')
             </div>
 
-            @include('events._speakers-card')
+            @if ($canViewGuestSpeakers)
+                @include('events._speakers-card')
+            @endif
         </div>
 
         @include('events._attendance-section')

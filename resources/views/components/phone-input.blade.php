@@ -13,7 +13,7 @@
     $displayValue = old($name, \App\Support\PhoneNumber::format($value));
 @endphp
 
-<div x-data="phoneInput(@js($displayValue), @js($isInternational))">
+<div x-data="phoneInput(@js($displayValue), @js($isInternational))" @phone-input-fill.window="if ($event.detail.id === @js($id)) fill($event.detail.value ?? '', $event.detail.international ?? false)">
     <div class="flex items-center justify-between gap-3">
         <x-input-label :for="$id" :value="$label" />
         <button type="button" class="text-xs font-semibold text-sky-700 hover:text-sky-900" @click="toggleMode()" x-text="international ? 'Use US format' : 'International?'"></button>

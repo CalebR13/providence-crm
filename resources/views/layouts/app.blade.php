@@ -163,12 +163,14 @@
 
                                 <x-slot name="content">
                                     <div class="p-1" @click.capture="open = false">
-                                        <a href="{{ route('recruiting.intake.create') }}" hx-get="{{ route('recruiting.intake.drawer.create') }}" hx-target="#record-drawer" hx-swap="innerHTML" data-record-drawer-link data-drawer-key="recruiting.intake.create" class="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-slate-200 transition hover:bg-white/10 hover:text-white focus:bg-white/10 focus:outline-none">
-                                            <span class="flex h-8 w-8 items-center justify-center rounded-lg bg-cyan-400/15 text-cyan-100">
-                                                <x-lucide-user-plus class="h-4 w-4" />
-                                            </span>
-                                            <span>Recruit</span>
-                                        </a>
+                                        @if (auth()->user()?->canAccessSegment('recruiting'))
+                                            <a href="{{ route('recruiting.intake.create') }}" class="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-slate-200 transition hover:bg-white/10 hover:text-white focus:bg-white/10 focus:outline-none">
+                                                <span class="flex h-8 w-8 items-center justify-center rounded-lg bg-cyan-400/15 text-cyan-100">
+                                                    <x-lucide-user-plus class="h-4 w-4" />
+                                                </span>
+                                                <span>Recruit</span>
+                                            </a>
+                                        @endif
                                         <a href="{{ route('people.create') }}" hx-get="{{ route('people.drawer.create') }}" hx-target="#record-drawer" hx-swap="innerHTML" data-record-drawer-link data-drawer-key="people.create" class="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-slate-200 transition hover:bg-white/10 hover:text-white focus:bg-white/10 focus:outline-none">
                                             <span class="flex h-8 w-8 items-center justify-center rounded-lg bg-cyan-400/15 text-cyan-100">
                                                 <x-lucide-user-plus class="h-4 w-4" />
@@ -264,14 +266,14 @@
 
             <div
                 id="record-drawer"
-                data-recruiting-intake-create-url="{{ route('recruiting.intake.drawer.create') }}"
+                @if (auth()->user()?->canAccessSegment('recruiting')) data-recruiting-intake-create-url="{{ route('recruiting.intake.drawer.create') }}" @endif
                 data-people-create-url="{{ route('people.drawer.create') }}"
                 data-churches-create-url="{{ route('churches.drawer.create') }}"
                 data-activities-create-url="{{ route('activities.drawer.create') }}"
                 data-admin-users-create-url="{{ route('admin.users.drawer.create') }}"
                 data-people-drawer-url-template="{{ route('people.drawer', ['person' => '__ID__']) }}"
                 data-churches-drawer-url-template="{{ route('churches.drawer', ['church' => '__ID__']) }}"
-                data-event-speakers-drawer-url-template="{{ route('event-speakers.drawer', ['eventSpeaker' => '__ID__']) }}"
+                @if (auth()->user()?->canAccessSegment('guest_speakers')) data-event-speakers-drawer-url-template="{{ route('event-speakers.drawer', ['eventSpeaker' => '__ID__']) }}" @endif
             ></div>
 
             <div

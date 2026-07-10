@@ -1,10 +1,11 @@
 @php
-    $segments = [
-        ['name' => 'Recruiting', 'route' => 'recruiting.index', 'active' => request()->routeIs('recruiting.*')],
-        ['name' => 'Academic', 'route' => 'segments.academic.index', 'active' => request()->routeIs('segments.academic.*')],
-        ['name' => 'Ministry', 'route' => 'segments.ministry.index', 'active' => request()->routeIs('segments.ministry.*')],
-        ['name' => 'Guest Speakers', 'route' => 'segments.guest-speakers.index', 'active' => request()->routeIs('segments.guest-speakers.*')],
-    ];
+    $user = auth()->user();
+    $segments = collect([
+        ['name' => 'Recruiting', 'scope' => 'recruiting', 'route' => 'recruiting.index', 'active' => request()->routeIs('recruiting.*')],
+        ['name' => 'Academic', 'scope' => 'academic', 'route' => 'segments.academic.index', 'active' => request()->routeIs('segments.academic.*')],
+        ['name' => 'Ministry', 'scope' => 'ministry', 'route' => 'segments.ministry.index', 'active' => request()->routeIs('segments.ministry.*')],
+        ['name' => 'Guest Speakers', 'scope' => 'guest_speakers', 'route' => 'segments.guest-speakers.index', 'active' => request()->routeIs('segments.guest-speakers.*')],
+    ])->filter(fn (array $segment) => $user?->canAccessSegment($segment['scope']));
 @endphp
 
 <div class="flex gap-1.5 overflow-x-auto rounded-xl border border-slate-200 bg-white p-1 shadow-sm shadow-slate-950/5">

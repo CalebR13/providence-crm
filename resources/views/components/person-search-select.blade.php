@@ -23,6 +23,8 @@
     $valueId = $fieldId.'_value_'.substr(md5($name.uniqid('', true)), 0, 8);
     $searchId = $fieldId.'_search_'.substr(md5($valueId), 0, 8);
     $optionsId = $fieldId.'_options_'.substr(md5($searchId), 0, 8);
+    $currentUser = auth()->user();
+    $canViewRecruiting = (bool) $currentUser?->canAccessSegment('recruiting');
     $selectedValue = (string) ($selected ?? '');
     $contextChurch = in_array($contextChurch, ['any', 'home', 'none'], true) ? $contextChurch : 'any';
     $contextRelations = match ($contextChurch) {
@@ -30,9 +32,10 @@
         'none' => [],
         default => ['homeChurch' => fn ($query) => $query->select(['churches.id', 'name', 'pastor', 'address_city', 'address_state'])],
     };
-    $selectedPerson = $selectedValue !== ''
+    $selectedPerson = $selectedValue !== '' && $currentUser
         ? App\Models\Person::query()
             ->select(['id', 'first_name', 'last_name', 'maiden_name', 'birthday', 'home_church_id'])
+            ->visibleToUser($currentUser)
             ->with(array_merge($contextRelations, [
                 'recruitingProfile:id,person_id,engagement_stage,hs_grad_year,inactive_at',
                 'academicProfile:id,person_id,student_status,pbc_grad_year,completion_status',
@@ -44,6 +47,11 @@
             ])
             ->find($selectedValue)
         : null;
+
+    if (! $selectedPerson) {
+        $selectedValue = '';
+    }
+
     $searchUrl ??= route('search.people.options');
     $inputClass = $dense ? 'crm-input-dense' : 'crm-input';
     $trigger = $searchOnFocus ? 'focus, input changed delay:180ms' : 'input changed delay:180ms';
@@ -51,7 +59,7 @@
     $emptyOptionsText = $minimumQueryLength > 0
         ? 'Type at least '.$minimumQueryLength.' letters to search people.'
         : 'Type to search people.';
-    $selectedPersonProfileSummaries = $selectedPerson?->profileSummaries() ?? [];
+    $selectedPersonProfileSummaries = $selectedPerson?->profileSummaries(auth()->user()) ?? [];
     $selectedPersonDetails = '';
     $selectedPersonAge = $selectedPerson?->age;
     $emptyOptionsHtml = '<div class="px-4 py-3 text-sm text-slate-500">'.$emptyOptionsText.'</div>';
@@ -62,7 +70,7 @@
         $selectedPersonDetails = collect([
             $churchLabel,
             $church?->pastor ? 'Pastor '.$church->pastor : null,
-            $selectedPerson->recruitingProfile?->grade ? 'Grade '.$selectedPerson->recruitingProfile->grade : null,
+            $canViewRecruiting && $selectedPerson->hasActiveRecruitingProfile() && $selectedPerson->recruitingProfile?->grade ? 'Grade '.$selectedPerson->recruitingProfile->grade : null,
         ])->filter()->join(' · ');
     }
 @endphp

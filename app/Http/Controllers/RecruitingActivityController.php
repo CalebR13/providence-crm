@@ -6,6 +6,7 @@ use App\Models\Activity;
 use App\Models\ActivityType;
 use App\Models\Church;
 use App\Models\Person;
+use App\Models\User;
 use App\Services\PersonActivityProjection;
 use App\Support\LocalDateTime;
 use App\Support\PersonTimeline;
@@ -30,7 +31,7 @@ class RecruitingActivityController extends Controller
         $filters = $this->resolveFilters($request, $this->activityFilterDefaults(), $currentView);
         $selectedColumns = $this->resolveColumns($request, $availableColumns, $defaultColumns, $currentView);
         $sort = $this->resolveSort($request, $sortableColumns, 'occurred_at', 'desc', $currentView);
-        $query = Activity::query()->with('targets.target');
+        $query = $this->visibleActivityQuery($request, Activity::query())->with('targets.target');
 
         return view('recruiting-activities.index', [
             'activities' => $this->applySort($this->applyIndexFilters($query, $filters), $sort, $sortableColumns)
@@ -150,15 +151,19 @@ class RecruitingActivityController extends Controller
         return view('recruiting-activities._drawer-create', $this->createData());
     }
 
-    public function personModalCreate(Person $person): View
+    public function personModalCreate(Request $request, Person $person): View
     {
+        $this->authorizePersonAccess($request, $person);
+
         return view('people._drawer-quick-activity-modal', $this->personActivityModalData($person));
     }
 
     public function personModalEdit(Request $request, Person $person, Activity $activity): View|Response
     {
+        $this->authorizePersonAccess($request, $person);
         $activity->load('targets.target');
         $this->ensureActivityTargetsPerson($activity, $person);
+        $this->authorizeActivityVisible($request, $activity);
 
         if ($response = $this->authorizeManageActivity($request, $activity)) {
             return $response;
@@ -195,6 +200,9 @@ class RecruitingActivityController extends Controller
 
         try {
             $validated = $this->validatedData($request);
+            $person = Person::query()
+                ->visibleToUser($request->user())
+                ->findOrFail((int) $validated['person_id']);
             $activity = Activity::create(array_merge($this->activityAttributes($validated), [
                 'created_by' => $request->user()?->id,
                 'source' => 'manual',
@@ -204,7 +212,7 @@ class RecruitingActivityController extends Controller
                 'decays' => false,
                 'decay_floor' => null,
             ]));
-            $person = $this->syncPersonTarget($activity, (int) $validated['person_id']);
+            $person = $this->syncPersonTarget($activity, $person->id);
             $this->syncChurchTarget($activity, $person->home_church_id);
             app(PersonActivityProjection::class)->touchForActivity($activity);
         } catch (ValidationException $exception) {
@@ -248,8 +256,10 @@ class RecruitingActivityController extends Controller
             ->with('status', 'Recruiting activity created successfully.');
     }
 
-    public function show(Activity $activity): View
+    public function show(Request $request, Activity $activity): View
     {
+        $this->authorizeActivityVisible($request, $activity);
+
         return view('recruiting-activities.show', [
             'activity' => $activity->load('targets.target'),
             'typeLabels' => $this->typeOptions(false),
@@ -258,6 +268,8 @@ class RecruitingActivityController extends Controller
 
     public function edit(Request $request, Activity $activity): View|Response
     {
+        $this->authorizeActivityVisible($request, $activity);
+
         if ($response = $this->authorizeManageActivity($request, $activity)) {
             return $response;
         }
@@ -271,13 +283,17 @@ class RecruitingActivityController extends Controller
 
     public function update(Request $request, Activity $activity): RedirectResponse|Response
     {
+        $this->authorizeActivityVisible($request, $activity);
+
         if ($response = $this->authorizeManageActivity($request, $activity)) {
             return $response;
         }
 
         $validated = $this->validatedData($request);
 
-        $person = Person::query()->findOrFail($validated['person_id']);
+        $person = Person::query()
+            ->visibleToUser($request->user())
+            ->findOrFail($validated['person_id']);
         $previousPersonIds = $activity->targets()
             ->where('target_type', Person::class)
             ->pluck('target_id');
@@ -297,6 +313,8 @@ class RecruitingActivityController extends Controller
 
     public function destroy(Request $request, Activity $activity): RedirectResponse|Response
     {
+        $this->authorizeActivityVisible($request, $activity);
+
         if ($response = $this->authorizeManageActivity($request, $activity)) {
             return $response;
         }
@@ -373,7 +391,7 @@ class RecruitingActivityController extends Controller
     {
         $personId = (int) $request->input('person_id');
 
-        return $personId > 0 ? Person::query()->find($personId) : null;
+        return $personId > 0 ? Person::query()->visibleToUser($request->user())->find($personId) : null;
     }
 
     protected function activityCardResponse(Person $person): Response
@@ -395,6 +413,42 @@ class RecruitingActivityController extends Controller
             ->first();
 
         return $target ? Person::query()->find($target->target_id) : null;
+    }
+
+    protected function visibleActivityQuery(Request $request, Builder $query): Builder
+    {
+        $user = $request->user();
+
+        if (! $user || $user->isSystemAdmin()) {
+            return $query;
+        }
+
+        return $query->whereDoesntHave('targets', function (Builder $targetQuery) use ($user): void {
+            $targetQuery
+                ->where('target_type', Person::class)
+                ->whereNotIn('target_id', Person::query()->visibleToUser($user)->select('id'));
+        });
+    }
+
+    protected function authorizeActivityVisible(Request $request, Activity $activity): void
+    {
+        abort_unless($this->activityIsVisibleToUser($activity, $request->user()), 404);
+    }
+
+    protected function activityIsVisibleToUser(Activity $activity, ?User $user): bool
+    {
+        if (! $user) {
+            return false;
+        }
+
+        if ($user->isSystemAdmin()) {
+            return true;
+        }
+
+        return ! $activity->targets()
+            ->where('target_type', Person::class)
+            ->whereNotIn('target_id', Person::query()->visibleToUser($user)->select('id'))
+            ->exists();
     }
 
     protected function ensureActivityTargetsPerson(Activity $activity, Person $person): void

@@ -1,4 +1,13 @@
+@php
+    $currentUser = auth()->user();
+    $canViewRecruitingProfile = $currentUser?->canAccessSegment('recruiting');
+    $canViewAcademicProfile = $currentUser?->canAccessSegment('academic');
+    $canViewMinistryProfile = $currentUser?->canAccessSegment('ministry');
+    $canViewGuestSpeakerProfile = $currentUser?->canAccessSegment('guest_speakers');
+@endphp
+
 <div id="person-profile-cards" class="grid gap-3 xl:grid-cols-2">
+    @if ($canViewRecruitingProfile)
     <section class="rounded-2xl border border-cyan-200 bg-white p-4 shadow-sm shadow-cyan-950/5">
         <div class="flex items-start justify-between gap-3">
             <div class="flex items-center gap-2">
@@ -55,7 +64,9 @@
             </div>
         @endif
     </section>
+    @endif
 
+    @if ($canViewAcademicProfile)
     <section class="rounded-2xl border border-violet-200 bg-white p-4 shadow-sm shadow-violet-950/5">
         <div class="flex items-start justify-between gap-3">
             <div class="flex items-center gap-2">
@@ -94,7 +105,9 @@
             </div>
         @endif
     </section>
+    @endif
 
+    @if ($canViewMinistryProfile)
     <section class="rounded-2xl border border-emerald-200 bg-white p-4 shadow-sm shadow-emerald-950/5">
         <div class="flex items-start justify-between gap-3">
             <div class="flex items-center gap-2">
@@ -119,14 +132,23 @@
             </div>
         </div>
 
-        <div class="mt-4 grid gap-2 sm:grid-cols-2">
-            @include('people.profile._field', ['person' => $person, 'field' => 'ministry_role'])
-            @include('people.profile._field', ['person' => $person, 'field' => 'church'])
-            @include('people.profile._field', ['person' => $person, 'field' => 'spouse'])
-            @include('people.profile._field', ['person' => $person, 'field' => 'spouse_name_unlisted'])
-        </div>
+        @if ($person->showsMinistryProfile())
+            <div class="mt-4 grid gap-2 sm:grid-cols-2">
+                @include('people.profile._field', ['person' => $person, 'field' => 'ministry_role'])
+                @include('people.profile._field', ['person' => $person, 'field' => 'church'])
+                @include('people.profile._field', ['person' => $person, 'field' => 'spouse'])
+                @include('people.profile._field', ['person' => $person, 'field' => 'spouse_name_unlisted'])
+            </div>
+        @else
+            <div class="mt-4 rounded-xl border border-dashed border-emerald-200 bg-emerald-50/50 px-4 py-4">
+                <p class="text-sm font-semibold text-slate-950">No ministry profile yet.</p>
+                <p class="mt-1 text-xs text-slate-600">Create one when this person should be tracked with a ministry role.</p>
+            </div>
+        @endif
     </section>
+    @endif
 
+    @if ($canViewGuestSpeakerProfile)
     <section class="rounded-2xl border border-amber-200 bg-white p-4 shadow-sm shadow-amber-950/5">
         <div class="flex items-start justify-between gap-3">
             <div class="flex items-center gap-2">
@@ -162,4 +184,5 @@
             </div>
         @endif
     </section>
+    @endif
 </div>

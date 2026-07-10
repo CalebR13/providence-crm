@@ -6,11 +6,14 @@ namespace App\Models;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Support\Collection;
 use Spatie\Permission\Traits\HasRoles;
 
 #[Fillable(['name', 'first_name', 'last_name', 'email', 'password', 'disabled_at', 'mail_from_name', 'mail_from_address'])]
@@ -42,6 +45,102 @@ class User extends Authenticatable
     public function recruitingProfiles(): HasMany
     {
         return $this->hasMany(RecruitingProfile::class, 'recruiter_id');
+    }
+
+    public function segmentScopes(): BelongsToMany
+    {
+        return $this->belongsToMany(SegmentScope::class)->withTimestamps();
+    }
+
+    public function scopeAssignableRecruiters(Builder $query): Builder
+    {
+        return $query
+            ->whereNull('disabled_at')
+            ->where(function (Builder $query): void {
+                $query
+                    ->whereHas('segmentScopes', fn (Builder $scopeQuery) => $scopeQuery->where('key', SegmentScope::RECRUITING))
+                    ->orWhereHas('roles', fn (Builder $roleQuery) => $roleQuery->where('name', 'system_admin'));
+            });
+    }
+
+    public function isSystemAdmin(): bool
+    {
+        return $this->hasRole('system_admin');
+    }
+
+    public function segmentScopeKeys(): Collection
+    {
+        $keys = $this->relationLoaded('segmentScopes')
+            ? $this->segmentScopes->pluck('key')
+            : $this->segmentScopes()->pluck('key');
+
+        return $keys
+            ->map(fn (mixed $scope) => SegmentScope::normalizeKey((string) $scope))
+            ->filter()
+            ->unique()
+            ->values();
+    }
+
+    public function accessibleSegmentScopeKeys(): array
+    {
+        return $this->isSystemAdmin()
+            ? SegmentScope::keys()
+            : $this->segmentScopeKeys()->all();
+    }
+
+    public function hasSegmentScope(string $scope): bool
+    {
+        $scope = SegmentScope::normalizeKey($scope);
+
+        if (! $scope) {
+            return false;
+        }
+
+        return $this->segmentScopeKeys()->contains($scope);
+    }
+
+    public function canAccessSegment(string $scope): bool
+    {
+        return $this->isSystemAdmin() || $this->hasSegmentScope($scope);
+    }
+
+    public function canAccessAnySegment(array $scopes): bool
+    {
+        $scopes = SegmentScope::normalizeKeys($scopes);
+
+        return $this->isSystemAdmin()
+            || collect($scopes)->contains(fn (string $scope) => $this->hasSegmentScope($scope));
+    }
+
+    public function firstAccessibleSegmentScopeKey(): ?string
+    {
+        $accessibleScopes = $this->accessibleSegmentScopeKeys();
+
+        return collect(SegmentScope::keys())
+            ->first(fn (string $scope) => in_array($scope, $accessibleScopes, true));
+    }
+
+    public function canAccessPerson(Person $person): bool
+    {
+        return $this->isSystemAdmin()
+            || $person->hasAnySegmentScopeProfile($this->accessibleSegmentScopeKeys());
+    }
+
+    public function canAccessPersonProfile(Person $person, string $scope): bool
+    {
+        return $this->canAccessSegment($scope)
+            && $person->hasSegmentScopeProfile($scope);
+    }
+
+    public function syncSegmentScopes(array $scopes): void
+    {
+        $keys = SegmentScope::normalizeKeys($scopes);
+        $ids = SegmentScope::query()
+            ->whereIn('key', $keys)
+            ->pluck('id')
+            ->all();
+
+        $this->segmentScopes()->sync($ids);
     }
 
     public function pendingInvitation(): HasOne

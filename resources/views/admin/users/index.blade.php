@@ -45,7 +45,7 @@
                     <thead class="bg-slate-50 text-left text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">
                         <tr>
                             <th class="px-6 py-3">User</th>
-                            <th class="px-6 py-3">Roles</th>
+                            <th class="px-6 py-3">Access</th>
                             <th class="px-6 py-3">Status</th>
                             <th class="px-6 py-3 text-right">Actions</th>
                         </tr>

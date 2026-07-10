@@ -40,7 +40,10 @@
             </div>
             <div class="flex flex-wrap gap-2">
                 <x-new-record-button :href="route('activities.create')" type="activity" variant="dark-secondary" label="Log Activity" />
-                <x-new-record-button :href="route('recruiting.intake.create')" type="recruit" variant="dark-secondary" />
+                <a href="{{ route('recruiting.intake.create') }}" class="crm-button-secondary gap-2 bg-white/10 text-white hover:bg-white/15">
+                    <x-lucide-user-plus class="h-4 w-4" />
+                    <span>New Recruit</span>
+                </a>
             </div>
         </div>
     </x-slot>

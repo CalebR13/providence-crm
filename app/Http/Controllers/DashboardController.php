@@ -14,7 +14,7 @@ class DashboardController extends Controller
 {
     public function __invoke(Request $request): View
     {
-        if ($request->user()->hasRole('recruiting')) {
+        if ($request->user()->canAccessSegment('recruiting')) {
             return $this->recruitingDashboard($request);
         }
 
@@ -23,7 +23,7 @@ class DashboardController extends Controller
 
     protected function generalDashboard(Request $request): View
     {
-        $recruitingPeople = Person::query()->activeRecruiting();
+        $recruitingPeople = Person::query()->visibleToUser($request->user())->activeRecruiting();
         $currentUserId = $request->user()->id;
 
         $pipeline = collect(Person::INTEREST_LEVELS)

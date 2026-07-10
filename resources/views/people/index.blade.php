@@ -129,7 +129,7 @@
         >
             @foreach ($people as $person)
                 @php
-                    $profileSummaries = $person->profileSummaries();
+                    $profileSummaries = $person->profileSummaries(auth()->user());
                     $primaryProfileSummary = $profileSummaries[0] ?? null;
                     $primaryProfileLabel = $primaryProfileSummary
                         ? trim($primaryProfileSummary['label'].(! empty($primaryProfileSummary['detail']) ? ': '.$primaryProfileSummary['detail'] : ''))

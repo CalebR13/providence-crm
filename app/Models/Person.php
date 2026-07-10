@@ -270,6 +270,45 @@ class Person extends Model
         return $query->whereHas('recruitingProfile', fn (Builder $profileQuery) => $profileQuery->active());
     }
 
+    public function scopeVisibleToUser(Builder $query, User $user): Builder
+    {
+        if ($user->isSystemAdmin()) {
+            return $query;
+        }
+
+        $scopeKeys = $user->accessibleSegmentScopeKeys();
+
+        if ($scopeKeys === []) {
+            return $query->whereRaw('1 = 0');
+        }
+
+        return $query->where(function (Builder $scopeQuery) use ($scopeKeys): void {
+            if (in_array(SegmentScope::RECRUITING, $scopeKeys, true)) {
+                $scopeQuery->orWhereHas('recruitingProfile');
+            }
+
+            if (in_array(SegmentScope::ACADEMIC, $scopeKeys, true)) {
+                $scopeQuery->orWhereHas('academicProfile');
+            }
+
+            if (in_array(SegmentScope::MINISTRY, $scopeKeys, true)) {
+                $scopeQuery->orWhereHas('ministryProfile');
+            }
+
+            if (in_array(SegmentScope::GUEST_SPEAKERS, $scopeKeys, true)) {
+                $scopeQuery->orWhereHas('guestSpeakerProfile');
+            }
+
+            $scopeQuery->orWhere(function (Builder $noProfileQuery): void {
+                $noProfileQuery
+                    ->whereDoesntHave('recruitingProfile')
+                    ->whereDoesntHave('academicProfile')
+                    ->whereDoesntHave('ministryProfile')
+                    ->whereDoesntHave('guestSpeakerProfile');
+            });
+        });
+    }
+
     public function academicProfile(): HasOne
     {
         return $this->hasOne(AcademicProfile::class);
@@ -739,9 +778,51 @@ class Person extends Model
         return $this->activeRecruitingProfile()->exists();
     }
 
+    public function hasRecruitingProfile(): bool
+    {
+        return $this->relationLoaded('recruitingProfile')
+            ? $this->recruitingProfile !== null
+            : $this->recruitingProfile()->exists();
+    }
+
     public function showsAcademicProfile(): bool
     {
         return $this->academicProfile !== null;
+    }
+
+    public function hasAnySegmentScopeProfile(array $scopes): bool
+    {
+        $scopes = SegmentScope::normalizeKeys($scopes);
+
+        if ($scopes === []) {
+            return false;
+        }
+
+        return collect($scopes)->contains(fn (string $scope) => $this->hasSegmentScopeProfile($scope))
+            || ! $this->hasAnySegmentProfile();
+    }
+
+    public function hasAnySegmentProfile(): bool
+    {
+        return $this->hasRecruitingProfile()
+            || ($this->relationLoaded('academicProfile') ? $this->academicProfile !== null : $this->academicProfile()->exists())
+            || $this->showsMinistryProfile()
+            || ($this->relationLoaded('guestSpeakerProfile') ? $this->guestSpeakerProfile !== null : $this->guestSpeakerProfile()->exists());
+    }
+
+    public function hasSegmentScopeProfile(string $scope): bool
+    {
+        return match (SegmentScope::normalizeKey($scope)) {
+            SegmentScope::RECRUITING => $this->hasRecruitingProfile(),
+            SegmentScope::ACADEMIC => $this->relationLoaded('academicProfile')
+                ? $this->academicProfile !== null
+                : $this->academicProfile()->exists(),
+            SegmentScope::MINISTRY => $this->showsMinistryProfile(),
+            SegmentScope::GUEST_SPEAKERS => $this->relationLoaded('guestSpeakerProfile')
+                ? $this->guestSpeakerProfile !== null
+                : $this->guestSpeakerProfile()->exists(),
+            default => false,
+        };
     }
 
     public function effectiveRecruitingEngagementStage(): ?string
@@ -835,17 +916,21 @@ class Person extends Model
     public function showsMinistryProfile(): bool
     {
         if ($this->relationLoaded('ministryProfile')) {
-            return $this->ministryProfile !== null;
+            return filled($this->ministryProfile?->primary_role) && $this->ministryProfile->primary_role !== 'member';
         }
 
-        return $this->ministryProfile()->exists();
+        return $this->ministryProfile()
+            ->whereNotNull('primary_role')
+            ->where('primary_role', '!=', 'member')
+            ->exists();
     }
 
-    public function profileSummaries(): array
+    public function profileSummaries(?User $user = null): array
     {
         $summaries = [];
+        $ministryRoleLabel = $this->ministry_role_label;
 
-        if ($ministryRoleLabel = $this->ministry_role_label) {
+        if (($user === null || $user->canAccessPersonProfile($this, SegmentScope::MINISTRY)) && $ministryRoleLabel) {
             $summaries[] = [
                 'label' => 'Ministry',
                 'detail' => $ministryRoleLabel,
@@ -853,7 +938,7 @@ class Person extends Model
             ];
         }
 
-        if ($this->academicProfile) {
+        if (($user === null || $user->canAccessPersonProfile($this, SegmentScope::ACADEMIC)) && $this->academicProfile) {
             $detail = $this->academicSummaryDetail();
 
             if ($this->effectivePbcGradYear() && ! str_contains((string) $detail, (string) $this->effectivePbcGradYear())) {
@@ -867,7 +952,7 @@ class Person extends Model
             ];
         }
 
-        if ($this->hasActiveRecruitingProfile()) {
+        if (($user === null || $user->canAccessPersonProfile($this, SegmentScope::RECRUITING)) && $this->hasActiveRecruitingProfile()) {
             $detail = $this->recruitingStageLabel();
 
             if ($this->effectiveHsGradYear()) {
@@ -881,7 +966,7 @@ class Person extends Model
             ];
         }
 
-        if ($this->guestSpeakerProfile) {
+        if (($user === null || $user->canAccessPersonProfile($this, SegmentScope::GUEST_SPEAKERS)) && $this->guestSpeakerProfile) {
             $usedSpeakerCount = $this->usedSpeakerEventCount();
 
             $summaries[] = [

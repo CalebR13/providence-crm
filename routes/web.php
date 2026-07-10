@@ -23,6 +23,8 @@ use App\Http\Controllers\RecruitingActivityController;
 use App\Http\Controllers\RecruitingController;
 use App\Http\Controllers\SavedViewController;
 use App\Http\Controllers\SearchController;
+use App\Models\SegmentScope;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
 Route::redirect('/', '/dashboard');
@@ -35,37 +37,59 @@ Route::middleware(['auth', 'active_user'])->group(function () {
     Route::get('/search/people/options', [SearchController::class, 'personOptions'])->name('search.people.options');
     Route::get('/search/ministry-people/options', [SearchController::class, 'ministryPersonOptions'])->name('search.ministry-people.options');
     Route::get('/search/event-speaker-people/options', [SearchController::class, 'eventSpeakerPersonOptions'])->name('search.event-speaker-people.options');
-    Route::get('/recruiting/new', [RecruitIntakeController::class, 'create'])->name('recruiting.intake.create');
-    Route::post('/recruiting/new', [RecruitIntakeController::class, 'store'])->name('recruiting.intake.store');
-    Route::get('/recruiting/new/duplicate-candidates', [RecruitIntakeController::class, 'duplicateCandidates'])->name('recruiting.intake.duplicate-candidates');
+    Route::middleware('segment:recruiting')->group(function () {
+        Route::get('/recruiting/new', [RecruitIntakeController::class, 'create'])->name('recruiting.intake.create');
+        Route::post('/recruiting/new', [RecruitIntakeController::class, 'store'])->name('recruiting.intake.store');
+        Route::get('/recruiting/new/duplicate-candidates', [RecruitIntakeController::class, 'duplicateCandidates'])->name('recruiting.intake.duplicate-candidates');
+    });
     Route::redirect('/recruiting', '/segments/recruiting');
-    Route::redirect('/segments', '/segments/recruiting')->name('segments.index');
-    Route::get('/segments/recruiting', [RecruitingController::class, 'index'])->name('recruiting.index');
-    Route::get('/segments/recruiting/new/drawer', [RecruitIntakeController::class, 'drawerCreate'])->name('recruiting.intake.drawer.create');
-    Route::get('/segments/recruiting/filters', [RecruitingController::class, 'filters'])->name('recruiting.filters');
-    Route::get('/segments/recruiting/church-options', [RecruitingController::class, 'churchOptions'])->name('recruiting.church-options');
-    Route::get('/segments/recruiting/bulk/emails', [RecruitingController::class, 'bulkEmails'])->name('recruiting.bulk-emails');
-    Route::post('/segments/recruiting/bulk/export', [RecruitingController::class, 'bulkExport'])->name('recruiting.bulk-export');
-    Route::post('/segments/recruiting/bulk/apply-tag', [RecruitingController::class, 'bulkApplyTag'])->name('recruiting.bulk-apply-tag');
-    Route::post('/segments/recruiting/bulk/recruiter', [RecruitingController::class, 'bulkRecruiter'])->name('recruiting.bulk-recruiter');
-    Route::post('/segments/recruiting/bulk/stage', [RecruitingController::class, 'bulkStage'])->name('recruiting.bulk-stage');
-    Route::post('/segments/recruiting/bulk/deactivate', [RecruitingController::class, 'bulkDeactivate'])->name('recruiting.bulk-deactivate');
-    Route::get('/segments/academic', [AcademicController::class, 'index'])->name('segments.academic.index');
-    Route::get('/segments/academic/filters', [AcademicController::class, 'filters'])->name('segments.academic.filters');
-    Route::get('/segments/academic/bulk/emails', [AcademicController::class, 'bulkEmails'])->name('segments.academic.bulk-emails');
-    Route::post('/segments/academic/bulk/export', [AcademicController::class, 'bulkExport'])->name('segments.academic.bulk-export');
-    Route::post('/segments/academic/bulk/apply-tag', [AcademicController::class, 'bulkApplyTag'])->name('segments.academic.bulk-apply-tag');
-    Route::get('/segments/ministry', [MinistryController::class, 'index'])->name('segments.ministry.index');
-    Route::get('/segments/ministry/filters', [MinistryController::class, 'filters'])->name('segments.ministry.filters');
-    Route::get('/segments/ministry/church-options', [MinistryController::class, 'churchOptions'])->name('segments.ministry.church-options');
-    Route::get('/segments/ministry/bulk/emails', [MinistryController::class, 'bulkEmails'])->name('segments.ministry.bulk-emails');
-    Route::post('/segments/ministry/bulk/export', [MinistryController::class, 'bulkExport'])->name('segments.ministry.bulk-export');
-    Route::post('/segments/ministry/bulk/apply-tag', [MinistryController::class, 'bulkApplyTag'])->name('segments.ministry.bulk-apply-tag');
-    Route::get('/segments/guest-speakers', [GuestSpeakerController::class, 'index'])->name('segments.guest-speakers.index');
-    Route::get('/segments/guest-speakers/filters', [GuestSpeakerController::class, 'filters'])->name('segments.guest-speakers.filters');
-    Route::get('/segments/guest-speakers/bulk/emails', [GuestSpeakerController::class, 'bulkEmails'])->name('segments.guest-speakers.bulk-emails');
-    Route::post('/segments/guest-speakers/bulk/export', [GuestSpeakerController::class, 'bulkExport'])->name('segments.guest-speakers.bulk-export');
-    Route::post('/segments/guest-speakers/bulk/apply-tag', [GuestSpeakerController::class, 'bulkApplyTag'])->name('segments.guest-speakers.bulk-apply-tag');
+    Route::get('/segments', function (Request $request) {
+        $route = match ($request->user()->firstAccessibleSegmentScopeKey()) {
+            SegmentScope::RECRUITING => 'recruiting.index',
+            SegmentScope::ACADEMIC => 'segments.academic.index',
+            SegmentScope::MINISTRY => 'segments.ministry.index',
+            SegmentScope::GUEST_SPEAKERS => 'segments.guest-speakers.index',
+            default => null,
+        };
+
+        abort_unless($route, 403);
+
+        return redirect()->route($route);
+    })->name('segments.index');
+    Route::middleware('segment:recruiting')->group(function () {
+        Route::get('/segments/recruiting', [RecruitingController::class, 'index'])->name('recruiting.index');
+        Route::get('/segments/recruiting/new/drawer', [RecruitIntakeController::class, 'drawerCreate'])->name('recruiting.intake.drawer.create');
+        Route::get('/segments/recruiting/filters', [RecruitingController::class, 'filters'])->name('recruiting.filters');
+        Route::get('/segments/recruiting/church-options', [RecruitingController::class, 'churchOptions'])->name('recruiting.church-options');
+        Route::get('/segments/recruiting/bulk/emails', [RecruitingController::class, 'bulkEmails'])->name('recruiting.bulk-emails');
+        Route::post('/segments/recruiting/bulk/export', [RecruitingController::class, 'bulkExport'])->name('recruiting.bulk-export');
+        Route::post('/segments/recruiting/bulk/apply-tag', [RecruitingController::class, 'bulkApplyTag'])->name('recruiting.bulk-apply-tag');
+        Route::post('/segments/recruiting/bulk/recruiter', [RecruitingController::class, 'bulkRecruiter'])->name('recruiting.bulk-recruiter');
+        Route::post('/segments/recruiting/bulk/stage', [RecruitingController::class, 'bulkStage'])->name('recruiting.bulk-stage');
+        Route::post('/segments/recruiting/bulk/deactivate', [RecruitingController::class, 'bulkDeactivate'])->name('recruiting.bulk-deactivate');
+    });
+    Route::middleware('segment:academic')->group(function () {
+        Route::get('/segments/academic', [AcademicController::class, 'index'])->name('segments.academic.index');
+        Route::get('/segments/academic/filters', [AcademicController::class, 'filters'])->name('segments.academic.filters');
+        Route::get('/segments/academic/bulk/emails', [AcademicController::class, 'bulkEmails'])->name('segments.academic.bulk-emails');
+        Route::post('/segments/academic/bulk/export', [AcademicController::class, 'bulkExport'])->name('segments.academic.bulk-export');
+        Route::post('/segments/academic/bulk/apply-tag', [AcademicController::class, 'bulkApplyTag'])->name('segments.academic.bulk-apply-tag');
+    });
+    Route::middleware('segment:ministry')->group(function () {
+        Route::get('/segments/ministry', [MinistryController::class, 'index'])->name('segments.ministry.index');
+        Route::get('/segments/ministry/filters', [MinistryController::class, 'filters'])->name('segments.ministry.filters');
+        Route::get('/segments/ministry/church-options', [MinistryController::class, 'churchOptions'])->name('segments.ministry.church-options');
+        Route::get('/segments/ministry/bulk/emails', [MinistryController::class, 'bulkEmails'])->name('segments.ministry.bulk-emails');
+        Route::post('/segments/ministry/bulk/export', [MinistryController::class, 'bulkExport'])->name('segments.ministry.bulk-export');
+        Route::post('/segments/ministry/bulk/apply-tag', [MinistryController::class, 'bulkApplyTag'])->name('segments.ministry.bulk-apply-tag');
+    });
+    Route::middleware('segment:guest_speakers')->group(function () {
+        Route::get('/segments/guest-speakers', [GuestSpeakerController::class, 'index'])->name('segments.guest-speakers.index');
+        Route::get('/segments/guest-speakers/filters', [GuestSpeakerController::class, 'filters'])->name('segments.guest-speakers.filters');
+        Route::get('/segments/guest-speakers/bulk/emails', [GuestSpeakerController::class, 'bulkEmails'])->name('segments.guest-speakers.bulk-emails');
+        Route::post('/segments/guest-speakers/bulk/export', [GuestSpeakerController::class, 'bulkExport'])->name('segments.guest-speakers.bulk-export');
+        Route::post('/segments/guest-speakers/bulk/apply-tag', [GuestSpeakerController::class, 'bulkApplyTag'])->name('segments.guest-speakers.bulk-apply-tag');
+    });
     Route::middleware('role:system_admin')->group(function () {
         Route::redirect('/admin/settings', '/admin/settings/general')->name('admin.settings.index');
         Route::get('/admin/settings/general', [GeneralSettingsController::class, 'edit'])->name('admin.settings.general.edit');
@@ -170,14 +194,16 @@ Route::middleware(['auth', 'active_user'])->group(function () {
     Route::get('/events/{event}/attendances/church/drawer', [EventAttendanceController::class, 'churchDrawer'])->name('events.attendances.drawer.church');
     Route::get('/events/{event}/attendances/church/drawer/group', [EventAttendanceController::class, 'churchDrawerGroup'])->name('events.attendances.drawer.church.group');
     Route::get('/events/{event}/attendances/person/drawer', [EventAttendanceController::class, 'personDrawer'])->name('events.attendances.drawer.person');
-    Route::get('/events/{event}/speakers/drawer', [EventAttendanceController::class, 'speakerDrawer'])->name('events.speakers.drawer');
-    Route::post('/events/{event}/speakers', [EventAttendanceController::class, 'storeSpeaker'])->name('events.speakers.store');
-    Route::get('/event-speakers/{eventSpeaker}/drawer', [EventAttendanceController::class, 'speakerEditDrawer'])->name('event-speakers.drawer');
-    Route::patch('/event-speakers/{eventSpeaker}', [EventAttendanceController::class, 'updateSpeaker'])->name('event-speakers.update');
+    Route::middleware('segment:guest_speakers')->group(function () {
+        Route::get('/events/{event}/speakers/drawer', [EventAttendanceController::class, 'speakerDrawer'])->name('events.speakers.drawer');
+        Route::post('/events/{event}/speakers', [EventAttendanceController::class, 'storeSpeaker'])->name('events.speakers.store');
+        Route::get('/event-speakers/{eventSpeaker}/drawer', [EventAttendanceController::class, 'speakerEditDrawer'])->name('event-speakers.drawer');
+        Route::patch('/event-speakers/{eventSpeaker}', [EventAttendanceController::class, 'updateSpeaker'])->name('event-speakers.update');
+        Route::delete('/event-speakers/{eventSpeaker}', [EventAttendanceController::class, 'destroySpeaker'])->name('event-speakers.destroy');
+    });
     Route::get('/events/{event}/attendance-groups/{church}/people', [EventAttendanceController::class, 'groupPeople'])->name('events.attendance-groups.people');
     Route::get('/events/{event}/attendance-groups/{church}/available-people', [EventAttendanceController::class, 'availableGroupPeople'])->name('events.attendance-groups.available-people');
     Route::delete('/event-attendances/{eventAttendance}', [EventAttendanceController::class, 'destroy'])->name('event-attendances.destroy');
-    Route::delete('/event-speakers/{eventSpeaker}', [EventAttendanceController::class, 'destroySpeaker'])->name('event-speakers.destroy');
     Route::resource('people', PersonController::class);
     Route::resource('activities', RecruitingActivityController::class);
     Route::get('/saved-views/{savedView}/apply', [SavedViewController::class, 'apply'])->name('saved-views.apply');

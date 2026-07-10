@@ -8,12 +8,19 @@ use App\Models\EventAttendanceStatusEvent;
 use App\Models\EventSpeaker;
 use App\Models\Person;
 use App\Models\PersonChangeEvent;
+use App\Models\User;
 use Illuminate\Support\Collection;
 
 class PersonTimeline
 {
-    public function itemsFor(Person $person): Collection
+    public function itemsFor(Person $person, ?User $user = null): Collection
     {
+        $user ??= auth()->user();
+        $canViewRecruiting = ! $user || $user->canAccessSegment('recruiting');
+        $canViewAcademic = ! $user || $user->canAccessSegment('academic');
+        $canViewMinistry = ! $user || $user->canAccessSegment('ministry');
+        $canViewGuestSpeakers = ! $user || $user->canAccessSegment('guest_speakers');
+
         $notes = $person->notes()
             ->with('creator:id,name')
             ->latest()
@@ -113,7 +120,7 @@ class PersonTimeline
                 'meta' => collect([$attendance->church?->display_name])->filter()->join(' · '),
             ]);
 
-        $speakers = EventSpeaker::query()
+        $speakers = $canViewGuestSpeakers ? EventSpeaker::query()
             ->with('event:id,name,type', 'eventYear:id,event_id,year,name,starts_at')
             ->where('person_id', $person->id)
             ->get()
@@ -134,9 +141,9 @@ class PersonTimeline
                 'activity_icon' => 'mic',
                 'actor_label' => null,
                 'meta' => $speaker->event?->name,
-            ]);
+            ]) : collect();
 
-        $affiliations = $person->churchAffiliations()
+        $affiliations = $canViewMinistry ? $person->churchAffiliations()
             ->with('church:id,name,address_city,address_state')
             ->get()
             ->toBase()
@@ -156,11 +163,23 @@ class PersonTimeline
                 'activity_icon' => 'church',
                 'actor_label' => null,
                 'meta' => collect([$affiliation->title, $affiliation->dateRangeLabel()])->filter()->join(' · '),
-            ]);
+            ]) : collect();
 
         $changes = PersonChangeEvent::query()
             ->with('creator:id,name')
             ->where('person_id', $person->id)
+            ->when(! $canViewRecruiting, fn ($query) => $query
+                ->where('event_type', 'not like', 'recruiting%')
+                ->where(fn ($query) => $query->whereNull('field')->orWhereNotIn('field', ['engagement_stage', 'recruiter_id', 'hs_grad_year', 'origin', 'majors_of_interest', 'recruiting_tags'])))
+            ->when(! $canViewAcademic, fn ($query) => $query
+                ->where('event_type', 'not like', 'academic%')
+                ->where(fn ($query) => $query->whereNull('field')->orWhereNotIn('field', ['student_status', 'pbc_grad_year', 'major_studied', 'completion_status'])))
+            ->when(! $canViewMinistry, fn ($query) => $query
+                ->where('event_type', 'not like', 'ministry%')
+                ->where(fn ($query) => $query->whereNull('field')->orWhereNotIn('field', ['ministry_role'])))
+            ->when(! $canViewGuestSpeakers, fn ($query) => $query
+                ->where('event_type', 'not like', 'guest_speaker%')
+                ->where(fn ($query) => $query->whereNull('field')->orWhereNotIn('field', ['guest_speaker'])))
             ->get()
             ->toBase()
             ->map(fn (PersonChangeEvent $event) => [

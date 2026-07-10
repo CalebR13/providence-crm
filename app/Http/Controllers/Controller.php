@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Person;
 use App\Models\SavedView;
+use App\Models\SegmentScope;
 use App\Models\Tag;
 use App\Models\User;
 use App\Services\PersonHistoryRecorder;
@@ -14,6 +15,32 @@ use Illuminate\Validation\Rule;
 
 abstract class Controller
 {
+    protected function authorizeSegmentAccess(Request $request, string $scope): void
+    {
+        abort_unless($request->user()?->canAccessSegment($scope), 403);
+    }
+
+    protected function authorizePersonAccess(Request $request, Person $person): void
+    {
+        abort_unless($request->user()?->canAccessPerson($person), 403);
+    }
+
+    protected function authorizePersonProfileAccess(Request $request, Person $person, string $scope): void
+    {
+        abort_unless($request->user()?->canAccessSegment($scope), 403);
+
+        if ($person->exists) {
+            $this->authorizePersonAccess($request, $person);
+        }
+    }
+
+    protected function userCanAccessSavedViewResource(Request $request, string $resource): bool
+    {
+        $scope = SegmentScope::resourceKeyToScope($resource);
+
+        return ! $scope || (bool) $request->user()?->canAccessSegment($scope);
+    }
+
     protected function validateBulkApplyTagRequest(Request $request): array
     {
         return $request->validate([

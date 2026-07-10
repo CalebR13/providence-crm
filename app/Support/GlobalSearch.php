@@ -4,12 +4,13 @@ namespace App\Support;
 
 use App\Models\Church;
 use App\Models\Person;
+use App\Models\User;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 
 class GlobalSearch
 {
-    public function search(string $query, int $peopleLimit = 8, int $churchLimit = 8): Collection
+    public function search(string $query, int $peopleLimit = 8, int $churchLimit = 8, ?User $user = null): Collection
     {
         $query = trim($query);
 
@@ -17,17 +18,18 @@ class GlobalSearch
             return collect();
         }
 
-        return collect($this->searchPeople($query, $peopleLimit))
+        return collect($this->searchPeople($query, $peopleLimit, $user))
             ->merge(collect($this->searchChurches($query, $churchLimit)))
             ->sortByDesc('score')
             ->values();
     }
 
-    protected function searchPeople(string $query, int $limit): Collection
+    protected function searchPeople(string $query, int $limit, ?User $user = null): Collection
     {
         $like = '%'.$query.'%';
 
         return Person::query()
+            ->when($user, fn ($builder) => $builder->visibleToUser($user))
             ->with(['homeChurch', 'personRoles'])
             ->where(function ($builder) use ($query, $like) {
                 $builder

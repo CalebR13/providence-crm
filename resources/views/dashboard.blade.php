@@ -1,4 +1,5 @@
 <x-app-layout>
+    @php($canAccessRecruiting = request()->user()?->canAccessSegment('recruiting'))
     <x-slot name="header">
         <div class="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
             <div>
@@ -7,7 +8,9 @@
                 <p class="mt-2 max-w-2xl text-sm text-slate-300">Track church relationships, monitor recruiting activity, and keep the prospect pipeline visible in one place.</p>
             </div>
             <div class="flex flex-wrap gap-3">
-                <x-new-record-button :href="route('recruiting.intake.create')" type="recruit" />
+                @if ($canAccessRecruiting)
+                    <x-new-record-button :href="route('recruiting.intake.create')" type="recruit" />
+                @endif
                 <x-new-record-button :href="route('activities.create')" type="activity" variant="dark-secondary" />
             </div>
         </div>
@@ -19,10 +22,10 @@
                 <p class="crm-muted">Churches</p>
                 <p class="mt-3 text-4xl font-semibold text-slate-950">{{ $stats['churches'] }}</p>
             </div>
-            <a href="{{ route('recruiting.index', ['recruiter_ids' => [request()->user()->id]]) }}" class="crm-panel block p-6 transition hover:border-sky-300 hover:bg-sky-50">
+            <div @class(['crm-panel p-6', 'block transition hover:border-sky-300 hover:bg-sky-50' => $canAccessRecruiting]) @if ($canAccessRecruiting) onclick="window.location.href = @js(route('recruiting.index', ['recruiter_ids' => [request()->user()->id]]))" role="link" tabindex="0" @endif>
                 <p class="crm-muted">Assigned to Me</p>
                 <p class="mt-3 text-4xl font-semibold text-slate-950">{{ $stats['assigned_to_me'] }}</p>
-            </a>
+            </div>
             <div class="crm-panel p-6">
                 <p class="crm-muted">Prospects</p>
                 <p class="mt-3 text-4xl font-semibold text-slate-950">{{ $stats['prospects'] }}</p>

@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Activity;
 use App\Models\Person;
+use App\Models\SegmentScope;
 use App\Models\User;
 use App\Services\PersonActivityProjection;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -55,6 +56,7 @@ class DashboardTest extends TestCase
     public function test_non_recruiting_user_keeps_general_dashboard(): void
     {
         $user = User::factory()->create();
+        $user->syncSegmentScopes([SegmentScope::MINISTRY]);
 
         $this->actingAs($user)
             ->get(route('dashboard'))

@@ -9,11 +9,13 @@ use Illuminate\Validation\Rule;
 
 class SavedViewController extends Controller
 {
-    private const RESOURCES = ['people', 'churches', 'recruiting', 'ministry', 'guest-speakers', 'activities', 'events'];
+    private const RESOURCES = ['people', 'churches', 'recruiting', 'academic', 'ministry', 'guest-speakers', 'activities', 'events'];
 
     public function store(Request $request): RedirectResponse
     {
         $attributes = $this->validatedData($request);
+        abort_unless($this->userCanAccessSavedViewResource($request, $attributes['resource']), 403);
+
         $attributes['user_id'] = $request->user()->id;
         $attributes['is_default'] = (bool) ($attributes['is_default'] ?? false);
 
@@ -32,6 +34,8 @@ class SavedViewController extends Controller
         abort_unless($savedView->isManageableBy($request->user()), 403);
 
         $attributes = $this->validatedData($request);
+        abort_unless($this->userCanAccessSavedViewResource($request, $attributes['resource']), 403);
+
         $attributes['is_default'] = $request->has('is_default')
             ? (bool) $attributes['is_default']
             : $savedView->is_default;
@@ -49,6 +53,7 @@ class SavedViewController extends Controller
     public function destroy(Request $request, SavedView $savedView): RedirectResponse
     {
         abort_unless($savedView->isManageableBy($request->user()), 403);
+        abort_unless($this->userCanAccessSavedViewResource($request, $savedView->resource), 403);
 
         $resource = $savedView->resource;
         $savedView->delete();
@@ -60,6 +65,7 @@ class SavedViewController extends Controller
     public function duplicate(Request $request, SavedView $savedView): RedirectResponse
     {
         abort_unless($this->isVisibleTo($request, $savedView), 403);
+        abort_unless($this->userCanAccessSavedViewResource($request, $savedView->resource), 403);
 
         $copy = $savedView->replicate(['is_default']);
         $copy->user_id = $request->user()->id;
@@ -75,6 +81,7 @@ class SavedViewController extends Controller
     public function setDefault(Request $request, SavedView $savedView): RedirectResponse
     {
         abort_unless($this->isVisibleTo($request, $savedView), 403);
+        abort_unless($this->userCanAccessSavedViewResource($request, $savedView->resource), 403);
 
         $this->clearDefault($request, $savedView->resource);
 
@@ -101,6 +108,7 @@ class SavedViewController extends Controller
     public function apply(Request $request, SavedView $savedView): RedirectResponse
     {
         abort_unless($this->isVisibleTo($request, $savedView), 403);
+        abort_unless($this->userCanAccessSavedViewResource($request, $savedView->resource), 403);
 
         return redirect($this->resourceUrl($savedView));
     }
@@ -147,6 +155,7 @@ class SavedViewController extends Controller
             'people' => 'people.index',
             'churches' => 'churches.index',
             'recruiting' => 'recruiting.index',
+            'academic' => 'segments.academic.index',
             'ministry' => 'segments.ministry.index',
             'guest-speakers' => 'segments.guest-speakers.index',
             'activities' => 'activities.index',

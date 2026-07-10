@@ -6,6 +6,7 @@ use App\Models\AppSetting;
 use App\Models\Church;
 use App\Models\Person;
 use App\Models\RecruitingProfile;
+use App\Models\SegmentScope;
 use App\Models\Tag;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
@@ -1114,8 +1115,7 @@ class RecruitingController extends Controller
     protected function recruiterOptions(): Collection
     {
         return User::query()
-            ->whereNull('disabled_at')
-            ->whereHas('roles', fn (Builder $query) => $query->where('name', 'recruiting'))
+            ->assignableRecruiters()
             ->orderBy('name')
             ->get(['id', 'name', 'email']);
     }
@@ -1123,9 +1123,8 @@ class RecruitingController extends Controller
     protected function activeRecruiterExists(mixed $id): bool
     {
         return User::query()
+            ->assignableRecruiters()
             ->whereKey($id)
-            ->whereNull('disabled_at')
-            ->whereHas('roles', fn (Builder $query) => $query->where('name', 'recruiting'))
             ->exists();
     }
 

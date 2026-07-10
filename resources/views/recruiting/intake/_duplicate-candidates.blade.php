@@ -5,17 +5,22 @@
 
 @if (! $searched)
     <div class="rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm leading-6 text-slate-500">
-        Enter a name, birthday, church, address, phone, or email to check for possible existing people.
+        Enter a name to check for existing people.
     </div>
 @elseif ($candidates->isEmpty())
     <div class="rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800">
-        No likely existing person found yet.
+        No likely existing person found.
     </div>
 @else
     <div class="space-y-3">
         @foreach ($orderedGroups as $group)
             @php
                 $groupCandidates = $candidateGroups->get($group, collect());
+                $groupLabel = match ($group) {
+                    'Strong' => 'Best matches',
+                    'Medium' => 'Possible matches',
+                    default => 'Related records',
+                };
             @endphp
 
             @if ($groupCandidates->isNotEmpty())
@@ -25,18 +30,47 @@
                         'text-rose-700' => $group === 'Strong',
                         'text-amber-700' => $group === 'Medium',
                         'text-slate-500' => $group === 'Related',
-                    ])>{{ $group === 'Related' ? 'Related records' : $group.' duplicate signals' }}</p>
+                    ])>{{ $groupLabel }}</p>
 
                     @foreach ($groupCandidates as $candidate)
                         @php
                             $person = $candidate['person'];
                             $church = $person->homeChurch;
+                            $profile = $person->recruitingProfile;
                             $details = collect([
                                 $person->birthday ? $person->birthday->format('M j, Y').($person->age ? ' (age '.$person->age.')' : '') : null,
                                 $person->effectiveHsGradYear() ? 'HS '.$person->effectiveHsGradYear() : null,
                                 $church?->display_name,
                             ])->filter()->join(' · ');
                             $contact = collect([$person->formatted_phone, $person->email])->filter()->join(' · ');
+                            $profileTags = $profile?->tags ?? collect();
+                            $prefill = [
+                                'id' => $person->id,
+                                'name' => $person->full_name,
+                                'church' => $church?->display_name ?? '',
+                                'details' => $details,
+                                'first_name' => $person->first_name,
+                                'last_name' => $person->last_name,
+                                'gender' => $person->gender,
+                                'birthday' => $person->birthday?->toDateString(),
+                                'email' => $person->email,
+                                'phone' => $person->formatted_phone,
+                                'phone_international' => \App\Support\PhoneNumber::isInternational($person->phone),
+                                'address_street' => $person->address_street,
+                                'address_city' => $person->address_city,
+                                'address_state' => $person->address_state,
+                                'address_zip' => $person->address_zip,
+                                'home_church_id' => $person->home_church_id,
+                                'home_church_label' => $church?->display_name ?? '',
+                                'hs_grad_year' => $profile?->hs_grad_year,
+                                'interest_level' => App\Models\Person::interestLevelFromStage($profile?->engagement_stage),
+                                'origin' => $profile?->origin,
+                                'recruiter_id' => $profile?->recruiter_id,
+                                'majors_of_interest' => $profile?->majors_of_interest ?? [],
+                                'visit_interest' => $profileTags->contains('slug', 'recruiting-interested-in-visiting-campus'),
+                                'application_interest' => $profileTags->contains('slug', 'recruiting-interested-in-applying-to-providence'),
+                                'has_recruiting_profile' => (bool) $profile,
+                            ];
                         @endphp
 
                         <div @class([
@@ -49,7 +83,7 @@
                                 <div class="min-w-0">
                                     <div class="flex flex-wrap items-center gap-2">
                                         <p class="font-semibold text-slate-950">{{ $person->full_name }}</p>
-                                        @foreach ($person->profileSummaries() as $summary)
+                                        @foreach ($person->profileSummaries(auth()->user()) as $summary)
                                             <x-profile-summary-pill :summary="$summary" />
                                         @endforeach
                                     </div>
@@ -61,8 +95,8 @@
                                     @endif
                                 </div>
 
-                                <button type="button" class="shrink-0 rounded-lg bg-slate-950 px-3 py-2 text-xs font-semibold text-white transition hover:bg-slate-800" @click="useExistingRecruit({{ $person->id }}, @js($person->full_name))">
-                                    Use this
+                                <button type="button" class="shrink-0 rounded-lg bg-slate-950 px-3 py-2 text-xs font-semibold text-white transition hover:bg-slate-800" @click="useExistingRecruit(@js($prefill))">
+                                    Use record
                                 </button>
                             </div>
 
@@ -77,8 +111,7 @@
                                 @endforeach
                             </div>
 
-                            <div class="mt-2 flex items-center justify-between gap-2 text-[11px] text-slate-400">
-                                <span>Score {{ $candidate['score'] }}</span>
+                            <div class="mt-2 flex items-center justify-end gap-2 text-[11px] text-slate-400">
                                 <span>Updated {{ $person->updated_at?->format('M j, Y') }}</span>
                             </div>
                         </div>

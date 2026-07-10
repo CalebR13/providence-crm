@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Church;
 use App\Models\Person;
+use App\Models\SegmentScope;
 use App\Support\GlobalSearch;
 use App\Support\PhoneNumber;
 use Illuminate\Http\JsonResponse;
@@ -23,7 +24,7 @@ class SearchController extends Controller
         }
 
         return response()->json([
-            'results' => $this->search->search($query, 6, 6)->values()->all(),
+            'results' => $this->search->search($query, 6, 6, $request->user())->values()->all(),
         ]);
     }
 
@@ -91,6 +92,7 @@ class SearchController extends Controller
         $people = $queryTooShort
             ? collect()
             : Person::query()
+                ->visibleToUser($request->user())
                 ->select(['id', 'first_name', 'last_name', 'maiden_name', 'birthday', 'home_church_id'])
                 ->with([
                     'homeChurch' => fn ($query) => $query->select(['churches.id', 'name', 'pastor', 'address_city', 'address_state']),
@@ -131,6 +133,7 @@ class SearchController extends Controller
         $people = mb_strlen($query) < 2
             ? collect()
             : Person::query()
+                ->visibleToUser($request->user())
                 ->select(['id', 'first_name', 'last_name', 'maiden_name', 'birthday', 'home_church_id'])
                 ->with([
                     'homeChurch:id,name,pastor,address_city,address_state',
@@ -161,10 +164,12 @@ class SearchController extends Controller
     {
         $query = trim((string) $request->query('q', ''));
         $selected = (string) $request->query('selected', '');
+        $canCreateMinistryProfile = (bool) $request->user()?->canAccessSegment(SegmentScope::MINISTRY);
 
         $ministryPeople = mb_strlen($query) < 2
             ? collect()
             : Person::query()
+                ->visibleToUser($request->user())
                 ->select(['id', 'first_name', 'last_name', 'maiden_name', 'home_church_id'])
                 ->with(['homeChurch:id,name,pastor,address_city,address_state', 'ministryProfile:id,person_id,primary_role'])
                 ->whereHas('ministryProfile')
@@ -174,8 +179,9 @@ class SearchController extends Controller
                 ->limit(20)
                 ->get();
 
-        $peopleWithoutMinistryProfiles = mb_strlen($query) >= 2 && $ministryPeople->isEmpty()
+        $peopleWithoutMinistryProfiles = $canCreateMinistryProfile && mb_strlen($query) >= 2 && $ministryPeople->isEmpty()
             ? Person::query()
+                ->visibleToUser($request->user())
                 ->select(['id', 'first_name', 'last_name', 'maiden_name', 'home_church_id'])
                 ->with(['homeChurch:id,name,pastor,address_city,address_state'])
                 ->whereDoesntHave('ministryProfile')
@@ -200,7 +206,7 @@ class SearchController extends Controller
 
         return view('search.index', [
             'query' => $query,
-            'results' => $query !== '' ? $this->search->search($query, 25, 25) : collect(),
+            'results' => $query !== '' ? $this->search->search($query, 25, 25, $request->user()) : collect(),
         ]);
     }
 }

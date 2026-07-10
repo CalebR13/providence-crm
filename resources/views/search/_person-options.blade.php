@@ -8,7 +8,7 @@
 @forelse ($people as $person)
     @php
         $church = $person->homeChurch;
-        $profileSummaries = $person->profileSummaries();
+        $profileSummaries = $person->profileSummaries(auth()->user());
         $subtitle = collect([$person->maiden_name ? 'Maiden name: '.$person->maiden_name : null, $church?->display_name, $church?->pastor ? 'Pastor '.$church->pastor : null])->filter()->join(' · ');
         $details = collect([
             $church?->display_name,

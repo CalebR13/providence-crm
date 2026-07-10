@@ -139,6 +139,24 @@ class PersonFullProfileTest extends TestCase
         ]);
     }
 
+    public function test_full_profile_treats_blank_ministry_role_as_missing_profile(): void
+    {
+        $user = User::factory()->create();
+        $person = Person::create([
+            'first_name' => 'Blank',
+            'last_name' => 'Ministry',
+        ]);
+        $person->ministryProfile()->create(['primary_role' => null]);
+
+        $this->actingAs($user)
+            ->get(route('people.show', $person))
+            ->assertOk()
+            ->assertSee('No ministry profile yet.')
+            ->assertDontSee('Member / no ministry role');
+
+        $this->assertFalse($person->fresh('ministryProfile')->showsMinistryProfile());
+    }
+
     public function test_full_profile_profile_creation_modal_accepts_starting_fields(): void
     {
         $user = User::factory()->create();

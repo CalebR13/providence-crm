@@ -63,6 +63,7 @@ class InvitationController extends Controller
             }
 
             $user->syncRoles($invitation->roles ?? []);
+            $user->syncSegmentScopes($invitation->segment_scopes ?? []);
 
             $invitation->forceFill(['accepted_at' => now()])->save();
 

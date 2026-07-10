@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Church;
 use App\Models\Person;
 use App\Models\RecruitingProfile;
+use App\Models\SegmentScope;
 use App\Models\Tag;
 use App\Models\User;
 use App\Services\PersonHistoryRecorder;
@@ -39,15 +40,15 @@ class PersonController extends Controller
         $resource = 'people';
         $currentView = $this->resolveCurrentView($request, $resource);
         $perPage = $this->resolvePerPage($request, $currentView);
-        $availableColumns = $this->peopleColumns();
+        $availableColumns = $this->peopleColumns($request->user());
         $defaultColumns = ['name', 'profiles', 'tags', 'home_church', 'email', 'phone'];
-        $sortableColumns = $this->peopleSortableColumns();
+        $sortableColumns = $this->peopleSortableColumns($request->user());
 
         $filters = $this->resolvePeopleFilters($request, $currentView);
         $selectedColumns = $this->resolveColumns($request, $availableColumns, $defaultColumns, $currentView);
         $sort = $this->resolveSort($request, $sortableColumns, 'created_at', 'desc', $currentView);
 
-        $query = Person::query()->with([
+        $query = Person::query()->visibleToUser($request->user())->with([
             'homeChurch:id,name,address_city,address_state',
             'personRoles:id,person_id,role',
             'recruitingProfile:id,person_id,engagement_stage,hs_grad_year,origin,recruited_church_id,inactive_at,inactive_reason',
@@ -73,14 +74,14 @@ class PersonController extends Controller
             'resource' => $resource,
             'availableColumns' => $availableColumns,
             'selectedColumns' => $selectedColumns,
-            'exportColumns' => $this->exportColumnOptions($this->peopleExportColumns()),
+            'exportColumns' => $this->exportColumnOptions($this->peopleExportColumns($request->user())),
             'sortableColumns' => $sortableColumns,
             'sort' => $sort,
             'density' => $this->resolveTableDensity($request, $resource),
             'densityCookieName' => $this->tableDensityCookieName($request, $resource),
             'savedViews' => $this->savedViewsFor($request, $resource),
             'currentView' => $currentView,
-            'systemViews' => $this->peopleSystemViews(),
+            'systemViews' => $this->peopleSystemViews($request->user()),
             'selectedChurches' => $selectedChurches,
             'selectedRecruiters' => $this->selectedFilterRecruiters($filters),
             'unassignedRecruiterFilterValue' => self::UNASSIGNED_RECRUITER_FILTER,
@@ -89,10 +90,11 @@ class PersonController extends Controller
                 ->forScope(Tag::SCOPE_PERSON)
                 ->orderBy('name')
                 ->get(['id', 'name']),
-            'profileOptions' => $this->peopleProfileOptions(),
+            'profileOptions' => $this->peopleProfileOptions($request->user()),
             'interestLevels' => Person::INTEREST_LEVELS,
             'recruiterOptions' => $this->recruiterOptions(),
             'hsGradYears' => Person::query()
+                ->visibleToUser($request->user())
                 ->join('recruiting_profiles', 'recruiting_profiles.person_id', '=', 'people.id')
                 ->whereNotNull('recruiting_profiles.hs_grad_year')
                 ->where('recruiting_profiles.hs_grad_year', '>', self::OLDER_HS_GRAD_YEAR_CUTOFF)
@@ -110,7 +112,7 @@ class PersonController extends Controller
             'ministryRoleOptions' => Person::MINISTRY_ROLE_OPTIONS,
             'origins' => Person::ORIGINS,
             'states' => Church::query()
-                ->whereHas('homePeople')
+                ->whereHas('homePeople', fn (Builder $query) => $query->visibleToUser($request->user()))
                 ->whereNotNull('address_state')
                 ->where('address_state', '!=', '')
                 ->distinct()
@@ -125,7 +127,7 @@ class PersonController extends Controller
         $query = trim((string) $request->query('q', ''));
 
         return view('segments._church-filter-options', [
-            'churches' => $this->activePeopleChurchOptions($query, collect($filters['home_church_ids'])),
+            'churches' => $this->activePeopleChurchOptions($query, collect($filters['home_church_ids']), $request->user()),
             'selectedChurchIds' => collect($filters['home_church_ids'])->map(fn (mixed $id) => (string) $id),
             'churchStatus' => $filters['church_status'],
             'query' => $query,
@@ -147,7 +149,7 @@ class PersonController extends Controller
             ->unique()
             ->values();
 
-        $emails = $this->applyIndexFilters(Person::query(), $filters)
+        $emails = $this->applyIndexFilters(Person::query()->visibleToUser($request->user()), $filters)
             ->when($excludedIds->isNotEmpty(), fn (Builder $query) => $query->whereKeyNot($excludedIds->all()))
             ->whereNotNull('email')
             ->where('email', '!=', '')
@@ -168,8 +170,8 @@ class PersonController extends Controller
         $filters = $this->resolvePeopleFilters($request);
         $ids = $this->selectedIds($request, 'ids');
         $excludedIds = $this->selectedIds($request, 'exclude_ids');
-        $exportColumns = $this->resolveExportColumns($request, $this->peopleExportColumns(), ['name', 'profiles', 'tags', 'home_church', 'email', 'phone']);
-        $query = Person::query()->with([
+        $exportColumns = $this->resolveExportColumns($request, $this->peopleExportColumns($request->user()), ['name', 'profiles', 'tags', 'home_church', 'email', 'phone']);
+        $query = Person::query()->visibleToUser($request->user())->with([
             'homeChurch',
             'personRoles',
             'recruitingProfile.recruiter',
@@ -203,7 +205,7 @@ class PersonController extends Controller
         $validated = $this->validateBulkApplyTagRequest($request);
         $ids = $this->selectedIds($request, 'ids');
         $excludedIds = $this->selectedIds($request, 'exclude_ids');
-        $query = Person::query();
+        $query = Person::query()->visibleToUser($request->user());
 
         if ($validated['selection_mode'] === 'all') {
             $query = $this->applyIndexFilters($query, $filters)
@@ -257,7 +259,7 @@ class PersonController extends Controller
             $filters['home_church_ids'] = [];
         }
 
-        $filters['profiles'] = $this->normalizedStringSet($filters['profiles'], array_keys($this->peopleProfileOptions()));
+        $filters['profiles'] = $this->normalizedStringSet($filters['profiles'], array_keys($this->peopleProfileOptions($request->user())));
         $filters['states'] = collect($filters['states'])->map(fn (mixed $state) => trim((string) $state))->filter()->unique()->values()->all();
         $filters['origin'] = in_array($filters['origin'], Person::ORIGINS, true) ? $filters['origin'] : '';
         $filters['interest_levels'] = $this->normalizedStringSet(
@@ -304,7 +306,7 @@ class PersonController extends Controller
             ->keyBy('id');
     }
 
-    protected function activePeopleChurchOptions(string $search = '', ?Collection $selectedIds = null): Collection
+    protected function activePeopleChurchOptions(string $search = '', ?Collection $selectedIds = null, ?User $user = null): Collection
     {
         $selectedIds = ($selectedIds ?? collect())
             ->map(fn (mixed $id) => (int) $id)
@@ -319,8 +321,8 @@ class PersonController extends Controller
 
         return Church::query()
             ->select(['id', 'name', 'address_city', 'address_state'])
-            ->withCount('homePeople as active_person_count')
-            ->whereHas('homePeople')
+            ->withCount(['homePeople as active_person_count' => fn (Builder $query) => $user ? $query->visibleToUser($user) : $query])
+            ->whereHas('homePeople', fn (Builder $query) => $user ? $query->visibleToUser($user) : $query)
             ->when($tokens !== [], function (Builder $query) use ($tokens, $selectedIds): void {
                 $query->where(function (Builder $query) use ($tokens, $selectedIds): void {
                     $query->where(function (Builder $query) use ($tokens): void {
@@ -375,15 +377,29 @@ class PersonController extends Controller
             ->keyBy('id');
     }
 
-    protected function peopleProfileOptions(): array
+    protected function peopleProfileOptions(?User $user = null): array
     {
-        return [
+        $options = [
             'recruiting' => ['label' => 'Recruiting', 'tone' => 'recruiting'],
             'ministry' => ['label' => 'Ministry', 'tone' => 'ministry'],
             'academic' => ['label' => 'Academic', 'tone' => 'academic'],
             'guest_speaker' => ['label' => 'Guest Speaker', 'tone' => 'speaker'],
             'none' => ['label' => 'No Profile', 'tone' => 'none'],
         ];
+
+        if (! $user || $user->isSystemAdmin()) {
+            return $options;
+        }
+
+        return collect($options)
+            ->filter(fn (array $option, string $key) => match ($key) {
+                'recruiting' => $user->canAccessSegment(SegmentScope::RECRUITING),
+                'academic' => $user->canAccessSegment(SegmentScope::ACADEMIC),
+                'ministry' => $user->canAccessSegment(SegmentScope::MINISTRY),
+                'guest_speaker' => $user->canAccessSegment(SegmentScope::GUEST_SPEAKERS),
+                'none' => $user->canAccessAnySegment(SegmentScope::keys()),
+            })
+            ->all();
     }
 
     protected function selectedIds(Request $request, string $key): Collection
@@ -395,28 +411,28 @@ class PersonController extends Controller
             ->values();
     }
 
-    protected function peopleColumns(): array
+    protected function peopleColumns(User $user): array
     {
-        return [
+        return collect([
             'name' => 'Name',
             'gender' => 'Gender',
             'age' => 'Age',
             'profiles' => 'Profiles',
             'tags' => 'Tags',
-            'ministry_role' => 'Ministry Role',
+            'ministry_role' => $user->canAccessSegment(SegmentScope::MINISTRY) ? 'Ministry Role' : null,
             'home_church' => 'Church',
             'email' => 'Email',
             'phone' => 'Phone',
-            'hs_grad_year' => 'HS Grad',
-            'pbc_grad_year' => 'PBC Grad',
-            'origin' => 'Origin',
+            'hs_grad_year' => $user->canAccessSegment(SegmentScope::RECRUITING) ? 'HS Grad' : null,
+            'pbc_grad_year' => $user->canAccessSegment(SegmentScope::ACADEMIC) ? 'PBC Grad' : null,
+            'origin' => $user->canAccessSegment(SegmentScope::RECRUITING) ? 'Origin' : null,
             'updated_at' => 'Updated',
-        ];
+        ])->filter()->all();
     }
 
-    protected function peopleExportColumns(): array
+    protected function peopleExportColumns(User $user): array
     {
-        return [
+        $columns = [
             'Identity' => [
                 'id' => ['label' => 'ID', 'value' => fn (Person $person) => $person->id],
                 'name' => ['label' => 'Full Name', 'value' => fn (Person $person) => $person->full_name],
@@ -430,7 +446,7 @@ class PersonController extends Controller
                 'spouse_name' => ['label' => 'Spouse Name', 'value' => fn (Person $person) => $person->spouse_name_unlisted],
             ],
             'Profiles' => [
-                'profiles' => ['label' => 'Profiles', 'value' => fn (Person $person) => collect($person->profileSummaries())->map(fn (array $summary) => trim($summary['label'].(! empty($summary['detail']) ? ': '.$summary['detail'] : '')))->join(', ')],
+                'profiles' => ['label' => 'Profiles', 'value' => fn (Person $person) => collect($person->profileSummaries($user))->map(fn (array $summary) => trim($summary['label'].(! empty($summary['detail']) ? ': '.$summary['detail'] : '')))->join(', ')],
                 'ministry_role' => ['label' => 'Ministry Role', 'value' => fn (Person $person) => $person->ministry_role_label],
                 'stage' => ['label' => 'Stage', 'value' => fn (Person $person) => $person->recruitingStageLabel()],
                 'engagement_stage' => ['label' => 'Engagement Stage Code', 'value' => fn (Person $person) => $person->recruitingProfile?->engagement_stage],
@@ -481,17 +497,46 @@ class PersonController extends Controller
                 'updated_at' => ['label' => 'Updated', 'value' => fn (Person $person) => $this->csvDate($person->updated_at)],
             ],
         ];
+
+        if (! $user->canAccessSegment(SegmentScope::MINISTRY)) {
+            unset($columns['Profiles']['ministry_role']);
+        }
+
+        if (! $user->canAccessSegment(SegmentScope::RECRUITING)) {
+            unset(
+                $columns['Profiles']['stage'],
+                $columns['Profiles']['engagement_stage'],
+                $columns['Profiles']['recruiter'],
+                $columns['Profiles']['recruiter_id'],
+                $columns['Profiles']['recruited_church'],
+                $columns['Profiles']['recruited_church_id'],
+                $columns['Profiles']['hs_grad_year'],
+                $columns['Profiles']['origin'],
+                $columns['Profiles']['majors'],
+            );
+        }
+
+        if (! $user->canAccessSegment(SegmentScope::ACADEMIC)) {
+            unset(
+                $columns['Profiles']['pbc_grad_year'],
+                $columns['Profiles']['student_status'],
+                $columns['Profiles']['major_studied'],
+                $columns['Profiles']['completion_status'],
+            );
+        }
+
+        return $columns;
     }
 
-    protected function peopleSortableColumns(): array
+    protected function peopleSortableColumns(User $user): array
     {
-        return [
+        return collect([
             'name' => fn (Builder $query, string $direction) => $query->orderBy('last_name', $direction)->orderBy('first_name', $direction),
             'gender' => 'gender',
             'age' => fn (Builder $query, string $direction) => $query
                 ->orderByRaw('case when birthday is null then 1 else 0 end')
                 ->orderBy('birthday', $direction === 'asc' ? 'desc' : 'asc'),
-            'ministry_role' => fn (Builder $query, string $direction) => $query
+            'ministry_role' => $user->canAccessSegment(SegmentScope::MINISTRY) ? fn (Builder $query, string $direction) => $query
                 ->leftJoin('ministry_profiles as sort_ministry_profiles', 'sort_ministry_profiles.person_id', '=', 'people.id')
                 ->leftJoin('church_affiliations as sort_church_affiliations', function ($join) {
                     $join->on('sort_church_affiliations.person_id', '=', 'people.id')
@@ -499,47 +544,51 @@ class PersonController extends Controller
                         ->where('sort_church_affiliations.is_primary', true);
                 })
                 ->select('people.*')
-                ->orderByRaw('COALESCE(sort_ministry_profiles.primary_role, sort_church_affiliations.role) '.$direction),
+                ->orderByRaw('COALESCE(sort_ministry_profiles.primary_role, sort_church_affiliations.role) '.$direction) : null,
             'home_church' => fn (Builder $query, string $direction) => $query
                 ->leftJoin('churches as sort_home_churches', 'sort_home_churches.id', '=', 'people.home_church_id')
                 ->select('people.*')
                 ->orderBy('sort_home_churches.name', $direction),
             'email' => 'email',
             'phone' => 'phone',
-            'hs_grad_year' => fn (Builder $query, string $direction) => $query
+            'hs_grad_year' => $user->canAccessSegment(SegmentScope::RECRUITING) ? fn (Builder $query, string $direction) => $query
                 ->leftJoin('recruiting_profiles as sort_recruiting_profiles', 'sort_recruiting_profiles.person_id', '=', 'people.id')
                 ->select('people.*')
-                ->orderBy('sort_recruiting_profiles.hs_grad_year', $direction),
-            'pbc_grad_year' => fn (Builder $query, string $direction) => $query
+                ->orderBy('sort_recruiting_profiles.hs_grad_year', $direction) : null,
+            'pbc_grad_year' => $user->canAccessSegment(SegmentScope::ACADEMIC) ? fn (Builder $query, string $direction) => $query
                 ->leftJoin('academic_profiles as sort_academic_profiles', 'sort_academic_profiles.person_id', '=', 'people.id')
                 ->select('people.*')
-                ->orderBy('sort_academic_profiles.pbc_grad_year', $direction),
-            'origin' => fn (Builder $query, string $direction) => $query
+                ->orderBy('sort_academic_profiles.pbc_grad_year', $direction) : null,
+            'origin' => $user->canAccessSegment(SegmentScope::RECRUITING) ? fn (Builder $query, string $direction) => $query
                 ->leftJoin('recruiting_profiles as sort_recruiting_profiles', 'sort_recruiting_profiles.person_id', '=', 'people.id')
                 ->select('people.*')
-                ->orderBy('sort_recruiting_profiles.origin', $direction),
+                ->orderBy('sort_recruiting_profiles.origin', $direction) : null,
             'updated_at' => 'updated_at',
             'created_at' => 'created_at',
-        ];
+        ])->filter()->all();
     }
 
-    protected function peopleSystemViews(): array
+    protected function peopleSystemViews(User $user): array
     {
-        return [
+        return collect([
             ['name' => 'All people', 'url' => route('people.index')],
-            ['name' => 'Recruiting', 'url' => route('people.index', ['profiles' => ['recruiting']])],
+            $user->canAccessSegment(SegmentScope::RECRUITING) ? ['name' => 'Recruiting', 'url' => route('people.index', ['profiles' => ['recruiting']])] : null,
             ['name' => 'Missing email', 'url' => route('people.index', ['has_email' => 'no'])],
             ['name' => 'Missing phone', 'url' => route('people.index', ['has_phone' => 'no'])],
-        ];
+        ])->filter()->values()->all();
     }
 
-    public function create(): View
+    public function create(Request $request): View
     {
+        abort_unless($request->user()?->canAccessAnySegment(SegmentScope::keys()), 403);
+
         return view('people.create', $this->createData());
     }
 
-    public function drawerCreate(): View
+    public function drawerCreate(Request $request): View
     {
+        abort_unless($request->user()?->canAccessAnySegment(SegmentScope::keys()), 403);
+
         return view('people._drawer-create', $this->createData());
     }
 
@@ -557,6 +606,8 @@ class PersonController extends Controller
 
     public function store(Request $request): RedirectResponse|Response
     {
+        abort_unless($request->user()?->canAccessAnySegment(SegmentScope::keys()), 403);
+
         try {
             $attributes = $this->validatedData($request);
         } catch (ValidationException $exception) {
@@ -571,8 +622,10 @@ class PersonController extends Controller
             throw $exception;
         }
 
+        $profileAttributes = $this->profileAttributesForUser($attributes, null, $request->user());
+
         $person = Person::create($this->personAttributes($attributes));
-        $person->syncProfileData($this->profileAttributes($attributes));
+        $person->syncProfileData($profileAttributes);
         $person->syncFoundationFromLegacy();
         $person->refresh()->load(['recruitingProfile', 'academicProfile', 'ministryProfile', 'churchAffiliations']);
         $person->syncRecruitedChurchFromChurchForRecruitingOnly();
@@ -592,20 +645,25 @@ class PersonController extends Controller
             ->with('status', 'Person created successfully.');
     }
 
-    public function show(Person $person): View
+    public function show(Request $request, Person $person): View
     {
+        $this->authorizePersonAccess($request, $person);
+
         return view('people.show', $this->personProfileData($person));
     }
 
-    public function profileFieldEdit(Person $person, string $field): View
+    public function profileFieldEdit(Request $request, Person $person, string $field): View
     {
         abort_unless(in_array($field, $this->profileQuickEditFields(), true), 404);
+        $this->authorizeProfileFieldAccess($request, $person, $field);
 
         return view('people.profile._field', $this->profileFieldData($this->loadPersonForProfile($person), $field, true));
     }
 
-    public function profileChurchModalEdit(Person $person): View
+    public function profileChurchModalEdit(Request $request, Person $person): View
     {
+        $this->authorizePersonAccess($request, $person);
+
         return view('people.profile._church-change-modal', [
             'person' => $person->load('homeChurch'),
             'formAction' => route('people.profile.fields.update', [$person, 'church']),
@@ -618,6 +676,7 @@ class PersonController extends Controller
     public function profileFieldUpdate(Request $request, Person $person, string $field): Response
     {
         abort_unless(in_array($field, $this->profileQuickEditFields(), true), 404);
+        $this->authorizeProfileFieldAccess($request, $person, $field);
 
         try {
             $attributes = $this->validatedProfileFieldData($request, $person, $field);
@@ -640,6 +699,10 @@ class PersonController extends Controller
             ])), 422);
         }
 
+        if ($field === 'profile_selection' && ! $this->canSetProfileSelection($request->user(), $person, $attributes['profile_selection'])) {
+            abort(403);
+        }
+
         $this->applyProfileFieldUpdate($request, $person, $field, $attributes);
 
         if ($field === 'church' && $this->isHtmx($request)) {
@@ -653,9 +716,10 @@ class PersonController extends Controller
         return response()->view('people.profile._field', $this->profileFieldData($this->loadPersonForProfile($person->fresh()), $field));
     }
 
-    public function profileProfileModalCreate(Person $person, string $profile): View
+    public function profileProfileModalCreate(Request $request, Person $person, string $profile): View
     {
         abort_unless(in_array($profile, ['recruiting', 'academic', 'ministry', 'guest_speaker'], true), 404);
+        $this->authorizePersonProfileAccess($request, $person, $this->profileScope($profile));
 
         return view('people.profile._profile-create-modal', [
             'person' => $this->loadPersonForProfile($person),
@@ -667,8 +731,24 @@ class PersonController extends Controller
     public function profileProfileStore(Request $request, Person $person, string $profile): RedirectResponse|Response
     {
         abort_unless(in_array($profile, ['recruiting', 'academic', 'ministry', 'guest_speaker'], true), 404);
+        $this->authorizePersonProfileAccess($request, $person, $this->profileScope($profile));
 
-        $validated = $this->validatedProfileCreationData($request, $profile);
+        try {
+            $validated = $this->validatedProfileCreationData($request, $profile);
+        } catch (ValidationException $exception) {
+            if ($this->isHtmx($request)) {
+                $request->flash();
+
+                return response(view('people.profile._profile-create-modal', [
+                    'person' => $this->loadPersonForProfile($person),
+                    'profile' => $profile,
+                    'recruiterOptions' => $this->recruiterOptions(),
+                    'errors' => (new ViewErrorBag)->put('default', $exception->validator->errors()),
+                ]), 422);
+            }
+
+            throw $exception;
+        }
 
         match ($profile) {
             'recruiting' => $person->recruitingProfile()->updateOrCreate([], [
@@ -730,18 +810,24 @@ class PersonController extends Controller
 
     public function drawer(Request $request, Person $person): View
     {
+        $this->authorizePersonAccess($request, $person);
+
         $drawerSnapshot = $request->query('snapshot');
 
         return view('people._drawer', $this->personDrawerData($person, is_string($drawerSnapshot) ? $drawerSnapshot : null));
     }
 
-    public function drawerEdit(Person $person): View
+    public function drawerEdit(Request $request, Person $person): View
     {
+        $this->authorizePersonAccess($request, $person);
+
         return view('people._drawer-edit', $this->drawerEditData($person));
     }
 
-    public function drawerChurchModalEdit(Person $person): View
+    public function drawerChurchModalEdit(Request $request, Person $person): View
     {
+        $this->authorizePersonAccess($request, $person);
+
         return view('people.profile._church-change-modal', [
             'person' => $person->load('homeChurch'),
             'formAction' => route('people.drawer.fields.update', [$person, 'church']),
@@ -753,9 +839,10 @@ class PersonController extends Controller
         ]);
     }
 
-    public function drawerFieldEdit(Person $person, string $field): View
+    public function drawerFieldEdit(Request $request, Person $person, string $field): View
     {
         abort_unless(in_array($field, $this->drawerQuickEditFields(), true), 404);
+        $this->authorizeProfileFieldAccess($request, $person, $field);
 
         if ($field === 'recruiting_tags') {
             abort_unless($person->hasActiveRecruitingProfile(), 404);
@@ -783,6 +870,7 @@ class PersonController extends Controller
     public function drawerFieldUpdate(Request $request, Person $person, string $field): Response
     {
         abort_unless(in_array($field, $this->drawerQuickEditFields(), true), 404);
+        $this->authorizeProfileFieldAccess($request, $person, $field);
 
         if (in_array($field, $this->drawerRecruitingQuickEditFields(), true)) {
             abort_unless($person->hasActiveRecruitingProfile(), 404);
@@ -956,6 +1044,7 @@ class PersonController extends Controller
 
     public function drawerRecruitingDeactivate(Request $request, Person $person): RedirectResponse|Response
     {
+        $this->authorizePersonProfileAccess($request, $person, SegmentScope::RECRUITING);
         abort_unless($person->hasActiveRecruitingProfile(), 404);
 
         $validated = $request->validate([
@@ -1002,6 +1091,7 @@ class PersonController extends Controller
 
     public function drawerRecruitingAcceptApplication(Request $request, Person $person): RedirectResponse|Response
     {
+        $this->authorizePersonProfileAccess($request, $person, SegmentScope::RECRUITING);
         abort_unless($person->hasActiveRecruitingProfile(), 404);
 
         DB::transaction(function () use ($person): void {
@@ -1035,8 +1125,10 @@ class PersonController extends Controller
             ->with('status', 'Application accepted.');
     }
 
-    public function edit(Person $person): View
+    public function edit(Request $request, Person $person): View
     {
+        $this->authorizePersonAccess($request, $person);
+
         return view('people.edit', [
             'person' => $person->load(['personRoles', 'recruitingProfile', 'academicProfile', 'ministryProfile', 'churchAffiliations', 'tags']),
             'genders' => Person::GENDERS,
@@ -1049,6 +1141,8 @@ class PersonController extends Controller
 
     public function update(Request $request, Person $person): RedirectResponse|Response
     {
+        $this->authorizePersonAccess($request, $person);
+
         try {
             $attributes = $this->validatedData($request, $person);
         } catch (ValidationException $exception) {
@@ -1068,14 +1162,16 @@ class PersonController extends Controller
         $hadRecruitingProfile = $person->recruitingProfile()->exists();
         $beforeHistory = $this->historySnapshot($person->loadMissing(['recruitingProfile', 'academicProfile', 'ministryProfile']));
 
+        $profileAttributes = $this->profileAttributesForUser($attributes, $person, $request->user());
+
         $person->update($this->personAttributes($attributes));
-        $person->syncProfileData($this->profileAttributes($attributes), false);
+        $person->syncProfileData($profileAttributes, false);
         $person->syncCurrentChurchAffiliation(
             $attributes['affiliation_change_mode'] ?? null,
             $this->affiliationDateAttributes($attributes),
             $originalChurchId,
             $originalRole,
-            array_key_exists('ministry_role', $attributes) ? ($attributes['ministry_role'] ?: 'member') : null,
+            array_key_exists('ministry_role', $profileAttributes) ? ($profileAttributes['ministry_role'] ?: 'member') : null,
         );
         $person->syncSpouseRelationshipFromLegacy();
         $person->refresh()->load(['recruitingProfile', 'academicProfile', 'ministryProfile', 'churchAffiliations']);
@@ -1095,8 +1191,10 @@ class PersonController extends Controller
             ->with('status', 'Person updated successfully.');
     }
 
-    public function destroy(Person $person): RedirectResponse
+    public function destroy(Request $request, Person $person): RedirectResponse
     {
+        $this->authorizePersonAccess($request, $person);
+
         $person->delete();
 
         return redirect()->route('people.index')
@@ -1161,13 +1259,7 @@ class PersonController extends Controller
                         return;
                     }
 
-                    $exists = User::query()
-                        ->whereKey($value)
-                        ->whereNull('disabled_at')
-                        ->whereHas('roles', fn (Builder $query) => $query->where('name', 'recruiting'))
-                        ->exists();
-
-                    if (! $exists) {
+                    if (! $this->activeRecruiterExists($value)) {
                         $fail('The selected recruiter must be an active Recruiting user.');
                     }
                 },
@@ -1271,13 +1363,7 @@ class PersonController extends Controller
                             return;
                         }
 
-                        $exists = User::query()
-                            ->whereKey($value)
-                            ->whereNull('disabled_at')
-                            ->whereHas('roles', fn (Builder $query) => $query->where('name', 'recruiting'))
-                            ->exists();
-
-                        if (! $exists) {
+                        if (! $this->activeRecruiterExists($value)) {
                             $fail('The selected recruiter must be an active Recruiting user.');
                         }
                     },
@@ -1332,6 +1418,80 @@ class PersonController extends Controller
     protected function profileAttributes(array $attributes): array
     {
         return Arr::only($attributes, $this->profileAttributeKeys());
+    }
+
+    protected function profileAttributesForUser(array $attributes, ?Person $person, User $user): array
+    {
+        $profileAttributes = $person?->exists
+            ? $this->currentRecruitingAcademicProfileAttributes($person)
+            : [];
+
+        $requestedProfileSelection = $attributes['profile_selection'] ?? null;
+
+        if ($requestedProfileSelection !== null && $this->canSetProfileSelection($user, $person, $requestedProfileSelection)) {
+            $profileAttributes['profile_selection'] = $requestedProfileSelection;
+        }
+
+        if ($user->canAccessSegment(SegmentScope::RECRUITING)) {
+            $profileAttributes = array_merge($profileAttributes, Arr::only($attributes, [
+                'recruited_church_id',
+                'hs_grad_year',
+                'origin',
+                'majors_of_interest',
+                'interest_level',
+                'recruiter_id',
+            ]));
+        }
+
+        if ($user->canAccessSegment(SegmentScope::ACADEMIC)) {
+            $profileAttributes = array_merge($profileAttributes, Arr::only($attributes, [
+                'pbc_grad_year',
+                'major_studied',
+                'completion_status',
+            ]));
+        }
+
+        if ($user->canAccessSegment(SegmentScope::MINISTRY)) {
+            if (array_key_exists('ministry_role', $attributes)) {
+                $profileAttributes['ministry_role'] = $attributes['ministry_role'];
+            }
+        } elseif ($person?->exists) {
+            $profileAttributes['ministry_role'] = $person->effectiveMinistryRole();
+        }
+
+        return $profileAttributes;
+    }
+
+    protected function currentRecruitingAcademicProfileAttributes(Person $person): array
+    {
+        $person->loadMissing(['recruitingProfile', 'academicProfile']);
+
+        return [
+            'profile_selection' => $this->resolveProfileSelection(null, $person->effectiveProfileStatus()),
+            'hs_grad_year' => $person->effectiveHsGradYear(),
+            'origin' => $person->effectiveOrigin(),
+            'majors_of_interest' => $person->effectiveMajorsOfInterest(),
+            'interest_level' => $person->effectiveInterestLevel(),
+            'recruiter_id' => $person->effectiveRecruiterId(),
+            'pbc_grad_year' => $person->effectivePbcGradYear(),
+            'major_studied' => $person->effectiveMajorStudied(),
+            'completion_status' => $person->effectiveCompletionStatus(),
+        ];
+    }
+
+    protected function canSetProfileSelection(User $user, ?Person $person, string $profileSelection): bool
+    {
+        if ($person?->exists && $profileSelection !== $this->resolveProfileSelection(null, $person->effectiveProfileStatus())) {
+            return $user->canAccessSegment(SegmentScope::RECRUITING)
+                && $user->canAccessSegment(SegmentScope::ACADEMIC);
+        }
+
+        return match ($profileSelection) {
+            'none' => true,
+            'recruiting' => $user->canAccessSegment(SegmentScope::RECRUITING),
+            'application_submitted', 'current_student', 'alumni', 'former_student' => $user->canAccessSegment(SegmentScope::ACADEMIC),
+            default => false,
+        };
     }
 
     protected function affiliationDateAttributes(array $attributes): array
@@ -1408,6 +1568,43 @@ class PersonController extends Controller
     protected function drawerRecruitingQuickEditFields(): array
     {
         return ['recruiting_stage', 'recruiter', 'hs_grad_year', 'origin', 'majors_of_interest', 'recruiting_tags'];
+    }
+
+    protected function authorizeProfileFieldAccess(Request $request, Person $person, string $field): void
+    {
+        $this->authorizePersonAccess($request, $person);
+
+        if ($field === 'profile_selection') {
+            abort_unless($request->user()?->canAccessAnySegment([SegmentScope::RECRUITING, SegmentScope::ACADEMIC]), 403);
+
+            return;
+        }
+
+        if ($scope = $this->profileFieldScope($field)) {
+            abort_unless($request->user()?->canAccessSegment($scope), 403);
+        }
+    }
+
+    protected function profileFieldScope(string $field): ?string
+    {
+        return match ($field) {
+            'recruiting_stage', 'recruiter', 'hs_grad_year', 'origin', 'majors_of_interest', 'recruiting_tags' => SegmentScope::RECRUITING,
+            'academic_status', 'pbc_grad_year', 'major_studied', 'completion_status' => SegmentScope::ACADEMIC,
+            'ministry_role' => SegmentScope::MINISTRY,
+            'guest_speaker' => SegmentScope::GUEST_SPEAKERS,
+            default => null,
+        };
+    }
+
+    protected function profileScope(string $profile): string
+    {
+        return match ($profile) {
+            'recruiting' => SegmentScope::RECRUITING,
+            'academic' => SegmentScope::ACADEMIC,
+            'ministry' => SegmentScope::MINISTRY,
+            'guest_speaker' => SegmentScope::GUEST_SPEAKERS,
+            default => abort(404),
+        };
     }
 
     protected function drawerFieldData(Person $person, string $field, bool $editing = false): array
@@ -1687,13 +1884,7 @@ class PersonController extends Controller
                     return;
                 }
 
-                $exists = User::query()
-                    ->whereKey($value)
-                    ->whereNull('disabled_at')
-                    ->whereHas('roles', fn (Builder $query) => $query->where('name', 'recruiting'))
-                    ->exists();
-
-                if (! $exists) {
+                if (! $this->activeRecruiterExists($value)) {
                     $fail('The selected recruiter must be an active Recruiting user.');
                 }
             },
@@ -1913,10 +2104,17 @@ class PersonController extends Controller
     protected function recruiterOptions(): Collection
     {
         return User::query()
-            ->whereNull('disabled_at')
-            ->whereHas('roles', fn (Builder $query) => $query->where('name', 'recruiting'))
+            ->assignableRecruiters()
             ->orderBy('name')
             ->get(['id', 'name', 'email']);
+    }
+
+    protected function activeRecruiterExists(mixed $id): bool
+    {
+        return User::query()
+            ->assignableRecruiters()
+            ->whereKey($id)
+            ->exists();
     }
 
     protected function isHtmx(Request $request): bool

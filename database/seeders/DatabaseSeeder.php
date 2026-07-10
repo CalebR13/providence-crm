@@ -5,6 +5,7 @@ namespace Database\Seeders;
 use App\Models\Activity;
 use App\Models\Church;
 use App\Models\Person;
+use App\Models\SegmentScope;
 use App\Models\User;
 use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
@@ -35,6 +36,12 @@ class DatabaseSeeder extends Seeder
         $systemAdminRole->syncPermissions($permissions->values());
         Role::firstOrCreate(['name' => 'user', 'guard_name' => 'web']);
         Role::firstOrCreate(['name' => 'recruiting', 'guard_name' => 'web']);
+
+        collect(SegmentScope::options())->each(fn (string $label, string $key) => SegmentScope::firstOrCreate([
+            'key' => $key,
+        ], [
+            'label' => $label,
+        ]));
 
         $admin = User::factory()->create([
             'name' => 'Providence Admin',

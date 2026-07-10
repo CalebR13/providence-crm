@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Church;
 use App\Models\Person;
 use App\Models\RecruitingProfile;
+use App\Models\SegmentScope;
 use App\Models\Tag;
 use App\Models\User;
 use App\Services\PersonHistoryRecorder;
@@ -24,6 +25,59 @@ use Illuminate\View\View;
 
 class RecruitIntakeController extends Controller
 {
+    protected const US_STATES = [
+        'AL' => 'Alabama',
+        'AK' => 'Alaska',
+        'AZ' => 'Arizona',
+        'AR' => 'Arkansas',
+        'CA' => 'California',
+        'CO' => 'Colorado',
+        'CT' => 'Connecticut',
+        'DE' => 'Delaware',
+        'FL' => 'Florida',
+        'GA' => 'Georgia',
+        'HI' => 'Hawaii',
+        'ID' => 'Idaho',
+        'IL' => 'Illinois',
+        'IN' => 'Indiana',
+        'IA' => 'Iowa',
+        'KS' => 'Kansas',
+        'KY' => 'Kentucky',
+        'LA' => 'Louisiana',
+        'ME' => 'Maine',
+        'MD' => 'Maryland',
+        'MA' => 'Massachusetts',
+        'MI' => 'Michigan',
+        'MN' => 'Minnesota',
+        'MS' => 'Mississippi',
+        'MO' => 'Missouri',
+        'MT' => 'Montana',
+        'NE' => 'Nebraska',
+        'NV' => 'Nevada',
+        'NH' => 'New Hampshire',
+        'NJ' => 'New Jersey',
+        'NM' => 'New Mexico',
+        'NY' => 'New York',
+        'NC' => 'North Carolina',
+        'ND' => 'North Dakota',
+        'OH' => 'Ohio',
+        'OK' => 'Oklahoma',
+        'OR' => 'Oregon',
+        'PA' => 'Pennsylvania',
+        'RI' => 'Rhode Island',
+        'SC' => 'South Carolina',
+        'SD' => 'South Dakota',
+        'TN' => 'Tennessee',
+        'TX' => 'Texas',
+        'UT' => 'Utah',
+        'VT' => 'Vermont',
+        'VA' => 'Virginia',
+        'WA' => 'Washington',
+        'WV' => 'West Virginia',
+        'WI' => 'Wisconsin',
+        'WY' => 'Wyoming',
+    ];
+
     protected const VISIT_INTEREST_TAG = [
         'name' => 'Interested in visiting campus',
         'slug' => 'recruiting-interested-in-visiting-campus',
@@ -50,7 +104,7 @@ class RecruitIntakeController extends Controller
         $searched = $this->hasDuplicateSearchSignal($payload);
 
         return view('recruiting.intake._duplicate-candidates', [
-            'candidates' => $searched ? $this->duplicateCandidatesFor($payload) : collect(),
+            'candidates' => $searched ? $this->duplicateCandidatesFor($payload, $request) : collect(),
             'searched' => $searched,
             'selectedPersonId' => $request->integer('existing_person_id') ?: null,
         ]);
@@ -72,7 +126,7 @@ class RecruitIntakeController extends Controller
             throw $exception;
         }
 
-        $person = DB::transaction(function () use ($attributes, $request): Person {
+        [$person, $selectedChurch] = DB::transaction(function () use ($attributes, $request): array {
             $church = $this->resolveChurch($attributes);
             $person = $this->resolvePerson($attributes, $church, $request);
             $profile = $this->syncRecruitingProfile($person, $attributes, $church);
@@ -96,7 +150,7 @@ class RecruitIntakeController extends Controller
                 ],
             );
 
-            return $person;
+            return [$person, $church];
         });
 
         if ($this->isHtmx($request)) {
@@ -104,8 +158,16 @@ class RecruitIntakeController extends Controller
         }
 
         if (($attributes['after_submit'] ?? null) === 'another') {
-            return redirect()->route('recruiting.intake.create')
+            $redirect = redirect()->route('recruiting.intake.create')
                 ->with('status', $person->full_name.' was saved. Add the next recruit.');
+
+            if ($selectedChurch) {
+                $redirect
+                    ->withInput(['home_church_id' => $selectedChurch->id])
+                    ->with('recruit_intake_continue', true);
+            }
+
+            return $redirect;
         }
 
         return redirect()->route('people.show', $person)
@@ -123,6 +185,7 @@ class RecruitIntakeController extends Controller
             'recruiterOptions' => $this->recruiterOptions(),
             'defaultRecruiterId' => $this->defaultRecruiterId($request),
             'defaultInterestLevel' => Person::DEFAULT_INTEREST_LEVEL,
+            'stateOptions' => self::US_STATES,
         ];
     }
 
@@ -162,7 +225,7 @@ class RecruitIntakeController extends Controller
             'church_pastor' => ['nullable', 'string', 'max:255'],
             'church_address_street' => ['nullable', 'string', 'max:255'],
             'church_address_city' => ['nullable', 'string', 'max:255'],
-            'church_address_state' => ['nullable', 'string', 'size:2'],
+            'church_address_state' => ['nullable', 'string', 'size:2', Rule::in(array_keys(self::US_STATES))],
             'church_address_zip' => ['nullable', 'string', 'max:20'],
             'interest_level' => ['nullable', Rule::in(Person::INTEREST_LEVELS)],
             'origin' => ['nullable', Rule::in(Person::ORIGINS)],
@@ -183,6 +246,26 @@ class RecruitIntakeController extends Controller
             'after_submit' => ['nullable', Rule::in(['show', 'another'])],
         ]);
 
+        $validator->after(function ($validator) use ($request): void {
+            if (filled($request->input('home_church_id')) || ! $this->newChurchRequested($request)) {
+                return;
+            }
+
+            foreach (['church_name', 'church_address_city', 'church_address_state'] as $field) {
+                if (blank($request->input($field))) {
+                    $validator->errors()->add($field, 'The '.str_replace('_', ' ', $field).' field is required when adding a new church.');
+                }
+            }
+
+            $name = trim((string) $request->input('church_name'));
+            $city = trim((string) $request->input('church_address_city'));
+            $state = strtoupper(trim((string) $request->input('church_address_state')));
+
+            if (filled($name) && filled($city) && filled($state) && $this->matchingChurchExists($name, $city, $state)) {
+                $validator->errors()->add('church_name', 'A church with this name, city, and state already exists. Search for and select the existing church.');
+            }
+        });
+
         $validated = $validator->validate();
         $validated['phone'] = PhoneNumber::normalize($validated['phone'] ?? null, (bool) ($validated['phone_international'] ?? false));
         $validated['interest_level'] = $validated['interest_level'] ?? Person::DEFAULT_INTEREST_LEVEL;
@@ -201,6 +284,44 @@ class RecruitIntakeController extends Controller
         unset($validated['phone_international']);
 
         return $validated;
+    }
+
+    protected function newChurchRequested(Request $request): bool
+    {
+        return collect([
+            'church_name',
+            'church_pastor',
+            'church_address_street',
+            'church_address_city',
+            'church_address_state',
+            'church_address_zip',
+        ])->contains(fn (string $field) => filled($request->input($field)));
+    }
+
+    protected function matchingChurchExists(string $name, string $city, string $state): bool
+    {
+        $name = $this->normalizedChurchPart($name);
+        $city = $this->normalizedChurchPart($city);
+        $state = strtoupper(trim($state));
+
+        if ($name === '' || $city === '' || $state === '') {
+            return false;
+        }
+
+        return Church::query()
+            ->where('address_state', $state)
+            ->get(['id', 'name', 'address_city', 'address_state'])
+            ->contains(fn (Church $church) => $this->normalizedChurchPart($church->name) === $name
+                && $this->normalizedChurchPart($church->address_city) === $city);
+    }
+
+    protected function normalizedChurchPart(?string $value): string
+    {
+        return Str::of((string) $value)
+            ->ascii()
+            ->lower()
+            ->replaceMatches('/[^a-z0-9]+/', '')
+            ->toString();
     }
 
     protected function resolveChurch(array $attributes): ?Church
@@ -235,8 +356,8 @@ class RecruitIntakeController extends Controller
             return $person;
         }
 
-        $person = Person::query()->findOrFail($existingPersonId);
-        $person->fill($this->blankOnlyPersonAttributes($person, $personAttributes));
+        $person = Person::query()->visibleToUser($request->user())->findOrFail($existingPersonId);
+        $person->fill($this->filledPersonAttributes($personAttributes));
 
         if ($person->isDirty()) {
             $person->save();
@@ -264,10 +385,10 @@ class RecruitIntakeController extends Controller
         ];
     }
 
-    protected function blankOnlyPersonAttributes(Person $person, array $attributes): array
+    protected function filledPersonAttributes(array $attributes): array
     {
         return collect($attributes)
-            ->filter(fn (mixed $value, string $key) => filled($value) && blank($person->getAttribute($key)))
+            ->filter(fn (mixed $value) => filled($value))
             ->all();
     }
 
@@ -363,13 +484,15 @@ class RecruitIntakeController extends Controller
             || $this->hasAddressSignal($payload);
     }
 
-    protected function duplicateCandidatesFor(array $payload): Collection
+    protected function duplicateCandidatesFor(array $payload, Request $request): Collection
     {
         $candidates = Person::query()
-            ->select(['id', 'first_name', 'last_name', 'email', 'phone', 'birthday', 'home_church_id', 'address_street', 'address_city', 'address_state', 'address_zip', 'updated_at'])
+            ->visibleToUser($request->user())
+            ->select(['id', 'first_name', 'last_name', 'email', 'phone', 'birthday', 'home_church_id', 'gender', 'address_street', 'address_city', 'address_state', 'address_zip', 'updated_at'])
             ->with([
                 'homeChurch:id,name,pastor,address_city,address_state',
-                'recruitingProfile:id,person_id,engagement_stage,hs_grad_year,inactive_at',
+                'recruitingProfile:id,person_id,engagement_stage,hs_grad_year,origin,majors_of_interest,recruited_church_id,recruiter_id,inactive_at',
+                'recruitingProfile.tags:id,name,slug,type,status',
                 'academicProfile:id,person_id,student_status,pbc_grad_year,completion_status',
                 'ministryProfile:id,person_id,primary_role',
                 'guestSpeakerProfile:id,person_id',
@@ -465,23 +588,23 @@ class RecruitIntakeController extends Controller
         }
 
         if ($sameName && $sameChurch && $sameGradYear) {
-            $signals->push($this->duplicateSignal('Strong', 'Same name, church, and HS grad year', 60));
+            $signals->push($this->duplicateSignal('Strong', 'Same full name, church, and HS grad year', 65));
         }
 
         if ($sameName && $sameChurch) {
-            $signals->push($this->duplicateSignal('Medium', 'Same name and church', 45));
+            $signals->push($this->duplicateSignal('Strong', 'Same full name and church', 55));
         }
 
         if ($sameName && $sameGradYear) {
-            $signals->push($this->duplicateSignal('Medium', 'Same name and HS grad year', 40));
+            $signals->push($this->duplicateSignal('Strong', 'Same full name and HS grad year', 50));
         }
 
         if ($sameName && $sameAddress) {
-            $signals->push($this->duplicateSignal('Medium', 'Same name and address', 40));
+            $signals->push($this->duplicateSignal('Medium', 'Same full name and address', 45));
         }
 
         if ($sameName) {
-            $signals->push($this->duplicateSignal('Medium', 'Same full name', 25));
+            $signals->push($this->duplicateSignal('Medium', 'Exact first and last name', 35));
         }
 
         if ($similarName) {
@@ -598,8 +721,7 @@ class RecruitIntakeController extends Controller
     protected function recruiterOptions(): Collection
     {
         return User::query()
-            ->whereNull('disabled_at')
-            ->whereHas('roles', fn (Builder $query) => $query->where('name', 'recruiting'))
+            ->assignableRecruiters()
             ->orderBy('name')
             ->get(['id', 'name', 'email']);
     }
@@ -607,15 +729,14 @@ class RecruitIntakeController extends Controller
     protected function activeRecruiterExists(mixed $id): bool
     {
         return User::query()
+            ->assignableRecruiters()
             ->whereKey($id)
-            ->whereNull('disabled_at')
-            ->whereHas('roles', fn (Builder $query) => $query->where('name', 'recruiting'))
             ->exists();
     }
 
     protected function defaultRecruiterId(Request $request): ?int
     {
-        return $request->user()?->hasRole('recruiting') ? $request->user()->id : null;
+        return $request->user()?->canAccessSegment(SegmentScope::RECRUITING) ? $request->user()->id : null;
     }
 
     protected function personDrawerData(Person $person, ?string $drawerSnapshot = null): array

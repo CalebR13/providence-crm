@@ -7,7 +7,14 @@
         @endif
     </td>
     <td class="px-6 py-4 text-slate-700">
-        {{ $user->roles->pluck('name')->reject(fn ($role) => $role === 'user')->map(fn ($role) => str($role)->headline())->join(', ') ?: 'Standard CRM access' }}
+        <p>{{ $user->roles->pluck('name')->reject(fn ($role) => in_array($role, ['user', 'recruiting'], true))->map(fn ($role) => str($role)->headline())->join(', ') ?: 'Standard CRM user' }}</p>
+        <p class="mt-1 text-xs text-slate-500">
+            @if ($user->hasRole('system_admin'))
+                All segments via System Admin
+            @else
+                {{ $user->segmentScopes->pluck('key')->map(fn ($scope) => App\Models\SegmentScope::LABELS[$scope] ?? str($scope)->headline())->join(', ') ?: 'No segment access' }}
+            @endif
+        </p>
     </td>
     <td class="px-6 py-4">
         @if ($user->isDisabled())

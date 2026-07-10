@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Church;
 use App\Models\Event;
 use App\Models\EventYear;
+use App\Models\SegmentScope;
 use App\Support\EventAttendanceViewData;
 use App\Support\LocalDateTime;
 use Illuminate\Database\Eloquent\Builder;
@@ -23,8 +24,15 @@ class EventController extends Controller
         $resource = 'events';
         $currentView = $this->resolveCurrentView($request, $resource);
         $perPage = $this->resolvePerPage($request, $currentView);
+        $canViewGuestSpeakers = (bool) $request->user()?->canAccessSegment(SegmentScope::GUEST_SPEAKERS);
         $availableColumns = $this->eventColumns();
         $defaultColumns = ['name', 'year', 'starts_at', 'status', 'speakers', 'registered_count', 'attended_count'];
+
+        if (! $canViewGuestSpeakers) {
+            unset($availableColumns['speakers']);
+            $defaultColumns = array_values(array_diff($defaultColumns, ['speakers']));
+        }
+
         $sortableColumns = $this->eventSortableColumns();
         $filters = $this->resolveFilters($request, $this->eventFilterDefaults(), $currentView);
         $selectedColumns = $this->resolveColumns($request, $availableColumns, $defaultColumns, $currentView);
@@ -32,10 +40,10 @@ class EventController extends Controller
         $query = EventYear::query()
             ->select('event_years.*')
             ->with('event')
-            ->with(['speakers' => fn ($query) => $query
+            ->when($canViewGuestSpeakers, fn (Builder $query) => $query->with(['speakers' => fn ($query) => $query
                 ->whereNotIn('status', ['declined', 'cancelled'])
                 ->with('person')
-                ->orderBy('status')])
+                ->orderBy('status')]))
             ->withCount([
                 'attendances',
             ])
@@ -83,6 +91,7 @@ class EventController extends Controller
             'targetAudiences' => Event::TARGET_AUDIENCES,
             'years' => EventYear::query()->distinct()->orderByDesc('year')->pluck('year'),
             'statuses' => EventYear::STATUSES,
+            'canViewGuestSpeakers' => $canViewGuestSpeakers,
         ]);
     }
 

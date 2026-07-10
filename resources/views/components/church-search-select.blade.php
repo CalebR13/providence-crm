@@ -77,7 +77,7 @@
             type="text"
             x-model="query"
             @focus="open = query.trim().length >= 2"
-            @input="document.getElementById('{{ $valueId }}').value = ''; open = query.trim().length >= 2"
+            @input="const field = document.getElementById('{{ $valueId }}'); const hadValue = field?.value !== ''; if (field) field.value = ''; if (hadValue) $root.dispatchEvent(new CustomEvent('search-select-cleared', { bubbles: true, detail: { name: field.name, value: '', label: '' } })); open = $event.target.value.trim().length >= 2"
             hx-get="{{ $searchUrl }}"
             hx-trigger="{{ $trigger }}"
             hx-target="#{{ $optionsId }}"

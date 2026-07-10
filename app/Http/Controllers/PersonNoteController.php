@@ -15,13 +15,16 @@ use Illuminate\View\View;
 
 class PersonNoteController extends Controller
 {
-    public function modalCreate(Person $person): View
+    public function modalCreate(Request $request, Person $person): View
     {
+        $this->authorizePersonAccess($request, $person);
+
         return view('people._drawer-quick-note-modal', ['person' => $person]);
     }
 
     public function modalEdit(Request $request, Person $person, Note $note): View|Response
     {
+        $this->authorizePersonAccess($request, $person);
         $this->ensureNoteBelongsToPerson($note, $person);
 
         if ($response = $this->authorizeManageNote($request, $note)) {
@@ -37,6 +40,8 @@ class PersonNoteController extends Controller
 
     public function store(Request $request, Person $person): RedirectResponse|Response
     {
+        $this->authorizePersonAccess($request, $person);
+
         try {
             $validated = $request->validate([
                 'body' => ['required', 'string'],
@@ -78,6 +83,7 @@ class PersonNoteController extends Controller
 
     public function update(Request $request, Person $person, Note $note): RedirectResponse|Response
     {
+        $this->authorizePersonAccess($request, $person);
         $this->ensureNoteBelongsToPerson($note, $person);
 
         if ($response = $this->authorizeManageNote($request, $note)) {
@@ -120,6 +126,7 @@ class PersonNoteController extends Controller
 
     public function destroy(Request $request, Person $person, Note $note): RedirectResponse|Response
     {
+        $this->authorizePersonAccess($request, $person);
         $this->ensureNoteBelongsToPerson($note, $person);
 
         if ($response = $this->authorizeManageNote($request, $note)) {

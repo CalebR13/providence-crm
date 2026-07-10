@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Mail\UserWelcomeMail;
+use App\Models\SegmentScope;
 use App\Models\User;
 use App\Models\UserInvitation;
 use Illuminate\Http\RedirectResponse;
@@ -40,15 +41,17 @@ class UserController extends Controller
         });
 
         return view('admin.users.index', [
-            'users' => User::query()->with(['roles', 'pendingInvitation'])->orderBy('name')->get(),
+            'users' => User::query()->with(['roles', 'segmentScopes', 'pendingInvitation'])->orderBy('name')->get(),
             'pendingInvitations' => $pendingInvitations,
-            'roles' => Role::query()->where('name', '!=', 'user')->orderBy('name')->pluck('name'),
+            'roles' => $this->adminRoles(),
+            'segmentScopes' => SegmentScope::options(),
         ]);
     }
 
     public function invite(Request $request): RedirectResponse|View
     {
-        $roleNames = Role::query()->pluck('name')->all();
+        $roleNames = $this->adminRoles()->all();
+        $scopeKeys = SegmentScope::keys();
 
         $validated = $request->validate([
             'first_name' => ['required', 'string', 'max:255'],
@@ -56,13 +59,16 @@ class UserController extends Controller
             'email' => ['required', 'string', 'lowercase', 'email', 'max:255', 'unique:'.User::class],
             'roles' => ['nullable', 'array'],
             'roles.*' => ['required', 'string', Rule::in($roleNames)],
+            'segment_scopes' => ['nullable', 'array'],
+            'segment_scopes.*' => ['required', 'string', Rule::in($scopeKeys)],
             'send_welcome_email' => ['nullable', 'boolean'],
         ]);
 
         $roles = $this->withBaseUserRole($validated['roles'] ?? []);
+        $segmentScopes = SegmentScope::normalizeKeys($validated['segment_scopes'] ?? []);
         $token = UserInvitation::generateToken();
 
-        [$user, $invitation] = DB::transaction(function () use ($request, $validated, $roles, $token): array {
+        [$user, $invitation] = DB::transaction(function () use ($request, $validated, $roles, $segmentScopes, $token): array {
             $user = new User([
                 'first_name' => trim($validated['first_name']),
                 'last_name' => trim($validated['last_name']),
@@ -72,6 +78,7 @@ class UserController extends Controller
             $user->syncNameFromParts();
             $user->save();
             $user->syncRoles($roles);
+            $user->syncSegmentScopes($segmentScopes);
 
             UserInvitation::query()
                 ->where('email', $validated['email'])
@@ -85,11 +92,12 @@ class UserController extends Controller
                 'token' => $token,
                 'token_hash' => UserInvitation::hashToken($token),
                 'roles' => $roles,
+                'segment_scopes' => $segmentScopes,
                 'invited_by' => $request->user()->id,
                 'expires_at' => now()->addDays(90),
             ]);
 
-            return [$user->load(['roles', 'pendingInvitation']), $invitation];
+            return [$user->load(['roles', 'segmentScopes', 'pendingInvitation']), $invitation];
         });
 
         if ((bool) ($validated['send_welcome_email'] ?? false)) {
@@ -100,6 +108,7 @@ class UserController extends Controller
             return view('admin.users._store-response', [
                 'user' => $user,
                 'roles' => $this->adminRoles(),
+                'segmentScopes' => SegmentScope::options(),
                 'inviteUrl' => route('invitations.accept', $token),
             ]);
         }
@@ -112,20 +121,23 @@ class UserController extends Controller
         return view('admin.users._drawer-create', [
             'user' => new User,
             'roles' => $this->adminRoles(),
+            'segmentScopes' => SegmentScope::options(),
         ]);
     }
 
     public function drawerEdit(User $user): View
     {
         return view('admin.users._drawer-edit', [
-            'user' => $user->load(['roles', 'pendingInvitation']),
+            'user' => $user->load(['roles', 'segmentScopes', 'pendingInvitation']),
             'roles' => $this->adminRoles(),
+            'segmentScopes' => SegmentScope::options(),
         ]);
     }
 
     public function update(Request $request, User $user): RedirectResponse|View
     {
-        $roleNames = Role::query()->pluck('name')->all();
+        $roleNames = $this->adminRoles()->all();
+        $scopeKeys = SegmentScope::keys();
 
         $validated = $request->validate([
             'first_name' => ['required', 'string', 'max:255'],
@@ -135,10 +147,13 @@ class UserController extends Controller
             'mail_from_address' => ['nullable', 'string', 'lowercase', 'email', 'max:255'],
             'roles' => ['nullable', 'array'],
             'roles.*' => ['required', 'string', Rule::in($roleNames)],
+            'segment_scopes' => ['nullable', 'array'],
+            'segment_scopes.*' => ['required', 'string', Rule::in($scopeKeys)],
             'disabled' => ['nullable', 'boolean'],
         ]);
 
         $roles = $this->withBaseUserRole($validated['roles'] ?? []);
+        $segmentScopes = SegmentScope::normalizeKeys($validated['segment_scopes'] ?? []);
 
         if ($request->user()->is($user) && ! in_array('system_admin', $roles, true)) {
             return back()->withErrors(['roles' => 'You cannot remove your own system admin role.']);
@@ -159,19 +174,22 @@ class UserController extends Controller
         $user->syncNameFromParts();
         $user->save();
         $user->syncRoles($roles);
+        $user->syncSegmentScopes($segmentScopes);
 
         $user->pendingInvitation?->forceFill([
             'name' => $user->name,
             'email' => $user->email,
             'roles' => $roles,
+            'segment_scopes' => $segmentScopes,
         ])->save();
 
-        $user = $user->fresh(['roles', 'pendingInvitation']);
+        $user = $user->fresh(['roles', 'segmentScopes', 'pendingInvitation']);
 
         if ($this->isHtmx($request)) {
             return view('admin.users._update-response', [
                 'user' => $user,
                 'roles' => $this->adminRoles(),
+                'segmentScopes' => SegmentScope::options(),
             ]);
         }
 
@@ -186,6 +204,7 @@ class UserController extends Controller
         if (! $invitation || ! $invitation->isUsable() || ! $token) {
             $token = UserInvitation::generateToken();
             $roles = $this->withBaseUserRole($user->roles->pluck('name')->all());
+            $segmentScopes = $user->segmentScopeKeys()->all();
 
             $invitation?->forceFill(['accepted_at' => now()])->save();
 
@@ -196,6 +215,7 @@ class UserController extends Controller
                 'token' => $token,
                 'token_hash' => UserInvitation::hashToken($token),
                 'roles' => $roles,
+                'segment_scopes' => $segmentScopes,
                 'invited_by' => $request->user()->id,
                 'expires_at' => now()->addDays(90),
             ]);
@@ -208,7 +228,7 @@ class UserController extends Controller
 
     public function updateRoles(Request $request, User $user): RedirectResponse
     {
-        $roleNames = Role::query()->pluck('name')->all();
+        $roleNames = $this->adminRoles()->all();
 
         $validated = $request->validate([
             'roles' => ['nullable', 'array'],
@@ -261,7 +281,7 @@ class UserController extends Controller
 
     protected function adminRoles()
     {
-        return Role::query()->where('name', '!=', 'user')->orderBy('name')->pluck('name');
+        return Role::query()->whereNotIn('name', ['user', 'recruiting'])->orderBy('name')->pluck('name');
     }
 
     protected function sendWelcomeEmail(User $sender, UserInvitation $invitation, string $token): void

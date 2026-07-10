@@ -7,7 +7,7 @@
                 @break
             @case('profiles')
                 @php
-                    $profileSummaries = collect($person->profileSummaries())
+                    $profileSummaries = collect($person->profileSummaries(auth()->user()))
                         ->filter(fn (array $summary) => in_array($summary['tone'], ['ministry', 'academic'], true))
                         ->values();
                 @endphp

@@ -69,6 +69,23 @@
         </section>
 
         <section class="rounded-2xl border border-slate-200 p-4">
+            <x-input-label :value="'Segment Access'" />
+            <p class="mt-1 text-sm text-slate-500">Controls which profile segments this user can view and edit. System admins can access every segment.</p>
+            <div class="mt-3 flex flex-wrap gap-3">
+                @foreach ($segmentScopes as $scope => $label)
+                    <label @class([
+                        'inline-flex items-center gap-2 rounded-full border px-3 py-2 text-sm font-medium',
+                        'border-slate-200 text-slate-700' => ! $user->hasRole('system_admin'),
+                        'border-slate-200 bg-slate-50 text-slate-400' => $user->hasRole('system_admin'),
+                    ])>
+                        <input type="checkbox" name="segment_scopes[]" value="{{ $scope }}" class="rounded border-slate-300 text-sky-600 focus:ring-sky-500 disabled:bg-slate-100" @checked($user->hasSegmentScope($scope)) @disabled($user->hasRole('system_admin'))>
+                        {{ $label }}
+                    </label>
+                @endforeach
+            </div>
+        </section>
+
+        <section class="rounded-2xl border border-slate-200 p-4">
             <label class="flex items-start gap-3 text-sm text-slate-700">
                 <input type="checkbox" name="disabled" value="1" class="mt-0.5 rounded border-slate-300 text-sky-600 focus:ring-sky-500" @checked(old('disabled', $user->isDisabled())) @disabled(auth()->user()->is($user))>
                 <span><span class="font-semibold text-slate-950">Disable this account</span><br>Disabled users cannot sign in. You cannot disable your own account.</span>

@@ -8,6 +8,7 @@ use App\Models\EventAttendance;
 use App\Models\EventSpeaker;
 use App\Models\EventYear;
 use App\Models\Person;
+use App\Models\SegmentScope;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
@@ -643,6 +644,58 @@ class EventManagementTest extends TestCase
             'status' => 'pending',
             'notes' => 'Waiting on schedule.',
         ]);
+    }
+
+    public function test_event_speakers_are_hidden_without_guest_speaker_scope(): void
+    {
+        $user = User::factory()->create();
+        $user->syncSegmentScopes([SegmentScope::MINISTRY]);
+
+        $speakerPerson = Person::create(['first_name' => 'Hidden', 'last_name' => 'Speaker']);
+        $speakerPerson->ministryProfile()->create(['primary_role' => 'evangelist']);
+        $speakerPerson->guestSpeakerProfile()->create();
+        $event = Event::create(['name' => 'Youth Conference', 'type' => 'conference']);
+        $eventYear = EventYear::create(['event_id' => $event->id, 'year' => 2026, 'status' => 'planned']);
+        EventSpeaker::create([
+            'event_id' => $event->id,
+            'event_year_id' => $eventYear->id,
+            'person_id' => $speakerPerson->id,
+            'status' => 'confirmed',
+        ]);
+
+        $this->actingAs($user)
+            ->get(route('events.show', $eventYear))
+            ->assertOk()
+            ->assertDontSee('Hidden Speaker')
+            ->assertDontSee('Add Speaker');
+    }
+
+    public function test_guest_speaker_only_user_cannot_create_ministry_profile_when_adding_speaker(): void
+    {
+        $user = User::factory()->create();
+        $user->syncSegmentScopes([SegmentScope::GUEST_SPEAKERS]);
+
+        $person = Person::create(['first_name' => 'No', 'last_name' => 'Ministry']);
+        $event = Event::create(['name' => 'Youth Conference', 'type' => 'conference']);
+        $eventYear = EventYear::create(['event_id' => $event->id, 'year' => 2026, 'status' => 'planned']);
+
+        $this->actingAs($user)
+            ->get(route('search.event-speaker-people.options', ['q' => 'Ministry', 'allow_empty' => '0']))
+            ->assertOk()
+            ->assertDontSee('No Ministry')
+            ->assertDontSee('Needs ministry role');
+
+        $this->actingAs($user)
+            ->post(route('events.speakers.store', $eventYear), [
+                'person_id' => $person->id,
+                'status' => 'pending',
+                'ministry_role' => 'evangelist',
+            ])
+            ->assertForbidden();
+
+        $this->assertDatabaseMissing('ministry_profiles', ['person_id' => $person->id]);
+        $this->assertDatabaseMissing('guest_speaker_profiles', ['person_id' => $person->id]);
+        $this->assertDatabaseMissing('event_speakers', ['event_year_id' => $eventYear->id, 'person_id' => $person->id]);
     }
 
     public function test_event_speaker_name_opens_drawer_for_editing_and_removing(): void

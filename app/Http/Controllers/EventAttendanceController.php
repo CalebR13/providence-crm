@@ -7,6 +7,7 @@ use App\Models\EventAttendance;
 use App\Models\EventSpeaker;
 use App\Models\EventYear;
 use App\Models\Person;
+use App\Models\SegmentScope;
 use App\Services\EventAttendanceStatusRecorder;
 use App\Services\PersonActivityProjection;
 use App\Services\PersonHistoryRecorder;
@@ -160,6 +161,8 @@ class EventAttendanceController extends Controller
 
     public function destroySpeaker(Request $request, EventSpeaker $eventSpeaker): RedirectResponse|Response|View
     {
+        $this->authorizeSpeakerAccess($request, $eventSpeaker);
+
         $event = $eventSpeaker->eventYear;
         $personId = $eventSpeaker->person_id;
         if ($person = $eventSpeaker->person) {
@@ -223,8 +226,10 @@ class EventAttendanceController extends Controller
         return view('events._speaker-drawer', EventAttendanceViewData::make($event));
     }
 
-    public function speakerEditDrawer(EventSpeaker $eventSpeaker): View
+    public function speakerEditDrawer(Request $request, EventSpeaker $eventSpeaker): View
     {
+        $this->authorizeSpeakerAccess($request, $eventSpeaker);
+
         return view('events._speaker-drawer', EventAttendanceViewData::make($eventSpeaker->eventYear) + [
             'speaker' => $eventSpeaker->load('person'),
         ]);
@@ -239,7 +244,7 @@ class EventAttendanceController extends Controller
             'ministry_role' => ['nullable', Rule::in($this->speakerMinistryRoleKeys())],
         ]);
 
-        $person = $this->speakerPerson($validated);
+        $person = $this->speakerPerson($request, $validated);
 
         $speaker = $event->speakers()->updateOrCreate([
             'event_year_id' => $event->id,
@@ -269,6 +274,8 @@ class EventAttendanceController extends Controller
 
     public function updateSpeaker(Request $request, EventSpeaker $eventSpeaker): RedirectResponse|Response|View
     {
+        $this->authorizeSpeakerAccess($request, $eventSpeaker);
+
         $event = $eventSpeaker->eventYear;
         $previousPersonId = $eventSpeaker->person_id;
         $validated = $request->validate([
@@ -284,7 +291,7 @@ class EventAttendanceController extends Controller
             'ministry_role' => ['nullable', Rule::in($this->speakerMinistryRoleKeys())],
         ]);
 
-        $person = $this->speakerPerson($validated);
+        $person = $this->speakerPerson($request, $validated);
 
         $eventSpeaker->update([
             'event_id' => $event->event_id,
@@ -358,13 +365,16 @@ class EventAttendanceController extends Controller
         ]));
     }
 
-    private function speakerPerson(array $validated): Person
+    private function speakerPerson(Request $request, array $validated): Person
     {
         $person = Person::query()
             ->with('ministryProfile')
+            ->visibleToUser($request->user())
             ->findOrFail($validated['person_id']);
 
         if (! $person->ministryProfile) {
+            abort_unless($request->user()?->canAccessSegment(SegmentScope::MINISTRY), 403);
+
             if (blank($validated['ministry_role'] ?? null)) {
                 throw ValidationException::withMessages([
                     'ministry_role' => 'Select a ministry role to create this speaker\'s ministry profile.',
@@ -379,6 +389,13 @@ class EventAttendanceController extends Controller
         $person->guestSpeakerProfile()->firstOrCreate([]);
 
         return $person;
+    }
+
+    private function authorizeSpeakerAccess(Request $request, EventSpeaker $eventSpeaker): void
+    {
+        if ($eventSpeaker->person) {
+            $this->authorizePersonAccess($request, $eventSpeaker->person);
+        }
     }
 
     private function speakerMinistryRoleKeys(): array

@@ -7,12 +7,17 @@ use App\Models\EventAttendance;
 use App\Models\EventSpeaker;
 use App\Models\EventYear;
 use App\Models\Person;
+use App\Models\SegmentScope;
 use Illuminate\Support\Collection;
 
 class EventAttendanceViewData
 {
     public static function make(EventYear $eventYear, ?Church $selectedChurch = null): array
     {
+        $user = auth()->user();
+        $canViewGuestSpeakers = (bool) $user?->canAccessSegment(SegmentScope::GUEST_SPEAKERS);
+        $canViewMinistry = (bool) $user?->canAccessSegment(SegmentScope::MINISTRY);
+
         $eventYear->load('event');
 
         $selectedChurchAlreadyRecorded = $selectedChurch
@@ -32,9 +37,11 @@ class EventAttendanceViewData
             'attendedCount' => $eventYear->attendances()->where('status', 'attended')->whereNotNull('person_id')->distinct('person_id')->count('person_id'),
             'personCount' => $eventYear->attendances()->whereNotNull('person_id')->distinct('person_id')->count('person_id'),
             'churchCount' => $eventYear->attendances()->whereNotNull('church_id')->distinct('church_id')->count('church_id'),
+            'canViewGuestSpeakers' => $canViewGuestSpeakers,
+            'canViewMinistry' => $canViewMinistry,
             'selectedChurchAlreadyRecorded' => $selectedChurchAlreadyRecorded,
             'attendanceRows' => self::attendanceRows($eventYear),
-            'speakerRows' => self::speakerRows($eventYear),
+            'speakerRows' => self::speakerRows($eventYear, $canViewGuestSpeakers),
             'formatAttendanceValue' => fn (string $value): string => $value === 'mixed' ? 'Mixed' : str($value)->replace('_', ' ')->title()->toString(),
         ];
     }
@@ -102,8 +109,12 @@ class EventAttendanceViewData
         return $churchRows->concat($personRows)->sortBy('sort')->values();
     }
 
-    private static function speakerRows(EventYear $eventYear): Collection
+    private static function speakerRows(EventYear $eventYear, bool $canViewGuestSpeakers): Collection
     {
+        if (! $canViewGuestSpeakers) {
+            return collect();
+        }
+
         return EventSpeaker::query()
             ->where('event_year_id', $eventYear->id)
             ->with(['person.ministryProfile'])

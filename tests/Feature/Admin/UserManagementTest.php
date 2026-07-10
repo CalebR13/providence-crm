@@ -3,6 +3,7 @@
 namespace Tests\Feature\Admin;
 
 use App\Mail\UserWelcomeMail;
+use App\Models\SegmentScope;
 use App\Models\User;
 use App\Models\UserInvitation;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -32,8 +33,8 @@ class UserManagementTest extends TestCase
     public function test_system_admin_can_create_user_and_setup_link(): void
     {
         Role::findOrCreate('system_admin');
-        Role::findOrCreate('recruiting');
         Role::findOrCreate('user');
+        SegmentScope::firstOrCreate(['key' => SegmentScope::RECRUITING], ['label' => 'Recruiting']);
 
         $admin = User::factory()->create();
         $admin->assignRole('system_admin');
@@ -42,7 +43,7 @@ class UserManagementTest extends TestCase
             'first_name' => 'Invited',
             'last_name' => 'User',
             'email' => 'invited@example.com',
-            'roles' => ['recruiting'],
+            'segment_scopes' => [SegmentScope::RECRUITING],
         ]);
 
         $response->assertRedirect();
@@ -57,12 +58,14 @@ class UserManagementTest extends TestCase
             'email' => 'invited@example.com',
             'accepted_at' => null,
         ]);
-        $this->assertSame(['user', 'recruiting'], UserInvitation::where('email', 'invited@example.com')->first()->roles);
-        $this->assertTrue(User::where('email', 'invited@example.com')->first()->hasAllRoles(['user', 'recruiting']));
-        $this->assertDatabaseHas('model_has_roles', [
-            'model_id' => User::where('email', 'invited@example.com')->first()->id,
-            'role_id' => Role::where('name', 'recruiting')->first()->id,
-        ]);
+        $invitation = UserInvitation::where('email', 'invited@example.com')->first();
+        $user = User::where('email', 'invited@example.com')->first();
+
+        $this->assertSame(['user'], $invitation->roles);
+        $this->assertSame([SegmentScope::RECRUITING], $invitation->segment_scopes);
+        $this->assertTrue($user->hasAllRoles(['user']));
+        $this->assertFalse($user->hasRole('recruiting'));
+        $this->assertTrue($user->hasSegmentScope(SegmentScope::RECRUITING));
         $this->assertTrue(UserInvitation::where('email', 'invited@example.com')->first()->expires_at->isSameDay(now()->addDays(90)));
     }
 
@@ -152,8 +155,8 @@ class UserManagementTest extends TestCase
     public function test_system_admin_can_fully_update_user_from_drawer(): void
     {
         Role::findOrCreate('system_admin');
-        Role::findOrCreate('recruiting');
         Role::findOrCreate('user');
+        SegmentScope::firstOrCreate(['key' => SegmentScope::RECRUITING], ['label' => 'Recruiting']);
 
         $admin = User::factory()->create();
         $admin->assignRole('system_admin');
@@ -165,7 +168,7 @@ class UserManagementTest extends TestCase
             'email' => 'updated@example.com',
             'mail_from_name' => 'Updated Sender',
             'mail_from_address' => 'sender@example.com',
-            'roles' => ['recruiting'],
+            'segment_scopes' => [SegmentScope::RECRUITING],
             'disabled' => '1',
         ])->assertRedirect();
 
@@ -173,7 +176,9 @@ class UserManagementTest extends TestCase
         $this->assertSame('Updated Person', $user->name);
         $this->assertSame('sender@example.com', $user->mail_from_address);
         $this->assertNotNull($user->disabled_at);
-        $this->assertTrue($user->hasAllRoles(['user', 'recruiting']));
+        $this->assertTrue($user->hasAllRoles(['user']));
+        $this->assertFalse($user->hasRole('recruiting'));
+        $this->assertTrue($user->hasSegmentScope(SegmentScope::RECRUITING));
     }
 
     public function test_invited_user_can_set_password_for_existing_account(): void

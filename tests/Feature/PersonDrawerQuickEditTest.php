@@ -221,6 +221,9 @@ class PersonDrawerQuickEditTest extends TestCase
             'engagement_stage' => 'aware',
             'inactive_at' => now(),
         ]);
+        $person->academicProfile()->create([
+            'student_status' => 'current_student',
+        ]);
 
         $this->actingAs($user)
             ->get(route('people.drawer.fields.edit', [$person, 'recruiting_stage']))

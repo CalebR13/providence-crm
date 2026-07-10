@@ -46,6 +46,19 @@
                 </div>
             </div>
 
+            <div class="mt-4 rounded-2xl border border-slate-200 p-4">
+                <x-input-label :value="'Segment Access'" />
+                <p class="mt-1 text-xs text-slate-500">Controls which profile segments this user can view and edit. System admins can access every segment.</p>
+                <div class="mt-3 flex flex-wrap gap-3">
+                    @foreach ($segmentScopes as $scope => $label)
+                        <label class="inline-flex items-center gap-2 rounded-full border border-slate-200 px-3 py-2 text-sm font-medium text-slate-700">
+                            <input type="checkbox" name="segment_scopes[]" value="{{ $scope }}" class="rounded border-slate-300 text-sky-600 focus:ring-sky-500" @checked(in_array($scope, old('segment_scopes', []), true))>
+                            {{ $label }}
+                        </label>
+                    @endforeach
+                </div>
+            </div>
+
             <label class="mt-5 flex items-start gap-3 rounded-2xl border border-sky-100 bg-sky-50 px-4 py-3 text-sm text-slate-700">
                 <input type="checkbox" name="send_welcome_email" value="1" class="mt-0.5 rounded border-slate-300 text-sky-600 focus:ring-sky-500" @checked(old('send_welcome_email', true))>
                 <span><span class="font-semibold text-slate-950">Send welcome email</span><br>The email includes the 90-day setup link.</span>

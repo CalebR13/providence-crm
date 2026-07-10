@@ -1,7 +1,12 @@
 @php
-    $profileSummaries = collect($person->profileSummaries());
+    $profileSummaries = collect($person->profileSummaries(auth()->user()));
+    $currentUser = auth()->user();
+    $canViewRecruiting = $currentUser?->canAccessSegment('recruiting');
+    $canViewAcademic = $currentUser?->canAccessSegment('academic');
+    $canViewMinistry = $currentUser?->canAccessSegment('ministry');
+    $canViewGuestSpeakers = $currentUser?->canAccessSegment('guest_speakers');
     $activeTags = $person->tags->filter->isActive()->values();
-    $roleSummary = collect($person->roles)->join(', ') ?: ($person->ministry_role_label ?: 'No profiles assigned');
+    $roleSummary = $profileSummaries->pluck('label')->join(', ') ?: 'No visible profiles assigned';
     $recentActivityItems = collect($recentActivityItems ?? []);
     $noteItems = collect($noteItems ?? []);
     $headerLastActivity = $recentActivityItems->first();
@@ -9,12 +14,12 @@
     $headerLastActivityLabel = $headerLastActivity
         ? collect([$headerLastActivity['activity_label'] ?? $headerLastActivity['label'] ?? null, $headerLastActivityDate])->filter()->join(' · ')
         : (optional($person->last_engagement_at)->format('M j, Y') ?: null);
-    $headerBadgeKey = $person->hasActiveRecruitingProfile()
+    $headerBadgeKey = ($canViewRecruiting && $person->hasActiveRecruitingProfile())
         ? 'recruiting'
-        : ($person->showsAcademicProfile() ? 'academic' : ($person->showsMinistryProfile() ? 'ministry' : ($person->guestSpeakerProfile ? 'guest-speaker' : null)));
+        : (($canViewAcademic && $person->showsAcademicProfile()) ? 'academic' : (($canViewMinistry && $person->showsMinistryProfile()) ? 'ministry' : (($canViewGuestSpeakers && $person->guestSpeakerProfile) ? 'guest-speaker' : null)));
     $contactMethods = collect([$person->email ? 'Email' : null, $person->phone ? 'Phone' : null])->filter();
     $missingContact = blank($person->email) || blank($person->phone);
-    $churchAffiliationHistory = $person->churchAffiliationHistory();
+    $churchAffiliationHistory = $canViewMinistry ? $person->churchAffiliationHistory() : collect();
 @endphp
 
 <x-app-layout>
@@ -117,7 +122,9 @@
 
                         @include('people.profile._field', ['person' => $person, 'field' => 'church'])
                         @include('people.profile._field', ['person' => $person, 'field' => 'tags', 'tagOptions' => $tagOptions])
-                        @include('people.profile._field', ['person' => $person, 'field' => 'profile_selection'])
+                        @if ($canViewRecruiting || $canViewAcademic)
+                            @include('people.profile._field', ['person' => $person, 'field' => 'profile_selection'])
+                        @endif
                     </div>
                 </aside>
             </div>

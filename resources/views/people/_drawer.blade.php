@@ -5,8 +5,14 @@
     ])->filter()->join("\n");
     $activeTags = $person->tags->filter->isActive()->values();
     $inactiveTags = $person->tags->reject->isActive()->values();
-    $profileSummaries = collect($person->profileSummaries());
-    $roleSummary = collect($person->roles)->join(', ') ?: ($person->ministry_role_label ?: 'No profiles assigned');
+    $profileSummaries = collect($person->profileSummaries(auth()->user()));
+    $currentUser = auth()->user();
+    $canViewRecruiting = $currentUser?->canAccessSegment('recruiting');
+    $canViewAcademic = $currentUser?->canAccessSegment('academic');
+    $canViewMinistry = $currentUser?->canAccessSegment('ministry');
+    $canViewGuestSpeakers = $currentUser?->canAccessSegment('guest_speakers');
+    $visibleMinistryRoleLabel = $canViewMinistry ? $person->ministry_role_label : null;
+    $roleSummary = $profileSummaries->pluck('label')->join(', ') ?: 'No visible profiles assigned';
     $homeChurchLocation = $person->homeChurch ? collect([$person->homeChurch->address_city, $person->homeChurch->address_state])->filter()->join(', ') : null;
     $currentAffiliation = $person->currentPrimaryAffiliation();
     $currentAffiliationTenure = $currentAffiliation?->tenureLabel();
@@ -22,29 +28,29 @@
         'recruiting' => [
             'label' => 'Recruiting Snapshot',
             'description' => 'Current recruiting signals for quick decisions.',
-            'visible' => $person->showsRecruitingProfile(),
+            'visible' => $canViewRecruiting && $person->showsRecruitingProfile(),
         ],
         'academic' => [
             'label' => 'Academic Snapshot',
             'description' => 'Current student and academic profile details.',
-            'visible' => $person->showsAcademicProfile(),
+            'visible' => $canViewAcademic && $person->showsAcademicProfile(),
         ],
         'ministry' => [
             'label' => 'Ministry Snapshot',
             'description' => 'Current ministry profile details.',
-            'visible' => $person->showsMinistryProfile(),
+            'visible' => $canViewMinistry && $person->showsMinistryProfile(),
         ],
         'guest-speaker' => [
             'label' => 'Guest Speaker Snapshot',
             'description' => 'Current guest speaker profile details.',
-            'visible' => (bool) $person->guestSpeakerProfile,
+            'visible' => $canViewGuestSpeakers && (bool) $person->guestSpeakerProfile,
         ],
     ])->filter(fn (array $snapshot) => $snapshot['visible']);
     $requestedSnapshot = $drawerSnapshot ?? null;
     $selectedSnapshotKey = $profileSnapshots->has($requestedSnapshot) ? $requestedSnapshot : $profileSnapshots->keys()->first();
     $selectedSnapshot = $selectedSnapshotKey ? $profileSnapshots->get($selectedSnapshotKey) : null;
     $hasProfileSnapshot = $selectedSnapshot !== null;
-    $headerBadgeKey = $selectedSnapshotKey ?: ($person->ministry_role_label ? 'ministry' : null);
+    $headerBadgeKey = $selectedSnapshotKey ?: ($visibleMinistryRoleLabel ? 'ministry' : null);
     $headerTagLimit = 4;
     $headerTags = $activeTags->take($headerTagLimit);
     $remainingHeaderTagCount = max(0, $activeTags->count() - $headerTags->count());
@@ -90,13 +96,13 @@
                         <p class="mt-1 truncate text-sm text-slate-500">Maiden name: {{ $person->maiden_name }}</p>
                     @endif
                     <div class="mt-1.5 flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 text-sm text-slate-600">
-                        @if ($person->ministry_role_label)
-                            <span class="font-semibold text-slate-900">{{ $person->ministry_role_label }}</span>
+                        @if ($visibleMinistryRoleLabel)
+                            <span class="font-semibold text-slate-900">{{ $visibleMinistryRoleLabel }}</span>
                         @endif
                         @if ($person->homeChurch)
-                            <span>{{ $person->ministry_role_label ? 'at' : 'Church' }}</span>
+                            <span>{{ $visibleMinistryRoleLabel ? 'at' : 'Church' }}</span>
                             <a href="{{ route('churches.show', $person->homeChurch) }}" hx-get="{{ route('churches.drawer', $person->homeChurch) }}" hx-target="#record-drawer" hx-swap="innerHTML" data-record-drawer-link data-drawer-key="churches:{{ $person->homeChurch->id }}" class="truncate font-semibold text-sky-700 hover:text-sky-800">{{ $person->homeChurch->display_name }}</a>
-                        @elseif ($person->ministry_role_label)
+                        @elseif ($visibleMinistryRoleLabel)
                             <span class="text-slate-500">No church linked</span>
                         @else
                             <span class="text-slate-500">{{ $roleSummary }}</span>
@@ -187,7 +193,7 @@
                         </div>
                     </div>
 
-                    @if ($selectedSnapshotKey === 'recruiting' && $hasActiveRecruitingProfile)
+                    @if ($canViewRecruiting && $selectedSnapshotKey === 'recruiting' && $hasActiveRecruitingProfile)
                         <div class="relative self-start" @click.outside="actionsOpen = false">
                             <button type="button" class="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-600 shadow-sm shadow-slate-950/5 transition hover:border-sky-200 hover:bg-sky-50 hover:text-sky-700 focus:outline-none focus:ring-2 focus:ring-sky-200" @click="actionsOpen = ! actionsOpen" :aria-expanded="actionsOpen.toString()" aria-haspopup="menu">
                                 <x-lucide-more-horizontal class="h-4 w-4" />
