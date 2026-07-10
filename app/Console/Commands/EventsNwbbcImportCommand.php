@@ -3,27 +3,36 @@
 namespace App\Console\Commands;
 
 use App\Models\Church;
+use App\Models\AppSetting;
 use App\Models\Event;
 use App\Models\EventAttendance;
 use App\Models\EventYear;
 use App\Models\ExternalReference;
 use App\Models\ImportRun;
+use App\Models\ImportReviewItem;
 use App\Models\Person;
 use App\Services\EventAttendanceStatusRecorder;
 use App\Services\EventsNwbbcClient;
 use App\Support\PhoneNumber;
 use Illuminate\Console\Command;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
 
 class EventsNwbbcImportCommand extends Command
 {
-    protected $signature = 'events-nwbbc:import {--event-ids=} {--event-id=*} {--dry-run} {--import-run-id=}';
+    protected $signature = 'events-nwbbc:import {--event-ids=} {--event-id=*} {--dry-run} {--import-run-id=} {--review-run-id=}';
 
     protected $description = 'Import event attendance from production events.nwbbc.com into NW Bridge';
 
     protected ?ImportRun $importRun = null;
+
+    protected ?ImportRun $reviewRun = null;
+
+    protected bool $lastPersonRequiresReview = false;
+
+    protected bool $lastPersonReviewDecisionHandled = false;
 
     protected array $summary = [
         'events_processed' => 0,
@@ -33,6 +42,8 @@ class EventsNwbbcImportCommand extends Command
         'churches_linked' => 0,
         'people_created' => 0,
         'people_linked' => 0,
+        'people_needing_review' => 0,
+        'person_creates_blocked' => 0,
         'attendances_created' => 0,
         'attendances_updated' => 0,
         'duplicates' => 0,
@@ -43,6 +54,7 @@ class EventsNwbbcImportCommand extends Command
     {
         $eventIds = $this->eventIds();
         $this->importRun = $this->option('import-run-id') ? ImportRun::find((int) $this->option('import-run-id')) : null;
+        $this->reviewRun = $this->option('review-run-id') ? ImportRun::find((int) $this->option('review-run-id')) : null;
 
         if ($eventIds === []) {
             $this->error('At least one --event-id or --event-ids value is required.');
@@ -107,8 +119,10 @@ class EventsNwbbcImportCommand extends Command
                 $person = $this->personFor($personData, $church);
 
                 if (! $person) {
-                    $this->summary['skipped']++;
-                    $this->lineAndReport('SKIP person #'.($personData['id'] ?? 'unknown').': no safe CRM match or create path.');
+                    if (! $this->lastPersonRequiresReview) {
+                        $this->summary['skipped']++;
+                        $this->lineAndReport('SKIP person #'.($personData['id'] ?? 'unknown').': no safe CRM match or create path.');
+                    }
 
                     continue;
                 }
@@ -318,6 +332,7 @@ class EventsNwbbcImportCommand extends Command
 
     protected function personFor(array $personData, ?Church $church): ?Person
     {
+        $this->lastPersonRequiresReview = false;
         $sourcePersonId = $this->intValue($personData['id'] ?? null);
 
         if (! $sourcePersonId) {
@@ -326,38 +341,74 @@ class EventsNwbbcImportCommand extends Command
 
         $externalId = 'person:'.$sourcePersonId;
         $existing = $this->modelForExternalReference(Person::class, $externalId)
-            ?? $this->findPersonByEmail($this->stringValue($personData['email'] ?? null))
-            ?? $this->findPersonByNameBirthday($personData)
-            ?? $this->findPersonByNameChurchPhone($personData, $church);
-
+            ?? $this->findAutomaticPersonMatch($personData, $church);
         $attributes = $this->personAttributes($personData, $church);
 
-        if (! $existing && ! $this->canCreatePerson($attributes)) {
+        if ($existing) {
+            return $this->useExistingPerson($existing, $externalId, $sourcePersonId, $attributes);
+        }
+
+        if (! $this->isDryRun()) {
+            $this->lastPersonReviewDecisionHandled = false;
+            $reviewPerson = $this->personFromReviewDecision($sourcePersonId, $externalId, $attributes);
+
+            if ($reviewPerson) {
+                return $reviewPerson;
+            }
+
+            if ($this->lastPersonReviewDecisionHandled) {
+                $this->lastPersonRequiresReview = true;
+
+                return null;
+            }
+        }
+
+        $candidates = $this->personReviewCandidates($personData, $church);
+
+        if ($candidates->isNotEmpty()) {
+            $this->lastPersonRequiresReview = true;
+            $this->summary['people_needing_review']++;
+            $this->recordPersonReviewItem($sourcePersonId, $personData, $church, $attributes, 'match_person', $candidates, [
+                'Possible CRM matches found. A user must choose one or approve a new person before sync imports this attendee.',
+            ]);
+            $this->lineAndReport('REVIEW person #'.$sourcePersonId.' "'.trim(($attributes['first_name'] ?? '').' '.($attributes['last_name'] ?? '')).'": possible CRM match requires approval.');
+
+            return null;
+        }
+
+        if (! $this->canCreatePerson($attributes)) {
             return null;
         }
 
         if ($this->isDryRun()) {
-            if ($existing) {
-                $this->summary['people_linked']++;
-
-                return $existing;
-            }
-
-            $this->summary['people_created']++;
-            $this->lineAndReport('WOULD CREATE person "'.trim($attributes['first_name'].' '.$attributes['last_name']).'".');
+            $this->lastPersonRequiresReview = true;
+            $this->summary['people_needing_review']++;
+            $this->recordPersonReviewItem($sourcePersonId, $personData, $church, $attributes, 'create_person', collect(), [
+                'New CRM person creation requires explicit approval before sync.',
+            ]);
+            $this->lineAndReport('REVIEW person #'.$sourcePersonId.' "'.trim($attributes['first_name'].' '.$attributes['last_name']).'": new person creation requires approval.');
 
             return new Person($attributes);
         }
 
-        if ($existing) {
-            $this->fillBlankAttributes($existing, $attributes);
+        $this->summary['person_creates_blocked']++;
+        $this->lastPersonRequiresReview = true;
+        $this->lineAndReport('SKIP person #'.$sourcePersonId.' "'.trim($attributes['first_name'].' '.$attributes['last_name']).'": new person creation requires an approved review item.');
+
+        return null;
+    }
+
+    protected function useExistingPerson(Person $existing, string $externalId, int $sourcePersonId, array $attributes): Person
+    {
+        if ($this->isDryRun()) {
             $this->summary['people_linked']++;
-            $person = $existing->refresh();
-        } else {
-            $person = Person::create($attributes);
-            $this->summary['people_created']++;
-            $this->lineAndReport('CREATE person "'.$person->full_name.'".');
+
+            return $existing;
         }
+
+        $this->fillBlankAttributes($existing, $attributes);
+        $this->summary['people_linked']++;
+        $person = $existing->refresh();
 
         $this->syncExternalReference($person, $externalId, [
             'eventful_type' => 'person',
@@ -365,6 +416,78 @@ class EventsNwbbcImportCommand extends Command
         ]);
 
         return $person;
+    }
+
+    protected function personFromReviewDecision(int $sourcePersonId, string $externalId, array $attributes): ?Person
+    {
+        $reviewItem = $this->personReviewDecision($sourcePersonId);
+
+        if (! $reviewItem) {
+            return null;
+        }
+
+        if ($reviewItem->status === 'skipped' || $reviewItem->selected_action === 'skip') {
+            $this->lastPersonReviewDecisionHandled = true;
+            $this->summary['skipped']++;
+            $this->lineAndReport('SKIP person #'.$sourcePersonId.': review decision skipped this attendee.');
+
+            return null;
+        }
+
+        if ($reviewItem->status !== 'approved') {
+            return null;
+        }
+
+        if ($reviewItem->selected_action === 'match_person' && $reviewItem->selected_person_id) {
+            $person = Person::find($reviewItem->selected_person_id);
+
+            if (! $person) {
+                $this->lastPersonReviewDecisionHandled = true;
+                $this->summary['skipped']++;
+                $this->lineAndReport('SKIP person #'.$sourcePersonId.': approved CRM match no longer exists.');
+
+                return null;
+            }
+
+            $this->fillBlankAttributes($person, $attributes);
+            $this->syncExternalReference($person->refresh(), $externalId, [
+                'eventful_type' => 'person',
+                'eventful_person_id' => $sourcePersonId,
+                'review_item_id' => $reviewItem->id,
+            ]);
+            $reviewItem->forceFill(['applied_at' => now()])->save();
+            $this->summary['people_linked']++;
+            $this->lineAndReport('APPROVED MATCH person #'.$sourcePersonId.' -> '.$person->full_name.'.');
+
+            return $person->refresh();
+        }
+
+        if ($reviewItem->selected_action === 'create_person') {
+            if (! $this->canCreatePerson($attributes)) {
+                $this->lastPersonReviewDecisionHandled = true;
+                $this->summary['skipped']++;
+                $this->lineAndReport('SKIP person #'.$sourcePersonId.': approved creation no longer has enough identifying data.');
+
+                return null;
+            }
+
+            $person = Person::create($attributes);
+            $this->syncExternalReference($person, $externalId, [
+                'eventful_type' => 'person',
+                'eventful_person_id' => $sourcePersonId,
+                'review_item_id' => $reviewItem->id,
+            ]);
+            $reviewItem->forceFill([
+                'selected_person_id' => $person->id,
+                'applied_at' => now(),
+            ])->save();
+            $this->summary['people_created']++;
+            $this->lineAndReport('CREATE approved person "'.$person->full_name.'" from review item #'.$reviewItem->id.'.');
+
+            return $person;
+        }
+
+        return null;
     }
 
     protected function syncChurchAttendance(EventYear $eventYear, array $eventData, array $registration, ?Church $church): void
@@ -556,7 +679,7 @@ class EventsNwbbcImportCommand extends Command
         return [
             'first_name' => $this->stringValue($personData['first_name'] ?? null),
             'last_name' => $this->stringValue($personData['last_name'] ?? null),
-            'email' => $this->stringValue($personData['email'] ?? null),
+            'email' => $this->emailValue($personData['email'] ?? null),
             'phone' => PhoneNumber::normalizeForStorage($this->stringValue($personData['phone'] ?? null)),
             'home_church_id' => $church?->id,
             'gender' => $this->genderValue($personData['gender']['value'] ?? $personData['gender']['title'] ?? null),
@@ -575,15 +698,10 @@ class EventsNwbbcImportCommand extends Command
             && (filled($attributes['email']) || filled($attributes['birthday']) || filled($attributes['phone']) || filled($attributes['home_church_id']));
     }
 
-    protected function findPersonByEmail(?string $email): ?Person
+    protected function findAutomaticPersonMatch(array $personData, ?Church $church): ?Person
     {
-        if (! $email) {
-            return null;
-        }
-
-        $matches = Person::query()->where('email', $email)->limit(2)->get();
-
-        return $matches->count() === 1 ? $matches->first() : null;
+        return $this->findPersonByNameChurchBirthday($personData, $church)
+            ?? $this->findPersonByNameBirthday($personData);
     }
 
     protected function findPersonByNameBirthday(array $personData): ?Person
@@ -596,29 +714,154 @@ class EventsNwbbcImportCommand extends Command
             return null;
         }
 
-        return Person::query()
+        return $this->uniquePerson(Person::query()
             ->where('first_name', $firstName)
             ->where('last_name', $lastName)
-            ->whereDate('birthday', $birthday)
-            ->first();
+            ->whereDate('birthday', $birthday));
     }
 
-    protected function findPersonByNameChurchPhone(array $personData, ?Church $church): ?Person
+    protected function findPersonByNameChurchBirthday(array $personData, ?Church $church): ?Person
     {
         $firstName = $this->stringValue($personData['first_name'] ?? null);
         $lastName = $this->stringValue($personData['last_name'] ?? null);
-        $phone = PhoneNumber::normalizeForStorage($this->stringValue($personData['phone'] ?? null));
+        $birthday = $this->dateValue($personData['birthdate'] ?? null);
 
-        if (! $firstName || ! $lastName || ! $church || ! $phone) {
+        if (! $firstName || ! $lastName || ! $birthday || ! $church) {
             return null;
         }
 
-        return Person::query()
+        return $this->uniquePerson(Person::query()
             ->where('first_name', $firstName)
             ->where('last_name', $lastName)
             ->where('home_church_id', $church->id)
-            ->where('phone', $phone)
+            ->whereDate('birthday', $birthday));
+    }
+
+    protected function personReviewCandidates(array $personData, ?Church $church)
+    {
+        $firstName = $this->stringValue($personData['first_name'] ?? null);
+        $lastName = $this->stringValue($personData['last_name'] ?? null);
+        $birthday = $this->dateValue($personData['birthdate'] ?? null);
+        $phone = PhoneNumber::normalizeForStorage($this->stringValue($personData['phone'] ?? null));
+        $email = $this->emailValue($personData['email'] ?? null);
+
+        if (! $firstName || ! $lastName) {
+            return collect();
+        }
+
+        $candidates = collect();
+
+        if ($birthday) {
+            $candidates = $candidates->concat(Person::query()
+                ->where('first_name', $firstName)
+                ->where('last_name', $lastName)
+                ->whereDate('birthday', $birthday)
+                ->with('homeChurch')
+                ->limit(10)
+                ->get());
+        }
+
+        if ($church) {
+            $candidates = $candidates->concat(Person::query()
+                ->where('first_name', $firstName)
+                ->where('last_name', $lastName)
+                ->where('home_church_id', $church->id)
+                ->with('homeChurch')
+                ->limit(10)
+                ->get());
+
+            if ($phone) {
+                $candidates = $candidates->concat(Person::query()
+                    ->where('first_name', $firstName)
+                    ->where('last_name', $lastName)
+                    ->where('home_church_id', $church->id)
+                    ->where('phone', $phone)
+                    ->with('homeChurch')
+                    ->limit(10)
+                    ->get());
+            }
+        }
+
+        if ($email) {
+            $candidates = $candidates->concat(Person::query()
+                ->where('first_name', $firstName)
+                ->where('last_name', $lastName)
+                ->whereRaw('lower(email) = ?', [$email])
+                ->with('homeChurch')
+                ->limit(10)
+                ->get());
+        }
+
+        return $candidates->unique('id')->values();
+    }
+
+    protected function uniquePerson(Builder $query): ?Person
+    {
+        $matches = $query->limit(2)->get();
+
+        return $matches->count() === 1 ? $matches->first() : null;
+    }
+
+    protected function personReviewDecision(int $sourcePersonId): ?ImportReviewItem
+    {
+        if (! $this->reviewRun) {
+            return null;
+        }
+
+        return ImportReviewItem::query()
+            ->where('import_run_id', $this->reviewRun->id)
+            ->where('type', ImportReviewItem::TYPE_EVENTS_NWBBC_PERSON)
+            ->where('source_key', 'person:'.$sourcePersonId)
+            ->whereIn('status', ['approved', 'skipped'])
             ->first();
+    }
+
+    protected function recordPersonReviewItem(int $sourcePersonId, array $personData, ?Church $church, array $attributes, string $proposedAction, $candidates, array $warnings): void
+    {
+        if (! $this->isDryRun() || ! $this->importRun) {
+            return;
+        }
+
+        ImportReviewItem::query()->updateOrCreate([
+            'import_run_id' => $this->importRun->id,
+            'source_key' => 'person:'.$sourcePersonId,
+        ], [
+            'type' => ImportReviewItem::TYPE_EVENTS_NWBBC_PERSON,
+            'source_id' => (string) $sourcePersonId,
+            'status' => 'pending',
+            'proposed_action' => $proposedAction,
+            'selected_action' => null,
+            'selected_person_id' => null,
+            'source_payload' => [
+                'person' => $personData,
+                'church' => $church ? [
+                    'id' => $church->id,
+                    'name' => $church->display_name,
+                ] : null,
+            ],
+            'proposed_payload' => $attributes,
+            'candidate_payload' => $this->personCandidatePayload($candidates),
+            'warnings' => $warnings,
+            'reviewed_by' => null,
+            'reviewed_at' => null,
+            'applied_at' => null,
+        ]);
+    }
+
+    protected function personCandidatePayload($candidates): array
+    {
+        return collect($candidates)
+            ->map(fn (Person $person) => [
+                'id' => $person->id,
+                'name' => $person->full_name,
+                'email' => $person->email,
+                'phone' => $person->formatted_phone,
+                'birthday' => $person->birthday?->toDateString(),
+                'age' => $person->age,
+                'church' => $person->homeChurch?->display_name,
+            ])
+            ->values()
+            ->all();
     }
 
     protected function findChurchBySignature(?string $name, ?string $city, ?string $state): ?Church
@@ -781,6 +1024,23 @@ class EventsNwbbcImportCommand extends Command
         $value = trim((string) $value);
 
         return $value === '' ? null : $value;
+    }
+
+    protected function emailValue(mixed $value): ?string
+    {
+        $email = $this->stringValue($value);
+
+        if (! $email) {
+            return null;
+        }
+
+        $email = strtolower($email);
+
+        if (in_array($email, AppSetting::eventsNwbbcBlockedEmails(), true)) {
+            return null;
+        }
+
+        return filter_var($email, FILTER_VALIDATE_EMAIL) ? $email : null;
     }
 
     protected function normalize(string $value): string

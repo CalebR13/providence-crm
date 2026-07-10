@@ -4,10 +4,12 @@
     'label' => null,
     'variant' => 'primary',
     'drawerHref' => null,
+    'drawerKey' => null,
 ])
 
 @php
     $label ??= match ($type) {
+        'recruit' => 'New Recruit',
         'church' => 'New Church',
         'activity' => 'New Activity',
         default => 'New Person',
@@ -20,12 +22,14 @@
     };
 
     $drawerHref ??= match ($type) {
+        'recruit' => route('recruiting.intake.drawer.create'),
         'church' => route('churches.drawer.create'),
         'activity' => route('activities.drawer.create'),
         default => route('people.drawer.create'),
     };
 
-    $drawerKey = match ($type) {
+    $drawerKey ??= match ($type) {
+        'recruit' => 'recruiting.intake.create',
         'church' => 'churches.create',
         'activity' => 'activities.create',
         default => 'people.create',
@@ -40,6 +44,10 @@
 
         @case('activity')
             <x-lucide-calendar-plus class="h-4 w-4" />
+            @break
+
+        @case('recruit')
+            <x-lucide-user-plus class="h-4 w-4" />
             @break
 
         @default

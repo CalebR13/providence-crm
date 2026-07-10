@@ -8,6 +8,20 @@ class AppSetting extends Model
 {
     public const SCHOOL_YEAR_STARTS_ON = 'school_year_starts_on';
 
+    public const EVENTS_NWBBC_BLOCKED_EMAILS = 'events_nwbbc_blocked_emails';
+
+    public const DEFAULT_EVENTS_NWBBC_BLOCKED_EMAILS = [
+        'n/a',
+        'na',
+        'none',
+        'no email',
+        'noemail',
+        'unknown',
+        'unknown@example.com',
+        'noemail@example.com',
+        'test@test.com',
+    ];
+
     protected $fillable = ['key', 'value'];
 
     private static array $cache = [];
@@ -30,6 +44,37 @@ class AppSetting extends Model
     public static function schoolYearStartsOn(): string
     {
         return self::get(self::SCHOOL_YEAR_STARTS_ON, '08-01') ?: '08-01';
+    }
+
+    public static function eventsNwbbcBlockedEmails(): array
+    {
+        $value = self::get(self::EVENTS_NWBBC_BLOCKED_EMAILS);
+
+        if ($value === null) {
+            return self::DEFAULT_EVENTS_NWBBC_BLOCKED_EMAILS;
+        }
+
+        return self::parseEventsNwbbcBlockedEmails($value);
+    }
+
+    public static function eventsNwbbcBlockedEmailsText(): string
+    {
+        return implode("\n", self::eventsNwbbcBlockedEmails());
+    }
+
+    public static function normalizeEventsNwbbcBlockedEmailsText(?string $value): string
+    {
+        return implode("\n", self::parseEventsNwbbcBlockedEmails((string) $value));
+    }
+
+    private static function parseEventsNwbbcBlockedEmails(string $value): array
+    {
+        return collect(preg_split('/[\r\n,]+/', strtolower($value)) ?: [])
+            ->map(fn (string $email) => trim($email))
+            ->filter(fn (string $email) => $email !== '')
+            ->unique()
+            ->values()
+            ->all();
     }
 
     public static function clearCache(): void

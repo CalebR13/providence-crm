@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Support\LocalDateTime;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 #[Fillable(['type', 'mode', 'source', 'status', 'progress_step', 'progress_current', 'progress_total', 'progress_message', 'archive_path', 'started_by', 'started_at', 'finished_at', 'exit_code', 'summary', 'output', 'error'])]
 class ImportRun extends Model
@@ -50,5 +51,10 @@ class ImportRun extends Model
         }
 
         return min(100, (int) floor(($this->progress_current / $this->progress_total) * 100));
+    }
+
+    public function reviewItems(): HasMany
+    {
+        return $this->hasMany(ImportReviewItem::class);
     }
 }

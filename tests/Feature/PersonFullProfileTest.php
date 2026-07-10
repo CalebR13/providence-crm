@@ -1,0 +1,207 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Church;
+use App\Models\Person;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
+
+class PersonFullProfileTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_full_profile_renders_power_user_sections_and_advanced_fields(): void
+    {
+        $user = User::factory()->create();
+        $person = Person::create([
+            'first_name' => 'Full',
+            'last_name' => 'Profile',
+            'email' => null,
+            'phone' => '5035551212',
+            'mailing_list' => true,
+            'unsubscribe' => ['email'],
+            'card_photo_url' => 'https://example.com/photo.jpg',
+            'submitted_by' => 'Interest Card',
+            'nationality' => 'Canadian',
+            'visibility' => 'hidden',
+            'is_minor' => true,
+            'searchable' => false,
+            'notes' => 'Legacy note context.',
+        ]);
+        $person->recruitingProfile()->create([
+            'engagement_stage' => 'aware',
+            'hs_grad_year' => 2030,
+        ]);
+        $person->syncRoles($person->derivedRoles());
+
+        $this->actingAs($user)
+            ->get(route('people.show', $person))
+            ->assertOk()
+            ->assertSee('Person Profile')
+            ->assertSee('Missing email')
+            ->assertSee('Recruiting Profile')
+            ->assertSee('Academic Profile')
+            ->assertSee('Guest Speaker Profile')
+            ->assertSee('Advanced Details')
+            ->assertSee('Interest Card')
+            ->assertSee('Canadian')
+            ->assertSee('Unsubscribed: email')
+            ->assertSee('Legacy note context.')
+            ->assertSee(route('people.profile.fields.edit', [$person, 'record_flags']), false)
+            ->assertSee(route('people.profile.profiles.store', [$person, 'academic']), false);
+    }
+
+    public function test_full_profile_inline_updates_advanced_and_identity_fields(): void
+    {
+        $user = User::factory()->create();
+        $person = Person::create([
+            'first_name' => 'Before',
+            'last_name' => 'Flags',
+            'visibility' => 'normal',
+            'searchable' => true,
+        ]);
+
+        $this->actingAs($user)
+            ->patch(route('people.profile.fields.update', [$person, 'first_name']), [
+                'first_name' => 'After',
+            ])
+            ->assertOk()
+            ->assertSee('After')
+            ->assertDontSee('Before');
+
+        $this->actingAs($user)
+            ->patch(route('people.profile.fields.update', [$person, 'record_flags']), [
+                'mailing_list' => '1',
+                'is_minor' => '1',
+                'searchable' => '0',
+                'visibility' => 'private',
+                'unsubscribe_flags' => "email\nsms",
+            ])
+            ->assertOk()
+            ->assertSee('Mailing list')
+            ->assertSee('Minor')
+            ->assertSee('Not searchable')
+            ->assertSee('Unsubscribed: email, sms');
+
+        $this->actingAs($user)
+            ->patch(route('people.profile.fields.update', [$person, 'source_details']), [
+                'card_photo_url' => 'https://example.com/new-photo.jpg',
+                'submitted_by' => 'Manual import',
+                'nationality' => 'American',
+            ])
+            ->assertOk()
+            ->assertSee('Manual import')
+            ->assertSee('American');
+
+        $person->refresh();
+
+        $this->assertSame('After', $person->first_name);
+        $this->assertTrue($person->mailing_list);
+        $this->assertTrue($person->is_minor);
+        $this->assertFalse($person->searchable);
+        $this->assertSame('private', $person->visibility);
+        $this->assertSame(['email', 'sms'], $person->unsubscribe);
+        $this->assertSame('Manual import', $person->submitted_by);
+        $this->assertSame('American', $person->nationality);
+    }
+
+    public function test_full_profile_can_create_missing_profiles_inline(): void
+    {
+        $user = User::factory()->create();
+        $person = Person::create([
+            'first_name' => 'Missing',
+            'last_name' => 'Profiles',
+        ]);
+
+        $this->actingAs($user)
+            ->withHeader('HX-Request', 'true')
+            ->post(route('people.profile.profiles.store', [$person, 'academic']), [
+                'student_status' => 'current_student',
+            ])
+            ->assertOk()
+            ->assertSee('Academic Profile')
+            ->assertSee('Current Student');
+
+        $this->actingAs($user)
+            ->withHeader('HX-Request', 'true')
+            ->post(route('people.profile.profiles.store', [$person, 'guest_speaker']))
+            ->assertOk()
+            ->assertSee('Guest Speaker Profile');
+
+        $this->assertDatabaseHas('academic_profiles', [
+            'person_id' => $person->id,
+            'student_status' => 'current_student',
+        ]);
+        $this->assertDatabaseHas('guest_speaker_profiles', [
+            'person_id' => $person->id,
+        ]);
+    }
+
+    public function test_full_profile_profile_creation_modal_accepts_starting_fields(): void
+    {
+        $user = User::factory()->create();
+        $person = Person::create([
+            'first_name' => 'Modal',
+            'last_name' => 'Recruit',
+        ]);
+
+        $this->actingAs($user)
+            ->get(route('people.profile.profiles.modal.create', [$person, 'recruiting']))
+            ->assertOk()
+            ->assertSee('Create Recruiting Profile')
+            ->assertSee('HS grad year')
+            ->assertSee(route('people.profile.profiles.store', [$person, 'recruiting']), false);
+
+        $this->actingAs($user)
+            ->withHeader('HX-Request', 'true')
+            ->post(route('people.profile.profiles.store', [$person, 'recruiting']), [
+                'engagement_stage' => 'engaged',
+                'hs_grad_year' => 2032,
+                'origin' => 'referral',
+                'majors_of_interest' => ['Pastoral Theology'],
+            ])
+            ->assertOk()
+            ->assertSee('Recruiting Profile')
+            ->assertSee('2032')
+            ->assertSee('person-drawer-modal', false);
+
+        $this->assertDatabaseHas('recruiting_profiles', [
+            'person_id' => $person->id,
+            'engagement_stage' => 'engaged',
+            'hs_grad_year' => 2032,
+            'origin' => 'referral',
+        ]);
+    }
+
+    public function test_full_profile_church_change_uses_modal_and_oob_refresh(): void
+    {
+        $user = User::factory()->create();
+        $oldChurch = Church::create(['name' => 'Old Church']);
+        $newChurch = Church::create(['name' => 'New Church', 'address_city' => 'Salem', 'address_state' => 'OR']);
+        $person = Person::create([
+            'first_name' => 'Modal',
+            'last_name' => 'Church',
+            'home_church_id' => $oldChurch->id,
+        ]);
+
+        $this->actingAs($user)
+            ->get(route('people.profile.church.modal.edit', $person))
+            ->assertOk()
+            ->assertSee('Change Church')
+            ->assertSee(route('people.profile.fields.update', [$person, 'church']), false);
+
+        $this->actingAs($user)
+            ->withHeader('HX-Request', 'true')
+            ->patch(route('people.profile.fields.update', [$person, 'church']), [
+                'home_church_id' => $newChurch->id,
+            ])
+            ->assertOk()
+            ->assertSee('hx-swap-oob', false)
+            ->assertSee('person-profile-field-church', false)
+            ->assertSee('New Church');
+
+        $this->assertSame($newChurch->id, $person->refresh()->home_church_id);
+    }
+}

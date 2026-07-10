@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\AcademicProfile;
 use App\Models\Church;
 use App\Models\Person;
 use App\Models\Tag;
@@ -30,6 +31,7 @@ class AcademicController extends Controller
             ->with([
                 'homeChurch:id,name,address_street,address_city,address_state,address_zip',
                 'academicProfile:id,person_id,student_status,pbc_grad_year,major_studied,completion_status',
+                'academicProfile.tags' => fn ($query) => $query->active()->select('tags.id', 'name', 'slug', 'type', 'status'),
                 'tags' => fn ($query) => $query->active()->select('tags.id', 'name', 'slug', 'type', 'status'),
             ])
             ->paginate($data['perPage'])
@@ -98,7 +100,7 @@ class AcademicController extends Controller
         $exportColumns = $this->resolveExportColumns($request, $this->academicExportColumns(), ['name', 'student_status', 'pbc_grad_year', 'major_studied', 'completion_status', 'home_church', 'email', 'phone']);
         $query = Person::query()
             ->whereHas('academicProfile')
-            ->with(['homeChurch', 'academicProfile', 'externalReferences', 'tags' => fn ($query) => $query->active()]);
+            ->with(['homeChurch', 'academicProfile.tags' => fn ($query) => $query->active(), 'externalReferences', 'tags' => fn ($query) => $query->active()]);
 
         if ($request->input('selection_mode') === 'all') {
             $query = $this->applyFilters($query, $filters)
@@ -134,8 +136,8 @@ class AcademicController extends Controller
             $query->whereKey($ids->all());
         }
 
-        $tag = Tag::query()->active()->findOrFail((int) $validated['bulk_tag_id']);
-        $updated = $this->applyBulkTagToPeople($query, $tag, $request->user());
+        $tag = Tag::query()->active()->forScope(Tag::SCOPE_ACADEMIC)->findOrFail((int) $validated['bulk_tag_id']);
+        $updated = $this->applyBulkTagToProfiles($query, $tag, AcademicProfile::class, $request->user());
 
         return back()->with('status', $this->bulkApplyTagStatus($tag, $updated));
     }
@@ -171,6 +173,7 @@ class AcademicController extends Controller
             'selectedChurches' => $this->selectedFilterChurches($filters),
             'tagOptions' => Tag::query()
                 ->active()
+                ->forScope(Tag::SCOPE_ACADEMIC)
                 ->orderBy('name')
                 ->get(['id', 'name']),
         ];
@@ -268,7 +271,7 @@ class AcademicController extends Controller
                 'pbc_grad_year' => ['label' => 'PBC Grad', 'value' => fn (Person $person) => $person->effectivePbcGradYear()],
                 'major_studied' => ['label' => 'Major Studied', 'value' => fn (Person $person) => $person->effectiveMajorStudied()],
                 'completion_status' => ['label' => 'Completion Status', 'value' => fn (Person $person) => $this->csvTitle($person->effectiveCompletionStatus())],
-                'tags' => ['label' => 'Tags', 'value' => fn (Person $person) => $person->tags->pluck('name')->join(', ')],
+                'tags' => ['label' => 'Tags', 'value' => fn (Person $person) => $person->academicProfile?->tags?->pluck('name')->join(', ')],
             ],
             'Contact' => [
                 'email' => ['label' => 'Email', 'value' => fn (Person $person) => $person->email],
@@ -363,7 +366,7 @@ class AcademicController extends Controller
             ->when($filters['home_church_id'] !== '', fn (Builder $query) => $query->where('home_church_id', $filters['home_church_id']))
             ->when($this->hasAgeRange($filters), fn (Builder $query) => $this->applyAgeRangeFilter($query, $filters))
             ->when($filters['gender'] !== '', fn (Builder $query) => $query->where('gender', $filters['gender']))
-            ->when($filters['tag_ids'] !== [], fn (Builder $query) => $query->whereHas('tags', fn (Builder $tagQuery) => $tagQuery->active()->whereIn('tags.id', collect($filters['tag_ids'])->map(fn (mixed $id) => (int) $id)->filter()->all())))
+            ->when($filters['tag_ids'] !== [], fn (Builder $query) => $query->whereHas('academicProfile.tags', fn (Builder $tagQuery) => $tagQuery->active()->forScope(Tag::SCOPE_ACADEMIC)->whereIn('tags.id', collect($filters['tag_ids'])->map(fn (mixed $id) => (int) $id)->filter()->all())))
             ->when($filters['has_email'] !== '', function (Builder $query) use ($filters) {
                 $filters['has_email'] === 'yes'
                     ? $query->whereNotNull('email')->where('email', '!=', '')

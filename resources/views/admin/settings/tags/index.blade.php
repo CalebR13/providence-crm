@@ -63,7 +63,7 @@
                             <input type="hidden" name="sort" value="{{ $sort }}">
                             <input type="hidden" name="direction" value="{{ $direction }}">
                             <input type="hidden" name="status" value="{{ $filters['status'] }}">
-                            <input name="search" value="{{ $filters['search'] }}" class="crm-input-dense" placeholder="Search tags or type" autocomplete="off">
+                            <input name="search" value="{{ $filters['search'] }}" class="crm-input-dense" placeholder="Search tags or scope" autocomplete="off">
                             <div class="flex flex-wrap items-center gap-2">
                                 @foreach ([\App\Models\Tag::STATUS_ACTIVE, \App\Models\Tag::STATUS_INACTIVE] as $status)
                                     <button
@@ -110,7 +110,7 @@
                         <tr>
                             <th class="px-6 py-3">Tag</th>
                             <th class="px-6 py-3">Description</th>
-                            <th class="px-6 py-3">Type</th>
+                            <th class="px-6 py-3">Scope</th>
                             <th class="px-6 py-3">Status</th>
                             <th class="px-6 py-3">
                                 <a href="{{ $sortUrl('records') }}" class="inline-flex items-center gap-1 hover:text-slate-800">

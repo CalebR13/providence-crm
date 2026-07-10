@@ -76,13 +76,19 @@
                             @php
                                 $eventCount = count($run->summary['event_ids'] ?? []);
                                 $progressPercentage = $run->progressPercentage();
+                                $reviewCount = (int) (($run->pending_review_items_count ?? 0) + ($run->approved_review_items_count ?? 0) + ($run->skipped_review_items_count ?? 0));
                             @endphp
                             <tr class="hover:bg-slate-50">
                                 <td class="px-4 py-4 font-semibold text-slate-950">
                                     <a href="{{ route('import.index') }}" hx-get="{{ route('import.pipedrive.runs.drawer', $run) }}" hx-target="#record-drawer" hx-swap="innerHTML" class="hover:text-sky-700">#{{ $run->id }}</a>
                                 </td>
                                 <td class="px-4 py-4 text-slate-700">{{ str($run->mode)->replace('-', ' ')->title() }}</td>
-                                <td class="px-4 py-4 text-slate-700">{{ number_format($eventCount) }}</td>
+                                <td class="px-4 py-4 text-slate-700">
+                                    {{ number_format($eventCount) }}
+                                    @if ($reviewCount > 0)
+                                        <p class="mt-1 text-xs text-amber-700">{{ number_format($reviewCount) }} review {{ str('item')->plural($reviewCount) }}</p>
+                                    @endif
+                                </td>
                                 <td class="px-4 py-4">
                                     <span @class([
                                         'inline-flex rounded-full px-2.5 py-1 text-xs font-semibold uppercase tracking-[0.14em]',
@@ -103,6 +109,12 @@
                                 <td class="px-4 py-4 text-slate-700">
                                     <div class="flex flex-wrap items-center gap-2">
                                         <a href="{{ route('import.index') }}" hx-get="{{ route('import.pipedrive.runs.drawer', $run) }}" hx-target="#record-drawer" hx-swap="innerHTML" class="crm-button-secondary">View details</a>
+                                        @if ($run->mode === 'dry-run' && $run->status === 'completed')
+                                            <form method="POST" action="{{ route('import.events-nwbbc.runs.sync-approved', $run) }}" onsubmit="return confirm('Sync these events using approved review decisions from run #{{ $run->id }}? Unapproved attendees will be skipped.');">
+                                                @csrf
+                                                <button type="submit" class="crm-button-primary">Sync approved</button>
+                                            </form>
+                                        @endif
                                         @if (in_array($run->status, ['queued', 'running'], true))
                                             <form method="POST" action="{{ route('import.pipedrive.runs.cancel', $run) }}" onsubmit="return confirm('Cancel events.nwbbc.com run #{{ $run->id }}? A running import will stop at the next safe checkpoint.');">
                                                 @csrf

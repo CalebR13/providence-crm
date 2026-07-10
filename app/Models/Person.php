@@ -324,7 +324,10 @@ class Person extends Model
 
     public function tags(): MorphToMany
     {
-        return $this->morphToMany(Tag::class, 'taggable')->withPivot('source')->withTimestamps();
+        return $this->morphToMany(Tag::class, 'taggable')
+            ->forScope(Tag::SCOPE_PERSON)
+            ->withPivot('source')
+            ->withTimestamps();
     }
 
     public function activityTargets(): MorphMany

@@ -56,6 +56,7 @@ class TagController extends Controller
             'sort' => $sort,
             'direction' => $direction,
             'statuses' => Tag::statuses(),
+            'scopeLabels' => Tag::scopeLabels(),
         ]);
     }
 
@@ -94,19 +95,20 @@ class TagController extends Controller
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255'],
             'description' => ['nullable', 'string', 'max:500'],
-            'type' => ['nullable', 'string', 'max:255'],
+            'type' => ['required', Rule::in(Tag::scopes())],
             'status' => ['nullable', Rule::in(Tag::statuses())],
             'close_drawer' => ['nullable', 'boolean'],
         ]);
 
+        if ($tag->normalizedScope() !== $validated['type'] && $this->tagHasRecords($tag)) {
+            return back()->withErrors(['type' => 'Scope cannot be changed while records are using this tag.']);
+        }
+
         $updates = [
             'name' => trim($validated['name']),
             'description' => filled($validated['description'] ?? null) ? trim($validated['description']) : null,
+            'type' => $validated['type'],
         ];
-
-        if (array_key_exists('type', $validated)) {
-            $updates['type'] = filled($validated['type']) ? trim($validated['type']) : null;
-        }
 
         if (isset($validated['status'])) {
             $updates['status'] = $validated['status'];
@@ -128,11 +130,14 @@ class TagController extends Controller
         return $this->tagRow($tag);
     }
 
-    public function drawerCreate(): View
+    public function drawerCreate(Request $request): View
     {
+        $scope = Tag::normalizeScope(is_string($request->query('scope')) ? $request->query('scope') : null);
+
         return view('admin.settings.tags._drawer-create', [
-            'tag' => new Tag(['status' => Tag::STATUS_ACTIVE]),
+            'tag' => new Tag(['status' => Tag::STATUS_ACTIVE, 'type' => $scope]),
             'statuses' => Tag::statuses(),
+            'scopeLabels' => Tag::scopeLabels(),
         ]);
     }
 
@@ -141,6 +146,7 @@ class TagController extends Controller
         return view('admin.settings.tags._drawer-edit', [
             'tag' => $this->tagWithRecordCount($tag),
             'statuses' => Tag::statuses(),
+            'scopeLabels' => Tag::scopeLabels(),
         ]);
     }
 
@@ -167,7 +173,7 @@ class TagController extends Controller
             'name' => ['required', 'string', 'max:255'],
             'slug' => ['nullable', 'string', 'max:255', 'alpha_dash:ascii', Rule::unique('tags', 'slug')],
             'description' => ['nullable', 'string', 'max:500'],
-            'type' => ['nullable', 'string', 'max:255'],
+            'type' => ['required', Rule::in(Tag::scopes())],
             'status' => ['nullable', Rule::in(Tag::statuses())],
         ]);
 
@@ -177,7 +183,7 @@ class TagController extends Controller
                 ? str($validated['slug'])->lower()->toString()
                 : $this->uniqueSlugForName($validated['name']),
             'description' => filled($validated['description'] ?? null) ? trim($validated['description']) : null,
-            'type' => filled($validated['type'] ?? null) ? trim($validated['type']) : null,
+            'type' => $validated['type'],
             'status' => $validated['status'] ?? Tag::STATUS_ACTIVE,
         ];
     }
@@ -218,5 +224,10 @@ class TagController extends Controller
     private function isHtmx(Request $request): bool
     {
         return $request->headers->get('HX-Request') === 'true';
+    }
+
+    private function tagHasRecords(Tag $tag): bool
+    {
+        return DB::table('taggables')->where('tag_id', $tag->id)->exists();
     }
 }

@@ -15,7 +15,7 @@
             <span class="text-sm text-slate-400">No description</span>
         @endif
     </td>
-    <td @class(['px-6 py-4', 'text-slate-700' => $tag->isActive(), 'text-slate-400' => ! $tag->isActive()])>{{ $tag->type ?: 'General' }}</td>
+    <td @class(['px-6 py-4', 'text-slate-700' => $tag->isActive(), 'text-slate-400' => ! $tag->isActive()])>{{ $tag->scopeLabel() }}</td>
     <td class="px-6 py-4">
         @if ($tag->isActive())
             <span class="inline-flex rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold uppercase tracking-[0.14em] text-emerald-700">Active</span>
@@ -27,12 +27,16 @@
     <td @class(['px-6 py-4', 'text-slate-700' => $tag->isActive(), 'text-slate-400' => ! $tag->isActive()])>{{ $tag->updated_at?->format('M j, Y') }}</td>
     <td class="px-6 py-4">
         <div class="flex flex-wrap justify-end gap-3">
-            @if ($tag->isActive())
+            @if ($tag->isActive() && $tag->normalizedScope() === \App\Models\Tag::SCOPE_PERSON)
                 <a href="{{ route('people.index', ['tag_ids' => [$tag->id]]) }}" class="inline-flex items-center rounded-md border border-sky-200 px-4 py-2 text-xs font-semibold uppercase tracking-widest text-sky-700 transition hover:bg-sky-50">
                     View People
                 </a>
+            @elseif ($tag->isActive() && $tag->normalizedScope() === \App\Models\Tag::SCOPE_RECRUITING)
+                <a href="{{ route('recruiting.index', ['tag_ids' => [$tag->id]]) }}" class="inline-flex items-center rounded-md border border-sky-200 px-4 py-2 text-xs font-semibold uppercase tracking-widest text-sky-700 transition hover:bg-sky-50">
+                    View Recruiting
+                </a>
             @else
-                <span class="inline-flex items-center rounded-md border border-slate-200 px-4 py-2 text-xs font-semibold uppercase tracking-widest text-slate-400" title="People filters only use active tags.">View People</span>
+                <span class="inline-flex items-center rounded-md border border-slate-200 px-4 py-2 text-xs font-semibold uppercase tracking-widest text-slate-400" title="Filters only use active tags in their matching scope.">View Records</span>
             @endif
 
             <form method="POST" action="{{ route('admin.settings.tags.status.update', $tag) }}" hx-patch="{{ route('admin.settings.tags.status.update', $tag) }}" hx-target="#tag-row-{{ $tag->id }}" hx-swap="outerHTML">

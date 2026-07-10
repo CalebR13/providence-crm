@@ -27,6 +27,13 @@
                     <x-input-error :messages="$errors->get('school_year_starts_on')" class="mt-2" />
                 </div>
 
+                <div class="max-w-2xl border-t border-slate-200 pt-5">
+                    <x-input-label for="events_nwbbc_blocked_emails" :value="'Blocked events.nwbbc.com email values'" />
+                    <textarea id="events_nwbbc_blocked_emails" name="events_nwbbc_blocked_emails" rows="8" class="crm-input" placeholder="n/a&#10;unknown@example.com">{{ old('events_nwbbc_blocked_emails', $eventsNwbbcBlockedEmails) }}</textarea>
+                    <p class="mt-2 text-xs text-slate-500">One value per line. These exact values are ignored during events.nwbbc.com person matching so placeholders do not create false matches.</p>
+                    <x-input-error :messages="$errors->get('events_nwbbc_blocked_emails')" class="mt-2" />
+                </div>
+
                 <button type="submit" class="crm-button-primary">Save settings</button>
             </form>
         </section>

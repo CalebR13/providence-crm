@@ -34,11 +34,20 @@
     'bulkRecruiterOptions' => collect(),
     'filterDrawerUrl',
     'loadingLabel',
+    'createUrl' => null,
+    'createDrawerUrl' => null,
+    'createDrawerKey' => null,
     'visibleColumnCount' => count($selectedColumns) + 1,
 ])
 
+@php
+    $createUrl ??= route('people.create');
+    $createDrawerUrl ??= route('people.drawer.create');
+    $createDrawerKey ??= 'people.create';
+@endphp
+
 <section
-    x-data='powerTable({ rowsId: @json($rowsId), initialNextUrl: @json($records->nextPageUrl()), resource: @json($resource), createUrl: @json(route('people.create')), createDrawerUrl: @json(route('people.drawer.create')), createDrawerKey: "people.create", initialDensity: @json($density), densityCookieName: @json($densityCookieName), perPageCookieName: @json($perPageCookieName), preferenceCookieScope: @json($preferenceCookieScope), filterDrawerUrl: @json($filterDrawerUrl), initialTotal: @json($records->total()), initialFrom: @json($records->firstItem() ?? 0), initialTo: @json($records->lastItem() ?? 0), resultLabel: @json($resultLabel), visibleColumns: @json($selectedColumns), exportColumns: @json($exportColumns), bulkEmailUrl: @json($bulkEmailUrl), bulkExportUrl: @json($bulkExportUrl), bulkApplyTagUrl: @json($bulkApplyTagUrl), bulkRecruiterUrl: @json($bulkRecruiterUrl), bulkStageUrl: @json($bulkStageUrl), bulkDeactivateUrl: @json($bulkDeactivateUrl), bulkFilters: @json($filters) })'
+    x-data='powerTable({ rowsId: @json($rowsId), initialNextUrl: @json($records->nextPageUrl()), resource: @json($resource), createUrl: @json($createUrl), createDrawerUrl: @json($createDrawerUrl), createDrawerKey: @json($createDrawerKey), initialDensity: @json($density), densityCookieName: @json($densityCookieName), perPageCookieName: @json($perPageCookieName), preferenceCookieScope: @json($preferenceCookieScope), filterDrawerUrl: @json($filterDrawerUrl), initialTotal: @json($records->total()), initialFrom: @json($records->firstItem() ?? 0), initialTo: @json($records->lastItem() ?? 0), resultLabel: @json($resultLabel), visibleColumns: @json($selectedColumns), exportColumns: @json($exportColumns), bulkEmailUrl: @json($bulkEmailUrl), bulkExportUrl: @json($bulkExportUrl), bulkApplyTagUrl: @json($bulkApplyTagUrl), bulkRecruiterUrl: @json($bulkRecruiterUrl), bulkStageUrl: @json($bulkStageUrl), bulkDeactivateUrl: @json($bulkDeactivateUrl), bulkFilters: @json($filters) })'
     x-effect="syncBulkCheckbox(selectionCount())"
     @keydown.window="handleShortcut($event)"
     data-density="{{ $density }}"

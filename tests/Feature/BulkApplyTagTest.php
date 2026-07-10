@@ -88,7 +88,10 @@ class BulkApplyTagTest extends TestCase
 
     public function test_bulk_apply_tag_action_renders_on_people_and_segment_tables(): void
     {
-        $tag = $this->tag('Table Action Tag');
+        $personTag = $this->tag('Table Action Tag', Tag::STATUS_ACTIVE, Tag::SCOPE_PERSON);
+        $recruitingTag = $this->tag('Recruiting Table Tag', Tag::STATUS_ACTIVE, Tag::SCOPE_RECRUITING);
+        $ministryTag = $this->tag('Ministry Table Tag', Tag::STATUS_ACTIVE, Tag::SCOPE_MINISTRY);
+        $speakerTag = $this->tag('Speaker Table Tag', Tag::STATUS_ACTIVE, Tag::SCOPE_GUEST_SPEAKER);
         $this->person('Directory', 'Person');
         $recruit = $this->person('Recruiting', 'Person');
         $recruit->recruitingProfile()->create(['engagement_stage' => 'engaged']);
@@ -99,16 +102,17 @@ class BulkApplyTagTest extends TestCase
         $user = User::factory()->create();
 
         collect([
-            route('people.index') => route('people.bulk-apply-tag', [], false),
-            route('recruiting.index') => route('recruiting.bulk-apply-tag', [], false),
-            route('segments.ministry.index') => route('segments.ministry.bulk-apply-tag', [], false),
-            route('segments.guest-speakers.index') => route('segments.guest-speakers.bulk-apply-tag', [], false),
-        ])->each(function (string $bulkRoute, string $indexRoute) use ($tag, $user): void {
+            route('people.index') => [route('people.bulk-apply-tag', [], false), $personTag->name],
+            route('recruiting.index') => [route('recruiting.bulk-apply-tag', [], false), $recruitingTag->name],
+            route('segments.ministry.index') => [route('segments.ministry.bulk-apply-tag', [], false), $ministryTag->name],
+            route('segments.guest-speakers.index') => [route('segments.guest-speakers.bulk-apply-tag', [], false), $speakerTag->name],
+        ])->each(function (array $expected, string $indexRoute) use ($user): void {
+            [$bulkRoute, $tagName] = $expected;
             $response = $this->actingAs($user)
                 ->get($indexRoute)
                 ->assertOk()
                 ->assertSee('Apply tag')
-                ->assertSee($tag->name);
+                ->assertSee($tagName);
 
             $this->assertStringContainsString($bulkRoute, str_replace('\/', '/', $response->getContent()));
         });
@@ -124,7 +128,7 @@ class BulkApplyTagTest extends TestCase
 
     public function test_recruiting_bulk_apply_tag_uses_filtered_all_selection_with_exclusions(): void
     {
-        $tag = $this->tag('Recruiting Follow Up');
+        $tag = $this->tag('Recruiting Follow Up', Tag::STATUS_ACTIVE, Tag::SCOPE_RECRUITING);
         $first = $this->person('Engaged', 'One');
         $first->recruitingProfile()->create(['engagement_stage' => 'engaged']);
         $second = $this->person('Engaged', 'Two');
@@ -145,15 +149,15 @@ class BulkApplyTagTest extends TestCase
             ->assertSessionHasNoErrors()
             ->assertSessionHas('status', 'Applied Recruiting Follow Up to 2 people.');
 
-        $this->assertTagged($first, $tag);
-        $this->assertTagged($second, $tag);
-        $this->assertNotTagged($excluded, $tag);
-        $this->assertNotTagged($otherStage, $tag);
+        $this->assertProfileTagged($first->recruitingProfile, $tag);
+        $this->assertProfileTagged($second->recruitingProfile, $tag);
+        $this->assertProfileNotTagged($excluded->recruitingProfile, $tag);
+        $this->assertProfileNotTagged($otherStage->recruitingProfile, $tag);
     }
 
     public function test_ministry_bulk_apply_tag_is_scoped_to_ministry_people(): void
     {
-        $tag = $this->tag('Ministry Call');
+        $tag = $this->tag('Ministry Call', Tag::STATUS_ACTIVE, Tag::SCOPE_MINISTRY);
         $minister = $this->person('Ministry', 'Worker');
         $minister->ministryProfile()->create(['primary_role' => 'pastor']);
         $notMinister = $this->person('Directory', 'Only');
@@ -168,13 +172,13 @@ class BulkApplyTagTest extends TestCase
             ->assertSessionHasNoErrors()
             ->assertSessionHas('status', 'Applied Ministry Call to 1 person.');
 
-        $this->assertTagged($minister, $tag);
-        $this->assertNotTagged($notMinister, $tag);
+        $this->assertProfileTagged($minister->ministryProfile, $tag);
+        $this->assertProfileNotTagged($notMinister->ministryProfile, $tag);
     }
 
     public function test_guest_speaker_bulk_apply_tag_is_scoped_to_guest_speakers(): void
     {
-        $tag = $this->tag('Speaker Follow Up');
+        $tag = $this->tag('Speaker Follow Up', Tag::STATUS_ACTIVE, Tag::SCOPE_GUEST_SPEAKER);
         $speaker = $this->person('Guest', 'Speaker');
         $speaker->guestSpeakerProfile()->create(['bio' => 'Conference speaker']);
         $notSpeaker = $this->person('Directory', 'Contact');
@@ -189,8 +193,8 @@ class BulkApplyTagTest extends TestCase
             ->assertSessionHasNoErrors()
             ->assertSessionHas('status', 'Applied Speaker Follow Up to 1 person.');
 
-        $this->assertTagged($speaker, $tag);
-        $this->assertNotTagged($notSpeaker, $tag);
+        $this->assertProfileTagged($speaker->guestSpeakerProfile, $tag);
+        $this->assertProfileNotTagged($notSpeaker->guestSpeakerProfile, $tag);
     }
 
     private function person(string $firstName, string $lastName): Person
@@ -201,12 +205,13 @@ class BulkApplyTagTest extends TestCase
         ]);
     }
 
-    private function tag(string $name, string $status = Tag::STATUS_ACTIVE): Tag
+    private function tag(string $name, string $status = Tag::STATUS_ACTIVE, string $scope = Tag::SCOPE_PERSON): Tag
     {
         return Tag::create([
             'name' => $name,
             'slug' => str($name)->slug()->toString(),
             'status' => $status,
+            'type' => $scope,
         ]);
     }
 
@@ -225,6 +230,29 @@ class BulkApplyTagTest extends TestCase
             'tag_id' => $tag->id,
             'taggable_type' => Person::class,
             'taggable_id' => $person->id,
+        ]);
+    }
+
+    private function assertProfileTagged(mixed $profile, Tag $tag): void
+    {
+        $this->assertNotNull($profile);
+        $this->assertDatabaseHas('taggables', [
+            'tag_id' => $tag->id,
+            'taggable_type' => $profile::class,
+            'taggable_id' => $profile->id,
+        ]);
+    }
+
+    private function assertProfileNotTagged(mixed $profile, Tag $tag): void
+    {
+        if (! $profile) {
+            return;
+        }
+
+        $this->assertDatabaseMissing('taggables', [
+            'tag_id' => $tag->id,
+            'taggable_type' => $profile::class,
+            'taggable_id' => $profile->id,
         ]);
     }
 }

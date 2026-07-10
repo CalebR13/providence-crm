@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Church;
+use App\Models\MinistryProfile;
 use App\Models\Person;
 use App\Models\Tag;
 use Illuminate\Database\Eloquent\Builder;
@@ -24,6 +25,7 @@ class MinistryController extends Controller
             ->with([
                 'homeChurch:id,name,address_street,address_city,address_state,address_zip',
                 'ministryProfile:id,person_id,primary_role',
+                'ministryProfile.tags' => fn ($query) => $query->active()->select('tags.id', 'name', 'slug', 'type', 'status'),
                 'churchAffiliations:id,person_id,church_id,role,is_current,is_primary',
                 'tags' => fn ($query) => $query->active()->select('tags.id', 'name', 'slug', 'type', 'status'),
             ])
@@ -116,7 +118,7 @@ class MinistryController extends Controller
         $exportColumns = $this->resolveExportColumns($request, $this->ministryExportColumns(), ['name', 'home_church', 'ministry_role', 'tags', 'phone', 'email']);
         $query = Person::query()
             ->whereHas('ministryProfile')
-            ->with(['homeChurch', 'ministryProfile', 'churchAffiliations', 'externalReferences', 'tags' => fn ($query) => $query->active()]);
+            ->with(['homeChurch', 'ministryProfile.tags' => fn ($query) => $query->active(), 'churchAffiliations', 'externalReferences', 'tags' => fn ($query) => $query->active()]);
 
         if ($request->input('selection_mode') === 'all') {
             $query = $this->applyFilters($query, $filters)
@@ -152,8 +154,8 @@ class MinistryController extends Controller
             $query->whereKey($ids->all());
         }
 
-        $tag = Tag::query()->active()->findOrFail((int) $validated['bulk_tag_id']);
-        $updated = $this->applyBulkTagToPeople($query, $tag, $request->user());
+        $tag = Tag::query()->active()->forScope(Tag::SCOPE_MINISTRY)->findOrFail((int) $validated['bulk_tag_id']);
+        $updated = $this->applyBulkTagToProfiles($query, $tag, MinistryProfile::class, $request->user());
 
         return back()->with('status', $this->bulkApplyTagStatus($tag, $updated));
     }
@@ -189,6 +191,7 @@ class MinistryController extends Controller
             'selectedChurches' => $this->selectedFilterChurches($filters),
             'tagOptions' => Tag::query()
                 ->active()
+                ->forScope(Tag::SCOPE_MINISTRY)
                 ->orderBy('name')
                 ->get(['id', 'name']),
         ];
@@ -257,7 +260,7 @@ class MinistryController extends Controller
             ],
             'Ministry' => [
                 'ministry_role' => ['label' => 'Ministry Role', 'value' => fn (Person $person) => $person->ministry_role_label],
-                'tags' => ['label' => 'Tags', 'value' => fn (Person $person) => $person->tags->pluck('name')->join(', ')],
+                'tags' => ['label' => 'Tags', 'value' => fn (Person $person) => $person->ministryProfile?->tags?->pluck('name')->join(', ')],
             ],
             'Contact' => [
                 'email' => ['label' => 'Email', 'value' => fn (Person $person) => $person->email],
@@ -416,7 +419,7 @@ class MinistryController extends Controller
             ->when($filters['home_church_ids'] !== [], fn (Builder $query) => $query->whereIn('home_church_id', $filters['home_church_ids']))
             ->when($filters['church_status'] === 'has', fn (Builder $query) => $query->whereNotNull('home_church_id'))
             ->when($filters['church_status'] === 'none', fn (Builder $query) => $query->whereNull('home_church_id'))
-            ->when($filters['tag_ids'] !== [], fn (Builder $query) => $query->whereHas('tags', fn (Builder $tagQuery) => $tagQuery->active()->whereIn('tags.id', collect($filters['tag_ids'])->map(fn (mixed $id) => (int) $id)->filter()->all())))
+            ->when($filters['tag_ids'] !== [], fn (Builder $query) => $query->whereHas('ministryProfile.tags', fn (Builder $tagQuery) => $tagQuery->active()->forScope(Tag::SCOPE_MINISTRY)->whereIn('tags.id', collect($filters['tag_ids'])->map(fn (mixed $id) => (int) $id)->filter()->all())))
             ->when($filters['missing_contact'] === 'yes', function (Builder $query) {
                 $query
                     ->where(function (Builder $query) {

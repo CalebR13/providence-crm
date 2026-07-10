@@ -60,7 +60,7 @@
             @case('tags')
                 <td>
                     <div class="flex max-w-72 flex-wrap gap-1">
-                        @forelse ($person->tags->take(4) as $tag)
+                        @forelse (($person->academicProfile?->tags ?? collect())->take(4) as $tag)
                             <span class="rounded bg-sky-100 px-1.5 py-0.5 text-[11px] font-semibold text-sky-700">{{ $tag->name }}</span>
                         @empty
                             <span class="text-sm text-slate-400">No tags</span>

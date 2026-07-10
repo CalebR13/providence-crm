@@ -7,7 +7,7 @@
                 <p class="mt-2 max-w-2xl text-sm text-slate-300">Track church relationships, monitor recruiting activity, and keep the prospect pipeline visible in one place.</p>
             </div>
             <div class="flex flex-wrap gap-3">
-                <x-new-record-button :href="route('people.create')" />
+                <x-new-record-button :href="route('recruiting.intake.create')" type="recruit" />
                 <x-new-record-button :href="route('activities.create')" type="activity" variant="dark-secondary" />
             </div>
         </div>

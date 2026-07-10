@@ -41,11 +41,17 @@
                     </span>
                     <span data-crm-sidebar-expanded x-show="!$store.shell.sidebarCollapsed">Dashboard</span>
                 </a>
-                <a href="{{ route('recruiting.index') }}" data-crm-sidebar-link class="crm-sidebar-link {{ request()->routeIs('recruiting.*') || request()->routeIs('segments.*') ? 'crm-sidebar-link-active' : '' }}" :class="$store.shell.sidebarCollapsed ? '!justify-center !px-0' : ''" :title="$store.shell.sidebarCollapsed ? 'Segments' : ''">
+                <a href="{{ route('recruiting.index') }}" data-crm-sidebar-link class="crm-sidebar-link {{ ((request()->routeIs('recruiting.*') && ! request()->routeIs('recruiting.intake.*')) || request()->routeIs('segments.*')) ? 'crm-sidebar-link-active' : '' }}" :class="$store.shell.sidebarCollapsed ? '!justify-center !px-0' : ''" :title="$store.shell.sidebarCollapsed ? 'Segments' : ''">
                     <span class="crm-sidebar-icon">
                         <x-lucide-layers class="h-4 w-4" />
                     </span>
                     <span data-crm-sidebar-expanded x-show="!$store.shell.sidebarCollapsed">Segments</span>
+                </a>
+                <a href="{{ route('recruiting.intake.create') }}" data-crm-sidebar-link class="crm-sidebar-link {{ request()->routeIs('recruiting.intake.*') ? 'crm-sidebar-link-active' : '' }}" :class="$store.shell.sidebarCollapsed ? '!justify-center !px-0' : ''" :title="$store.shell.sidebarCollapsed ? 'New Recruit' : ''">
+                    <span class="crm-sidebar-icon">
+                        <x-lucide-user-plus class="h-4 w-4" />
+                    </span>
+                    <span data-crm-sidebar-expanded x-show="!$store.shell.sidebarCollapsed">New Recruit</span>
                 </a>
                 <a href="{{ route('people.index') }}" data-crm-sidebar-link class="crm-sidebar-link {{ request()->routeIs('people.*') ? 'crm-sidebar-link-active' : '' }}" :class="$store.shell.sidebarCollapsed ? '!justify-center !px-0' : ''" :title="$store.shell.sidebarCollapsed ? 'People' : ''">
                     <span class="crm-sidebar-icon">
@@ -118,7 +124,8 @@
         <div :class="{'block': open, 'hidden': ! open}" class="hidden border-t border-white/10">
             <div class="space-y-1 px-4 py-4">
                 <x-responsive-nav-link :href="route('dashboard')" :active="request()->routeIs('dashboard')">{{ __('Dashboard') }}</x-responsive-nav-link>
-                <x-responsive-nav-link :href="route('recruiting.index')" :active="request()->routeIs('recruiting.*') || request()->routeIs('segments.*')">{{ __('Segments') }}</x-responsive-nav-link>
+                <x-responsive-nav-link :href="route('recruiting.index')" :active="(request()->routeIs('recruiting.*') && ! request()->routeIs('recruiting.intake.*')) || request()->routeIs('segments.*')">{{ __('Segments') }}</x-responsive-nav-link>
+                <x-responsive-nav-link :href="route('recruiting.intake.create')" :active="request()->routeIs('recruiting.intake.*')">{{ __('New Recruit') }}</x-responsive-nav-link>
                 <x-responsive-nav-link :href="route('people.index')" :active="request()->routeIs('people.*')">{{ __('People') }}</x-responsive-nav-link>
                 <x-responsive-nav-link :href="route('churches.index')" :active="request()->routeIs('churches.*')">{{ __('Churches') }}</x-responsive-nav-link>
                 <x-responsive-nav-link :href="route('activities.index')" :active="request()->routeIs('activities.*')">{{ __('Activities') }}</x-responsive-nav-link>

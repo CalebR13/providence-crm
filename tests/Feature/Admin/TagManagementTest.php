@@ -113,7 +113,7 @@ class TagManagementTest extends TestCase
             ->post(route('admin.settings.tags.store'), [
                 'name' => 'Camp Follow Up',
                 'description' => 'Used for camp follow-up lists.',
-                'type' => 'supporter',
+                'type' => Tag::SCOPE_RECRUITING,
                 'status' => Tag::STATUS_ACTIVE,
             ])
             ->assertRedirect();
@@ -122,7 +122,7 @@ class TagManagementTest extends TestCase
             'name' => 'Camp Follow Up',
             'slug' => 'camp-follow-up',
             'description' => 'Used for camp follow-up lists.',
-            'type' => 'supporter',
+            'type' => Tag::SCOPE_RECRUITING,
             'status' => Tag::STATUS_ACTIVE,
         ]);
     }
@@ -154,6 +154,7 @@ class TagManagementTest extends TestCase
                 'name' => 'Htmx Created Tag',
                 'slug' => 'htmx-created-tag',
                 'description' => 'Created from the drawer.',
+                'type' => Tag::SCOPE_PERSON,
                 'status' => Tag::STATUS_ACTIVE,
             ]);
 
@@ -186,7 +187,7 @@ class TagManagementTest extends TestCase
             ->assertOk()
             ->assertSee(route('people.index', ['tag_ids' => [$activeTag->id]]), false)
             ->assertDontSee(route('people.index', ['tag_ids' => [$inactiveTag->id]]), false)
-            ->assertSee('People filters only use active tags.');
+            ->assertSee('Filters only use active tags in their matching scope.');
     }
 
     public function test_system_admin_can_search_tags_by_description(): void
@@ -305,6 +306,7 @@ class TagManagementTest extends TestCase
             ->patch(route('admin.settings.tags.update', $tag), [
                 'name' => 'New Display Name',
                 'description' => 'Explains the renamed tag.',
+                'type' => Tag::SCOPE_PERSON,
             ])
             ->assertRedirect();
 
@@ -352,6 +354,7 @@ class TagManagementTest extends TestCase
             ->patch(route('admin.settings.tags.update', $tag), [
                 'name' => 'New Htmx Name',
                 'description' => 'New htmx description.',
+                'type' => Tag::SCOPE_PERSON,
                 'status' => Tag::STATUS_INACTIVE,
                 'close_drawer' => true,
             ])

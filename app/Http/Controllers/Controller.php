@@ -81,6 +81,68 @@ abstract class Controller
         return $updated;
     }
 
+    protected function applyBulkTagToProfiles(Builder $query, Tag $tag, string $profileClass, ?User $user = null): int
+    {
+        $updated = 0;
+
+        $query
+            ->select('people.id')
+            ->distinct()
+            ->reorder('people.id')
+            ->chunkById(500, function ($people) use ($tag, $profileClass, $user, &$updated): void {
+                $timestamp = now();
+                $personIds = $people->pluck('id')->map(fn (mixed $id) => (int) $id);
+                $profiles = $profileClass::query()
+                    ->whereIn('person_id', $personIds)
+                    ->get(['id', 'person_id']);
+                $profileIds = $profiles->pluck('id')->map(fn (mixed $id) => (int) $id);
+                $existingIds = DB::table('taggables')
+                    ->where('tag_id', $tag->id)
+                    ->where('taggable_type', $profileClass)
+                    ->whereIn('taggable_id', $profileIds)
+                    ->pluck('taggable_id')
+                    ->map(fn (mixed $id) => (int) $id);
+                $newProfileIds = $profileIds->diff($existingIds)->values();
+                $newPersonIds = $profiles
+                    ->whereIn('id', $newProfileIds->all())
+                    ->pluck('person_id')
+                    ->map(fn (mixed $id) => (int) $id);
+                $rows = $profileIds
+                    ->map(fn (int $id) => [
+                        'tag_id' => $tag->id,
+                        'taggable_type' => $profileClass,
+                        'taggable_id' => $id,
+                        'source' => 'bulk',
+                        'created_at' => $timestamp,
+                        'updated_at' => $timestamp,
+                    ])
+                    ->all();
+
+                if ($rows !== []) {
+                    DB::table('taggables')->insertOrIgnore($rows);
+                }
+
+                Person::query()
+                    ->whereKey($newPersonIds->all())
+                    ->get()
+                    ->each(fn (Person $person) => app(PersonHistoryRecorder::class)->record(
+                        $person,
+                        'tags_updated',
+                        $tag->name.' profile tag was applied in bulk.',
+                        'tags',
+                        null,
+                        $tag->name,
+                        $tag,
+                        $user,
+                        'bulk',
+                    ));
+
+                $updated += $profiles->count();
+            }, 'people.id', 'id');
+
+        return $updated;
+    }
+
     protected function bulkApplyTagStatus(Tag $tag, int $updated): string
     {
         return 'Applied '.$tag->name.' to '.number_format($updated).' '.($updated === 1 ? 'person' : 'people').'.';

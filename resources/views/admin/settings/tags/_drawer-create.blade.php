@@ -37,8 +37,12 @@
 
             <div class="mt-4 grid gap-4 sm:grid-cols-2">
                 <div>
-                    <x-input-label for="tag_type_new" :value="'Type optional'" />
-                    <input id="tag_type_new" name="type" value="{{ old('type', $tag->type) }}" class="crm-input" placeholder="General">
+                    <x-input-label for="tag_type_new" :value="'Scope'" />
+                    <select id="tag_type_new" name="type" class="crm-select" required>
+                        @foreach ($scopeLabels as $scope => $label)
+                            <option value="{{ $scope }}" @selected(old('type', $tag->normalizedScope()) === $scope)>{{ $label }}</option>
+                        @endforeach
+                    </select>
                 </div>
 
                 <div>

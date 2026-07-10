@@ -1,311 +1,243 @@
+@php
+    $profileSummaries = collect($person->profileSummaries());
+    $activeTags = $person->tags->filter->isActive()->values();
+    $roleSummary = collect($person->roles)->join(', ') ?: ($person->ministry_role_label ?: 'No profiles assigned');
+    $recentActivityItems = collect($recentActivityItems ?? []);
+    $noteItems = collect($noteItems ?? []);
+    $headerLastActivity = $recentActivityItems->first();
+    $headerLastActivityDate = $headerLastActivity ? collect([$headerLastActivity['occurred_at_date'] ?? null, $headerLastActivity['occurred_at_year'] ?? null])->filter()->join(', ') : null;
+    $headerLastActivityLabel = $headerLastActivity
+        ? collect([$headerLastActivity['activity_label'] ?? $headerLastActivity['label'] ?? null, $headerLastActivityDate])->filter()->join(' · ')
+        : (optional($person->last_engagement_at)->format('M j, Y') ?: null);
+    $headerBadgeKey = $person->hasActiveRecruitingProfile()
+        ? 'recruiting'
+        : ($person->showsAcademicProfile() ? 'academic' : ($person->showsMinistryProfile() ? 'ministry' : ($person->guestSpeakerProfile ? 'guest-speaker' : null)));
+    $contactMethods = collect([$person->email ? 'Email' : null, $person->phone ? 'Phone' : null])->filter();
+    $missingContact = blank($person->email) || blank($person->phone);
+    $churchAffiliationHistory = $person->churchAffiliationHistory();
+@endphp
+
 <x-app-layout>
     <x-slot name="header">
-        <div class="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-            <div>
-                <h2 class="text-3xl font-semibold text-white">{{ $person->full_name }}</h2>
-                <p class="mt-2 text-sm text-slate-300">{{ collect($person->roles)->join(', ') ?: 'No roles assigned' }}</p>
+        <div class="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+            <div class="flex min-w-0 items-start gap-3">
+                <span @class([
+                    'inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl ring-1',
+                    'bg-cyan-400/15 text-cyan-100 ring-cyan-300/30' => $headerBadgeKey === 'recruiting',
+                    'bg-violet-400/15 text-violet-100 ring-violet-300/30' => $headerBadgeKey === 'academic',
+                    'bg-emerald-400/15 text-emerald-100 ring-emerald-300/30' => $headerBadgeKey === 'ministry',
+                    'bg-amber-400/15 text-amber-100 ring-amber-300/30' => $headerBadgeKey === 'guest-speaker',
+                    'bg-white/10 text-slate-200 ring-white/15' => ! $headerBadgeKey,
+                ])>
+                    @if ($headerBadgeKey === 'academic')
+                        <x-lucide-graduation-cap class="h-5 w-5" />
+                    @elseif ($headerBadgeKey === 'ministry')
+                        <x-lucide-church class="h-5 w-5" />
+                    @elseif ($headerBadgeKey === 'guest-speaker')
+                        <x-lucide-mic class="h-5 w-5" />
+                    @elseif ($headerBadgeKey === 'recruiting')
+                        <x-lucide-target class="h-5 w-5" />
+                    @else
+                        <x-lucide-user class="h-5 w-5" />
+                    @endif
+                </span>
+                <div class="min-w-0">
+                    <p class="text-xs font-semibold uppercase tracking-[0.22em] text-cyan-100/70">Person Profile</p>
+                    <h2 class="mt-1 truncate text-2xl font-semibold text-white">{{ $person->full_name }}</h2>
+                    <p class="mt-1 truncate text-sm text-slate-300">{{ $roleSummary }}</p>
+                </div>
             </div>
-            <div class="flex gap-3">
-                <a href="{{ route('people.edit', $person) }}" class="crm-button-secondary bg-white/10 text-white hover:bg-white/15">Edit</a>
+            <div class="flex flex-wrap gap-2">
+                <button type="button" hx-get="{{ route('people.activities.modal.create', $person) }}" hx-target="#person-drawer-modal" hx-swap="outerHTML" class="crm-button-secondary gap-2 bg-white/10 text-white hover:bg-white/15"><x-lucide-calendar-plus class="h-4 w-4" />Log Activity</button>
+                <button type="button" hx-get="{{ route('people.notes.modal.create', $person) }}" hx-target="#person-drawer-modal" hx-swap="outerHTML" class="crm-button-secondary gap-2 bg-white/10 text-white hover:bg-white/15"><x-lucide-file-plus class="h-4 w-4" />Add Note</button>
                 <form method="POST" action="{{ route('people.destroy', $person) }}" onsubmit="return confirm('Delete this person?');">
                     @csrf
                     @method('DELETE')
-                    <button type="submit" class="crm-button-secondary bg-white/10 text-white hover:bg-red-500/80">Delete</button>
+                    <button type="submit" class="crm-button-secondary gap-2 bg-white/10 text-white hover:bg-red-500/80"><x-lucide-trash-2 class="h-4 w-4" />Delete</button>
                 </form>
             </div>
         </div>
     </x-slot>
 
-    @php
-        $fullAddress = collect([
-            $person->address_street,
-            collect([$person->address_city, $person->address_state, $person->address_zip])->filter()->join(', '),
-        ])->filter()->join("\n");
-    @endphp
+    <div class="crm-shell space-y-4">
+        <x-flash-message />
 
-    <div class="crm-shell space-y-8">
-        <div class="crm-panel p-6 sm:p-8">
-            <x-flash-message />
+        <section class="crm-panel-dense overflow-hidden">
+            <div class="grid gap-0 xl:grid-cols-[minmax(0,1.35fr)_minmax(22rem,0.65fr)]">
+                <div class="p-4 sm:p-5">
+                    <div class="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+                        <div class="min-w-0">
+                            <div class="flex flex-wrap items-center gap-2">
+                                @forelse ($profileSummaries as $summary)
+                                    <span @class([
+                                        'inline-flex items-center rounded-full px-2.5 py-1 text-xs font-semibold ring-1',
+                                        'bg-cyan-50 text-cyan-800 ring-cyan-200' => $summary['tone'] === 'recruiting',
+                                        'bg-emerald-50 text-emerald-800 ring-emerald-200' => $summary['tone'] === 'ministry',
+                                        'bg-violet-50 text-violet-800 ring-violet-200' => $summary['tone'] === 'academic',
+                                        'bg-amber-50 text-amber-800 ring-amber-200' => $summary['tone'] === 'speaker',
+                                        'bg-slate-100 text-slate-700 ring-slate-200' => ! in_array($summary['tone'], ['recruiting', 'ministry', 'academic', 'speaker'], true),
+                                    ])>{{ collect([$summary['label'], $summary['detail']])->filter()->join(': ') }}</span>
+                                @empty
+                                    <span class="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-600 ring-1 ring-slate-200">No profiles yet</span>
+                                @endforelse
+                                @if ($missingContact)
+                                    <span class="rounded-full bg-rose-50 px-2.5 py-1 text-xs font-semibold text-rose-700 ring-1 ring-rose-100">{{ blank($person->email) && blank($person->phone) ? 'Missing contact' : (blank($person->email) ? 'Missing email' : 'Missing phone') }}</span>
+                                @endif
+                            </div>
 
-            <section>
-                <div class="flex flex-col gap-6 lg:flex-row lg:items-start">
-                    <div class="flex h-24 w-24 items-center justify-center rounded-3xl bg-slate-950 text-2xl font-semibold text-white">
-                        {{ strtoupper(substr($person->first_name ?: 'P', 0, 1).substr($person->last_name ?: '', 0, 1)) }}
-                    </div>
-                    <div class="flex-1">
-                        <p class="text-sm font-semibold uppercase tracking-[0.2em] text-sky-600">Personal Information</p>
-                        <div class="mt-6 grid gap-6 md:grid-cols-2 xl:grid-cols-4">
-                            <div>
-                                <p class="crm-muted">First name</p>
-                                <p class="mt-2 text-lg font-semibold text-slate-950">{{ $person->first_name }}</p>
+                            <div class="mt-4 grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
+                                <div class="sm:col-span-2">@include('people.profile._field', ['person' => $person, 'field' => 'name'])</div>
+                                @include('people.profile._field', ['person' => $person, 'field' => 'maiden_name'])
+                                @include('people.profile._field', ['person' => $person, 'field' => 'gender'])
+                                @include('people.profile._field', ['person' => $person, 'field' => 'birthday'])
+                                @include('people.profile._field', ['person' => $person, 'field' => 'email'])
+                                @include('people.profile._field', ['person' => $person, 'field' => 'phone'])
+                                <div class="sm:col-span-2">@include('people.profile._field', ['person' => $person, 'field' => 'address'])</div>
                             </div>
-                            <div>
-                                <p class="crm-muted">Last name</p>
-                                <p class="mt-2 text-lg font-semibold text-slate-950">{{ $person->last_name }}</p>
-                            </div>
-                            @if ($person->maiden_name)
-                                <div>
-                                    <p class="crm-muted">Maiden name</p>
-                                    <p class="mt-2 text-lg font-semibold text-slate-950">{{ $person->maiden_name }}</p>
-                                </div>
-                            @endif
-                            @if ($person->gender)
-                                <div>
-                                    <p class="crm-muted">Gender</p>
-                                    <p class="mt-2 text-lg font-semibold text-slate-950">{{ str($person->gender)->title() }}</p>
-                                </div>
-                            @endif
-                            @if ($person->birthday)
-                                <div>
-                                    <p class="crm-muted">Birthday</p>
-                                    <p class="mt-2 text-lg font-semibold text-slate-950">{{ $person->birthday->format('M j, Y') }}</p>
-                                </div>
-                            @endif
-                            @if ($person->email)
-                                <div>
-                                    <p class="crm-muted">Email</p>
-                                    <p class="mt-2 text-slate-700">{{ $person->email }}</p>
-                                </div>
-                            @endif
-                            @if ($person->phone)
-                                <div>
-                                    <p class="crm-muted">Phone</p>
-                                    <p class="mt-2 text-slate-700">{{ $person->formatted_phone }}</p>
-                                </div>
-                            @endif
-                            @if ($person->homeChurch)
-                                <div>
-                                    <p class="crm-muted">Church</p>
-                                    <p class="mt-2 text-slate-700"><a href="{{ route('churches.show', $person->homeChurch) }}" class="font-semibold text-sky-700">{{ $person->homeChurch->display_name }}</a></p>
-                                    <p class="mt-1 text-xs text-slate-500">{{ collect([$person->homeChurch->pastor ? 'Pastor '.$person->homeChurch->pastor : null, collect([$person->homeChurch->address_city, $person->homeChurch->address_state])->filter()->join(', ')])->filter()->join(' · ') }}</p>
-                                </div>
-                            @endif
-                            @if ($person->ministry_role_label)
-                                <div>
-                                    <p class="crm-muted">Ministry role</p>
-                                    <p class="mt-2 text-lg font-semibold text-slate-950">{{ $person->ministry_role_label }}</p>
-                                </div>
-                            @endif
-                            @if ($person->spouse)
-                                <div>
-                                    <p class="crm-muted">Spouse link</p>
-                                    <p class="mt-2 text-slate-700"><a href="{{ route('people.show', $person->spouse) }}" class="font-semibold text-sky-700">{{ $person->spouse->full_name }}</a></p>
-                                </div>
-                            @endif
-                            @if ($person->spouse_name_unlisted)
-                                <div>
-                                    <p class="crm-muted">Spouse name (unlisted)</p>
-                                    <p class="mt-2 text-slate-700">{{ $person->spouse_name_unlisted }}</p>
-                                </div>
-                            @endif
-                            @if ($fullAddress !== '')
-                                <div class="md:col-span-2 xl:col-span-4">
-                                    <p class="crm-muted">Address</p>
-                                    <p class="mt-2 whitespace-pre-line text-slate-700">{{ $fullAddress }}</p>
-                                </div>
-                            @endif
                         </div>
                     </div>
                 </div>
-            </section>
-        </div>
 
-        @if ($person->showsRecruitingProfile())
-            <section class="crm-panel p-6 sm:p-8">
-                <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                    <p class="text-sm font-semibold uppercase tracking-[0.2em] text-sky-600">Recruiting Profile</p>
-                    <div class="sm:text-right">
-                        <p class="text-xs font-semibold uppercase tracking-[0.18em] text-slate-400">Last engagement</p>
-                        <p class="mt-1 text-sm font-medium text-slate-700">{{ optional($person->last_engagement_at)->format('M j, Y') ?: 'No engagement yet' }}</p>
-                    </div>
-                </div>
-                <div class="mt-6 grid gap-6 md:grid-cols-2 xl:grid-cols-4">
-                    @if ($person->recruitingProfile?->inactive_at)
-                        <div>
-                            <p class="crm-muted">Recruiting state</p>
-                            <p class="mt-2 text-lg font-semibold text-slate-950">Inactive</p>
-                            @if ($person->recruitingProfile->inactive_reason)
-                                <p class="mt-1 text-sm text-slate-500">{{ App\Models\RecruitingProfile::INACTIVE_REASONS[$person->recruitingProfile->inactive_reason] ?? str($person->recruitingProfile->inactive_reason)->replace('_', ' ')->title() }}</p>
-                            @endif
-                        </div>
-                    @endif
-                    <div>
-                        <p class="crm-muted">Recruiter</p>
-                        <p class="mt-2 text-lg font-semibold text-slate-950">{{ $person->recruitingProfile?->recruiter?->name ?: 'Unassigned' }}</p>
-                    </div>
-
-                    @if ($person->showsRecruitingProfile())
-                        @if ($person->effectiveHsGradYear())
-                            <div>
-                                <p class="crm-muted">HS Grad Year</p>
-                                <p class="mt-2 text-lg font-semibold text-slate-950">{{ $person->effectiveHsGradYear() }}</p>
-                            </div>
-                        @endif
-                        <div>
-                            <p class="crm-muted">Stage</p>
-                            <p class="mt-2 text-lg font-semibold text-slate-950">{{ $person->recruitingStageLabel() ?: 'No Stage' }}</p>
-                        </div>
-                        @if ($person->effectiveOrigin())
-                            <div>
-                                <p class="crm-muted">Origin</p>
-                                <p class="mt-2 text-lg font-semibold text-slate-950">{{ str($person->effectiveOrigin())->replace('_', ' ')->title() }}</p>
-                            </div>
-                        @endif
-                        @if (collect($person->effectiveMajorsOfInterest())->filter()->isNotEmpty())
-                            <div class="md:col-span-2 xl:col-span-4">
-                                <p class="crm-muted">Majors of interest</p>
-                                <p class="mt-2 text-slate-700">{{ collect($person->effectiveMajorsOfInterest())->join(', ') }}</p>
-                            </div>
-                        @endif
-                    @endif
-                </div>
-
-                @if ($person->showsAcademicProfile() && $person->hasRecruitingHistory())
-                    <details class="mt-8 rounded-2xl border border-slate-200 px-5 py-4">
-                        <summary class="cursor-pointer text-sm font-semibold text-sky-700">Earlier Recruiting Details</summary>
-                        <div class="mt-5 grid gap-6 md:grid-cols-2 xl:grid-cols-4">
-                            @if ($person->effectiveHsGradYear())
+                <aside class="border-t border-slate-200 bg-slate-50/70 p-4 sm:p-5 xl:border-l xl:border-t-0">
+                    <div class="space-y-3">
+                        <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm shadow-slate-950/5">
+                            <div class="flex items-center gap-2">
+                                <span class="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-sky-50 text-sky-700 ring-1 ring-sky-100"><x-lucide-activity class="h-4 w-4" /></span>
                                 <div>
-                                    <p class="crm-muted">HS Grad Year</p>
-                                    <p class="mt-2 text-slate-700">{{ $person->effectiveHsGradYear() }}</p>
+                                    <p class="text-xs font-semibold uppercase tracking-[0.16em] text-sky-600">Pulse</p>
+                                    <p class="text-xs text-slate-500">Last known movement.</p>
                                 </div>
-                            @endif
-                            <div>
-                                <p class="crm-muted">Stage</p>
-                                <p class="mt-2 text-slate-700">{{ $person->recruitingStageLabel() ?: 'No Stage' }}</p>
                             </div>
-                            @if ($person->effectiveOrigin())
-                                <div>
-                                    <p class="crm-muted">Origin</p>
-                                    <p class="mt-2 text-slate-700">{{ str($person->effectiveOrigin())->replace('_', ' ')->title() }}</p>
-                                </div>
-                            @endif
-                            @if (collect($person->effectiveMajorsOfInterest())->filter()->isNotEmpty())
-                                <div class="md:col-span-2 xl:col-span-4">
-                                    <p class="crm-muted">Majors of interest</p>
-                                    <p class="mt-2 text-slate-700">{{ collect($person->effectiveMajorsOfInterest())->join(', ') }}</p>
-                                </div>
-                            @endif
+                            <p class="mt-3 text-sm font-semibold text-slate-950">{{ $headerLastActivityLabel ?: 'No recorded activity' }}</p>
+                            <div class="mt-3 flex flex-wrap gap-1.5">
+                                <span class="crm-chip">{{ $contactMethods->isNotEmpty() ? $contactMethods->join(' + ') : 'No contact methods' }}</span>
+                                <span class="crm-chip">{{ $activeTags->count() }} active {{ str('tag')->plural($activeTags->count()) }}</span>
+                            </div>
                         </div>
-                    </details>
-                @endif
-            </section>
-        @endif
 
-        @if ($person->showsAcademicProfile())
-            <section class="crm-panel p-6 sm:p-8">
-                <p class="text-sm font-semibold uppercase tracking-[0.2em] text-sky-600">Academic Profile</p>
-                <div class="mt-6 grid gap-6 md:grid-cols-2 xl:grid-cols-4">
-                    @if ($person->effectiveCompletionStatus())
-                        <div>
-                            <p class="crm-muted">Completion status</p>
-                            <p class="mt-2 text-lg font-semibold text-slate-950">{{ str($person->effectiveCompletionStatus())->replace('_', ' ')->title() }}</p>
-                        </div>
-                    @endif
-                    @if ($person->effectivePbcGradYear())
-                        <div>
-                            <p class="crm-muted">PBC grad year</p>
-                            <p class="mt-2 text-lg font-semibold text-slate-950">{{ $person->effectivePbcGradYear() }}</p>
-                        </div>
-                    @endif
-                    @if ($person->effectiveMajorStudied())
-                        <div>
-                            <p class="crm-muted">Major studied</p>
-                            <p class="mt-2 text-lg font-semibold text-slate-950">{{ $person->effectiveMajorStudied() }}</p>
-                        </div>
-                    @endif
-                </div>
-            </section>
-        @endif
-
-        @php($churchAffiliationHistory = $person->churchAffiliationHistory())
-        @if ($churchAffiliationHistory->isNotEmpty())
-            <section class="crm-panel p-6 sm:p-8">
-                <div class="flex items-start justify-between gap-4">
-                    <div>
-                        <p class="text-sm font-semibold uppercase tracking-[0.2em] text-sky-600">Ministry History</p>
-                        <p class="mt-1 text-sm text-slate-500">Church roles and dates we have recorded for this person.</p>
+                        @include('people.profile._field', ['person' => $person, 'field' => 'church'])
+                        @include('people.profile._field', ['person' => $person, 'field' => 'tags', 'tagOptions' => $tagOptions])
+                        @include('people.profile._field', ['person' => $person, 'field' => 'profile_selection'])
                     </div>
-                    <span class="crm-chip">{{ $churchAffiliationHistory->count() }}</span>
+                </aside>
+            </div>
+        </section>
+
+        @include('people.profile._profile-cards', [
+            'person' => $person,
+            'recruiterOptions' => $recruiterOptions,
+            'tagOptions' => $tagOptions,
+        ])
+
+        <section class="grid gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+            @include('people._drawer-recent-activity-card', [
+                'person' => $person,
+                'recentActivityItems' => $recentActivityItems,
+            ])
+
+            @include('people._drawer-notes-card', [
+                'person' => $person,
+                'noteItems' => $noteItems,
+            ])
+        </section>
+
+        <section class="grid gap-4 xl:grid-cols-[minmax(0,1.2fr)_minmax(22rem,0.8fr)]">
+            <div class="crm-panel-dense overflow-hidden">
+                <div class="flex items-center justify-between gap-3 border-b border-slate-200 bg-white px-4 py-3">
+                    <div class="flex items-center gap-2">
+                        <span class="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-slate-50 text-sky-700 ring-1 ring-slate-200"><x-lucide-list-tree class="h-4 w-4" /></span>
+                        <div>
+                            <p class="text-xs font-semibold uppercase tracking-[0.16em] text-sky-600">Timeline</p>
+                            <p class="text-xs text-slate-500">Notes, activity, events, profile changes, and affiliation history.</p>
+                        </div>
+                    </div>
+                    <span class="crm-chip">{{ $timelineItems->count() }}</span>
                 </div>
 
-                <div class="mt-6 space-y-3">
-                    @foreach ($churchAffiliationHistory as $affiliation)
-                        @php($location = $affiliation->church ? collect([$affiliation->church->address_city, $affiliation->church->address_state])->filter()->join(', ') : null)
-                        <article class="rounded-2xl border border-slate-200 bg-white px-5 py-4">
-                            <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                                <div>
-                                    <p class="font-semibold text-slate-950">{{ App\Models\Person::ministryRoleLabel($affiliation->role) }}</p>
-                                    <p class="mt-1 text-sm text-slate-700">
-                                        @if ($affiliation->church)
-                                            <a href="{{ route('churches.show', $affiliation->church) }}" class="font-semibold text-sky-700">{{ $affiliation->church->display_name }}</a>
-                                        @else
-                                            Unknown church
-                                        @endif
-                                    </p>
-                                    @if ($location)
-                                        <p class="mt-1 text-xs text-slate-500">{{ $location }}</p>
-                                    @endif
+                <div class="max-h-[42rem] space-y-2 overflow-y-auto bg-white p-3">
+                    @forelse ($timelineItems as $item)
+                        @php($dateLabel = $item['occurred_at_date'] ?? null)
+                        @php($yearLabel = $item['occurred_at_year'] ?? null)
+                        <article class="rounded-xl border border-slate-200 bg-white px-3 py-3 transition hover:border-sky-200 hover:bg-sky-50/30">
+                            <div class="flex items-start gap-3">
+                                <div class="w-16 shrink-0 rounded-lg border border-slate-200 bg-slate-50 px-1.5 py-1.5 text-center">
+                                    <p class="text-[13px] font-bold uppercase leading-none tracking-tight text-slate-950">{{ $dateLabel ?: 'Undated' }}</p>
+                                    @if ($yearLabel)<p class="mt-1 text-[10px] font-semibold leading-none tracking-[0.12em] text-slate-500">{{ $yearLabel }}</p>@endif
                                 </div>
-                                <div class="sm:text-right">
-                                    <p class="text-sm font-semibold text-slate-800">{{ $affiliation->dateRangeLabel() }}</p>
-                                    @if ($affiliation->tenureLabel())
-                                        <p class="mt-1 text-xs font-semibold text-emerald-700">{{ $affiliation->tenureLabel() }}</p>
-                                    @endif
-                                    @if ($affiliation->is_current)
-                                        <span class="mt-2 inline-flex rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700 ring-1 ring-emerald-100">Current</span>
+                                <div class="min-w-0 flex-1">
+                                    <div class="flex flex-col gap-1 sm:flex-row sm:items-start sm:justify-between">
+                                        <div>
+                                            <p class="text-sm font-semibold text-slate-950">{{ $item['label'] }}</p>
+                                            @if ($item['meta'])<p class="mt-0.5 text-xs font-medium text-slate-500">{{ $item['meta'] }}</p>@endif
+                                        </div>
+                                        <p class="text-xs text-slate-500">{{ $item['occurred_at_display'] ?? 'Undated' }}</p>
+                                    </div>
+                                    @if ($item['body'])
+                                        <x-markdown-render :content="$item['body']" :format="$item['format'] ?? 'markdown'" class="mt-2 text-sm leading-6 text-slate-700" />
                                     @endif
                                 </div>
                             </div>
                         </article>
-                    @endforeach
-                </div>
-            </section>
-        @endif
-
-        <section class="crm-panel p-6 sm:p-8">
-            <div class="grid gap-8 lg:grid-cols-[minmax(0,1fr)_22rem]">
-                <div>
-                    <p class="text-sm font-semibold uppercase tracking-[0.2em] text-sky-600">Timeline</p>
-
-                    <div class="mt-6 space-y-4">
-                        @forelse ($timelineItems as $item)
-                            <article class="rounded-2xl border border-slate-200 bg-white px-5 py-4">
-                                <div class="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
-                                    <div>
-                                        <p class="text-sm font-semibold text-slate-950">{{ $item['label'] }}</p>
-                                        @if ($item['meta'])
-                                            <p class="mt-1 text-xs font-medium uppercase tracking-[0.14em] text-slate-400">{{ $item['meta'] }}</p>
-                                        @endif
-                                    </div>
-                                    <p class="text-sm text-slate-500">{{ $item['occurred_at_display'] ?? 'Undated' }}</p>
-                                </div>
-                                @if ($item['body'])
-                                    <x-markdown-render :content="$item['body']" :format="$item['format'] ?? 'markdown'" class="mt-3 text-sm leading-6 text-slate-700" />
-                                @endif
-                            </article>
-                        @empty
-                            <div class="rounded-2xl border border-dashed border-slate-300 px-5 py-8 text-center text-sm text-slate-500">
-                                No timeline activity has been recorded for this person yet.
-                            </div>
-                        @endforelse
-                    </div>
-                </div>
-
-                <div>
-                    <form method="POST" action="{{ route('people.notes.store', $person) }}" class="rounded-2xl border border-slate-200 bg-slate-50 p-5">
-                        @csrf
-                        <p class="text-sm font-semibold text-slate-950">Add note</p>
-                        <p class="mt-1 text-sm text-slate-600">Notes are stored as authored timeline records.</p>
-                        <div class="mt-4">
-                            <x-markdown-editor id="body" name="body" :value="old('body')" :required="true" :rows="6" placeholder="Write a note..." />
-                            <x-input-error :messages="$errors->get('body')" class="mt-2" />
-                        </div>
-                        <button type="submit" class="crm-button-primary mt-4">Add note</button>
-                    </form>
+                    @empty
+                        <div class="rounded-xl border border-dashed border-slate-300 px-5 py-8 text-center text-sm text-slate-500">No timeline activity has been recorded for this person yet.</div>
+                    @endforelse
                 </div>
             </div>
-        </section>
 
+            <div class="space-y-4">
+                <section class="crm-panel-dense p-4">
+                    <div class="flex items-center gap-2">
+                        <span class="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-slate-100 text-slate-600 ring-1 ring-slate-200"><x-lucide-shield-check class="h-4 w-4" /></span>
+                        <div>
+                            <p class="text-xs font-semibold uppercase tracking-[0.16em] text-sky-600">Advanced Details</p>
+                            <p class="text-xs text-slate-500">Rare, source, mailing, visibility, and legacy fields.</p>
+                        </div>
+                    </div>
+                    <div class="mt-4 grid gap-2">
+                        @include('people.profile._field', ['person' => $person, 'field' => 'source_details'])
+                        @include('people.profile._field', ['person' => $person, 'field' => 'record_flags'])
+                        @include('people.profile._field', ['person' => $person, 'field' => 'legacy_notes'])
+                    </div>
+                    <div class="mt-4 grid gap-2 rounded-xl bg-slate-50 px-3 py-3 text-xs text-slate-500 sm:grid-cols-3">
+                        <p><span class="font-semibold uppercase tracking-[0.12em] text-slate-400">Last contacted</span><br>{{ optional($person->last_contacted_at)->format('M j, Y g:i A') ?: 'N/A' }}</p>
+                        <p><span class="font-semibold uppercase tracking-[0.12em] text-slate-400">Last engagement</span><br>{{ optional($person->last_engagement_at)->format('M j, Y g:i A') ?: 'N/A' }}</p>
+                        <p><span class="font-semibold uppercase tracking-[0.12em] text-slate-400">Last timeline</span><br>{{ optional($person->last_timeline_at)->format('M j, Y g:i A') ?: 'N/A' }}</p>
+                    </div>
+                </section>
+
+                @if ($churchAffiliationHistory->isNotEmpty())
+                    <section class="crm-panel-dense p-4">
+                        <div class="flex items-center justify-between gap-3">
+                            <div class="flex items-center gap-2">
+                                <span class="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700 ring-1 ring-emerald-100"><x-lucide-history class="h-4 w-4" /></span>
+                                <div>
+                                    <p class="text-xs font-semibold uppercase tracking-[0.16em] text-sky-600">Ministry History</p>
+                                    <p class="text-xs text-slate-500">Church roles and dates.</p>
+                                </div>
+                            </div>
+                            <span class="crm-chip">{{ $churchAffiliationHistory->count() }}</span>
+                        </div>
+                        <div class="mt-4 space-y-2">
+                            @foreach ($churchAffiliationHistory as $affiliation)
+                                <article class="rounded-xl border border-slate-200 bg-white px-3 py-3">
+                                    <div class="flex items-start justify-between gap-3">
+                                        <div>
+                                            <p class="text-sm font-semibold text-slate-950">{{ App\Models\Person::ministryRoleLabel($affiliation->role) }}</p>
+                                            <p class="mt-1 text-sm text-slate-700">{{ $affiliation->church?->display_name ?: 'Unknown church' }}</p>
+                                        </div>
+                                        <div class="text-right">
+                                            <p class="text-xs font-semibold text-slate-700">{{ $affiliation->dateRangeLabel() }}</p>
+                                            @if ($affiliation->tenureLabel())<p class="mt-1 text-xs font-semibold text-emerald-700">{{ $affiliation->tenureLabel() }}</p>@endif
+                                        </div>
+                                    </div>
+                                </article>
+                            @endforeach
+                        </div>
+                    </section>
+                @endif
+            </div>
+        </section>
     </div>
+
+    <div id="person-drawer-modal"></div>
 </x-app-layout>

@@ -40,7 +40,13 @@ class RecruitingController extends Controller
 
         $overview = $this->recruitingOverview($currentUserId);
 
-        $relations = ['homeChurch', 'personRoles', 'recruitingProfile.recruiter', 'tags' => fn ($query) => $query->active()->select('tags.id', 'name', 'slug', 'type', 'status')];
+        $relations = [
+            'homeChurch',
+            'personRoles',
+            'recruitingProfile.recruiter',
+            'recruitingProfile.tags' => fn ($query) => $query->active()->select('tags.id', 'name', 'slug', 'type', 'status'),
+            'tags' => fn ($query) => $query->active()->select('tags.id', 'name', 'slug', 'type', 'status'),
+        ];
 
         if (in_array('profiles', $data['selectedColumns'], true)) {
             $relations[] = 'academicProfile';
@@ -102,10 +108,10 @@ class RecruitingController extends Controller
         $filters = $this->resolveRecruitingFilters($request);
         $ids = $this->selectedIds($request, 'ids');
         $excludedIds = $this->selectedIds($request, 'exclude_ids');
-        $exportColumns = $this->resolveExportColumns($request, $this->recruitingExportColumns(), ['name', 'stage', 'recruiter', 'home_church', 'age', 'hs_grad_year', 'origin', 'majors', 'phone', 'email', 'last_communication']);
+        $exportColumns = $this->resolveExportColumns($request, $this->recruitingExportColumns(), ['name', 'stage', 'recruiter', 'home_church', 'age', 'hs_grad_year', 'origin', 'majors', 'recruiting_tags', 'phone', 'email', 'last_communication']);
         $query = $this->withActivitySummaryData(Person::query())
             ->activeRecruiting()
-            ->with(['homeChurch', 'recruitingProfile.recruiter', 'recruitingProfile.recruitedChurch', 'externalReferences', 'tags' => fn ($query) => $query->active()]);
+            ->with(['homeChurch', 'recruitingProfile.recruiter', 'recruitingProfile.recruitedChurch', 'recruitingProfile.tags' => fn ($query) => $query->active(), 'externalReferences', 'tags' => fn ($query) => $query->active()]);
 
         if ($request->input('selection_mode') === 'all') {
             $query = $this->applyFilters($query, $filters)
@@ -141,8 +147,8 @@ class RecruitingController extends Controller
             $query->whereKey($ids->all());
         }
 
-        $tag = Tag::query()->active()->findOrFail((int) $validated['bulk_tag_id']);
-        $updated = $this->applyBulkTagToPeople($query, $tag, $request->user());
+        $tag = Tag::query()->active()->forScope(Tag::SCOPE_RECRUITING)->findOrFail((int) $validated['bulk_tag_id']);
+        $updated = $this->applyBulkTagToProfiles($query, $tag, RecruitingProfile::class, $request->user());
 
         return back()->with('status', $this->bulkApplyTagStatus($tag, $updated));
     }
@@ -443,6 +449,7 @@ class RecruitingController extends Controller
             'majors' => Person::MAJORS_OF_INTEREST,
             'tagOptions' => Tag::query()
                 ->active()
+                ->forScope(Tag::SCOPE_RECRUITING)
                 ->orderBy('name')
                 ->get(['id', 'name']),
             'recruiterOptions' => $this->recruiterOptions(),
@@ -592,7 +599,8 @@ class RecruitingController extends Controller
                 'majors' => ['label' => 'Majors', 'value' => fn (Person $person) => collect($person->effectiveMajorsOfInterest())->join(', ')],
                 'recruited_church' => ['label' => 'Recruited Church', 'value' => fn (Person $person) => $person->recruitingProfile?->recruitedChurch?->display_name],
                 'recruited_church_id' => ['label' => 'Recruited Church ID', 'value' => fn (Person $person) => $person->recruitingProfile?->recruited_church_id],
-                'tags' => ['label' => 'Tags', 'value' => fn (Person $person) => $person->tags->pluck('name')->join(', ')],
+                'recruiting_tags' => ['label' => 'Recruiting Tags', 'value' => fn (Person $person) => $person->recruitingProfile?->tags?->pluck('name')->join(', ')],
+                'person_tags' => ['label' => 'Person Tags', 'value' => fn (Person $person) => $person->tags->pluck('name')->join(', ')],
             ],
             'Contact' => [
                 'email' => ['label' => 'Email', 'value' => fn (Person $person) => $person->email],
@@ -737,7 +745,7 @@ class RecruitingController extends Controller
             ->when($this->hasSchoolYearFilter($filters), fn (Builder $query) => $this->applySchoolYearFilter($query, $filters))
             ->when($this->hasAgeRange($filters), fn (Builder $query) => $this->applyAgeRangeFilter($query, $filters))
             ->when($filters['gender'] !== '', fn (Builder $query) => $query->where('gender', $filters['gender']))
-            ->when($filters['tag_ids'] !== [], fn (Builder $query) => $query->whereHas('tags', fn (Builder $tagQuery) => $tagQuery->active()->whereIn('tags.id', collect($filters['tag_ids'])->map(fn (mixed $id) => (int) $id)->filter()->all())))
+            ->when($filters['tag_ids'] !== [], fn (Builder $query) => $query->whereHas('recruitingProfile.tags', fn (Builder $tagQuery) => $tagQuery->active()->forScope(Tag::SCOPE_RECRUITING)->whereIn('tags.id', collect($filters['tag_ids'])->map(fn (mixed $id) => (int) $id)->filter()->all())))
             ->when($filters['origins'] !== [], fn (Builder $query) => $query->whereHas('recruitingProfile', fn (Builder $profileQuery) => $profileQuery->whereIn('origin', $filters['origins'])))
             ->when($this->selectedMajorFilters($filters)->isNotEmpty(), fn (Builder $query) => $query->whereHas('recruitingProfile', function (Builder $profileQuery) use ($filters) {
                 $profileQuery->where(function (Builder $majorQuery) use ($filters) {

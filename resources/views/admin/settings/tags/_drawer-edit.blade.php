@@ -32,9 +32,16 @@
             </div>
 
             <div class="mt-4">
-                <x-input-label for="tag_type_{{ $tag->id }}" :value="'Type optional'" />
-                <input id="tag_type_{{ $tag->id }}" name="type" value="{{ old('type', $tag->type) }}" class="crm-input" placeholder="General">
-                <p class="mt-2 text-xs text-slate-500">Leave blank to show this tag as General.</p>
+                <x-input-label for="tag_type_{{ $tag->id }}" :value="'Scope'" />
+                <select id="tag_type_{{ $tag->id }}" name="type" class="crm-select" required @disabled((int) $tag->records_count > 0)>
+                    @foreach ($scopeLabels as $scope => $label)
+                        <option value="{{ $scope }}" @selected(old('type', $tag->normalizedScope()) === $scope)>{{ $label }}</option>
+                    @endforeach
+                </select>
+                @if ((int) $tag->records_count > 0)
+                    <input type="hidden" name="type" value="{{ $tag->normalizedScope() }}">
+                    <p class="mt-2 text-xs text-slate-500">Scope cannot be changed while records are using this tag.</p>
+                @endif
             </div>
 
             <div class="mt-4">

@@ -43,6 +43,10 @@ class RunEventsNwbbcImport implements ShouldQueue
             '--event-ids' => implode(',', $eventIds),
         ];
 
+        if ($reviewRunId = (int) ($run->summary['review_run_id'] ?? 0)) {
+            $arguments['--review-run-id'] = $reviewRunId;
+        }
+
         if ($run->mode === 'dry-run') {
             $arguments['--dry-run'] = true;
         }

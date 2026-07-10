@@ -40,7 +40,7 @@
             </div>
             <div class="flex flex-wrap gap-2">
                 <x-new-record-button :href="route('activities.create')" type="activity" variant="dark-secondary" label="Log Activity" />
-                <x-new-record-button :href="route('people.create')" variant="dark-secondary" label="New Recruit" />
+                <x-new-record-button :href="route('recruiting.intake.create')" type="recruit" variant="dark-secondary" />
             </div>
         </div>
     </x-slot>

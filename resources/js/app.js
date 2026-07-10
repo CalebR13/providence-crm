@@ -588,6 +588,7 @@ window.crmDrawers = {
     drawerUrlForKey(drawerKey) {
         const target = this.root();
         const urls = {
+            'recruiting.intake.create': target?.dataset.recruitingIntakeCreateUrl,
             'people.create': target?.dataset.peopleCreateUrl,
             'churches.create': target?.dataset.churchesCreateUrl,
             'activities.create': target?.dataset.activitiesCreateUrl,

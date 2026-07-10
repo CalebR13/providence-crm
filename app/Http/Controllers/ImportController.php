@@ -8,6 +8,7 @@ use App\Models\Church;
 use App\Models\EventYear;
 use App\Models\ExternalReference;
 use App\Models\ImportRun;
+use App\Models\ImportReviewItem;
 use App\Models\Person;
 use App\Services\EventsNwbbcClient;
 use Illuminate\Http\RedirectResponse;
@@ -73,6 +74,11 @@ class ImportController extends Controller
                 ->get(),
             'eventsNwbbcRuns' => ImportRun::query()
                 ->where('type', 'events_nwbbc')
+                ->withCount([
+                    'reviewItems as pending_review_items_count' => fn ($query) => $query->where('status', 'pending'),
+                    'reviewItems as approved_review_items_count' => fn ($query) => $query->where('status', 'approved'),
+                    'reviewItems as skipped_review_items_count' => fn ($query) => $query->where('status', 'skipped'),
+                ])
                 ->latest()
                 ->limit(10)
                 ->get(),
@@ -188,9 +194,100 @@ class ImportController extends Controller
     {
         abort_unless($this->isImportRunTypeSupported($importRun->type), 404);
 
+        if ($importRun->type === 'events_nwbbc') {
+            $importRun->load([
+                'reviewItems' => fn ($query) => $query->orderBy('status')->orderBy('id'),
+                'reviewItems.selectedPerson.homeChurch',
+            ]);
+        }
+
         return view('import._pipedrive-run-drawer', [
             'run' => $importRun,
         ]);
+    }
+
+    public function eventsNwbbcReviewItemUpdate(Request $request, ImportReviewItem $importReviewItem): RedirectResponse
+    {
+        $importReviewItem->load('importRun');
+
+        abort_unless($importReviewItem->type === ImportReviewItem::TYPE_EVENTS_NWBBC_PERSON && $importReviewItem->importRun?->type === 'events_nwbbc', 404);
+
+        $validated = $request->validate([
+            'decision' => ['required', Rule::in(['create_person', 'match_person', 'skip'])],
+            'selected_person_id' => ['nullable', 'required_if:decision,match_person', 'integer', 'exists:people,id'],
+        ]);
+
+        $decision = $validated['decision'];
+
+        $importReviewItem->forceFill([
+            'status' => $decision === 'skip' ? 'skipped' : 'approved',
+            'selected_action' => $decision,
+            'selected_person_id' => $decision === 'match_person' ? (int) $validated['selected_person_id'] : null,
+            'reviewed_by' => auth()->id(),
+            'reviewed_at' => now(),
+            'applied_at' => null,
+        ])->save();
+
+        return back()->with('status', 'events.nwbbc.com review item updated.');
+    }
+
+    public function eventsNwbbcSyncApproved(ImportRun $importRun, EventsNwbbcClient $client): RedirectResponse
+    {
+        abort_unless($importRun->type === 'events_nwbbc', 404);
+
+        $eventIds = collect($importRun->summary['event_ids'] ?? [])
+            ->filter(fn (mixed $eventId) => is_numeric($eventId) && (int) $eventId > 0)
+            ->map(fn (mixed $eventId) => (int) $eventId)
+            ->unique()
+            ->values()
+            ->all();
+
+        if ($eventIds === []) {
+            session(['import.result' => [
+                'tab' => 'events-nwbbc',
+                'mode' => 'sync',
+                'status' => 'error',
+                'output' => 'The selected review run does not have any event ids to sync.',
+            ]]);
+
+            return redirect()->route('import.index');
+        }
+
+        if (! $client->configured()) {
+            session(['import.result' => [
+                'tab' => 'events-nwbbc',
+                'mode' => 'sync',
+                'status' => 'error',
+                'output' => 'EVENTS_NWBBC_URL and EVENTS_NWBBC_API_KEY must be configured before syncing events.',
+            ]]);
+
+            return redirect()->route('import.index');
+        }
+
+        $run = ImportRun::create([
+            'type' => 'events_nwbbc',
+            'mode' => 'sync',
+            'source' => 'api',
+            'status' => 'queued',
+            'progress_step' => 'queued',
+            'progress_current' => 0,
+            'progress_total' => count($eventIds),
+            'progress_message' => 'Waiting for queue worker.',
+            'started_by' => auth()->id(),
+            'summary' => ['event_ids' => $eventIds, 'review_run_id' => $importRun->id],
+            'output' => 'Queued events.nwbbc.com sync for '.count($eventIds).' event(s) using approved review run #'.$importRun->id.'.',
+        ]);
+
+        RunEventsNwbbcImport::dispatch($run->id);
+
+        session(['import.result' => [
+            'tab' => 'events-nwbbc',
+            'mode' => 'sync',
+            'status' => 'queued',
+            'output' => 'events.nwbbc.com sync queued as run #'.$run->id.' using approved review run #'.$importRun->id.'.',
+        ]]);
+
+        return redirect()->route('import.index');
     }
 
     public function cancelPipedriveRun(ImportRun $importRun): RedirectResponse

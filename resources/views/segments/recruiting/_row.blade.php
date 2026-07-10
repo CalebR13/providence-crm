@@ -97,12 +97,20 @@
                 @break
             @case('tags')
                 <td>
-                    <div class="flex gap-1">
-                        @forelse ($person->tags->take(3) as $tag)
-                            <span class="rounded bg-sky-100 px-1.5 py-0.5 text-[11px] font-semibold text-sky-700">{{ $tag->name }}</span>
-                        @empty
+                    @php
+                        $personTags = $person->tags->take(2);
+                        $recruitingTags = $person->recruitingProfile?->tags?->take(2) ?? collect();
+                    @endphp
+                    <div class="flex flex-wrap gap-1">
+                        @foreach ($personTags as $tag)
+                            <span class="rounded bg-slate-100 px-1.5 py-0.5 text-[11px] font-semibold text-slate-700" title="Person tag">P: {{ $tag->name }}</span>
+                        @endforeach
+                        @foreach ($recruitingTags as $tag)
+                            <span class="rounded bg-sky-100 px-1.5 py-0.5 text-[11px] font-semibold text-sky-700" title="Recruiting tag">R: {{ $tag->name }}</span>
+                        @endforeach
+                        @if ($personTags->isEmpty() && $recruitingTags->isEmpty())
                             <span class="text-slate-400">N/A</span>
-                        @endforelse
+                        @endif
                     </div>
                 </td>
                 @break

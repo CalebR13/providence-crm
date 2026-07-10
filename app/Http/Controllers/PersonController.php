@@ -7,9 +7,7 @@ use App\Models\Person;
 use App\Models\RecruitingProfile;
 use App\Models\Tag;
 use App\Models\User;
-use App\Services\PersonActivityProjection;
 use App\Services\PersonHistoryRecorder;
-use App\Support\LocalDateTime;
 use App\Support\PersonTimeline;
 use App\Support\PhoneNumber;
 use Illuminate\Database\Eloquent\Builder;
@@ -88,6 +86,7 @@ class PersonController extends Controller
             'unassignedRecruiterFilterValue' => self::UNASSIGNED_RECRUITER_FILTER,
             'tagOptions' => Tag::query()
                 ->active()
+                ->forScope(Tag::SCOPE_PERSON)
                 ->orderBy('name')
                 ->get(['id', 'name']),
             'profileOptions' => $this->peopleProfileOptions(),
@@ -217,7 +216,7 @@ class PersonController extends Controller
             $query->whereKey($ids->all());
         }
 
-        $tag = Tag::query()->active()->findOrFail((int) $validated['bulk_tag_id']);
+        $tag = Tag::query()->active()->forScope(Tag::SCOPE_PERSON)->findOrFail((int) $validated['bulk_tag_id']);
         $updated = $this->applyBulkTagToPeople($query, $tag, $request->user());
 
         return back()->with('status', $this->bulkApplyTagStatus($tag, $updated));
@@ -595,12 +594,138 @@ class PersonController extends Controller
 
     public function show(Person $person): View
     {
-        $person->load(['homeChurch', 'spouse', 'personRoles', 'recruitingProfile.recruiter', 'academicProfile', 'ministryProfile', 'churchAffiliations.church', 'tags']);
+        return view('people.show', $this->personProfileData($person));
+    }
 
-        return view('people.show', [
-            'person' => $person,
-            'timelineItems' => $this->timelineItemsFor($person),
+    public function profileFieldEdit(Person $person, string $field): View
+    {
+        abort_unless(in_array($field, $this->profileQuickEditFields(), true), 404);
+
+        return view('people.profile._field', $this->profileFieldData($this->loadPersonForProfile($person), $field, true));
+    }
+
+    public function profileChurchModalEdit(Person $person): View
+    {
+        return view('people.profile._church-change-modal', [
+            'person' => $person->load('homeChurch'),
+            'formAction' => route('people.profile.fields.update', [$person, 'church']),
+            'refreshTarget' => 'person-profile-field-church',
+            'refreshView' => 'people.profile._field',
+            'refreshData' => $this->profileFieldData($this->loadPersonForProfile($person), 'church'),
         ]);
+    }
+
+    public function profileFieldUpdate(Request $request, Person $person, string $field): Response
+    {
+        abort_unless(in_array($field, $this->profileQuickEditFields(), true), 404);
+
+        try {
+            $attributes = $this->validatedProfileFieldData($request, $person, $field);
+        } catch (ValidationException $exception) {
+            $request->flash();
+
+            if ($field === 'church' && $this->isHtmx($request)) {
+                return response(view('people.profile._church-change-modal', [
+                    'person' => $person->load('homeChurch'),
+                    'formAction' => route('people.profile.fields.update', [$person, 'church']),
+                    'refreshTarget' => 'person-profile-field-church',
+                    'refreshView' => 'people.profile._field',
+                    'refreshData' => $this->profileFieldData($this->loadPersonForProfile($person), 'church'),
+                    'errors' => (new ViewErrorBag)->put('default', $exception->validator->errors()),
+                ]), 422);
+            }
+
+            return response(view('people.profile._field', array_merge($this->profileFieldData($this->loadPersonForProfile($person), $field, true), [
+                'errors' => (new ViewErrorBag)->put('default', $exception->validator->errors()),
+            ])), 422);
+        }
+
+        $this->applyProfileFieldUpdate($request, $person, $field, $attributes);
+
+        if ($field === 'church' && $this->isHtmx($request)) {
+            return response()->view('people.profile._modal-field-update-response', [
+                'targetId' => 'person-profile-field-church',
+                'view' => 'people.profile._field',
+                'data' => $this->profileFieldData($this->loadPersonForProfile($person->fresh()), $field),
+            ]);
+        }
+
+        return response()->view('people.profile._field', $this->profileFieldData($this->loadPersonForProfile($person->fresh()), $field));
+    }
+
+    public function profileProfileModalCreate(Person $person, string $profile): View
+    {
+        abort_unless(in_array($profile, ['recruiting', 'academic', 'ministry', 'guest_speaker'], true), 404);
+
+        return view('people.profile._profile-create-modal', [
+            'person' => $this->loadPersonForProfile($person),
+            'profile' => $profile,
+            'recruiterOptions' => $this->recruiterOptions(),
+        ]);
+    }
+
+    public function profileProfileStore(Request $request, Person $person, string $profile): RedirectResponse|Response
+    {
+        abort_unless(in_array($profile, ['recruiting', 'academic', 'ministry', 'guest_speaker'], true), 404);
+
+        $validated = $this->validatedProfileCreationData($request, $profile);
+
+        match ($profile) {
+            'recruiting' => $person->recruitingProfile()->updateOrCreate([], [
+                'engagement_stage' => $validated['engagement_stage'] ?? Person::DEFAULT_RECRUITING_ENGAGEMENT_STAGE,
+                'recruiter_id' => $validated['recruiter_id'] ?? null,
+                'hs_grad_year' => $validated['hs_grad_year'] ?? null,
+                'origin' => $validated['origin'] ?? null,
+                'majors_of_interest' => $validated['majors_of_interest'] ?? null,
+            ]),
+            'academic' => $person->academicProfile()->updateOrCreate([], [
+                'student_status' => $validated['student_status'],
+                'pbc_grad_year' => $validated['pbc_grad_year'] ?? null,
+                'major_studied' => $validated['major_studied'] ?? null,
+                'completion_status' => $validated['completion_status'] ?? null,
+            ]),
+            'ministry' => $person->ministryProfile()->updateOrCreate([], [
+                'primary_role' => $validated['ministry_role'],
+            ]),
+            'guest_speaker' => $person->guestSpeakerProfile()->updateOrCreate([], Arr::only($validated, ['shirt_size', 'snack_preferences', 'bio', 'headshot_path'])),
+        };
+
+        if ($profile === 'ministry' && array_key_exists('home_church_id', $validated)) {
+            $originalChurchId = $person->home_church_id;
+            $originalRole = $person->effectiveMinistryRole() ?: 'member';
+
+            $person->update(Arr::only($validated, ['home_church_id']));
+            $person->syncCurrentChurchAffiliation(
+                $validated['affiliation_change_mode'] ?? null,
+                $this->affiliationDateAttributes($validated),
+                $originalChurchId,
+                $originalRole,
+                $validated['ministry_role'] ?: 'member',
+            );
+        }
+
+        $person->refresh()->load(['recruitingProfile', 'academicProfile', 'ministryProfile', 'churchAffiliations']);
+        $person->syncRoles($person->derivedRoles());
+
+        app(PersonHistoryRecorder::class)->record(
+            $person,
+            $profile.'_profile_created',
+            $person->full_name.' '.str($profile)->replace('_', ' ')->title().' profile was created.',
+            subject: match ($profile) {
+                'recruiting' => $person->recruitingProfile,
+                'academic' => $person->academicProfile,
+                'ministry' => $person->ministryProfile,
+                'guest_speaker' => $person->guestSpeakerProfile,
+            },
+            user: $request->user(),
+        );
+
+        if ($this->isHtmx($request)) {
+            return response()->view('people.profile._profile-create-response', $this->personProfileData($person->fresh()));
+        }
+
+        return redirect()->route('people.show', $person)
+            ->with('status', str($profile)->replace('_', ' ')->title().' profile created.');
     }
 
     public function drawer(Request $request, Person $person): View
@@ -615,9 +740,28 @@ class PersonController extends Controller
         return view('people._drawer-edit', $this->drawerEditData($person));
     }
 
+    public function drawerChurchModalEdit(Person $person): View
+    {
+        return view('people.profile._church-change-modal', [
+            'person' => $person->load('homeChurch'),
+            'formAction' => route('people.drawer.fields.update', [$person, 'church']),
+            'refreshTarget' => 'person-field-church',
+            'refreshView' => 'people._drawer-church-card',
+            'refreshData' => [
+                'person' => $person->load('homeChurch'),
+            ],
+        ]);
+    }
+
     public function drawerFieldEdit(Person $person, string $field): View
     {
         abort_unless(in_array($field, $this->drawerQuickEditFields(), true), 404);
+
+        if ($field === 'recruiting_tags') {
+            abort_unless($person->hasActiveRecruitingProfile(), 404);
+
+            return view('people._drawer-recruiting-tags-card', $this->drawerFieldData($this->loadPersonForDrawer($person), $field, true));
+        }
 
         if (in_array($field, $this->drawerRecruitingQuickEditFields(), true)) {
             abort_unless($person->hasActiveRecruitingProfile(), 404);
@@ -630,10 +774,7 @@ class PersonController extends Controller
         }
 
         if ($field === 'church') {
-            return view('people._drawer-church-card', [
-                'person' => $person->load('homeChurch'),
-                'editing' => true,
-            ]);
+            return $this->drawerChurchModalEdit($person);
         }
 
         return view('people._drawer-field', $this->drawerFieldData($person, $field, true));
@@ -653,6 +794,12 @@ class PersonController extends Controller
             $request->flash();
             $errors = (new ViewErrorBag)->put('default', $exception->validator->errors());
 
+            if ($field === 'recruiting_tags') {
+                return response(view('people._drawer-recruiting-tags-card', array_merge($this->drawerFieldData($this->loadPersonForDrawer($person), $field, true), [
+                    'errors' => $errors,
+                ])), 422);
+            }
+
             if (in_array($field, $this->drawerRecruitingQuickEditFields(), true)) {
                 return response(view('people._drawer-recruiting-field', array_merge($this->drawerFieldData($this->loadPersonForDrawer($person), $field, true), [
                     'errors' => $errors,
@@ -666,9 +813,14 @@ class PersonController extends Controller
             }
 
             if ($field === 'church') {
-                return response(view('people._drawer-church-card', [
+                return response(view('people.profile._church-change-modal', [
                     'person' => $person->load('homeChurch'),
-                    'editing' => true,
+                    'formAction' => route('people.drawer.fields.update', [$person, 'church']),
+                    'refreshTarget' => 'person-field-church',
+                    'refreshView' => 'people._drawer-church-card',
+                    'refreshData' => [
+                        'person' => $person->load('homeChurch'),
+                    ],
                     'errors' => $errors,
                 ]), 422);
             }
@@ -676,6 +828,29 @@ class PersonController extends Controller
             return response(view('people._drawer-field', array_merge($this->drawerFieldData($person, $field, true), [
                 'errors' => $errors,
             ])), 422);
+        }
+
+        if ($field === 'recruiting_tags') {
+            $profile = $person->recruitingProfile()->firstOrFail();
+            $beforeTagNames = $profile->tags()->orderBy('name')->pluck('name')->all();
+            $syncPayload = collect($attributes['tag_ids'] ?? [])
+                ->mapWithKeys(fn (int $id) => [$id => ['source' => 'manual']])
+                ->all();
+
+            $profile->tags()->sync($syncPayload);
+            $afterTagNames = $profile->tags()->orderBy('name')->pluck('name')->all();
+            app(PersonHistoryRecorder::class)->recordIfChanged(
+                $person,
+                'tags_updated',
+                'recruiting_tags',
+                $beforeTagNames,
+                $afterTagNames,
+                'Recruiting Tags',
+                $profile,
+                $request->user(),
+            );
+
+            return response()->view('people._drawer-recruiting-tags-card', $this->drawerFieldData($this->loadPersonForDrawer($person), $field));
         }
 
         if (in_array($field, $this->drawerRecruitingQuickEditFields(), true)) {
@@ -758,6 +933,16 @@ class PersonController extends Controller
             }
 
             $person->syncRoles($person->derivedRoles());
+
+            if ($this->isHtmx($request)) {
+                return response()->view('people.profile._modal-field-update-response', [
+                    'targetId' => 'person-field-church',
+                    'view' => 'people._drawer-church-card',
+                    'data' => [
+                        'person' => $person->refresh()->load('homeChurch'),
+                    ],
+                ]);
+            }
 
             return response()->view('people._drawer-church-card', [
                 'person' => $person->refresh()->load('homeChurch'),
@@ -1058,7 +1243,22 @@ class PersonController extends Controller
                 'tag_ids' => ['nullable', 'array'],
                 'tag_ids.*' => [
                     'integer',
-                    Rule::exists('tags', 'id'),
+                    Rule::exists('tags', 'id')->where(function ($query): void {
+                        $query->where(function ($query): void {
+                            $query->where('type', Tag::SCOPE_PERSON)
+                                ->orWhereNull('type')
+                                ->orWhere('type', '');
+                        });
+                    }),
+                ],
+            ],
+            'recruiting_tags' => [
+                'tag_ids' => ['nullable', 'array'],
+                'tag_ids.*' => [
+                    'integer',
+                    Rule::exists('tags', 'id')->where(function ($query): void {
+                        $query->where('type', Tag::SCOPE_RECRUITING);
+                    }),
                 ],
             ],
             'recruiting_stage' => ['engagement_stage' => ['required', Rule::in(array_values(Person::RECRUITING_ENGAGEMENT_STAGES))]],
@@ -1113,7 +1313,7 @@ class PersonController extends Controller
             $validated['previous_affiliation_ended_unknown'] = (bool) $validated['previous_affiliation_ended_unknown'];
         }
 
-        if ($field === 'tags') {
+        if ($field === 'tags' || $field === 'recruiting_tags') {
             $validated['tag_ids'] = collect($validated['tag_ids'] ?? [])->map(fn (mixed $id) => (int) $id)->unique()->values()->all();
         }
 
@@ -1185,7 +1385,7 @@ class PersonController extends Controller
     protected function loadPersonForDrawer(Person $person): Person
     {
         return $person
-            ->load(['homeChurch', 'spouse', 'personRoles', 'recruitingProfile.recruiter', 'academicProfile', 'ministryProfile', 'guestSpeakerProfile', 'churchAffiliations.church', 'notes.creator', 'tags'])
+            ->load(['homeChurch', 'spouse', 'personRoles', 'recruitingProfile.recruiter', 'recruitingProfile.tags', 'academicProfile', 'ministryProfile', 'guestSpeakerProfile', 'churchAffiliations.church', 'notes.creator', 'tags'])
             ->loadCount(['eventSpeakers as used_speaker_event_count' => fn (Builder $query) => $query->whereIn('status', ['confirmed', 'pending'])]);
     }
 
@@ -1207,7 +1407,7 @@ class PersonController extends Controller
 
     protected function drawerRecruitingQuickEditFields(): array
     {
-        return ['recruiting_stage', 'recruiter', 'hs_grad_year', 'origin', 'majors_of_interest'];
+        return ['recruiting_stage', 'recruiter', 'hs_grad_year', 'origin', 'majors_of_interest', 'recruiting_tags'];
     }
 
     protected function drawerFieldData(Person $person, string $field, bool $editing = false): array
@@ -1217,8 +1417,428 @@ class PersonController extends Controller
             'field' => $field,
             'editing' => $editing,
             'recruiterOptions' => $this->recruiterOptions(),
-            'tagOptions' => Tag::query()->orderBy('name')->get(['id', 'name', 'status']),
+            'tagOptions' => Tag::query()->forScope(Tag::SCOPE_PERSON)->orderBy('name')->get(['id', 'name', 'status', 'type']),
+            'recruitingTagOptions' => Tag::query()->forScope(Tag::SCOPE_RECRUITING)->orderBy('name')->get(['id', 'name', 'status', 'type']),
         ];
+    }
+
+    protected function loadPersonForProfile(Person $person): Person
+    {
+        return $person
+            ->load(['homeChurch', 'spouse', 'personRoles', 'recruitingProfile.recruiter', 'recruitingProfile.tags', 'academicProfile', 'ministryProfile', 'guestSpeakerProfile', 'churchAffiliations.church', 'notes.creator', 'tags'])
+            ->loadCount(['eventSpeakers as used_speaker_event_count' => fn (Builder $query) => $query->whereIn('status', ['confirmed', 'pending'])]);
+    }
+
+    protected function personProfileData(Person $person): array
+    {
+        $person = $this->loadPersonForProfile($person);
+        $timelineItems = $this->timelineItemsFor($person);
+
+        return [
+            'person' => $person,
+            'timelineItems' => $timelineItems,
+            'recentActivityItems' => $timelineItems->whereIn('type', ['activity', 'event_status', 'speaker'])->take(6)->values(),
+            'noteItems' => $timelineItems->where('type', 'note')->take(4)->values(),
+            'tagOptions' => Tag::query()->forScope(Tag::SCOPE_PERSON)->orderBy('name')->get(['id', 'name', 'status', 'type']),
+            'recruiterOptions' => $this->recruiterOptions(),
+        ];
+    }
+
+    protected function profileFieldData(Person $person, string $field, bool $editing = false): array
+    {
+        return [
+            'person' => $person,
+            'field' => $field,
+            'editing' => $editing,
+            'recruiterOptions' => $this->recruiterOptions(),
+            'tagOptions' => Tag::query()->forScope(Tag::SCOPE_PERSON)->orderBy('name')->get(['id', 'name', 'status', 'type']),
+        ];
+    }
+
+    protected function profileQuickEditFields(): array
+    {
+        return [
+            'name',
+            'first_name',
+            'last_name',
+            'maiden_name',
+            'gender',
+            'birthday',
+            'email',
+            'phone',
+            'address',
+            'church',
+            'spouse',
+            'spouse_name_unlisted',
+            'tags',
+            'profile_selection',
+            'recruiting_stage',
+            'recruiter',
+            'hs_grad_year',
+            'origin',
+            'majors_of_interest',
+            'academic_status',
+            'pbc_grad_year',
+            'major_studied',
+            'completion_status',
+            'ministry_role',
+            'guest_speaker',
+            'source_details',
+            'record_flags',
+            'legacy_notes',
+        ];
+    }
+
+    protected function validatedProfileFieldData(Request $request, Person $person, string $field): array
+    {
+        $rules = match ($field) {
+            'name' => [
+                'first_name' => ['required', 'string', 'max:255'],
+                'last_name' => ['required', 'string', 'max:255'],
+            ],
+            'first_name' => ['first_name' => ['required', 'string', 'max:255']],
+            'last_name' => ['last_name' => ['required', 'string', 'max:255']],
+            'maiden_name' => ['maiden_name' => ['nullable', 'string', 'max:255']],
+            'gender' => ['gender' => ['nullable', Rule::in(Person::GENDERS)]],
+            'birthday' => ['birthday' => ['nullable', 'date']],
+            'email' => ['email' => ['nullable', 'email', 'max:255']],
+            'phone' => [
+                'phone' => [
+                    'nullable',
+                    'string',
+                    'max:50',
+                    function (string $attribute, mixed $value, \Closure $fail) use ($request) {
+                        $isInternational = $request->boolean('phone_international');
+
+                        if ($isInternational && ! PhoneNumber::isValidInternationalNumber($value)) {
+                            $fail('The phone number must include a valid country code and no more than 15 digits.');
+                        }
+
+                        if (! $isInternational && ! PhoneNumber::isValidUsNumber($value)) {
+                            $fail('The phone number must be a 10-digit US number.');
+                        }
+                    },
+                ],
+                'phone_international' => ['nullable', 'boolean'],
+            ],
+            'address' => [
+                'address_street' => ['nullable', 'string', 'max:255'],
+                'address_city' => ['nullable', 'string', 'max:255'],
+                'address_state' => ['nullable', 'string', 'size:2'],
+                'address_zip' => ['nullable', 'string', 'max:20'],
+            ],
+            'church' => array_merge([
+                'home_church_id' => ['nullable', 'exists:churches,id'],
+            ], $this->affiliationTransitionRules()),
+            'spouse' => [
+                'spouse_id' => ['nullable', 'exists:people,id', Rule::notIn([$person->id])],
+            ],
+            'spouse_name_unlisted' => ['spouse_name_unlisted' => ['nullable', 'string', 'max:255']],
+            'tags' => [
+                'tag_ids' => ['nullable', 'array'],
+                'tag_ids.*' => ['integer', Rule::exists('tags', 'id')],
+            ],
+            'profile_selection' => ['profile_selection' => ['required', Rule::in($this->profileSelectionOptions())]],
+            'recruiting_stage' => ['engagement_stage' => ['required', Rule::in(array_values(Person::RECRUITING_ENGAGEMENT_STAGES))]],
+            'recruiter' => ['recruiter_id' => $this->recruiterValidationRules()],
+            'hs_grad_year' => ['hs_grad_year' => ['nullable', 'integer', 'between:1900,2100']],
+            'origin' => ['origin' => ['nullable', Rule::in(Person::ORIGINS)]],
+            'majors_of_interest' => [
+                'majors_of_interest' => ['nullable', 'array'],
+                'majors_of_interest.*' => ['required', Rule::in(Person::MAJORS_OF_INTEREST)],
+            ],
+            'academic_status' => ['student_status' => ['required', Rule::in(['application_submitted', 'current_student', 'alumni', 'former_student'])]],
+            'pbc_grad_year' => ['pbc_grad_year' => ['nullable', 'integer', 'between:1900,2100']],
+            'major_studied' => ['major_studied' => ['nullable', Rule::in(Person::MAJORS_OF_INTEREST)]],
+            'completion_status' => ['completion_status' => ['nullable', Rule::in(Person::COMPLETION_STATUSES)]],
+            'ministry_role' => array_merge([
+                'ministry_role' => ['nullable', Rule::in(array_keys(Person::MINISTRY_ROLE_OPTIONS))],
+            ], $this->affiliationTransitionRules()),
+            'guest_speaker' => [
+                'shirt_size' => ['nullable', 'string', 'max:50'],
+                'snack_preferences' => ['nullable', 'string', 'max:1000'],
+                'bio' => ['nullable', 'string'],
+                'headshot_path' => ['nullable', 'string', 'max:2048'],
+            ],
+            'source_details' => [
+                'card_photo_url' => ['nullable', 'url', 'max:2048'],
+                'submitted_by' => ['nullable', 'string', 'max:255'],
+                'nationality' => ['nullable', 'string', 'max:255'],
+            ],
+            'record_flags' => [
+                'mailing_list' => ['nullable', 'boolean'],
+                'unsubscribe_flags' => ['nullable', 'string', 'max:1000'],
+                'visibility' => ['nullable', 'string', 'max:50'],
+                'is_minor' => ['nullable', 'boolean'],
+                'searchable' => ['nullable', 'boolean'],
+            ],
+            'legacy_notes' => ['notes' => ['nullable', 'string']],
+            default => abort(404),
+        };
+
+        $validated = $request->validate($rules);
+
+        if ($field === 'phone') {
+            $validated['phone'] = PhoneNumber::normalize($validated['phone'] ?? null, (bool) ($validated['phone_international'] ?? false));
+            unset($validated['phone_international']);
+        }
+
+        if ($field === 'address' && array_key_exists('address_state', $validated) && filled($validated['address_state'])) {
+            $validated['address_state'] = strtoupper($validated['address_state']);
+        }
+
+        if (in_array($field, ['church', 'ministry_role'], true) && array_key_exists('previous_affiliation_ended_unknown', $validated)) {
+            $validated['previous_affiliation_ended_unknown'] = (bool) $validated['previous_affiliation_ended_unknown'];
+        }
+
+        if ($field === 'spouse' && array_key_exists('spouse_id', $validated)) {
+            $validated['spouse_id'] = filled($validated['spouse_id']) ? (int) $validated['spouse_id'] : null;
+        }
+
+        if ($field === 'tags') {
+            $validated['tag_ids'] = collect($validated['tag_ids'] ?? [])->map(fn (mixed $id) => (int) $id)->unique()->values()->all();
+        }
+
+        if ($field === 'majors_of_interest') {
+            $validated['majors_of_interest'] = collect($validated['majors_of_interest'] ?? [])->filter()->unique()->values()->all() ?: null;
+        }
+
+        if ($field === 'record_flags') {
+            $validated['mailing_list'] = $request->boolean('mailing_list');
+            $validated['is_minor'] = $request->boolean('is_minor');
+            $validated['searchable'] = $request->boolean('searchable');
+            $validated['visibility'] = trim((string) ($validated['visibility'] ?? '')) ?: 'normal';
+            $validated['unsubscribe'] = collect(preg_split('/[,\n]+/', (string) ($validated['unsubscribe_flags'] ?? '')) ?: [])
+                ->map(fn (string $flag) => trim($flag))
+                ->filter()
+                ->unique()
+                ->values()
+                ->all() ?: null;
+            unset($validated['unsubscribe_flags']);
+        }
+
+        return $validated;
+    }
+
+    protected function affiliationTransitionRules(): array
+    {
+        return [
+            'affiliation_change_mode' => ['nullable', Rule::in(['correction', 'history'])],
+            'affiliation_started_year' => ['nullable', 'integer', 'between:1800,2200'],
+            'affiliation_started_month' => ['nullable', 'integer', 'between:1,12'],
+            'affiliation_started_day' => ['nullable', 'integer', 'between:1,31'],
+            'previous_affiliation_ended_unknown' => ['nullable', 'boolean'],
+            'previous_affiliation_ended_year' => ['nullable', 'integer', 'between:1800,2200'],
+            'previous_affiliation_ended_month' => ['nullable', 'integer', 'between:1,12'],
+            'previous_affiliation_ended_day' => ['nullable', 'integer', 'between:1,31'],
+        ];
+    }
+
+    protected function validatedProfileCreationData(Request $request, string $profile): array
+    {
+        $rules = match ($profile) {
+            'recruiting' => [
+                'engagement_stage' => ['required', Rule::in(array_values(Person::RECRUITING_ENGAGEMENT_STAGES))],
+                'recruiter_id' => $this->recruiterValidationRules(),
+                'hs_grad_year' => ['nullable', 'integer', 'between:1900,2100'],
+                'origin' => ['nullable', Rule::in(Person::ORIGINS)],
+                'majors_of_interest' => ['nullable', 'array'],
+                'majors_of_interest.*' => ['required', Rule::in(Person::MAJORS_OF_INTEREST)],
+            ],
+            'academic' => [
+                'student_status' => ['required', Rule::in(['application_submitted', 'current_student', 'alumni', 'former_student'])],
+                'pbc_grad_year' => ['nullable', 'integer', 'between:1900,2100'],
+                'major_studied' => ['nullable', Rule::in(Person::MAJORS_OF_INTEREST)],
+                'completion_status' => ['nullable', Rule::in(Person::COMPLETION_STATUSES)],
+            ],
+            'ministry' => array_merge([
+                'ministry_role' => ['required', Rule::in(array_values(array_diff(array_keys(Person::MINISTRY_ROLE_OPTIONS), ['member'])))],
+                'home_church_id' => ['nullable', 'exists:churches,id'],
+            ], $this->affiliationTransitionRules()),
+            'guest_speaker' => [
+                'shirt_size' => ['nullable', 'string', 'max:50'],
+                'snack_preferences' => ['nullable', 'string', 'max:1000'],
+                'bio' => ['nullable', 'string'],
+                'headshot_path' => ['nullable', 'string', 'max:2048'],
+            ],
+            default => abort(404),
+        };
+
+        $validated = $request->validate($rules);
+
+        if ($profile === 'majors_of_interest' || $profile === 'recruiting') {
+            $validated['majors_of_interest'] = collect($validated['majors_of_interest'] ?? [])->filter()->unique()->values()->all() ?: null;
+        }
+
+        if ($profile === 'ministry' && array_key_exists('previous_affiliation_ended_unknown', $validated)) {
+            $validated['previous_affiliation_ended_unknown'] = (bool) $validated['previous_affiliation_ended_unknown'];
+        }
+
+        return $validated;
+    }
+
+    protected function recruiterValidationRules(): array
+    {
+        return [
+            'nullable',
+            'integer',
+            function (string $attribute, mixed $value, \Closure $fail) {
+                if (! filled($value)) {
+                    return;
+                }
+
+                $exists = User::query()
+                    ->whereKey($value)
+                    ->whereNull('disabled_at')
+                    ->whereHas('roles', fn (Builder $query) => $query->where('name', 'recruiting'))
+                    ->exists();
+
+                if (! $exists) {
+                    $fail('The selected recruiter must be an active Recruiting user.');
+                }
+            },
+        ];
+    }
+
+    protected function applyProfileFieldUpdate(Request $request, Person $person, string $field, array $attributes): void
+    {
+        if (in_array($field, ['recruiting_stage', 'recruiter', 'hs_grad_year', 'origin', 'majors_of_interest'], true)) {
+            abort_unless($person->hasActiveRecruitingProfile(), 404);
+
+            $columnMap = [
+                'recruiting_stage' => ['engagement_stage'],
+                'recruiter' => ['recruiter_id'],
+                'hs_grad_year' => ['hs_grad_year'],
+                'origin' => ['origin'],
+                'majors_of_interest' => ['majors_of_interest'],
+            ];
+
+            $person->recruitingProfile()->update(Arr::only($attributes, $columnMap[$field]));
+            $person->refresh()->load(['recruitingProfile', 'academicProfile', 'ministryProfile']);
+            $person->syncRoles($person->derivedRoles());
+
+            return;
+        }
+
+        if (in_array($field, ['academic_status', 'pbc_grad_year', 'major_studied', 'completion_status'], true)) {
+            $columnMap = [
+                'academic_status' => ['student_status'],
+                'pbc_grad_year' => ['pbc_grad_year'],
+                'major_studied' => ['major_studied'],
+                'completion_status' => ['completion_status'],
+            ];
+
+            $person->academicProfile()->updateOrCreate([], Arr::only($attributes, $columnMap[$field]));
+            $person->refresh()->load(['recruitingProfile', 'academicProfile', 'ministryProfile']);
+            $person->syncRoles($person->derivedRoles());
+
+            return;
+        }
+
+        if ($field === 'profile_selection') {
+            $this->applyProfileSelection($person, $attributes['profile_selection']);
+            $person->refresh()->load(['recruitingProfile', 'academicProfile', 'ministryProfile']);
+            $person->syncRoles($person->derivedRoles());
+
+            return;
+        }
+
+        if ($field === 'ministry_role') {
+            $originalChurchId = $person->home_church_id;
+            $originalRole = $person->effectiveMinistryRole() ?: 'member';
+            $newRole = $attributes['ministry_role'] ?: null;
+
+            if ($newRole && $newRole !== 'member') {
+                $person->ministryProfile()->updateOrCreate([], ['primary_role' => $newRole]);
+            } else {
+                $person->ministryProfile()->delete();
+                $newRole = 'member';
+            }
+
+            $person->refresh()->load(['recruitingProfile', 'academicProfile', 'ministryProfile', 'churchAffiliations']);
+            $person->syncCurrentChurchAffiliation(
+                $attributes['affiliation_change_mode'] ?? null,
+                $this->affiliationDateAttributes($attributes),
+                $originalChurchId,
+                $originalRole,
+                $newRole,
+            );
+            $person->syncRoles($person->derivedRoles());
+
+            return;
+        }
+
+        if ($field === 'guest_speaker') {
+            $person->guestSpeakerProfile()->updateOrCreate([], $attributes);
+
+            return;
+        }
+
+        if ($field === 'tags') {
+            $person->tags()->sync(
+                collect($attributes['tag_ids'] ?? [])
+                    ->mapWithKeys(fn (int $id) => [$id => ['source' => 'manual']])
+                    ->all()
+            );
+
+            return;
+        }
+
+        if ($field === 'church') {
+            $originalChurchId = $person->home_church_id;
+            $originalRole = $person->effectiveMinistryRole() ?: 'member';
+
+            $person->update(Arr::only($attributes, ['home_church_id']));
+            $person->syncCurrentChurchAffiliation(
+                $attributes['affiliation_change_mode'] ?? null,
+                $this->affiliationDateAttributes($attributes),
+                $originalChurchId,
+                $originalRole,
+                null,
+            );
+            $person->syncSpouseRelationshipFromLegacy();
+            $person->refresh()->load(['recruitingProfile', 'academicProfile', 'ministryProfile', 'churchAffiliations']);
+            $person->syncRecruitedChurchFromChurchForRecruitingOnly();
+            $person->syncRoles($person->derivedRoles());
+
+            return;
+        }
+
+        if ($field === 'spouse') {
+            $person->update(Arr::only($attributes, ['spouse_id']));
+            $person->syncSpouseRelationshipFromLegacy();
+
+            return;
+        }
+
+        $person->update($attributes);
+    }
+
+    protected function applyProfileSelection(Person $person, string $profileSelection): void
+    {
+        if ($profileSelection === 'recruiting') {
+            $person->academicProfile()->delete();
+            $person->recruitingProfile()->updateOrCreate([], [
+                'engagement_stage' => $person->recruitingProfile?->engagement_stage ?: Person::DEFAULT_RECRUITING_ENGAGEMENT_STAGE,
+            ]);
+
+            return;
+        }
+
+        if (in_array($profileSelection, ['application_submitted', 'current_student', 'alumni', 'former_student'], true)) {
+            $person->academicProfile()->updateOrCreate([], [
+                'student_status' => $profileSelection,
+            ]);
+            $person->recruitingProfile()->active()->update([
+                'inactive_at' => now(),
+                'inactive_reason' => 'converted_to_academic',
+            ]);
+
+            return;
+        }
+
+        $person->academicProfile()->delete();
+        $person->recruitingProfile()->whereNull('inactive_at')->delete();
     }
 
     protected function timelineItemsFor(Person $person): Collection
@@ -1310,7 +1930,7 @@ class PersonController extends Controller
             ->when($filters['search'] !== '', function (Builder $query) use ($filters) {
                 $query->searchNameContact($filters['search']);
             })
-            ->when($filters['tag_ids'] !== [], fn (Builder $query) => $query->whereHas('tags', fn (Builder $tagQuery) => $tagQuery->active()->whereIn('tags.id', collect($filters['tag_ids'])->map(fn (mixed $id) => (int) $id)->filter()->all())))
+            ->when($filters['tag_ids'] !== [], fn (Builder $query) => $query->whereHas('tags', fn (Builder $tagQuery) => $tagQuery->active()->forScope(Tag::SCOPE_PERSON)->whereIn('tags.id', collect($filters['tag_ids'])->map(fn (mixed $id) => (int) $id)->filter()->all())))
             ->when($filters['profiles'] !== [], fn (Builder $query) => $this->applyProfileFilter($query, $filters['profiles']))
             ->when($filters['home_church_ids'] !== [], fn (Builder $query) => $query->whereIn('home_church_id', collect($filters['home_church_ids'])->map(fn (mixed $id) => (int) $id)->filter()->all()))
             ->when($filters['church_status'] === 'has', fn (Builder $query) => $query->whereNotNull('home_church_id'))

@@ -237,6 +237,7 @@
                             @include('people._drawer-recruiting-field', ['person' => $person, 'field' => 'origin'])
                             @include('people._drawer-recruiting-field', ['person' => $person, 'field' => 'majors_of_interest'])
                         </div>
+                        @include('people._drawer-recruiting-tags-card', ['person' => $person])
 
                         @if ($hasActiveRecruitingProfile)
                             <div x-show="acceptApplicationOpen" x-transition.opacity class="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/30 p-4" style="display: none;" @click.self="acceptApplicationOpen = false">

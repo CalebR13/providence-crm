@@ -6,6 +6,7 @@ use App\Models\Church;
 use App\Models\Event;
 use App\Models\EventSpeaker;
 use App\Models\EventYear;
+use App\Models\GuestSpeakerProfile;
 use App\Models\Person;
 use App\Models\Tag;
 use Illuminate\Database\Eloquent\Builder;
@@ -30,6 +31,7 @@ class GuestSpeakerController extends Controller
                 'academicProfile:id,person_id,pbc_grad_year',
                 'ministryProfile:id,person_id,primary_role',
                 'guestSpeakerProfile:id,person_id,bio,snack_preferences,shirt_size',
+                'guestSpeakerProfile.tags' => fn ($query) => $query->active()->select('tags.id', 'name', 'slug', 'type', 'status'),
                 'eventSpeakers.eventYear.event',
             ])
             ->paginate($data['perPage'])
@@ -87,7 +89,7 @@ class GuestSpeakerController extends Controller
         $excludedIds = $this->selectedIds($request, 'exclude_ids');
         $exportColumns = $this->resolveExportColumns($request, $this->guestSpeakerExportColumns(), ['name', 'ministry_role', 'home_church', 'event_count', 'years_spoken', 'most_recent_year', 'most_recent_event', 'events', 'email', 'phone']);
         $query = $this->withSpeakerMetrics(Person::query()->whereHas('guestSpeakerProfile'), $filters)
-            ->with(['homeChurch', 'academicProfile', 'ministryProfile', 'guestSpeakerProfile', 'eventSpeakers.eventYear.event', 'externalReferences']);
+            ->with(['homeChurch', 'academicProfile', 'ministryProfile', 'guestSpeakerProfile.tags' => fn ($query) => $query->active(), 'eventSpeakers.eventYear.event', 'externalReferences']);
 
         if ($request->input('selection_mode') === 'all') {
             $query = $this->applyFilters($query, $filters)
@@ -123,8 +125,8 @@ class GuestSpeakerController extends Controller
             $query->whereKey($ids->all());
         }
 
-        $tag = Tag::query()->active()->findOrFail((int) $validated['bulk_tag_id']);
-        $updated = $this->applyBulkTagToPeople($query, $tag, $request->user());
+        $tag = Tag::query()->active()->forScope(Tag::SCOPE_GUEST_SPEAKER)->findOrFail((int) $validated['bulk_tag_id']);
+        $updated = $this->applyBulkTagToProfiles($query, $tag, GuestSpeakerProfile::class, $request->user());
 
         return back()->with('status', $this->bulkApplyTagStatus($tag, $updated));
     }
@@ -162,6 +164,7 @@ class GuestSpeakerController extends Controller
             'selectedEventYear' => $this->selectedEventYear($filters),
             'tagOptions' => Tag::query()
                 ->active()
+                ->forScope(Tag::SCOPE_GUEST_SPEAKER)
                 ->orderBy('name')
                 ->get(['id', 'name']),
         ];

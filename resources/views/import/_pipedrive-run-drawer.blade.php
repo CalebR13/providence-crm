@@ -89,6 +89,146 @@
             </section>
         @endif
 
+        @if ($run->type === 'events_nwbbc')
+            @php
+                $reviewItems = $run->reviewItems ?? collect();
+                $pendingReviewCount = $reviewItems->where('status', 'pending')->count();
+                $approvedReviewCount = $reviewItems->where('status', 'approved')->count();
+                $skippedReviewCount = $reviewItems->where('status', 'skipped')->count();
+            @endphp
+
+            @if ($run->mode === 'dry-run' && $run->status === 'completed')
+                <section class="rounded-2xl border border-sky-200 bg-sky-50 p-4">
+                    <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                        <div>
+                            <p class="font-semibold text-slate-950">Sync With Approved Decisions</p>
+                            <p class="mt-1 text-xs text-sky-900">Approved review choices will be applied. Pending review items will be skipped.</p>
+                        </div>
+                        <form method="POST" action="{{ route('import.events-nwbbc.runs.sync-approved', $run) }}" onsubmit="return confirm('Sync these events using approved review decisions from run #{{ $run->id }}? Unapproved attendees will be skipped.');">
+                            @csrf
+                            <button type="submit" class="crm-button-primary">Sync approved</button>
+                        </form>
+                    </div>
+                </section>
+            @endif
+
+            @if ($reviewItems->isNotEmpty())
+                <section class="rounded-2xl border border-amber-200 bg-amber-50/60 p-4">
+                    <div class="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+                        <div>
+                            <p class="text-xs font-semibold uppercase tracking-[0.16em] text-amber-700">Person Review</p>
+                            <h4 class="mt-1 text-base font-semibold text-slate-950">{{ number_format($reviewItems->count()) }} attendee {{ str('decision')->plural($reviewItems->count()) }}</h4>
+                        </div>
+                        <div class="flex flex-wrap gap-2 text-xs font-semibold uppercase tracking-[0.12em]">
+                            <span class="rounded-full bg-white px-2.5 py-1 text-amber-800">{{ $pendingReviewCount }} pending</span>
+                            <span class="rounded-full bg-white px-2.5 py-1 text-emerald-700">{{ $approvedReviewCount }} approved</span>
+                            <span class="rounded-full bg-white px-2.5 py-1 text-slate-600">{{ $skippedReviewCount }} skipped</span>
+                        </div>
+                    </div>
+
+                    <div class="mt-4 space-y-4">
+                        @foreach ($reviewItems as $item)
+                            @php
+                                $sourcePerson = data_get($item->source_payload, 'person', []);
+                                $proposed = $item->proposed_payload ?? [];
+                                $candidates = collect($item->candidate_payload ?? []);
+                                $warnings = collect($item->warnings ?? []);
+                                $displayName = trim(($proposed['first_name'] ?? data_get($sourcePerson, 'first_name', '')).' '.($proposed['last_name'] ?? data_get($sourcePerson, 'last_name', '')));
+                            @endphp
+                            <article class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm shadow-slate-950/5">
+                                <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                                    <div>
+                                        <p class="font-semibold text-slate-950">{{ $displayName ?: 'Unnamed attendee' }}</p>
+                                        <p class="mt-1 text-xs text-slate-500">Eventful person #{{ $item->source_id }} · {{ str($item->proposed_action)->replace('_', ' ')->title() }}</p>
+                                    </div>
+                                    <span @class([
+                                        'inline-flex self-start rounded-full px-2.5 py-1 text-xs font-semibold uppercase tracking-[0.14em]',
+                                        'bg-amber-100 text-amber-700' => $item->status === 'pending',
+                                        'bg-emerald-100 text-emerald-700' => $item->status === 'approved',
+                                        'bg-slate-100 text-slate-700' => $item->status === 'skipped' || ! in_array($item->status, ['pending', 'approved', 'skipped'], true),
+                                    ])>{{ str($item->status)->title() }}</span>
+                                </div>
+
+                                <dl class="mt-3 grid gap-x-4 gap-y-1 text-xs text-slate-600 sm:grid-cols-2">
+                                    <div><dt class="font-semibold text-slate-500">Email</dt><dd>{{ $proposed['email'] ?? data_get($sourcePerson, 'email') ?? 'N/A' }}</dd></div>
+                                    <div><dt class="font-semibold text-slate-500">Phone</dt><dd>{{ data_get($sourcePerson, 'phone') ?? 'N/A' }}</dd></div>
+                                    <div><dt class="font-semibold text-slate-500">Birthday</dt><dd>{{ $proposed['birthday'] ?? data_get($sourcePerson, 'birthdate') ?? 'N/A' }}</dd></div>
+                                    <div><dt class="font-semibold text-slate-500">Church</dt><dd>{{ data_get($item->source_payload, 'church.name') ?? 'N/A' }}</dd></div>
+                                </dl>
+
+                                @if ($warnings->isNotEmpty())
+                                    <div class="mt-3 rounded-xl bg-amber-100 px-3 py-2 text-xs text-amber-900">
+                                        @foreach ($warnings as $warning)
+                                            <p>{{ $warning }}</p>
+                                        @endforeach
+                                    </div>
+                                @endif
+
+                                @if ($item->selected_action)
+                                    <p class="mt-3 rounded-xl bg-slate-50 px-3 py-2 text-xs text-slate-600">
+                                        Decision: {{ str($item->selected_action)->replace('_', ' ')->title() }}
+                                        @if ($item->selectedPerson)
+                                            · {{ $item->selectedPerson->full_name }}
+                                        @endif
+                                        @if ($item->applied_at)
+                                            · Applied {{ \App\Support\LocalDateTime::format($item->applied_at, 'M j, g:i A') }}
+                                        @endif
+                                    </p>
+                                @endif
+
+                                @if (! $item->applied_at)
+                                    @if ($candidates->isNotEmpty())
+                                        <div class="mt-4 space-y-2">
+                                            <p class="text-xs font-semibold uppercase tracking-[0.14em] text-slate-500">Possible Matches</p>
+                                            @foreach ($candidates as $candidate)
+                                                <div class="flex flex-col gap-2 rounded-xl border border-slate-200 p-3 sm:flex-row sm:items-center sm:justify-between">
+                                                    <div class="text-xs text-slate-600">
+                                                        <p class="font-semibold text-slate-900">{{ $candidate['name'] ?? 'Unknown person' }}</p>
+                                                        <p>{{ collect([$candidate['church'] ?? null, isset($candidate['age']) ? 'Age '.$candidate['age'] : null, $candidate['birthday'] ?? null])->filter()->join(' · ') ?: 'No additional details' }}</p>
+                                                    </div>
+                                                    <form method="POST" action="{{ route('import.events-nwbbc.review-items.update', $item) }}">
+                                                        @csrf
+                                                        @method('PATCH')
+                                                        <input type="hidden" name="decision" value="match_person">
+                                                        <input type="hidden" name="selected_person_id" value="{{ $candidate['id'] }}">
+                                                        <button type="submit" class="crm-button-secondary">Use match</button>
+                                                    </form>
+                                                </div>
+                                            @endforeach
+                                        </div>
+                                    @endif
+
+                                    <div class="mt-4 grid gap-3 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-end">
+                                        <form method="POST" action="{{ route('import.events-nwbbc.review-items.update', $item) }}" class="space-y-3">
+                                            @csrf
+                                            @method('PATCH')
+                                            <input type="hidden" name="decision" value="match_person">
+                                            <x-person-search-select name="selected_person_id" label="Choose Different CRM Person" empty-option="No person selected" :min-chars="2" :show-selected-details="true" :required="true" />
+                                            <button type="submit" class="crm-button-secondary">Use selected person</button>
+                                        </form>
+                                        <div class="flex flex-wrap gap-2 lg:justify-end">
+                                            <form method="POST" action="{{ route('import.events-nwbbc.review-items.update', $item) }}">
+                                                @csrf
+                                                @method('PATCH')
+                                                <input type="hidden" name="decision" value="create_person">
+                                                <button type="submit" class="crm-button-primary">Approve create</button>
+                                            </form>
+                                            <form method="POST" action="{{ route('import.events-nwbbc.review-items.update', $item) }}">
+                                                @csrf
+                                                @method('PATCH')
+                                                <input type="hidden" name="decision" value="skip">
+                                                <button type="submit" class="crm-button-secondary border-slate-300 text-slate-600">Skip</button>
+                                            </form>
+                                        </div>
+                                    </div>
+                                @endif
+                            </article>
+                        @endforeach
+                    </div>
+                </section>
+            @endif
+        @endif
+
         @if ($run->error)
             <p class="rounded-xl bg-rose-50 p-3 text-sm text-rose-800">{{ $run->error }}</p>
         @endif

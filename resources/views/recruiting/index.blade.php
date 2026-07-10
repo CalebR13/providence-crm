@@ -91,7 +91,7 @@
             $filters['gender'] !== '' ? 'Gender: '.str($filters['gender'])->title() : null,
             $selectedOrigins->isNotEmpty() ? 'Origin: '.$selectedOrigins->map(fn ($origin) => str($origin)->replace('_', ' ')->title())->join(', ') : null,
             $selectedMajors->isNotEmpty() ? 'Majors: '.$selectedMajors->join(', ') : null,
-            $selectedTagNames->isNotEmpty() ? 'Tags: '.$selectedTagNames->join(', ') : null,
+            $selectedTagNames->isNotEmpty() ? 'Recruiting Tags: '.$selectedTagNames->join(', ') : null,
             $contactFilter === 'complete_contact' ? 'Has email and phone' : null,
             $contactFilter === 'missing_both' ? 'Missing contact' : null,
             $contactFilter === 'has_email' ? 'Has email' : null,
@@ -101,6 +101,14 @@
             $communicationStatusLabel ? 'Comms: '.$communicationStatusLabel : null,
         ])->filter()->values();
     @endphp
+
+    <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+            <p class="text-sm font-semibold text-slate-700">Recruit intake</p>
+            <p class="text-xs text-slate-500">Fast mobile card entry with duplicate checks.</p>
+        </div>
+        <x-new-record-button :href="route('recruiting.intake.create')" type="recruit" />
+    </div>
 
     <div class="grid grid-cols-[repeat(auto-fit,minmax(7.5rem,1fr))] gap-2">
         @include('segments._metric-card', [
@@ -169,6 +177,9 @@
         :bulk-inactive-reasons="App\Models\RecruitingProfile::INACTIVE_REASONS"
         :bulk-recruiter-options="$recruiterOptions"
         filter-drawer-url="{{ route('recruiting.filters', request()->query()) }}"
+        create-url="{{ route('recruiting.intake.create') }}"
+        create-drawer-url="{{ route('recruiting.intake.drawer.create') }}"
+        create-drawer-key="recruiting.intake.create"
         loading-label="prospects"
     >
         <x-slot name="filtersBar">
@@ -455,12 +466,12 @@
 
                 <div class="relative" @click.outside="open === 'tags' && (open = null)">
                     <button type="button" @click="toggle('tags')" @class(['crm-chip h-9 border transition hover:border-sky-300 hover:bg-white', 'border-sky-300 bg-sky-50 text-sky-800' => $selectedTagNames->isNotEmpty()])>
-                        Tags{{ $tagLabel ? ': '.$tagLabel : '' }}
+                        Recruiting Tags{{ $tagLabel ? ': '.$tagLabel : '' }}
                     </button>
                     <div x-show="open === 'tags'" x-transition x-data='{ selectedTags: @json(collect($filters['tag_ids'])->map(fn ($id) => (string) $id)->values()) }' class="crm-popover w-[28rem] p-0" style="display: none;">
                         <div class="max-h-[26rem] overflow-y-auto p-3">
                             <div class="flex items-center justify-between gap-3">
-                                <span id="recruiting-tags-filter-label" class="text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">Tags</span>
+                                <span id="recruiting-tags-filter-label" class="text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">Recruiting Tags</span>
                                 <span class="flex items-center gap-2">
                                     <button type="button" class="text-xs font-semibold text-slate-500 transition hover:text-sky-700 disabled:cursor-not-allowed disabled:text-slate-300" :disabled="selectedTags.length === 0" @click="selectedTags = []">Clear</button>
                                     <button type="submit" class="crm-button-primary px-3 py-1.5 text-xs">Apply</button>

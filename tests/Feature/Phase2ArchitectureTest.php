@@ -75,11 +75,11 @@ class Phase2ArchitectureTest extends TestCase
 
     public function test_ministry_index_filters_by_tags(): void
     {
-        $tag = Tag::create(['name' => 'Ministry Mailout', 'slug' => 'ministry-mailout', 'status' => Tag::STATUS_ACTIVE]);
+        $tag = Tag::create(['name' => 'Ministry Mailout', 'slug' => 'ministry-mailout', 'type' => Tag::SCOPE_MINISTRY, 'status' => Tag::STATUS_ACTIVE]);
 
         $tagged = Person::create(['first_name' => 'Tagged', 'last_name' => 'Minister']);
-        $tagged->ministryProfile()->create(['primary_role' => 'pastor']);
-        $tagged->tags()->attach($tag);
+        $taggedProfile = $tagged->ministryProfile()->create(['primary_role' => 'pastor']);
+        $taggedProfile->tags()->attach($tag);
 
         $untagged = Person::create(['first_name' => 'Untagged', 'last_name' => 'Minister']);
         $untagged->ministryProfile()->create(['primary_role' => 'pastor']);
@@ -459,7 +459,7 @@ class Phase2ArchitectureTest extends TestCase
         Carbon::setTestNow('2026-09-01 12:00:00');
 
         try {
-            $tag = Tag::create(['name' => 'Tour Lead', 'slug' => 'tour-lead', 'status' => Tag::STATUS_ACTIVE]);
+            $tag = Tag::create(['name' => 'Tour Lead', 'slug' => 'tour-lead', 'type' => Tag::SCOPE_RECRUITING, 'status' => Tag::STATUS_ACTIVE]);
             $church = Church::create(['name' => 'Filter Baptist Church']);
             $otherChurch = Church::create(['name' => 'Other Baptist Church']);
 
@@ -472,14 +472,14 @@ class Phase2ArchitectureTest extends TestCase
                 'birthday' => '2009-09-01',
                 'home_church_id' => $church->id,
             ]);
-            $match->recruitingProfile()->create([
+            $matchProfile = $match->recruitingProfile()->create([
                 'engagement_stage' => 'engaged',
                 'hs_grad_year' => 2027,
                 'origin' => 'website',
                 'recruited_church_id' => $otherChurch->id,
                 'majors_of_interest' => ['Missions'],
             ]);
-            $match->tags()->attach($tag);
+            $matchProfile->tags()->attach($tag);
 
             $missingEmailOnly = Person::create([
                 'first_name' => 'Phone',
@@ -490,14 +490,14 @@ class Phase2ArchitectureTest extends TestCase
                 'birthday' => '2009-09-01',
                 'home_church_id' => $church->id,
             ]);
-            $missingEmailOnly->recruitingProfile()->create([
+            $missingEmailOnlyProfile = $missingEmailOnly->recruitingProfile()->create([
                 'engagement_stage' => 'engaged',
                 'hs_grad_year' => 2027,
                 'origin' => 'website',
                 'recruited_church_id' => $otherChurch->id,
                 'majors_of_interest' => ['Missions'],
             ]);
-            $missingEmailOnly->tags()->attach($tag);
+            $missingEmailOnlyProfile->tags()->attach($tag);
 
             $otherChurchMatch = Person::create([
                 'first_name' => 'Second',
@@ -508,14 +508,14 @@ class Phase2ArchitectureTest extends TestCase
                 'birthday' => '2009-09-01',
                 'home_church_id' => $otherChurch->id,
             ]);
-            $otherChurchMatch->recruitingProfile()->create([
+            $otherChurchMatchProfile = $otherChurchMatch->recruitingProfile()->create([
                 'engagement_stage' => 'engaged',
                 'hs_grad_year' => 2027,
                 'origin' => 'website',
                 'recruited_church_id' => $otherChurch->id,
                 'majors_of_interest' => ['Missions'],
             ]);
-            $otherChurchMatch->tags()->attach($tag);
+            $otherChurchMatchProfile->tags()->attach($tag);
 
             $otherMajor = Person::create([
                 'first_name' => 'Other',
@@ -526,14 +526,14 @@ class Phase2ArchitectureTest extends TestCase
                 'birthday' => '2009-09-01',
                 'home_church_id' => $church->id,
             ]);
-            $otherMajor->recruitingProfile()->create([
+            $otherMajorProfile = $otherMajor->recruitingProfile()->create([
                 'engagement_stage' => 'engaged',
                 'hs_grad_year' => 2027,
                 'origin' => 'website',
                 'recruited_church_id' => $church->id,
                 'majors_of_interest' => ['Graphic Design'],
             ]);
-            $otherMajor->tags()->attach($tag);
+            $otherMajorProfile->tags()->attach($tag);
 
             $arrayFilterMiss = Person::create([
                 'first_name' => 'Array',
@@ -544,14 +544,14 @@ class Phase2ArchitectureTest extends TestCase
                 'birthday' => '2009-09-01',
                 'home_church_id' => $otherChurch->id,
             ]);
-            $arrayFilterMiss->recruitingProfile()->create([
+            $arrayFilterMissProfile = $arrayFilterMiss->recruitingProfile()->create([
                 'engagement_stage' => 'aware',
                 'hs_grad_year' => 2028,
                 'origin' => 'referral',
                 'recruited_church_id' => $otherChurch->id,
                 'majors_of_interest' => ['Missions'],
             ]);
-            $arrayFilterMiss->tags()->attach($tag);
+            $arrayFilterMissProfile->tags()->attach($tag);
 
             $response = $this->actingAs(User::factory()->create())
                 ->get(route('recruiting.index', [

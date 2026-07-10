@@ -6,7 +6,8 @@ use App\Models\Church;
 use App\Models\Event;
 use App\Models\EventAttendance;
 use App\Models\EventYear;
-use App\Models\ExternalReference;
+use App\Models\ImportRun;
+use App\Models\ImportReviewItem;
 use App\Models\Person;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
@@ -23,7 +24,7 @@ class EventsNwbbcImportCommandTest extends TestCase
         $this->artisan('events-nwbbc:import', ['--event-ids' => '501', '--dry-run' => true])
             ->expectsOutputToContain('WOULD CREATE base event')
             ->expectsOutputToContain('WOULD CREATE event occurrence')
-            ->expectsOutputToContain('WOULD CREATE person')
+            ->expectsOutputToContain('new person creation requires approval')
             ->assertSuccessful();
 
         $this->assertDatabaseCount('events', 0);
@@ -33,13 +34,64 @@ class EventsNwbbcImportCommandTest extends TestCase
         $this->assertDatabaseCount('event_attendances', 0);
     }
 
-    public function test_import_creates_event_people_churches_attendance_and_dedupes(): void
+    public function test_dry_run_with_import_run_records_person_review_item(): void
+    {
+        $this->fakeEventful();
+        $run = $this->reviewRun(['status' => 'running']);
+
+        $this->artisan('events-nwbbc:import', ['--event-ids' => '501', '--dry-run' => true, '--import-run-id' => $run->id])
+            ->expectsOutputToContain('new person creation requires approval')
+            ->assertSuccessful();
+
+        $this->assertDatabaseHas('import_review_items', [
+            'import_run_id' => $run->id,
+            'type' => ImportReviewItem::TYPE_EVENTS_NWBBC_PERSON,
+            'source_key' => 'person:901',
+            'status' => 'pending',
+            'proposed_action' => 'create_person',
+        ]);
+    }
+
+    public function test_import_blocks_new_people_without_approved_review(): void
     {
         $this->fakeEventful();
 
         $this->artisan('events-nwbbc:import', ['--event-ids' => '501'])
             ->expectsOutputToContain('CREATE base event')
-            ->expectsOutputToContain('CREATE person')
+            ->expectsOutputToContain('new person creation requires an approved review item')
+            ->assertSuccessful();
+
+        $event = Event::where('name', 'Youth Conference')->firstOrFail();
+        $eventYear = EventYear::where('event_id', $event->id)->where('year', 2024)->firstOrFail();
+        $church = Church::where('name', 'Eventful Baptist Church')->firstOrFail();
+
+        $this->assertDatabaseCount('people', 0);
+        $this->assertDatabaseHas('event_attendances', [
+            'event_year_id' => $eventYear->id,
+            'person_id' => null,
+            'church_id' => $church->id,
+            'status' => 'attended',
+            'source' => 'events_nwbbc',
+        ]);
+        $this->assertDatabaseHas('external_references', [
+            'source' => 'events_nwbbc',
+            'external_id' => 'event:501',
+            'referencable_type' => EventYear::class,
+        ]);
+        $this->assertDatabaseMissing('external_references', [
+            'source' => 'events_nwbbc',
+            'external_id' => 'person:901',
+            'referencable_type' => Person::class,
+        ]);
+    }
+
+    public function test_import_creates_approved_people_attendance_and_dedupes(): void
+    {
+        $this->fakeEventful();
+        $reviewRun = $this->approvedCreateReviewRun();
+
+        $this->artisan('events-nwbbc:import', ['--event-ids' => '501', '--review-run-id' => $reviewRun->id])
+            ->expectsOutputToContain('CREATE approved person')
             ->expectsOutputToContain('CREATE attended attendance')
             ->assertSuccessful();
 
@@ -55,18 +107,6 @@ class EventsNwbbcImportCommandTest extends TestCase
             'status' => 'attended',
             'source' => 'events_nwbbc',
         ]);
-        $this->assertDatabaseHas('event_attendances', [
-            'event_year_id' => $eventYear->id,
-            'person_id' => null,
-            'church_id' => $church->id,
-            'status' => 'attended',
-            'source' => 'events_nwbbc',
-        ]);
-        $this->assertDatabaseHas('external_references', [
-            'source' => 'events_nwbbc',
-            'external_id' => 'event:501',
-            'referencable_type' => EventYear::class,
-        ]);
         $this->assertDatabaseHas('external_references', [
             'source' => 'events_nwbbc',
             'external_id' => 'person:901',
@@ -80,7 +120,7 @@ class EventsNwbbcImportCommandTest extends TestCase
 
         $this->fakeEventful();
 
-        $this->artisan('events-nwbbc:import', ['--event-ids' => '501'])
+        $this->artisan('events-nwbbc:import', ['--event-ids' => '501', '--review-run-id' => $reviewRun->id])
             ->expectsOutputToContain('SKIP duplicate')
             ->assertSuccessful();
 
@@ -102,15 +142,45 @@ class EventsNwbbcImportCommandTest extends TestCase
                 ->push($this->snapshot(['checked_in_at' => null, 'registration_checkin_count' => 0]))
                 ->push($this->snapshot(['checked_in_at' => '2024-06-18T14:30:00+00:00', 'registration_checkin_count' => 1])),
         ]);
+        $reviewRun = $this->approvedCreateReviewRun();
 
-        $this->artisan('events-nwbbc:import', ['--event-ids' => '501'])->assertSuccessful();
+        $this->artisan('events-nwbbc:import', ['--event-ids' => '501', '--review-run-id' => $reviewRun->id])->assertSuccessful();
 
         $personAttendance = EventAttendance::whereNotNull('person_id')->firstOrFail();
         $this->assertSame('registered', $personAttendance->status);
 
-        $this->artisan('events-nwbbc:import', ['--event-ids' => '501'])->assertSuccessful();
+        $this->artisan('events-nwbbc:import', ['--event-ids' => '501', '--review-run-id' => $reviewRun->id])->assertSuccessful();
 
         $this->assertSame('attended', $personAttendance->refresh()->status);
+    }
+
+    protected function approvedCreateReviewRun(): ImportRun
+    {
+        $run = $this->reviewRun(['status' => 'completed']);
+
+        ImportReviewItem::create([
+            'import_run_id' => $run->id,
+            'type' => ImportReviewItem::TYPE_EVENTS_NWBBC_PERSON,
+            'source_key' => 'person:901',
+            'source_id' => '901',
+            'status' => 'approved',
+            'proposed_action' => 'create_person',
+            'selected_action' => 'create_person',
+            'reviewed_at' => now(),
+        ]);
+
+        return $run;
+    }
+
+    protected function reviewRun(array $overrides = []): ImportRun
+    {
+        return ImportRun::create(array_merge([
+            'type' => 'events_nwbbc',
+            'mode' => 'dry-run',
+            'source' => 'api',
+            'status' => 'completed',
+            'summary' => ['event_ids' => [501]],
+        ], $overrides));
     }
 
     protected function fakeEventful(array $overrides = []): void

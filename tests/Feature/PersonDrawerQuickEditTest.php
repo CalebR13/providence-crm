@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Church;
 use App\Models\Person;
+use App\Models\RecruitingProfile;
 use App\Models\Tag;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -28,7 +29,7 @@ class PersonDrawerQuickEditTest extends TestCase
             ->get(route('people.drawer', $person))
             ->assertOk()
             ->assertSee(route('people.drawer.fields.edit', [$person, 'email']), false)
-            ->assertSee(route('people.drawer.fields.edit', [$person, 'church']), false)
+            ->assertSee(route('people.drawer.church.modal.edit', $person), false)
             ->assertDontSee(route('people.drawer.edit', $person), false);
     }
 
@@ -86,6 +87,54 @@ class PersonDrawerQuickEditTest extends TestCase
 
         $this->assertTrue($person->fresh()->tags->contains($newTag));
         $this->assertFalse($person->fresh()->tags->contains($oldTag));
+    }
+
+    public function test_person_drawer_recruiting_tag_field_updates_recruiting_profile_tags(): void
+    {
+        $user = User::factory()->create();
+        $person = Person::create([
+            'first_name' => 'Recruiting',
+            'last_name' => 'Tagged',
+        ]);
+        $profile = $person->recruitingProfile()->create([
+            'engagement_stage' => 'aware',
+        ]);
+        $recruitingTag = Tag::create([
+            'name' => 'Needs Call',
+            'slug' => 'needs-call',
+            'type' => Tag::SCOPE_RECRUITING,
+            'status' => Tag::STATUS_ACTIVE,
+        ]);
+        $personTag = Tag::create([
+            'name' => 'Person Only',
+            'slug' => 'person-only',
+            'type' => Tag::SCOPE_PERSON,
+            'status' => Tag::STATUS_ACTIVE,
+        ]);
+
+        $this->actingAs($user)
+            ->get(route('people.drawer.fields.edit', [$person, 'recruiting_tags']))
+            ->assertOk()
+            ->assertSee('Needs Call')
+            ->assertDontSee('Person Only');
+
+        $this->actingAs($user)
+            ->patch(route('people.drawer.fields.update', [$person, 'recruiting_tags']), [
+                'tag_ids' => [$recruitingTag->id],
+            ])
+            ->assertOk()
+            ->assertSee('Needs Call');
+
+        $this->assertDatabaseHas('taggables', [
+            'tag_id' => $recruitingTag->id,
+            'taggable_type' => RecruitingProfile::class,
+            'taggable_id' => $profile->id,
+        ]);
+        $this->assertDatabaseMissing('taggables', [
+            'tag_id' => $personTag->id,
+            'taggable_type' => RecruitingProfile::class,
+            'taggable_id' => $profile->id,
+        ]);
     }
 
     public function test_person_drawer_recruiting_stage_update_changes_active_profile_inline(): void
@@ -279,6 +328,41 @@ class PersonDrawerQuickEditTest extends TestCase
             'is_primary' => true,
             'is_current' => true,
         ]);
+    }
+
+    public function test_person_drawer_church_edit_opens_modal_and_updates_card_oob(): void
+    {
+        $user = User::factory()->create();
+        $oldChurch = Church::create(['name' => 'Drawer Old Church']);
+        $newChurch = Church::create([
+            'name' => 'Drawer New Church',
+            'address_city' => 'Salem',
+            'address_state' => 'OR',
+        ]);
+        $person = Person::create([
+            'first_name' => 'Drawer',
+            'last_name' => 'Church',
+            'profile_selection' => 'none',
+            'home_church_id' => $oldChurch->id,
+        ]);
+
+        $this->actingAs($user)
+            ->get(route('people.drawer.church.modal.edit', $person))
+            ->assertOk()
+            ->assertSee('Change Church')
+            ->assertSee(route('people.drawer.fields.update', [$person, 'church']), false);
+
+        $this->actingAs($user)
+            ->withHeader('HX-Request', 'true')
+            ->patch(route('people.drawer.fields.update', [$person, 'church']), [
+                'home_church_id' => $newChurch->id,
+            ])
+            ->assertOk()
+            ->assertSee('hx-swap-oob', false)
+            ->assertSee('person-field-church', false)
+            ->assertSee('Drawer New Church');
+
+        $this->assertSame($newChurch->id, $person->refresh()->home_church_id);
     }
 
     public function test_person_drawer_field_validation_stays_inline(): void

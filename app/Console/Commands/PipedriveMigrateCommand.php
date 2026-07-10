@@ -741,18 +741,17 @@ class PipedriveMigrateCommand extends Command
     {
         $name = trim($name);
         $slug = Str::slug($name) ?: md5($name);
-        $type = str_ends_with($name, 'Supporter') ? 'supporter' : 'pipedrive';
         $tag = Tag::query()->firstOrCreate([
             'slug' => $slug,
         ], [
             'name' => $name,
-            'type' => $type,
+            'type' => Tag::SCOPE_PERSON,
         ]);
 
         $this->bumpSummary('Tags', $tag->wasRecentlyCreated ? 'create' : 'update');
 
-        if (! $tag->wasRecentlyCreated && ($tag->name !== $name || $tag->type !== $type)) {
-            $tag->update(['name' => $name, 'type' => $type]);
+        if (! $tag->wasRecentlyCreated && ($tag->name !== $name || $tag->normalizedScope() !== Tag::SCOPE_PERSON)) {
+            $tag->update(['name' => $name, 'type' => Tag::SCOPE_PERSON]);
         }
 
         return $tag;

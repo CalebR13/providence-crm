@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\MorphToMany;
 
 class MinistryProfile extends Model
 {
@@ -12,5 +13,13 @@ class MinistryProfile extends Model
     public function person(): BelongsTo
     {
         return $this->belongsTo(Person::class);
+    }
+
+    public function tags(): MorphToMany
+    {
+        return $this->morphToMany(Tag::class, 'taggable')
+            ->forScope(Tag::SCOPE_MINISTRY)
+            ->withPivot('source')
+            ->withTimestamps();
     }
 }
