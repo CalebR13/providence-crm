@@ -334,9 +334,9 @@ class EventManagementTest extends TestCase
         $church = Church::create(['name' => 'Heritage Baptist Church']);
         $otherChurch = Church::create(['name' => 'Other Baptist Church']);
         $alice = Person::create(['first_name' => 'Alice', 'last_name' => 'Zeal', 'birthday' => '2008-07-01', 'home_church_id' => $church->id]);
-        $alice->recruitingProfile()->create(['profile_status' => 'prospect', 'hs_grad_year' => 2027]);
+        $alice->recruitingProfile()->create(['hs_grad_year' => 2027]);
         $bob = Person::create(['first_name' => 'Bob', 'last_name' => 'Young', 'birthday' => '2009-07-01', 'home_church_id' => $church->id]);
-        $bob->recruitingProfile()->create(['profile_status' => 'prospect', 'hs_grad_year' => 2028]);
+        $bob->recruitingProfile()->create(['hs_grad_year' => 2028]);
         $outsider = Person::create(['first_name' => 'Carl', 'last_name' => 'Away', 'home_church_id' => $otherChurch->id]);
         $event = Event::create(['name' => 'Youth Conference', 'type' => 'conference']);
         $eventYear = EventYear::create(['event_id' => $event->id, 'year' => 2026, 'status' => 'planned']);
@@ -387,9 +387,9 @@ class EventManagementTest extends TestCase
         $user = User::factory()->create();
         $church = Church::create(['name' => 'Heritage Baptist Church']);
         $alice = Person::create(['first_name' => 'Alice', 'last_name' => 'Zeal', 'birthday' => '2008-07-01', 'home_church_id' => $church->id]);
-        $alice->recruitingProfile()->create(['profile_status' => 'prospect', 'hs_grad_year' => 2027]);
+        $alice->recruitingProfile()->create(['hs_grad_year' => 2027]);
         $bob = Person::create(['first_name' => 'Bob', 'last_name' => 'Andrews', 'birthday' => '2009-07-01', 'home_church_id' => $church->id]);
-        $bob->recruitingProfile()->create(['profile_status' => 'prospect', 'hs_grad_year' => 2028]);
+        $bob->recruitingProfile()->create(['hs_grad_year' => 2028]);
         $visitor = Person::create(['first_name' => 'Jane', 'last_name' => 'Visitor', 'birthday' => '2010-07-01', 'home_church_id' => $church->id]);
         $event = Event::create(['name' => 'Youth Conference', 'type' => 'conference']);
         $eventYear = EventYear::create(['event_id' => $event->id, 'year' => 2026, 'status' => 'planned']);
@@ -486,9 +486,9 @@ class EventManagementTest extends TestCase
         $church = Church::create(['name' => 'Heritage Baptist Church']);
         $alice = Person::create(['first_name' => 'Alice', 'last_name' => 'Zeal', 'home_church_id' => $church->id]);
         $bob = Person::create(['first_name' => 'Bob', 'last_name' => 'Young', 'birthday' => '2009-07-01', 'home_church_id' => $church->id]);
-        $bob->recruitingProfile()->create(['profile_status' => 'prospect', 'hs_grad_year' => 2028]);
+        $bob->recruitingProfile()->create(['hs_grad_year' => 2028]);
         $charlie = Person::create(['first_name' => 'Charlie', 'last_name' => 'Able', 'birthday' => '2010-07-01', 'home_church_id' => $church->id]);
-        $charlie->recruitingProfile()->create(['profile_status' => 'prospect', 'hs_grad_year' => 2029]);
+        $charlie->recruitingProfile()->create(['hs_grad_year' => 2029]);
         $event = Event::create(['name' => 'Youth Conference', 'type' => 'conference']);
         $eventYear = EventYear::create(['event_id' => $event->id, 'year' => 2026, 'status' => 'planned']);
         EventAttendance::create(['event_id' => $event->id, 'event_year_id' => $eventYear->id, 'church_id' => $church->id, 'person_id' => $alice->id, 'status' => 'attended']);

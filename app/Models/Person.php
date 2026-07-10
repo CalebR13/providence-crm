@@ -73,17 +73,6 @@ class Person extends Model
         'staff' => 'Staff',
     ];
 
-    public const RELATIONSHIP_STATUSES = [
-        'prospect',
-        'applicant',
-        'application_submitted',
-        'current_student',
-        'alumni',
-        'former_student',
-        'did_not_attend',
-        'never_attended',
-    ];
-
     public const COMPLETION_STATUSES = [
         'graduated',
         'walked',
@@ -372,23 +361,27 @@ class Person extends Model
     public function syncProfileData(array $data, bool $syncChurchAffiliation = true): void
     {
         $existingRecruitingProfile = $this->recruitingProfile()->first();
-        $profileStatus = $data['profile_status'] ?? $data['relationship_status'] ?? null;
+        $hasProfileSelection = array_key_exists('profile_selection', $data);
+        $profileSelection = $data['profile_selection'] ?? null;
         $hasInterestLevel = array_key_exists('interest_level', $data);
         $hasEngagementStage = array_key_exists('engagement_stage', $data);
         $interestLevel = $hasInterestLevel ? ($data['interest_level'] ?: null) : null;
-        $studentStatus = $data['student_status'] ?? $this->studentStatusFromProfileStatus($profileStatus);
+        $studentStatus = $data['student_status'] ?? $this->studentStatusFromProfileSelection($profileSelection);
         $recruitingMajors = collect($data['majors_of_interest'] ?? [])->filter()->values()->all();
-        $shouldHaveAcademicProfile = in_array($studentStatus, ['application_submitted', 'current_student', 'alumni', 'former_student'], true)
-            || filled($data['pbc_grad_year'] ?? null)
-            || filled($data['major_studied'] ?? null)
-            || filled($data['completion_status'] ?? null);
-        $shouldHaveRecruitingProfile = in_array($profileStatus, ['prospect', 'applicant', 'did_not_attend'], true)
-            || filled($interestLevel)
-            || filled($data['hs_grad_year'] ?? null)
-            || filled($data['origin'] ?? null)
-            || filled($data['recruited_church_id'] ?? null)
-            || filled($existingRecruitingProfile?->recruited_church_id)
-            || $recruitingMajors !== [];
+        $shouldHaveAcademicProfile = $hasProfileSelection
+            ? in_array($profileSelection, ['application_submitted', 'current_student', 'alumni', 'former_student'], true)
+            : (in_array($studentStatus, ['application_submitted', 'current_student', 'alumni', 'former_student'], true)
+                || filled($data['pbc_grad_year'] ?? null)
+                || filled($data['major_studied'] ?? null)
+                || filled($data['completion_status'] ?? null));
+        $shouldHaveRecruitingProfile = $hasProfileSelection
+            ? $profileSelection === 'recruiting'
+            : (filled($interestLevel)
+                || filled($data['hs_grad_year'] ?? null)
+                || filled($data['origin'] ?? null)
+                || filled($data['recruited_church_id'] ?? null)
+                || filled($existingRecruitingProfile?->recruited_church_id)
+                || $recruitingMajors !== []);
 
         if ($shouldHaveRecruitingProfile) {
             $recruitingAttributes = [
@@ -1018,9 +1011,9 @@ class Person extends Model
         return self::MINISTRY_ROLE_OPTIONS[$role] ?? str($role)->replace('_', ' ')->title()->toString();
     }
 
-    protected function studentStatusFromProfileStatus(?string $profileStatus): ?string
+    protected function studentStatusFromProfileSelection(?string $profileSelection): ?string
     {
-        return match ($profileStatus) {
+        return match ($profileSelection) {
             'application_submitted' => 'application_submitted',
             'current_student' => 'current_student',
             'alumni' => 'alumni',

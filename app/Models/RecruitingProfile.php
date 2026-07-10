@@ -22,7 +22,7 @@ class RecruitingProfile extends Model
         'other' => 'Other',
     ];
 
-    protected $fillable = ['person_id', 'profile_status', 'engagement_stage', 'hs_grad_year', 'majors_of_interest', 'origin', 'recruited_church_id', 'recruiter_id', 'inactive_at', 'inactive_reason'];
+    protected $fillable = ['person_id', 'engagement_stage', 'hs_grad_year', 'majors_of_interest', 'origin', 'recruited_church_id', 'recruiter_id', 'inactive_at', 'inactive_reason'];
 
     protected static function booted(): void
     {

@@ -1391,7 +1391,7 @@ Alpine.data('personProfiles', (initialProfileEnabled = true, initialProfileStatu
     initialMinistryRole: initialMinistryRole ?? '',
 
     isRecruitingStatus() {
-        return ['prospect', 'applicant', 'did_not_attend'].includes(this.profileStatus);
+        return this.profileStatus === 'recruiting';
     },
 
     isAttendeeStatus() {

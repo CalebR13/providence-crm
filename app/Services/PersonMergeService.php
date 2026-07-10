@@ -157,7 +157,6 @@ class PersonMergeService
     protected function mergeProfiles(Person $survivor, Person $duplicate, array &$summary): void
     {
         $this->mergeOneToOneProfile('recruiting_profiles', [
-            'profile_status',
             'engagement_stage',
             'hs_grad_year',
             'majors_of_interest',

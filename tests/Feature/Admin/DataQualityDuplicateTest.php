@@ -344,7 +344,6 @@ class DataQualityDuplicateTest extends TestCase
         $survivor->personRoles()->create(['role' => 'Member']);
         $duplicate->personRoles()->create(['role' => 'Prospect']);
         $duplicate->recruitingProfile()->create([
-            'profile_status' => 'prospect',
             'engagement_stage' => 'engaged',
             'majors_of_interest' => ['Missions'],
         ]);

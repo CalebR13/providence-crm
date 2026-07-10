@@ -256,8 +256,8 @@ class PipedriveMigrateCommand extends Command
                 $leadType = $this->stringValue($this->resolveFieldValue($person, $fieldMap, ['PBC: Lead Type', 'Lead Type']));
                 $classification = $this->classifyPerson($rawTitle, $studentStatus);
                 $interestLevel = $this->mapLeadTypeToInterestLevel($leadType);
-                if ($interestLevel && $classification['relationship_status'] === 'never_attended') {
-                    $classification['relationship_status'] = 'prospect';
+                if ($interestLevel && $classification['profile_selection'] === 'none') {
+                    $classification['profile_selection'] = 'recruiting';
                     $classification['roles'] = $classification['roles'] === ['Member']
                         ? ['Prospect']
                         : array_values(array_unique(array_merge($classification['roles'], ['Prospect'])));
@@ -269,7 +269,7 @@ class PipedriveMigrateCommand extends Command
                 $spouseName = $this->linkedEntityId($linkedSpouseRaw) ? null : $this->stringValue($textSpouseRaw);
                 $existing = $existingPeople->get($person['id']);
                 $churchId = $existingChurches[$this->linkedEntityId($person['org_id'] ?? null)] ?? null;
-                $isRecruitingProfile = in_array($classification['relationship_status'], ['prospect', 'applicant', 'did_not_attend'], true);
+                $isRecruitingProfile = $classification['profile_selection'] === 'recruiting';
 
                 $this->bumpSummary('People', $existing ? 'update' : 'create');
 
@@ -293,8 +293,8 @@ class PipedriveMigrateCommand extends Command
                 ]);
 
                 $profileData = [
-                    'relationship_status' => $classification['relationship_status'],
-                    'student_status' => $this->studentStatusFromClassification($classification['relationship_status']),
+                    'profile_selection' => $classification['profile_selection'],
+                    'student_status' => $classification['student_status'],
                     'completion_status' => $classification['completion_status'],
                     'recruited_church_id' => $isRecruitingProfile ? $churchId : null,
                     'hs_grad_year' => $this->yearValue($this->resolveFieldValue($person, $fieldMap, ['PBC: HS Grad Year', 'HS Grad Year', 'High School Grad Year'])),
@@ -655,12 +655,12 @@ class PipedriveMigrateCommand extends Command
     {
         $person->loadMissing(['recruitingProfile', 'academicProfile', 'ministryProfile']);
 
-        $profileStatus = $profileData['profile_status'] ?? $profileData['relationship_status'] ?? null;
+        $profileSelection = $profileData['profile_selection'] ?? null;
         $interestLevel = $profileData['interest_level'] ?? null;
-        $studentStatus = $profileData['student_status'] ?? $this->studentStatusFromClassification($profileStatus);
+        $studentStatus = $profileData['student_status'] ?? null;
         $ministryRole = $profileData['ministry_role'] ?? null;
 
-        if (in_array($profileStatus, ['prospect', 'applicant', 'did_not_attend'], true)
+        if ($profileSelection === 'recruiting'
             || filled($interestLevel)
             || filled($profileData['hs_grad_year'] ?? null)
             || filled($profileData['origin'] ?? null)
@@ -860,7 +860,8 @@ class PipedriveMigrateCommand extends Command
         }
 
         $roles = [];
-        $relationshipStatus = 'never_attended';
+        $profileSelection = 'none';
+        $studentProfileStatus = null;
         $completionStatus = null;
 
         foreach ($titleParts as $titlePart) {
@@ -874,20 +875,22 @@ class PipedriveMigrateCommand extends Command
 
             $roles = array_merge($roles, $mapped['roles']);
 
-            if ($mapped['relationship_status'] !== 'never_attended' || $roles === $mapped['roles']) {
-                $relationshipStatus = $mapped['relationship_status'];
+            if ($mapped['profile_selection'] !== 'none' || $roles === $mapped['roles']) {
+                $profileSelection = $mapped['profile_selection'];
+                $studentProfileStatus = $mapped['student_status'];
                 $completionStatus = $mapped['completion_status'];
             }
         }
 
         if ($roles === []) {
             $roles = $studentStatus ? ['Prospect'] : ['Member'];
-            $relationshipStatus = $studentStatus ? 'prospect' : 'never_attended';
+            $profileSelection = $studentStatus ? 'recruiting' : 'none';
         }
 
         return [
             'roles' => array_values(array_unique(array_intersect($roles, Person::ROLES))),
-            'relationship_status' => $relationshipStatus,
+            'profile_selection' => $profileSelection,
+            'student_status' => $studentProfileStatus,
             'completion_status' => $completionStatus,
         ];
     }
@@ -895,31 +898,31 @@ class PipedriveMigrateCommand extends Command
     protected function mapTitle(string $title, ?string $studentStatus): ?array
     {
         return match ($this->normalize($title)) {
-            'pastor' => ['roles' => ['Pastor'], 'relationship_status' => 'never_attended', 'completion_status' => null],
-            'pastoremeritus' => ['roles' => ['Pastor Emeritus'], 'relationship_status' => 'never_attended', 'completion_status' => null],
-            'spanishpastor' => ['roles' => ['Spanish Pastor'], 'relationship_status' => 'never_attended', 'completion_status' => null],
-            'associatepastor' => ['roles' => ['Associate Pastor'], 'relationship_status' => 'never_attended', 'completion_status' => null],
-            'youthdirector' => ['roles' => ['Youth Director'], 'relationship_status' => 'never_attended', 'completion_status' => null],
-            'evangelist' => ['roles' => ['Evangelist'], 'relationship_status' => 'never_attended', 'completion_status' => null],
-            'missionary' => ['roles' => ['Missionary'], 'relationship_status' => 'never_attended', 'completion_status' => null],
-            'pastorswife' => ['roles' => ["Pastor's Wife"], 'relationship_status' => 'never_attended', 'completion_status' => null],
-            'associatepastorswife' => ['roles' => ["Associate Pastor's Wife"], 'relationship_status' => 'never_attended', 'completion_status' => null],
-            'missionaryswife' => ['roles' => ["Missionary's Wife"], 'relationship_status' => 'never_attended', 'completion_status' => null],
-            'evangelistswife' => ['roles' => ["Evangelist's Wife"], 'relationship_status' => 'never_attended', 'completion_status' => null],
-            'youthdirectorswife' => ['roles' => ["Youth Director's Wife"], 'relationship_status' => 'never_attended', 'completion_status' => null],
-            'director' => ['roles' => ['Director'], 'relationship_status' => 'never_attended', 'completion_status' => null],
-            'president' => ['roles' => ['President'], 'relationship_status' => 'never_attended', 'completion_status' => null],
-            'presidentemeritus' => ['roles' => ['President Emeritus'], 'relationship_status' => 'never_attended', 'completion_status' => null],
-            'principal' => ['roles' => ['Principal'], 'relationship_status' => 'never_attended', 'completion_status' => null],
-            'owner' => ['roles' => ['Owner'], 'relationship_status' => 'never_attended', 'completion_status' => null],
-            'secretary' => ['roles' => ['Secretary'], 'relationship_status' => 'never_attended', 'completion_status' => null],
-            'staff' => ['roles' => ['Staff'], 'relationship_status' => 'never_attended', 'completion_status' => null],
-            'teacher' => ['roles' => ['Teacher'], 'relationship_status' => 'never_attended', 'completion_status' => null],
-            'circuitjudge' => ['roles' => ['Circuit Judge'], 'relationship_status' => 'never_attended', 'completion_status' => null],
-            'student' => ['roles' => ['Student'], 'relationship_status' => 'current_student', 'completion_status' => null],
-            'alumni' => ['roles' => ['Alumni'], 'relationship_status' => 'alumni', 'completion_status' => 'graduated'],
-            'prospect' => ['roles' => ['Prospect'], 'relationship_status' => 'prospect', 'completion_status' => null],
-            'formerstudent' => ['roles' => ['Former Student'], 'relationship_status' => 'former_student', 'completion_status' => 'withdrew'],
+            'pastor' => ['roles' => ['Pastor'], 'profile_selection' => 'none', 'student_status' => null, 'completion_status' => null],
+            'pastoremeritus' => ['roles' => ['Pastor Emeritus'], 'profile_selection' => 'none', 'student_status' => null, 'completion_status' => null],
+            'spanishpastor' => ['roles' => ['Spanish Pastor'], 'profile_selection' => 'none', 'student_status' => null, 'completion_status' => null],
+            'associatepastor' => ['roles' => ['Associate Pastor'], 'profile_selection' => 'none', 'student_status' => null, 'completion_status' => null],
+            'youthdirector' => ['roles' => ['Youth Director'], 'profile_selection' => 'none', 'student_status' => null, 'completion_status' => null],
+            'evangelist' => ['roles' => ['Evangelist'], 'profile_selection' => 'none', 'student_status' => null, 'completion_status' => null],
+            'missionary' => ['roles' => ['Missionary'], 'profile_selection' => 'none', 'student_status' => null, 'completion_status' => null],
+            'pastorswife' => ['roles' => ["Pastor's Wife"], 'profile_selection' => 'none', 'student_status' => null, 'completion_status' => null],
+            'associatepastorswife' => ['roles' => ["Associate Pastor's Wife"], 'profile_selection' => 'none', 'student_status' => null, 'completion_status' => null],
+            'missionaryswife' => ['roles' => ["Missionary's Wife"], 'profile_selection' => 'none', 'student_status' => null, 'completion_status' => null],
+            'evangelistswife' => ['roles' => ["Evangelist's Wife"], 'profile_selection' => 'none', 'student_status' => null, 'completion_status' => null],
+            'youthdirectorswife' => ['roles' => ["Youth Director's Wife"], 'profile_selection' => 'none', 'student_status' => null, 'completion_status' => null],
+            'director' => ['roles' => ['Director'], 'profile_selection' => 'none', 'student_status' => null, 'completion_status' => null],
+            'president' => ['roles' => ['President'], 'profile_selection' => 'none', 'student_status' => null, 'completion_status' => null],
+            'presidentemeritus' => ['roles' => ['President Emeritus'], 'profile_selection' => 'none', 'student_status' => null, 'completion_status' => null],
+            'principal' => ['roles' => ['Principal'], 'profile_selection' => 'none', 'student_status' => null, 'completion_status' => null],
+            'owner' => ['roles' => ['Owner'], 'profile_selection' => 'none', 'student_status' => null, 'completion_status' => null],
+            'secretary' => ['roles' => ['Secretary'], 'profile_selection' => 'none', 'student_status' => null, 'completion_status' => null],
+            'staff' => ['roles' => ['Staff'], 'profile_selection' => 'none', 'student_status' => null, 'completion_status' => null],
+            'teacher' => ['roles' => ['Teacher'], 'profile_selection' => 'none', 'student_status' => null, 'completion_status' => null],
+            'circuitjudge' => ['roles' => ['Circuit Judge'], 'profile_selection' => 'none', 'student_status' => null, 'completion_status' => null],
+            'student' => ['roles' => ['Student'], 'profile_selection' => 'current_student', 'student_status' => 'current_student', 'completion_status' => null],
+            'alumni' => ['roles' => ['Alumni'], 'profile_selection' => 'alumni', 'student_status' => 'alumni', 'completion_status' => 'graduated'],
+            'prospect' => ['roles' => ['Prospect'], 'profile_selection' => 'recruiting', 'student_status' => null, 'completion_status' => null],
+            'formerstudent' => ['roles' => ['Former Student'], 'profile_selection' => 'former_student', 'student_status' => 'former_student', 'completion_status' => 'withdrew'],
             'member' => $this->mapStudentStatus($studentStatus),
             default => null,
         };
@@ -930,14 +933,14 @@ class PipedriveMigrateCommand extends Command
         $normalizedStatus = $this->normalize((string) $studentStatus);
 
         if ($normalizedStatus === '') {
-            return ['roles' => ['Member'], 'relationship_status' => 'never_attended', 'completion_status' => null];
+            return ['roles' => ['Member'], 'profile_selection' => 'none', 'student_status' => null, 'completion_status' => null];
         }
 
         return match ($normalizedStatus) {
-            'active' => ['roles' => ['Student'], 'relationship_status' => 'current_student', 'completion_status' => null],
-            'graduated' => ['roles' => ['Alumni'], 'relationship_status' => 'alumni', 'completion_status' => 'graduated'],
-            'walked' => ['roles' => ['Former Student'], 'relationship_status' => 'former_student', 'completion_status' => 'walked'],
-            'dropout' => ['roles' => ['Former Student'], 'relationship_status' => 'former_student', 'completion_status' => 'withdrew'],
+            'active' => ['roles' => ['Student'], 'profile_selection' => 'current_student', 'student_status' => 'current_student', 'completion_status' => null],
+            'graduated' => ['roles' => ['Alumni'], 'profile_selection' => 'alumni', 'student_status' => 'alumni', 'completion_status' => 'graduated'],
+            'walked' => ['roles' => ['Former Student'], 'profile_selection' => 'former_student', 'student_status' => 'former_student', 'completion_status' => 'walked'],
+            'dropout' => ['roles' => ['Former Student'], 'profile_selection' => 'former_student', 'student_status' => 'former_student', 'completion_status' => 'withdrew'],
             default => $this->recordStudentStatusFallback($studentStatus),
         };
     }
@@ -946,7 +949,7 @@ class PipedriveMigrateCommand extends Command
     {
         $this->recordFallback('student_statuses', $studentStatus ?: '[blank]');
 
-        return ['roles' => ['Prospect'], 'relationship_status' => 'prospect', 'completion_status' => null];
+        return ['roles' => ['Prospect'], 'profile_selection' => 'recruiting', 'student_status' => null, 'completion_status' => null];
     }
 
     protected function mapLeadTypeToInterestLevel(?string $leadType): ?string
@@ -1357,16 +1360,6 @@ class PipedriveMigrateCommand extends Command
         return match ($this->normalize((string) $this->stringValue($value))) {
             'male', 'm' => 'male',
             'female', 'f' => 'female',
-            default => null,
-        };
-    }
-
-    protected function studentStatusFromClassification(?string $relationshipStatus): ?string
-    {
-        return match ($relationshipStatus) {
-            'current_student' => 'current_student',
-            'alumni' => 'alumni',
-            'former_student' => 'former_student',
             default => null,
         };
     }

@@ -44,7 +44,7 @@ class Phase1ArchitectureTest extends TestCase
             'external_id' => '7001',
         ]);
         $person->syncProfileData([
-            'relationship_status' => 'prospect',
+            'profile_selection' => 'recruiting',
             'interest_level' => 'Engaged',
             'hs_grad_year' => 2027,
             'majors_of_interest' => ['Pastoral Theology'],
@@ -82,7 +82,7 @@ class Phase1ArchitectureTest extends TestCase
             'last_name' => 'Student',
         ]);
         $person->syncProfileData([
-            'relationship_status' => 'alumni',
+            'profile_selection' => 'alumni',
             'pbc_grad_year' => 2024,
             'major_studied' => 'Missions',
             'completion_status' => 'graduated',

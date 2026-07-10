@@ -199,7 +199,7 @@ class PersonDuplicateFinder
             ->with([
                 'homeChurch:id,name,pastor,address_city,address_state',
                 'personRoles:id,person_id,role',
-                'recruitingProfile:id,person_id,profile_status,engagement_stage,hs_grad_year,inactive_at,inactive_reason',
+                'recruitingProfile:id,person_id,engagement_stage,hs_grad_year,inactive_at,inactive_reason',
                 'academicProfile:id,person_id,student_status,pbc_grad_year,completion_status',
                 'ministryProfile:id,person_id,primary_role',
                 'guestSpeakerProfile:id,person_id',

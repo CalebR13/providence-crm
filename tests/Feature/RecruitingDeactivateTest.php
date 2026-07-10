@@ -153,7 +153,7 @@ class RecruitingDeactivateTest extends TestCase
         $this->assertSame('aged_out', $inactiveProfile->inactive_reason);
         $this->assertSame('engaged', $inactiveProfile->engagement_stage);
 
-        $inactive->syncProfileData(['relationship_status' => 'never_attended']);
+        $inactive->syncProfileData(['profile_selection' => 'none']);
         $this->assertNotNull($inactive->recruitingProfile()->first());
         $this->assertNotNull($inactive->recruitingProfile()->first()?->inactive_at);
 
@@ -419,7 +419,7 @@ class RecruitingDeactivateTest extends TestCase
         $person->recruitingProfile()->create(['engagement_stage' => 'applied', 'hs_grad_year' => 2026]);
 
         $person->syncProfileData([
-            'relationship_status' => 'current_student',
+            'profile_selection' => 'current_student',
             'pbc_grad_year' => 2030,
             'major_studied' => 'Missions',
         ]);

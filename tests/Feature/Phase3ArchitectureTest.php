@@ -24,7 +24,7 @@ class Phase3ArchitectureTest extends TestCase
         $person = Person::create([
             'first_name' => 'Timeline',
             'last_name' => 'Person',
-            'relationship_status' => 'never_attended',
+            'profile_selection' => 'none',
             'notes' => 'Legacy note body.',
         ]);
 
@@ -44,7 +44,7 @@ class Phase3ArchitectureTest extends TestCase
             ->put(route('people.update', $person), [
                 'first_name' => 'Timeline',
                 'last_name' => 'Person',
-                'relationship_status' => 'never_attended',
+                'profile_selection' => 'none',
                 'notes' => 'This should not replace legacy notes.',
             ])
             ->assertRedirect(route('people.show', $person));
@@ -65,7 +65,7 @@ class Phase3ArchitectureTest extends TestCase
         $person = Person::create([
             'first_name' => 'Activity',
             'last_name' => 'Person',
-            'relationship_status' => 'never_attended',
+            'profile_selection' => 'none',
         ]);
 
         $activity = Activity::create([
@@ -117,7 +117,7 @@ class Phase3ArchitectureTest extends TestCase
         $person = Person::create([
             'first_name' => 'Markdown',
             'last_name' => 'Person',
-            'relationship_status' => 'never_attended',
+            'profile_selection' => 'none',
         ]);
         $person->notes()->create([
             'body' => '**Important** [note link](https://example.com) <script>alert("x")</script>',
@@ -186,7 +186,6 @@ class Phase3ArchitectureTest extends TestCase
             'last_engagement_at' => '2026-07-08 12:00:00',
         ]);
         $person->recruitingProfile()->create([
-            'profile_status' => 'prospect',
             'engagement_stage' => 'engaged',
             'hs_grad_year' => 2026,
             'origin' => 'referral',
@@ -240,7 +239,7 @@ class Phase3ArchitectureTest extends TestCase
             'first_name' => 'Member',
             'last_name' => 'Only',
             'home_church_id' => $church->id,
-            'relationship_status' => 'never_attended',
+            'profile_selection' => 'none',
         ]);
         $person->churchAffiliations()->create([
             'church_id' => $church->id,
@@ -267,7 +266,7 @@ class Phase3ArchitectureTest extends TestCase
             'first_name' => 'Ministry',
             'last_name' => 'Profile',
             'home_church_id' => $church->id,
-            'relationship_status' => 'never_attended',
+            'profile_selection' => 'none',
         ]);
         $person->ministryProfile()->create(['primary_role' => 'pastor']);
 
@@ -285,10 +284,9 @@ class Phase3ArchitectureTest extends TestCase
         $person = Person::create([
             'first_name' => 'Context',
             'last_name' => 'Person',
-            'relationship_status' => 'never_attended',
+            'profile_selection' => 'none',
         ]);
         $person->recruitingProfile()->create([
-            'profile_status' => 'prospect',
             'engagement_stage' => 'engaged',
             'hs_grad_year' => 2027,
         ]);
@@ -324,7 +322,7 @@ class Phase3ArchitectureTest extends TestCase
         $person = Person::create([
             'first_name' => 'Quick',
             'last_name' => 'Note',
-            'relationship_status' => 'never_attended',
+            'profile_selection' => 'none',
         ]);
 
         $this->actingAs($user)
@@ -360,7 +358,7 @@ class Phase3ArchitectureTest extends TestCase
             'first_name' => 'Quick',
             'last_name' => 'Activity',
             'home_church_id' => $church->id,
-            'relationship_status' => 'never_attended',
+            'profile_selection' => 'none',
         ]);
 
         $this->actingAs($user)
@@ -416,7 +414,7 @@ class Phase3ArchitectureTest extends TestCase
         $person = Person::create([
             'first_name' => 'No',
             'last_name' => 'Church',
-            'relationship_status' => 'never_attended',
+            'profile_selection' => 'none',
         ]);
 
         $this->actingAs($user)
@@ -454,7 +452,7 @@ class Phase3ArchitectureTest extends TestCase
             'first_name' => 'Drawer',
             'last_name' => 'Activity',
             'home_church_id' => $church->id,
-            'relationship_status' => 'never_attended',
+            'profile_selection' => 'none',
         ]);
 
         $this->actingAs($user)
@@ -516,7 +514,7 @@ class Phase3ArchitectureTest extends TestCase
         $person = Person::create([
             'first_name' => 'Permission',
             'last_name' => 'Note',
-            'relationship_status' => 'never_attended',
+            'profile_selection' => 'none',
         ]);
         $note = $person->notes()->create([
             'body' => 'Owned note body.',
@@ -577,7 +575,7 @@ class Phase3ArchitectureTest extends TestCase
         $person = Person::create([
             'first_name' => 'Permission',
             'last_name' => 'Activity',
-            'relationship_status' => 'never_attended',
+            'profile_selection' => 'none',
         ]);
         $activity = Activity::create([
             'type' => 'call',
@@ -659,7 +657,7 @@ class Phase3ArchitectureTest extends TestCase
             $person = Person::create([
                 'first_name' => 'Timezone',
                 'last_name' => 'Prospect',
-                'relationship_status' => 'never_attended',
+                'profile_selection' => 'none',
             ]);
 
             $this->actingAs($user)
@@ -743,7 +741,7 @@ class Phase3ArchitectureTest extends TestCase
         $person = Person::create([
             'first_name' => 'Attendance',
             'last_name' => 'Date',
-            'relationship_status' => 'never_attended',
+            'profile_selection' => 'none',
         ]);
         $event = Event::create([
             'name' => 'Date-Safe Conference',
@@ -780,12 +778,12 @@ class Phase3ArchitectureTest extends TestCase
             'first_name' => 'Bridge',
             'last_name' => 'Prospect',
             'home_church_id' => $church->id,
-            'relationship_status' => 'never_attended',
+            'profile_selection' => 'none',
         ]);
         $personWithoutChurch = Person::create([
             'first_name' => 'Unchurched',
             'last_name' => 'Prospect',
-            'relationship_status' => 'never_attended',
+            'profile_selection' => 'none',
         ]);
 
         $this->actingAs($user)
@@ -855,7 +853,7 @@ class Phase3ArchitectureTest extends TestCase
         $person = Person::create([
             'first_name' => 'Event',
             'last_name' => 'Attendee',
-            'relationship_status' => 'never_attended',
+            'profile_selection' => 'none',
         ]);
         $event = Event::create([
             'name' => 'College Days',

@@ -20,7 +20,7 @@ class PersonDrawerQuickEditTest extends TestCase
         $person = Person::create([
             'first_name' => 'Inline',
             'last_name' => 'Editor',
-            'relationship_status' => 'never_attended',
+            'profile_selection' => 'none',
             'email' => 'inline@example.com',
         ]);
 
@@ -96,7 +96,6 @@ class PersonDrawerQuickEditTest extends TestCase
             'last_name' => 'Editor',
         ]);
         $person->recruitingProfile()->create([
-            'profile_status' => 'prospect',
             'engagement_stage' => 'aware',
         ]);
 
@@ -119,7 +118,6 @@ class PersonDrawerQuickEditTest extends TestCase
             'last_name' => 'Required',
         ]);
         $person->recruitingProfile()->create([
-            'profile_status' => 'prospect',
             'engagement_stage' => 'aware',
         ]);
 
@@ -149,7 +147,6 @@ class PersonDrawerQuickEditTest extends TestCase
             'last_name' => 'Editor',
         ]);
         $person->recruitingProfile()->create([
-            'profile_status' => 'prospect',
             'engagement_stage' => 'aware',
         ]);
 
@@ -172,7 +169,6 @@ class PersonDrawerQuickEditTest extends TestCase
             'last_name' => 'Recruiting',
         ]);
         $person->recruitingProfile()->create([
-            'profile_status' => 'prospect',
             'engagement_stage' => 'aware',
             'inactive_at' => now(),
         ]);
@@ -196,7 +192,6 @@ class PersonDrawerQuickEditTest extends TestCase
             'last_name' => 'Text',
         ]);
         $person->recruitingProfile()->create([
-            'profile_status' => 'prospect',
             'hs_grad_year' => 2030,
         ]);
 
@@ -213,7 +208,7 @@ class PersonDrawerQuickEditTest extends TestCase
         $person = Person::create([
             'first_name' => 'Inline',
             'last_name' => 'Editor',
-            'relationship_status' => 'never_attended',
+            'profile_selection' => 'none',
             'email' => 'old@example.com',
         ]);
 
@@ -231,7 +226,7 @@ class PersonDrawerQuickEditTest extends TestCase
         $person = Person::create([
             'first_name' => 'Inline',
             'last_name' => 'Editor',
-            'relationship_status' => 'never_attended',
+            'profile_selection' => 'none',
             'email' => 'old@example.com',
             'phone' => '5035551212',
         ]);
@@ -292,7 +287,7 @@ class PersonDrawerQuickEditTest extends TestCase
         $person = Person::create([
             'first_name' => 'Inline',
             'last_name' => 'Editor',
-            'relationship_status' => 'never_attended',
+            'profile_selection' => 'none',
             'email' => 'old@example.com',
         ]);
 

@@ -595,7 +595,7 @@ class ImportController extends Controller
             $wasExisting = $person->exists;
             $person->save();
             $person->syncProfileData([
-                'relationship_status' => 'prospect',
+                'profile_selection' => 'recruiting',
                 'hs_grad_year' => $this->normalizeYear(Arr::get($row, 'HS Grad Year')),
                 'recruited_church_id' => $church->id,
                 'origin' => $previewRow['origin'],

@@ -21,7 +21,7 @@ class Phase2ArchitectureTest extends TestCase
     public function test_person_create_dual_writes_profiles_spouse_relationship_and_church_affiliation(): void
     {
         $church = Church::create(['name' => 'Foundation Baptist Church']);
-        $spouse = Person::create(['first_name' => 'Mary', 'last_name' => 'Example', 'relationship_status' => 'never_attended']);
+        $spouse = Person::create(['first_name' => 'Mary', 'last_name' => 'Example', 'profile_selection' => 'none']);
 
         $response = $this->actingAs(User::factory()->create())
             ->post(route('people.store'), [
@@ -29,7 +29,7 @@ class Phase2ArchitectureTest extends TestCase
                 'last_name' => 'Example',
                 'home_church_id' => $church->id,
                 'spouse_id' => $spouse->id,
-                'relationship_status' => 'prospect',
+                'profile_selection' => 'recruiting',
                 'interest_level' => 'Engaged',
                 'hs_grad_year' => 2027,
                 'origin' => 'referral',
@@ -52,7 +52,7 @@ class Phase2ArchitectureTest extends TestCase
         $person = Person::create([
             'first_name' => 'Profile',
             'last_name' => 'Prospect',
-            'relationship_status' => 'never_attended',
+            'profile_selection' => 'none',
             'has_providence_profile' => false,
         ]);
         $person->recruitingProfile()->create([
@@ -111,7 +111,7 @@ class Phase2ArchitectureTest extends TestCase
             'address_state' => 'SC',
             'address_zip' => '29690',
         ]);
-        $person->recruitingProfile()->create(['profile_status' => 'prospect', 'engagement_stage' => 'engaged']);
+        $person->recruitingProfile()->create(['engagement_stage' => 'engaged']);
         $person->ministryProfile()->create(['primary_role' => 'pastor']);
 
         $user = User::factory()->create();
@@ -154,7 +154,7 @@ class Phase2ArchitectureTest extends TestCase
             ->post(route('people.store'), [
                 'first_name' => 'Assigned',
                 'last_name' => 'Recruit',
-                'relationship_status' => 'prospect',
+                'profile_selection' => 'recruiting',
                 'interest_level' => 'Aware',
                 'recruiter_id' => $recruiter->id,
             ]);
@@ -184,7 +184,7 @@ class Phase2ArchitectureTest extends TestCase
                 'first_name' => 'New',
                 'last_name' => 'Recruit',
                 'home_church_id' => $oldChurch->id,
-                'relationship_status' => 'prospect',
+                'profile_selection' => 'recruiting',
             ])
             ->assertRedirect();
 
@@ -197,7 +197,7 @@ class Phase2ArchitectureTest extends TestCase
                 'first_name' => 'New',
                 'last_name' => 'Recruit',
                 'home_church_id' => $newChurch->id,
-                'relationship_status' => 'prospect',
+                'profile_selection' => 'recruiting',
             ])
             ->assertRedirect();
 
@@ -215,7 +215,7 @@ class Phase2ArchitectureTest extends TestCase
             'last_name' => 'Person',
             'home_church_id' => $historicalChurch->id,
         ]);
-        $student->recruitingProfile()->create(['profile_status' => 'prospect', 'recruited_church_id' => $historicalChurch->id]);
+        $student->recruitingProfile()->create(['recruited_church_id' => $historicalChurch->id]);
         $student->academicProfile()->create(['student_status' => 'current_student']);
 
         $this->actingAs($actor)
@@ -223,7 +223,7 @@ class Phase2ArchitectureTest extends TestCase
                 'first_name' => 'Academic',
                 'last_name' => 'Person',
                 'home_church_id' => $currentChurch->id,
-                'relationship_status' => 'current_student',
+                'profile_selection' => 'current_student',
             ])
             ->assertRedirect();
 
@@ -235,7 +235,7 @@ class Phase2ArchitectureTest extends TestCase
             'last_name' => 'Person',
             'home_church_id' => $historicalChurch->id,
         ]);
-        $minister->recruitingProfile()->create(['profile_status' => 'prospect', 'recruited_church_id' => $historicalChurch->id]);
+        $minister->recruitingProfile()->create(['recruited_church_id' => $historicalChurch->id]);
         $minister->ministryProfile()->create(['primary_role' => 'pastor']);
 
         $this->actingAs($actor)
@@ -243,7 +243,7 @@ class Phase2ArchitectureTest extends TestCase
                 'first_name' => 'Ministry',
                 'last_name' => 'Person',
                 'home_church_id' => $currentChurch->id,
-                'relationship_status' => 'prospect',
+                'profile_selection' => 'recruiting',
                 'ministry_role' => 'pastor',
             ])
             ->assertRedirect();
@@ -258,14 +258,12 @@ class Phase2ArchitectureTest extends TestCase
 
         $assigned = Person::create(['first_name' => 'Assigned', 'last_name' => 'Prospect']);
         $assigned->recruitingProfile()->create([
-            'profile_status' => 'prospect',
             'engagement_stage' => 'engaged',
             'recruiter_id' => $recruiter->id,
         ]);
 
         $unassigned = Person::create(['first_name' => 'Unassigned', 'last_name' => 'Prospect']);
         $unassigned->recruitingProfile()->create([
-            'profile_status' => 'prospect',
             'engagement_stage' => 'engaged',
         ]);
 
@@ -304,21 +302,18 @@ class Phase2ArchitectureTest extends TestCase
 
         $mine = Person::create(['first_name' => 'Mine', 'last_name' => 'Prospect']);
         $mine->recruitingProfile()->create([
-            'profile_status' => 'prospect',
             'engagement_stage' => 'engaged',
             'recruiter_id' => $actor->id,
         ]);
 
         $other = Person::create(['first_name' => 'Other', 'last_name' => 'Prospect']);
         $other->recruitingProfile()->create([
-            'profile_status' => 'prospect',
             'engagement_stage' => 'engaged',
             'recruiter_id' => $otherRecruiter->id,
         ]);
 
         $unassigned = Person::create(['first_name' => 'Open', 'last_name' => 'Prospect']);
         $unassigned->recruitingProfile()->create([
-            'profile_status' => 'prospect',
             'engagement_stage' => 'engaged',
         ]);
 
@@ -351,16 +346,16 @@ class Phase2ArchitectureTest extends TestCase
         $actor = User::factory()->create();
 
         $first = Person::create(['first_name' => 'Bulk', 'last_name' => 'One']);
-        $first->recruitingProfile()->create(['profile_status' => 'prospect', 'engagement_stage' => 'engaged']);
+        $first->recruitingProfile()->create(['engagement_stage' => 'engaged']);
 
         $second = Person::create(['first_name' => 'Bulk', 'last_name' => 'Two']);
-        $second->recruitingProfile()->create(['profile_status' => 'prospect', 'engagement_stage' => 'engaged']);
+        $second->recruitingProfile()->create(['engagement_stage' => 'engaged']);
 
         $excluded = Person::create(['first_name' => 'Bulk', 'last_name' => 'Excluded']);
-        $excluded->recruitingProfile()->create(['profile_status' => 'prospect', 'engagement_stage' => 'engaged']);
+        $excluded->recruitingProfile()->create(['engagement_stage' => 'engaged']);
 
         $otherStage = Person::create(['first_name' => 'Bulk', 'last_name' => 'Aware']);
-        $otherStage->recruitingProfile()->create(['profile_status' => 'prospect', 'engagement_stage' => 'aware']);
+        $otherStage->recruitingProfile()->create(['engagement_stage' => 'aware']);
 
         $this->assertSame(4, Person::query()->whereHas('recruitingProfile')->count());
 
@@ -408,16 +403,16 @@ class Phase2ArchitectureTest extends TestCase
         $actor = User::factory()->create();
 
         $first = Person::create(['first_name' => 'Stage', 'last_name' => 'One']);
-        $first->recruitingProfile()->create(['profile_status' => 'prospect', 'engagement_stage' => 'engaged']);
+        $first->recruitingProfile()->create(['engagement_stage' => 'engaged']);
 
         $second = Person::create(['first_name' => 'Stage', 'last_name' => 'Two']);
-        $second->recruitingProfile()->create(['profile_status' => 'prospect', 'engagement_stage' => 'engaged']);
+        $second->recruitingProfile()->create(['engagement_stage' => 'engaged']);
 
         $excluded = Person::create(['first_name' => 'Stage', 'last_name' => 'Excluded']);
-        $excluded->recruitingProfile()->create(['profile_status' => 'prospect', 'engagement_stage' => 'engaged']);
+        $excluded->recruitingProfile()->create(['engagement_stage' => 'engaged']);
 
         $otherStage = Person::create(['first_name' => 'Stage', 'last_name' => 'Aware']);
-        $otherStage->recruitingProfile()->create(['profile_status' => 'prospect', 'engagement_stage' => 'aware']);
+        $otherStage->recruitingProfile()->create(['engagement_stage' => 'aware']);
 
         $this->actingAs($actor)
             ->post(route('recruiting.bulk-stage'), [
@@ -619,11 +614,10 @@ class Phase2ArchitectureTest extends TestCase
         $person = Person::create([
             'first_name' => 'Lifecycle',
             'last_name' => 'Person',
-            'relationship_status' => 'never_attended',
+            'profile_selection' => 'none',
         ]);
 
         $person->recruitingProfile()->create([
-            'profile_status' => 'prospect',
             'engagement_stage' => 'engaged',
             'hs_grad_year' => 2028,
         ]);
@@ -683,7 +677,7 @@ class Phase2ArchitectureTest extends TestCase
             'first_name' => 'Affiliation',
             'last_name' => 'Only',
             'home_church_id' => $church->id,
-            'relationship_status' => 'never_attended',
+            'profile_selection' => 'none',
         ]);
         $affiliationOnly->churchAffiliations()->create([
             'church_id' => $church->id,
@@ -697,7 +691,7 @@ class Phase2ArchitectureTest extends TestCase
         $speaker = Person::create([
             'first_name' => 'Guest',
             'last_name' => 'Speaker',
-            'relationship_status' => 'never_attended',
+            'profile_selection' => 'none',
         ]);
         $speaker->guestSpeakerProfile()->create(['bio' => 'Guest speaker']);
         $event = Event::create(['name' => 'Youth Conference', 'type' => 'conference']);
@@ -717,7 +711,7 @@ class Phase2ArchitectureTest extends TestCase
         $tag = Tag::create(['name' => 'Camp Worker', 'slug' => 'camp-worker', 'status' => Tag::STATUS_ACTIVE]);
 
         $recruit = Person::create(['first_name' => 'Recruiting', 'last_name' => 'Match', 'home_church_id' => $washingtonChurch->id, 'address_state' => 'OR']);
-        $recruit->recruitingProfile()->create(['profile_status' => 'prospect']);
+        $recruit->recruitingProfile()->create();
 
         $speaker = Person::create(['first_name' => 'Speaker', 'last_name' => 'Match', 'home_church_id' => $oregonChurch->id]);
         $speaker->guestSpeakerProfile()->create(['bio' => 'Speaker']);
@@ -825,25 +819,25 @@ class Phase2ArchitectureTest extends TestCase
             'first_name' => 'Filtered',
             'last_name' => 'Included',
             'email' => 'included@example.com',
-            'relationship_status' => 'never_attended',
+            'profile_selection' => 'none',
         ]);
         $excluded = Person::create([
             'first_name' => 'Filtered',
             'last_name' => 'Excluded',
             'email' => 'excluded@example.com',
-            'relationship_status' => 'never_attended',
+            'profile_selection' => 'none',
         ]);
         Person::create([
             'first_name' => 'Filtered',
             'last_name' => 'NoEmail',
             'email' => null,
-            'relationship_status' => 'never_attended',
+            'profile_selection' => 'none',
         ]);
         Person::create([
             'first_name' => 'Other',
             'last_name' => 'Person',
             'email' => 'other@example.com',
-            'relationship_status' => 'never_attended',
+            'profile_selection' => 'none',
         ]);
 
         $this->actingAs(User::factory()->create())
@@ -863,7 +857,7 @@ class Phase2ArchitectureTest extends TestCase
         $person = Person::create([
             'first_name' => 'Profile',
             'last_name' => 'Only',
-            'relationship_status' => 'never_attended',
+            'profile_selection' => 'none',
             'interest_level' => null,
             'hs_grad_year' => null,
             'origin' => null,

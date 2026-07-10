@@ -19,7 +19,7 @@ class PhoneNumberTest extends TestCase
         $person = Person::create([
             'first_name' => 'Jane',
             'last_name' => 'Helper',
-            'relationship_status' => 'never_attended',
+            'profile_selection' => 'none',
             'phone' => '(503) 555-1212',
         ]);
 
@@ -95,7 +95,7 @@ class PhoneNumberTest extends TestCase
             ->post(route('people.store'), [
                 'first_name' => 'Jane',
                 'last_name' => 'Helper',
-                'relationship_status' => 'never_attended',
+                'profile_selection' => 'none',
                 'phone' => '503-555-1212',
                 'phone_international' => '0',
             ]);
@@ -112,7 +112,7 @@ class PhoneNumberTest extends TestCase
             ->post(route('people.store'), [
                 'first_name' => 'Jane',
                 'last_name' => 'Helper',
-                'relationship_status' => 'never_attended',
+                'profile_selection' => 'none',
                 'phone' => '555-1212',
                 'phone_international' => '0',
             ])

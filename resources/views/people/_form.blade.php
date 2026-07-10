@@ -2,9 +2,9 @@
 
 @php
     $selectedMajors = collect(old('majors_of_interest', $person->effectiveMajorsOfInterest()))->values()->all();
-    $selectedProfile = old('relationship_status', $person->showsAcademicProfile()
+    $selectedProfile = old('profile_selection', $person->showsAcademicProfile()
         ? $person->effectiveStudentStatus()
-        : ($person->showsRecruitingProfile() ? 'prospect' : 'never_attended'));
+        : ($person->showsRecruitingProfile() ? 'recruiting' : 'none'));
 @endphp
 
 <div
@@ -212,16 +212,16 @@
 
         <div class="grid gap-6 md:grid-cols-2 xl:grid-cols-4">
             <div>
-                <x-input-label for="relationship_status" :value="'Active profile'" />
-                <select id="relationship_status" name="relationship_status" class="crm-select" x-model="profileStatus">
-                    <option value="never_attended">No active recruiting or academic profile</option>
-                    <option value="prospect" @selected($selectedProfile === 'prospect')>Recruiting profile</option>
+                <x-input-label for="profile_selection" :value="'Profile selection'" />
+                <select id="profile_selection" name="profile_selection" class="crm-select" x-model="profileStatus">
+                    <option value="none">No active recruiting or academic profile</option>
+                    <option value="recruiting" @selected($selectedProfile === 'recruiting')>Recruiting profile</option>
                     <option value="application_submitted" @selected($selectedProfile === 'application_submitted')>Onboarding</option>
                     <option value="current_student" @selected($selectedProfile === 'current_student')>Current student</option>
                     <option value="alumni" @selected($selectedProfile === 'alumni')>Alumni</option>
                     <option value="former_student" @selected($selectedProfile === 'former_student')>Former student</option>
                 </select>
-                <x-input-error :messages="$errors->get('relationship_status')" class="mt-2" />
+                <x-input-error :messages="$errors->get('profile_selection')" class="mt-2" />
             </div>
 
             <template x-if="isRecruitingStatus()">

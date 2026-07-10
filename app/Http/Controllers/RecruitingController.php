@@ -584,7 +584,6 @@ class RecruitingController extends Controller
             'Recruiting' => [
                 'stage' => ['label' => 'Stage', 'value' => fn (Person $person) => $person->recruitingStageLabel()],
                 'engagement_stage' => ['label' => 'Engagement Stage Code', 'value' => fn (Person $person) => $person->recruitingProfile?->engagement_stage],
-                'profile_status' => ['label' => 'Profile Status', 'value' => fn (Person $person) => $this->csvTitle($person->recruitingProfile?->profile_status)],
                 'recruiter' => ['label' => 'Recruiter', 'value' => fn (Person $person) => $person->recruitingProfile?->recruiter?->name],
                 'recruiter_id' => ['label' => 'Recruiter ID', 'value' => fn (Person $person) => $person->recruitingProfile?->recruiter_id],
                 'hs_grad_year' => ['label' => 'HS Grad', 'value' => fn (Person $person) => $person->effectiveHsGradYear()],

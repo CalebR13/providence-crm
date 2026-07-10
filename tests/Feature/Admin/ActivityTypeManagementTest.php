@@ -275,7 +275,7 @@ class ActivityTypeManagementTest extends TestCase
         $person = Person::create([
             'first_name' => 'Configured',
             'last_name' => 'Prospect',
-            'relationship_status' => 'never_attended',
+            'profile_selection' => 'none',
         ]);
         ActivityType::create([
             'name' => 'Custom Visit',

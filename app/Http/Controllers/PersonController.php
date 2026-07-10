@@ -435,7 +435,7 @@ class PersonController extends Controller
                 'ministry_role' => ['label' => 'Ministry Role', 'value' => fn (Person $person) => $person->ministry_role_label],
                 'stage' => ['label' => 'Stage', 'value' => fn (Person $person) => $person->recruitingStageLabel()],
                 'engagement_stage' => ['label' => 'Engagement Stage Code', 'value' => fn (Person $person) => $person->recruitingProfile?->engagement_stage],
-                'profile_status' => ['label' => 'Profile Status', 'value' => fn (Person $person) => $this->csvTitle($person->effectiveProfileStatus())],
+                'profile_selection' => ['label' => 'Profile Selection', 'value' => fn (Person $person) => $this->csvTitle($person->effectiveProfileStatus())],
                 'recruiter' => ['label' => 'Recruiter', 'value' => fn (Person $person) => $person->recruitingProfile?->recruiter?->name],
                 'recruiter_id' => ['label' => 'Recruiter ID', 'value' => fn (Person $person) => $person->recruitingProfile?->recruiter_id],
                 'recruited_church' => ['label' => 'Recruited Church', 'value' => fn (Person $person) => $person->recruitingProfile?->recruitedChurch?->display_name],
@@ -549,7 +549,6 @@ class PersonController extends Controller
         return [
             'person' => new Person,
             'genders' => Person::GENDERS,
-            'relationshipStatuses' => Person::RELATIONSHIP_STATUSES,
             'completionStatuses' => Person::COMPLETION_STATUSES,
             'ministryRoleOptions' => Person::MINISTRY_ROLE_OPTIONS,
             'interestLevels' => Person::INTEREST_LEVELS,
@@ -856,7 +855,6 @@ class PersonController extends Controller
         return view('people.edit', [
             'person' => $person->load(['personRoles', 'recruitingProfile', 'academicProfile', 'ministryProfile', 'churchAffiliations', 'tags']),
             'genders' => Person::GENDERS,
-            'relationshipStatuses' => Person::RELATIONSHIP_STATUSES,
             'completionStatuses' => Person::COMPLETION_STATUSES,
             'ministryRoleOptions' => Person::MINISTRY_ROLE_OPTIONS,
             'interestLevels' => Person::INTEREST_LEVELS,
@@ -957,7 +955,7 @@ class PersonController extends Controller
             'pbc_grad_year' => ['nullable', 'integer', 'between:1900,2100'],
             'major_studied' => ['nullable', Rule::in(Person::MAJORS_OF_INTEREST)],
             'ministry_role' => ['nullable', Rule::in(array_keys(Person::MINISTRY_ROLE_OPTIONS))],
-            'relationship_status' => ['nullable', Rule::in(Person::RELATIONSHIP_STATUSES)],
+            'profile_selection' => ['nullable', Rule::in($this->profileSelectionOptions())],
             'completion_status' => ['nullable', Rule::in(Person::COMPLETION_STATUSES)],
             'origin' => ['nullable', Rule::in(Person::ORIGINS)],
             'mailing_list' => ['nullable', 'boolean'],
@@ -1011,9 +1009,9 @@ class PersonController extends Controller
 
         unset($validated['phone_international']);
 
-        $validated['relationship_status'] = $this->resolveRelationshipStatus($validated['relationship_status'] ?? null, $person?->effectiveProfileStatus());
+        $validated['profile_selection'] = $this->resolveProfileSelection($validated['profile_selection'] ?? null, $person?->effectiveProfileStatus());
 
-        if (in_array($validated['relationship_status'], ['prospect', 'applicant', 'never_attended'], true)) {
+        if ($validated['profile_selection'] === 'recruiting') {
             $validated['interest_level'] = $validated['interest_level'] ?? Person::DEFAULT_INTEREST_LEVEL;
             $validated['completion_status'] = null;
         }
@@ -1175,7 +1173,7 @@ class PersonController extends Controller
             'pbc_grad_year',
             'major_studied',
             'ministry_role',
-            'relationship_status',
+            'profile_selection',
             'completion_status',
             'origin',
             'majors_of_interest',
@@ -1504,16 +1502,25 @@ class PersonController extends Controller
         });
     }
 
-    protected function resolveRelationshipStatus(?string $selectedStatus, ?string $currentStatus = null): string
+    protected function profileSelectionOptions(): array
     {
-        if ($selectedStatus !== null && $selectedStatus !== '') {
-            return $selectedStatus;
+        return ['none', 'recruiting', 'application_submitted', 'current_student', 'alumni', 'former_student'];
+    }
+
+    protected function resolveProfileSelection(?string $selectedProfile, ?string $currentStatus = null): string
+    {
+        if ($selectedProfile !== null && $selectedProfile !== '') {
+            return $selectedProfile;
         }
 
-        if (in_array($currentStatus, Person::RELATIONSHIP_STATUSES, true)) {
+        if ($currentStatus === 'prospect') {
+            return 'recruiting';
+        }
+
+        if (in_array($currentStatus, ['application_submitted', 'current_student', 'alumni', 'former_student'], true)) {
             return $currentStatus;
         }
 
-        return 'never_attended';
+        return 'none';
     }
 }

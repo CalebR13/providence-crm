@@ -95,7 +95,7 @@ class ChurchAffiliationHistoryTest extends TestCase
                 'last_name' => 'Change',
                 'home_church_id' => $church->id,
                 'ministry_role' => 'pastor',
-                'relationship_status' => 'never_attended',
+                'profile_selection' => 'none',
                 'affiliation_change_mode' => 'history',
                 'affiliation_started_year' => 2024,
             ])
