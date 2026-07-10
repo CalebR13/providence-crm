@@ -379,6 +379,7 @@ class Phase3ArchitectureTest extends TestCase
         $this->actingAs($user)
             ->withHeader('HX-Request', 'true')
             ->post(route('activities.store'), [
+                'activity_form_context' => 'person_drawer',
                 'person_id' => $person->id,
                 'title' => 'Sidebar quick activity',
                 'type' => 'call',
@@ -421,6 +422,7 @@ class Phase3ArchitectureTest extends TestCase
         $this->actingAs($user)
             ->withHeader('HX-Request', 'true')
             ->post(route('activities.store'), [
+                'activity_form_context' => 'person_drawer',
                 'person_id' => $person->id,
                 'title' => 'Person only activity',
                 'type' => 'text_sms',
@@ -440,6 +442,69 @@ class Phase3ArchitectureTest extends TestCase
         $this->assertDatabaseMissing('activity_targets', [
             'activity_id' => $activity->id,
             'target_type' => Church::class,
+            'role' => 'church',
+        ]);
+    }
+
+    public function test_global_activity_drawer_requires_person_and_derives_church_target(): void
+    {
+        $user = User::factory()->create();
+        $church = Church::create(['name' => 'Drawer Activity Church']);
+        $person = Person::create([
+            'first_name' => 'Drawer',
+            'last_name' => 'Activity',
+            'home_church_id' => $church->id,
+            'relationship_status' => 'never_attended',
+        ]);
+
+        $this->actingAs($user)
+            ->get(route('activities.drawer.create'))
+            ->assertOk()
+            ->assertSee('name="person_id"', false)
+            ->assertSee('Type at least 2 letters to search people.')
+            ->assertSee('name="activity_form_context" value="record_drawer"', false)
+            ->assertDontSee('name="church_id"', false)
+            ->assertDontSee('Church connection');
+
+        $this->actingAs($user)
+            ->withHeader('HX-Request', 'true')
+            ->post(route('activities.store'), [
+                'activity_form_context' => 'record_drawer',
+                'title' => 'Drawer global activity',
+                'type' => 'call',
+                'occurred_at' => '2026-07-08 09:30:00',
+                'body' => 'Logged from dashboard drawer.',
+            ])
+            ->assertUnprocessable()
+            ->assertSee('The person field is required.');
+
+        $response = $this->actingAs($user)
+            ->withHeader('HX-Request', 'true')
+            ->post(route('activities.store'), [
+                'activity_form_context' => 'record_drawer',
+                'person_id' => $person->id,
+                'title' => 'Drawer global activity',
+                'type' => 'call',
+                'occurred_at' => '2026-07-08 09:30:00',
+                'body' => 'Logged from dashboard drawer.',
+            ]);
+
+        $activity = Activity::where('title', 'Drawer global activity')->firstOrFail();
+
+        $response
+            ->assertNoContent()
+            ->assertHeader('HX-Redirect', route('activities.show', $activity));
+
+        $this->assertDatabaseHas('activity_targets', [
+            'activity_id' => $activity->id,
+            'target_type' => Person::class,
+            'target_id' => $person->id,
+            'role' => 'person',
+        ]);
+        $this->assertDatabaseHas('activity_targets', [
+            'activity_id' => $activity->id,
+            'target_type' => Church::class,
+            'target_id' => $church->id,
             'role' => 'church',
         ]);
     }
@@ -554,6 +619,7 @@ class Phase3ArchitectureTest extends TestCase
         $this->actingAs($owner)
             ->withHeader('HX-Request', 'true')
             ->patch(route('activities.update', $activity), [
+                'activity_form_context' => 'person_drawer',
                 'person_id' => $person->id,
                 'title' => 'Updated owned activity',
                 'type' => 'email',
@@ -604,6 +670,7 @@ class Phase3ArchitectureTest extends TestCase
             $this->actingAs($user)
                 ->withHeader('HX-Request', 'true')
                 ->post(route('activities.store'), [
+                    'activity_form_context' => 'person_drawer',
                     'person_id' => $person->id,
                     'title' => 'Timezone check',
                     'type' => 'call',
@@ -709,13 +776,24 @@ class Phase3ArchitectureTest extends TestCase
     {
         $user = User::factory()->create();
         $church = Church::create(['name' => 'Bridge Baptist Church']);
+        $person = Person::create([
+            'first_name' => 'Bridge',
+            'last_name' => 'Prospect',
+            'home_church_id' => $church->id,
+            'relationship_status' => 'never_attended',
+        ]);
+        $personWithoutChurch = Person::create([
+            'first_name' => 'Unchurched',
+            'last_name' => 'Prospect',
+            'relationship_status' => 'never_attended',
+        ]);
 
         $this->actingAs($user)
             ->post(route('activities.store'), [
+                'person_id' => $person->id,
                 'title' => 'Campus Visit',
                 'type' => 'campus_visit',
                 'occurred_at' => '2026-07-02 10:00:00',
-                'church_id' => $church->id,
                 'body' => 'Met several prospects.',
             ])
             ->assertRedirect();
@@ -725,6 +803,12 @@ class Phase3ArchitectureTest extends TestCase
         $this->assertSame('campus_visit', $activity->type);
         $this->assertSame('visit', $activity->category);
         $this->assertSame('Met several prospects.', $activity->body);
+        $this->assertDatabaseHas('activity_targets', [
+            'activity_id' => $activity->id,
+            'target_type' => Person::class,
+            'target_id' => $person->id,
+            'role' => 'person',
+        ]);
         $this->assertDatabaseHas('activity_targets', [
             'activity_id' => $activity->id,
             'target_type' => Church::class,
@@ -740,10 +824,10 @@ class Phase3ArchitectureTest extends TestCase
 
         $this->actingAs($user)
             ->put(route('activities.update', $activity), [
+                'person_id' => $personWithoutChurch->id,
                 'title' => 'Updated Visit',
                 'type' => 'info_session',
                 'occurred_at' => '2026-07-03 11:00:00',
-                'church_id' => null,
                 'body' => 'Updated notes.',
             ])
             ->assertRedirect(route('activities.show', $activity));
@@ -751,7 +835,17 @@ class Phase3ArchitectureTest extends TestCase
         $activity->refresh();
         $this->assertSame('info_session', $activity->type);
         $this->assertSame('Updated Visit', $activity->title);
-        $this->assertSame(0, $activity->targets()->count());
+        $this->assertDatabaseHas('activity_targets', [
+            'activity_id' => $activity->id,
+            'target_type' => Person::class,
+            'target_id' => $personWithoutChurch->id,
+            'role' => 'person',
+        ]);
+        $this->assertDatabaseMissing('activity_targets', [
+            'activity_id' => $activity->id,
+            'target_type' => Church::class,
+            'role' => 'church',
+        ]);
     }
 
     public function test_event_attendance_can_target_person_and_church(): void

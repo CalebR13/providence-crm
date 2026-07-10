@@ -4,6 +4,7 @@ namespace Tests\Feature\Admin;
 
 use App\Models\Activity;
 use App\Models\ActivityType;
+use App\Models\Person;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Spatie\Permission\Models\Role;
@@ -271,6 +272,11 @@ class ActivityTypeManagementTest extends TestCase
     public function test_activity_category_comes_from_configured_activity_type(): void
     {
         $user = User::factory()->create();
+        $person = Person::create([
+            'first_name' => 'Configured',
+            'last_name' => 'Prospect',
+            'relationship_status' => 'never_attended',
+        ]);
         ActivityType::create([
             'name' => 'Custom Visit',
             'slug' => 'custom_visit',
@@ -280,6 +286,7 @@ class ActivityTypeManagementTest extends TestCase
 
         $this->actingAs($user)
             ->post(route('activities.store'), [
+                'person_id' => $person->id,
                 'title' => 'Configured Type Activity',
                 'type' => 'custom_visit',
                 'occurred_at' => now()->format('Y-m-d H:i:s'),

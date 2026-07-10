@@ -85,28 +85,35 @@ class SearchController extends Controller
         $query = trim((string) $request->query('q', ''));
         $selected = (string) $request->query('selected', '');
         $excludeId = (int) $request->query('exclude_id', 0);
+        $minimumQueryLength = max(0, (int) $request->query('min_chars', 0));
+        $queryTooShort = $minimumQueryLength > 0 && mb_strlen($query) < $minimumQueryLength;
 
-        $people = Person::query()
-            ->select(['id', 'first_name', 'last_name', 'maiden_name', 'home_church_id'])
-            ->with([
-                'homeChurch' => fn ($query) => $query->select(['churches.id', 'name', 'pastor', 'address_city', 'address_state']),
-            ])
-            ->when($excludeId > 0, fn ($builder) => $builder->whereKeyNot($excludeId))
-            ->when(mb_strlen($query) < 2, fn ($builder) => $builder->orderBy('first_name')->orderBy('last_name')->limit(10))
-            ->when(mb_strlen($query) >= 2, function ($builder) use ($query) {
-                $builder
-                    ->searchNameContact($query)
-                    ->orderBy('first_name')
-                    ->orderBy('last_name')
-                    ->limit(20);
-            })
-            ->get();
+        $people = $queryTooShort
+            ? collect()
+            : Person::query()
+                ->select(['id', 'first_name', 'last_name', 'maiden_name', 'birthday', 'home_church_id'])
+                ->with([
+                    'homeChurch' => fn ($query) => $query->select(['churches.id', 'name', 'pastor', 'address_city', 'address_state']),
+                    'recruitingProfile:id,person_id,engagement_stage,hs_grad_year,inactive_at',
+                ])
+                ->when($excludeId > 0, fn ($builder) => $builder->whereKeyNot($excludeId))
+                ->when(mb_strlen($query) < 2, fn ($builder) => $builder->orderBy('first_name')->orderBy('last_name')->limit(10))
+                ->when(mb_strlen($query) >= 2, function ($builder) use ($query) {
+                    $builder
+                        ->searchNameContact($query)
+                        ->orderBy('first_name')
+                        ->orderBy('last_name')
+                        ->limit(20);
+                })
+                ->get();
 
         return view('search._person-options', [
             'people' => $people,
             'selected' => $selected,
             'emptyLabel' => (string) $request->query('empty_label', 'No person selected'),
             'allowEmpty' => $request->boolean('allow_empty', true),
+            'minimumQueryLength' => $minimumQueryLength,
+            'query' => $query,
         ]);
     }
 
@@ -118,8 +125,8 @@ class SearchController extends Controller
         $people = mb_strlen($query) < 2
             ? collect()
             : Person::query()
-                ->select(['id', 'first_name', 'last_name', 'maiden_name', 'home_church_id'])
-                ->with(['homeChurch:id,name,pastor,address_city,address_state', 'ministryProfile:id,person_id,primary_role'])
+                ->select(['id', 'first_name', 'last_name', 'maiden_name', 'birthday', 'home_church_id'])
+                ->with(['homeChurch:id,name,pastor,address_city,address_state', 'ministryProfile:id,person_id,primary_role', 'recruitingProfile:id,person_id,engagement_stage,hs_grad_year,inactive_at'])
                 ->whereHas('ministryProfile')
                 ->searchNameContact($query)
                 ->orderBy('first_name')

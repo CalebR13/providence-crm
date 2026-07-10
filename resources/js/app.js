@@ -210,6 +210,9 @@ const loadCrepe = async () => {
                     linkTooltip,
                 },
             };
+        }).catch((error) => {
+            crepeImport = undefined;
+            throw error;
         });
     }
 
@@ -256,6 +259,7 @@ const initializeMarkdownEditors = (root = document) => {
 
         initializingMarkdownEditors.add(wrapper);
         wrapper.dataset.markdownEditorReady = 'loading';
+        let crepe;
 
         try {
             const {
@@ -265,7 +269,7 @@ const initializeMarkdownEditors = (root = document) => {
                 tools,
             } = await loadCrepe();
 
-            const crepe = new CrepeBuilder({
+            crepe = new CrepeBuilder({
                 root: editorRoot,
                 defaultValue: textarea.value || '',
             })
@@ -288,7 +292,12 @@ const initializeMarkdownEditors = (root = document) => {
             initializingMarkdownEditors.delete(wrapper);
             wrapper.dataset.markdownEditorReady = 'true';
             textarea.classList.add('hidden');
-            initializeMarkdownEditorToolbar(wrapper, editorRoot, crepe, tools);
+
+            try {
+                initializeMarkdownEditorToolbar(wrapper, editorRoot, crepe, tools);
+            } catch (toolbarError) {
+                console.warn('Unable to initialize markdown editor toolbar.', toolbarError);
+            }
 
             if (textarea.hasAttribute('autofocus')) {
                 editorRoot.querySelector('[contenteditable="true"]')?.focus();
@@ -297,8 +306,16 @@ const initializeMarkdownEditors = (root = document) => {
             initializingMarkdownEditors.delete(wrapper);
             markdownEditors.delete(wrapper);
             wrapper.dataset.markdownEditorReady = 'false';
-            console.error('Unable to initialize markdown editor.', error);
-            window.crmToast?.show('The rich text editor could not load. You can still type notes in the text box.', 'error');
+            textarea.classList.remove('hidden');
+            editorRoot.replaceChildren();
+
+            try {
+                crepe?.destroy();
+            } catch (destroyError) {
+                console.warn('Unable to clean up markdown editor after initialization failure.', destroyError);
+            }
+
+            console.warn('Unable to initialize markdown editor. Falling back to textarea.', error);
         }
     });
 };
@@ -613,10 +630,17 @@ document.body.addEventListener('click', (event) => {
         const root = option.closest('[x-data]');
         const field = root?.querySelector('input[type="hidden"]');
         const input = root?.querySelector('[data-search-select-input]');
+        const details = root?.querySelector('[data-search-select-details]');
 
         if (field && input) {
             field.value = option.dataset.value ?? '';
             input.value = option.dataset.label ?? '';
+
+            if (details) {
+                details.textContent = option.dataset.details ?? '';
+                details.hidden = details.textContent === '';
+            }
+
             root?.dispatchEvent(new CustomEvent('search-select-selected', {
                 bubbles: true,
                 detail: {

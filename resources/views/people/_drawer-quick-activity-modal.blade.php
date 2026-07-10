@@ -47,6 +47,7 @@
                     @if ($isEditing)
                         @method('PATCH')
                     @endif
+                    <input type="hidden" name="activity_form_context" value="person_drawer">
                     <input type="hidden" name="person_id" value="{{ $person->id }}">
                     <input type="hidden" name="type" value="{{ $selectedType }}" :value="selectedType">
 

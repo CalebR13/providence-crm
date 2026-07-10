@@ -107,6 +107,9 @@ Route::middleware(['auth', 'active_user'])->group(function () {
         Route::get('/admin/data-quality/no-church', [DataQualityController::class, 'noChurch'])->name('admin.data-quality.no-church');
         Route::get('/admin/data-quality/{category}', [DataQualityController::class, 'show'])->name('admin.data-quality.show');
         Route::get('/import', [ImportController::class, 'index'])->name('import.index');
+        Route::get('/import/pipedrive', [ImportController::class, 'pipedriveIndex'])->name('import.pipedrive.index');
+        Route::get('/import/pipedrive/event-attendance', [ImportController::class, 'pipedriveEventAttendanceIndex'])->name('import.pipedrive.event-attendance.index');
+        Route::get('/import/interest-cards', [ImportController::class, 'interestCardsIndex'])->name('import.interest-cards.index');
         Route::post('/import/preview', [ImportController::class, 'preview'])->name('import.preview');
         Route::post('/import/process', [ImportController::class, 'process'])->name('import.process');
         Route::post('/import/pipedrive/dry-run', [ImportController::class, 'pipedriveDryRun'])->name('import.pipedrive.dry-run');
@@ -116,6 +119,7 @@ Route::middleware(['auth', 'active_user'])->group(function () {
         Route::post('/import/events-nwbbc/load', [ImportController::class, 'eventsNwbbcLoad'])->name('import.events-nwbbc.load');
         Route::post('/import/events-nwbbc/dry-run', [ImportController::class, 'eventsNwbbcDryRun'])->name('import.events-nwbbc.dry-run');
         Route::post('/import/events-nwbbc/process', [ImportController::class, 'eventsNwbbcProcess'])->name('import.events-nwbbc.process');
+        Route::get('/import/events-nwbbc/runs/status', [ImportController::class, 'eventsNwbbcRunsStatus'])->name('import.events-nwbbc.runs.status');
         Route::get('/import/pipedrive/runs/{importRun}/drawer', [ImportController::class, 'pipedriveRunDrawer'])->name('import.pipedrive.runs.drawer');
         Route::post('/import/pipedrive/runs/{importRun}/cancel', [ImportController::class, 'cancelPipedriveRun'])->name('import.pipedrive.runs.cancel');
     });

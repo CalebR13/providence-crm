@@ -26,11 +26,11 @@ class ImportTest extends TestCase
         config(['services.pipedrive.api_key' => 'test-key']);
 
         $this->actingAs($this->systemAdmin())
-            ->get('/import')
+            ->get(route('import.pipedrive.index'))
             ->assertOk()
             ->assertSee('Pipedrive Import')
             ->assertSee('Configured')
-            ->assertSee('Run dry run')
+            ->assertSee('Dry run')
             ->assertSee('Import from Pipedrive');
     }
 
@@ -39,11 +39,11 @@ class ImportTest extends TestCase
         config(['services.pipedrive.api_key' => 'test-key']);
 
         $this->actingAs($this->systemAdmin())
-            ->get('/import')
+            ->get(route('import.pipedrive.event-attendance.index'))
             ->assertOk()
             ->assertSee('Pipedrive Event Attendance')
-            ->assertSee('Run attendance dry run')
-            ->assertSee('Import event attendance');
+            ->assertSee('Dry run')
+            ->assertSee('Import attendance');
     }
 
     public function test_import_page_shows_events_site_sync_section(): void
@@ -56,9 +56,57 @@ class ImportTest extends TestCase
         $this->actingAs($this->systemAdmin())
             ->get('/import')
             ->assertOk()
-            ->assertSee('Events Site Sync')
+            ->assertSee('events.nwbbc.com Sync')
             ->assertSee('Load production events')
             ->assertSee('Configured');
+    }
+
+    public function test_events_nwbbc_page_uses_partial_status_refresh_instead_of_full_page_reload(): void
+    {
+        config([
+            'services.events_nwbbc.url' => 'https://events.test',
+            'services.events_nwbbc.api_key' => 'test-key',
+        ]);
+        ImportRun::create([
+            'type' => 'events_nwbbc',
+            'mode' => 'sync',
+            'source' => 'api',
+            'status' => 'running',
+            'progress_step' => 'events',
+            'progress_current' => 1,
+            'progress_total' => 2,
+            'progress_message' => 'Syncing selected events.',
+            'summary' => ['event_ids' => [501, 502]],
+        ]);
+
+        $this->actingAs($this->systemAdmin())
+            ->get('/import')
+            ->assertOk()
+            ->assertSee(route('import.events-nwbbc.runs.status'), false)
+            ->assertSee('hx-trigger="every 6s"', false)
+            ->assertDontSee('window.location.reload', false);
+    }
+
+    public function test_events_nwbbc_status_partial_shows_active_run_progress(): void
+    {
+        $run = ImportRun::create([
+            'type' => 'events_nwbbc',
+            'mode' => 'sync',
+            'source' => 'api',
+            'status' => 'running',
+            'progress_step' => 'events',
+            'progress_current' => 1,
+            'progress_total' => 2,
+            'progress_message' => 'Syncing selected events.',
+            'summary' => ['event_ids' => [501, 502]],
+        ]);
+
+        $this->actingAs($this->systemAdmin())
+            ->get(route('import.events-nwbbc.runs.status'))
+            ->assertOk()
+            ->assertSee('Run #'.$run->id.' is Running')
+            ->assertSee('Syncing selected events.')
+            ->assertSee('1 / 2');
     }
 
     public function test_import_page_shows_missing_pipedrive_key_state(): void
@@ -66,7 +114,7 @@ class ImportTest extends TestCase
         config(['services.pipedrive.api_key' => null]);
 
         $this->actingAs($this->systemAdmin())
-            ->get('/import')
+            ->get(route('import.pipedrive.index'))
             ->assertOk()
             ->assertSee('Missing API Key')
             ->assertSee('PIPEDRIVE_API_KEY is not configured');
@@ -90,7 +138,7 @@ class ImportTest extends TestCase
         ]);
 
         $this->actingAs($this->systemAdmin())
-            ->get('/import')
+            ->get(route('import.pipedrive.index'))
             ->assertOk()
             ->assertSee(route('import.pipedrive.runs.cancel', $activeRun), false)
             ->assertDontSee(route('import.pipedrive.runs.cancel', $completedRun), false);
@@ -110,7 +158,7 @@ class ImportTest extends TestCase
         ]);
 
         $this->actingAs($this->systemAdmin())
-            ->get('/import')
+            ->get(route('import.pipedrive.index'))
             ->assertOk()
             ->assertSee(route('import.pipedrive.runs.drawer', $run), false)
             ->assertSee('View details')
@@ -156,7 +204,7 @@ class ImportTest extends TestCase
         ]);
 
         $this->actingAs($this->systemAdmin())
-            ->get(route('import.index'))
+            ->get(route('import.pipedrive.index'))
             ->assertOk()
             ->assertSee('Jul 8, 9:30 AM')
             ->assertSee('Jul 8, 10:45 AM');
@@ -209,7 +257,7 @@ class ImportTest extends TestCase
         $response = $this->actingAs($this->systemAdmin())
             ->post(route('import.pipedrive.runs.cancel', $run));
 
-        $response->assertRedirect(route('import.index'));
+        $response->assertRedirect(route('import.pipedrive.index'));
         $response->assertSessionHas('import.result', fn (array $result) => $result['tab'] === 'pipedrive'
             && $result['status'] === 'canceled'
             && str_contains($result['output'], 'was canceled'));
@@ -237,7 +285,7 @@ class ImportTest extends TestCase
 
         $this->actingAs($this->systemAdmin())
             ->post(route('import.pipedrive.runs.cancel', $run))
-            ->assertRedirect(route('import.index'))
+            ->assertRedirect(route('import.pipedrive.index'))
             ->assertSessionHas('import.result', fn (array $result) => $result['status'] === 'error'
                 && str_contains($result['output'], 'already Completed'));
 
@@ -273,7 +321,7 @@ class ImportTest extends TestCase
         $response = $this->actingAs($this->systemAdmin())
             ->post(route('import.pipedrive.dry-run'));
 
-        $response->assertRedirect(route('import.index'));
+        $response->assertRedirect(route('import.pipedrive.index'));
         $response->assertSessionHas('import.result', fn (array $result) => $result['tab'] === 'pipedrive'
             && $result['mode'] === 'dry-run'
             && $result['status'] === 'queued'
@@ -302,7 +350,7 @@ class ImportTest extends TestCase
         $response = $this->actingAs($this->systemAdmin())
             ->post(route('import.pipedrive.process'));
 
-        $response->assertRedirect(route('import.index'));
+        $response->assertRedirect(route('import.pipedrive.index'));
         $response->assertSessionHas('import.result', fn (array $result) => $result['tab'] === 'pipedrive'
             && $result['mode'] === 'import'
             && $result['status'] === 'queued'
@@ -327,7 +375,7 @@ class ImportTest extends TestCase
         $response = $this->actingAs($this->systemAdmin())
             ->post(route('import.pipedrive.event-attendance.dry-run'));
 
-        $response->assertRedirect(route('import.index'));
+        $response->assertRedirect(route('import.pipedrive.event-attendance.index'));
         $response->assertSessionHas('import.result', fn (array $result) => $result['tab'] === 'pipedrive-event-attendance'
             && $result['mode'] === 'dry-run'
             && $result['status'] === 'queued'
@@ -350,7 +398,7 @@ class ImportTest extends TestCase
         $response = $this->actingAs($this->systemAdmin())
             ->post(route('import.pipedrive.event-attendance.dry-run'));
 
-        $response->assertRedirect(route('import.index'));
+        $response->assertRedirect(route('import.pipedrive.event-attendance.index'));
         $response->assertSessionHas('import.result', fn (array $result) => $result['tab'] === 'pipedrive-event-attendance'
             && $result['status'] === 'error'
             && str_contains($result['output'], 'PIPEDRIVE_API_KEY is not configured'));
@@ -430,7 +478,7 @@ class ImportTest extends TestCase
                 'archive_zip' => new UploadedFile($zipPath, 'pipedrive-archive.zip', 'application/zip', null, true),
             ]);
 
-        $response->assertRedirect(route('import.index'));
+        $response->assertRedirect(route('import.pipedrive.index'));
         $response->assertSessionHas('import.result', fn (array $result) => $result['tab'] === 'pipedrive'
             && $result['mode'] === 'import'
             && $result['status'] === 'queued'
@@ -456,7 +504,7 @@ class ImportTest extends TestCase
         $response = $this->actingAs($this->systemAdmin())
             ->post(route('import.pipedrive.dry-run'));
 
-        $response->assertRedirect(route('import.index'));
+        $response->assertRedirect(route('import.pipedrive.index'));
         $response->assertSessionHas('import.result', fn (array $result) => $result['tab'] === 'pipedrive'
             && $result['status'] === 'error'
             && str_contains($result['output'], 'PIPEDRIVE_API_KEY is not configured'));

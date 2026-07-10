@@ -1,6 +1,21 @@
 @csrf
+<input type="hidden" name="activity_form_context" value="{{ $formContext ?? 'resource_page' }}">
 
 <div class="grid gap-6 md:grid-cols-2">
+    <div class="md:col-span-2">
+        <x-person-search-select
+            name="person_id"
+            label="Person"
+            :selected="old('person_id', $selectedPersonId)"
+            :allow-empty="false"
+            :search-on-focus="false"
+            :min-chars="2"
+            :error-messages="$errors->get('person_id')"
+            context-church="home"
+            :show-selected-details="true"
+        />
+    </div>
+
     <div>
         <x-input-label for="title" :value="'Activity title'" />
         <input id="title" name="title" type="text" value="{{ old('title', $activity->title) }}" class="crm-input" required>
@@ -25,15 +40,6 @@
         <x-input-label for="occurred_at" :value="'Date and time'" />
         <input id="occurred_at" name="occurred_at" type="datetime-local" value="{{ old('occurred_at', \App\Support\LocalDateTime::inputValue($activity->occurred_at ?? now())) }}" class="crm-input" required>
         <x-input-error :messages="$errors->get('occurred_at')" class="mt-2" />
-    </div>
-
-    <div>
-        <x-church-search-select
-            name="church_id"
-            label="Church connection"
-            :selected="old('church_id', $selectedChurchId)"
-            empty-option="No church selected"
-        />
     </div>
 
     <div class="md:col-span-2">

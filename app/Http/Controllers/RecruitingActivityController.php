@@ -173,7 +173,8 @@ class RecruitingActivityController extends Controller
         return [
             'activity' => new Activity,
             'types' => $this->typeOptions(),
-            'selectedChurchId' => null,
+            'groupedTypes' => $this->groupedTypeOptions(),
+            'selectedPersonId' => null,
         ];
     }
 
@@ -184,7 +185,6 @@ class RecruitingActivityController extends Controller
             'activity' => $activity ?? new Activity,
             'types' => $this->typeOptions(),
             'groupedTypes' => $this->groupedTypeOptions($activity?->type),
-            'selectedChurchId' => $person->home_church_id,
         ];
     }
 
@@ -203,13 +203,13 @@ class RecruitingActivityController extends Controller
                 'decays' => false,
                 'decay_floor' => null,
             ]));
-            $person = $this->syncPersonTarget($activity, $validated['person_id'] ?? null);
-            $this->syncChurchTarget($activity, $this->churchTargetIdForRequest($validated, $person));
+            $person = $this->syncPersonTarget($activity, (int) $validated['person_id']);
+            $this->syncChurchTarget($activity, $person->home_church_id);
         } catch (ValidationException $exception) {
             if ($this->isHtmx($request)) {
                 $request->flash();
 
-                if ($person = $this->personFromRequest($request)) {
+                if ($this->isPersonDrawerRequest($request) && $person = $this->personFromRequest($request)) {
                     return response(view('people._drawer-quick-activity-modal', array_merge($this->personActivityModalData($person), [
                         'errors' => (new ViewErrorBag)->put('default', $exception->validator->errors()),
                     ])), 422);
@@ -224,7 +224,7 @@ class RecruitingActivityController extends Controller
         }
 
         if ($this->isHtmx($request)) {
-            if ($person) {
+            if ($this->isPersonDrawerRequest($request)) {
                 $person = $person->fresh();
                 $timelineItems = app(PersonTimeline::class)->itemsFor($person);
 
@@ -237,7 +237,7 @@ class RecruitingActivityController extends Controller
             return response('', 204)->header('HX-Redirect', route('activities.show', $activity));
         }
 
-        if ($person) {
+        if ($this->isPersonDrawerRequest($request)) {
             return redirect()->route('people.show', $person)
                 ->with('status', 'Recruiting activity created successfully.');
         }
@@ -263,7 +263,7 @@ class RecruitingActivityController extends Controller
         return view('recruiting-activities.edit', [
             'activity' => $activity->load('targets.target'),
             'types' => $this->typeOptions(),
-            'selectedChurchId' => $this->churchTargetId($activity),
+            'selectedPersonId' => $this->personTargetId($activity),
         ]);
     }
 
@@ -275,15 +275,15 @@ class RecruitingActivityController extends Controller
 
         $validated = $this->validatedData($request);
 
-        $activity->update($this->activityAttributes($validated));
-        if ($this->isHtmx($request) && $person = $this->personFromRequest($request)) {
-            $this->ensureActivityTargetsPerson($activity->fresh('targets'), $person);
-            $this->syncChurchTarget($activity, $this->churchTargetIdForRequest($validated, $person));
+        $person = Person::query()->findOrFail($validated['person_id']);
 
+        $activity->update($this->activityAttributes($validated));
+        $this->syncPersonTarget($activity, $person->id);
+        $this->syncChurchTarget($activity, $person->home_church_id);
+
+        if ($this->isHtmx($request) && $this->isPersonDrawerRequest($request)) {
             return $this->activityCardResponse($person);
         }
-
-        $this->syncChurchTarget($activity, $this->churchTargetIdForRequest($validated));
 
         return redirect()->route('activities.show', $activity)
             ->with('status', 'Recruiting activity updated successfully.');
@@ -313,9 +313,10 @@ class RecruitingActivityController extends Controller
             'title' => ['required', 'string', 'max:255'],
             'type' => ['required', 'string', 'max:255'],
             'occurred_at' => ['required', 'date'],
-            'church_id' => ['nullable', 'exists:churches,id'],
-            'person_id' => ['nullable', 'exists:people,id'],
+            'person_id' => ['required', 'exists:people,id'],
             'body' => ['nullable', 'string'],
+        ], [], [
+            'person_id' => 'person',
         ]);
     }
 
@@ -343,13 +344,11 @@ class RecruitingActivityController extends Controller
         }
     }
 
-    protected function syncPersonTarget(Activity $activity, ?int $personId): ?Person
+    protected function syncPersonTarget(Activity $activity, int $personId): Person
     {
-        if (! $personId) {
-            return null;
-        }
-
         $person = Person::query()->findOrFail($personId);
+
+        $activity->targets()->where('target_type', Person::class)->delete();
 
         $activity->targets()->create([
             'target_type' => Person::class,
@@ -358,15 +357,6 @@ class RecruitingActivityController extends Controller
         ]);
 
         return $person;
-    }
-
-    protected function churchTargetIdForRequest(array $validated, ?Person $person = null): ?int
-    {
-        if ($person) {
-            return $person->home_church_id;
-        }
-
-        return $validated['church_id'] ?? null;
     }
 
     protected function personFromRequest(Request $request): ?Person
@@ -426,11 +416,16 @@ class RecruitingActivityController extends Controller
         return $user && ((int) $createdBy === $user->id || $user->hasRole('system_admin'));
     }
 
-    protected function churchTargetId(Activity $activity): ?int
+    protected function personTargetId(Activity $activity): ?int
     {
         return $activity->targets
-            ->first(fn ($target) => $target->target_type === Church::class && $target->role === 'church')
+            ->first(fn ($target) => $target->target_type === Person::class && $target->role === 'person')
             ?->target_id;
+    }
+
+    protected function isPersonDrawerRequest(Request $request): bool
+    {
+        return $request->input('activity_form_context') === 'person_drawer';
     }
 
     protected function categoryFor(string $type): string

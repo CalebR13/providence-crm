@@ -12,6 +12,9 @@
     'allowEmpty' => true,
     'autofocus' => false,
     'contextChurch' => 'any',
+    'minChars' => 0,
+    'errorMessages' => null,
+    'showSelectedDetails' => false,
 ])
 
 @php
@@ -28,16 +31,35 @@
     };
     $selectedPerson = $selectedValue !== ''
         ? App\Models\Person::query()
-            ->select(['id', 'first_name', 'last_name', 'maiden_name', 'home_church_id'])
-            ->with($contextRelations)
+            ->select(['id', 'first_name', 'last_name', 'maiden_name', 'birthday', 'home_church_id'])
+            ->with(array_merge($contextRelations, [
+                'recruitingProfile:id,person_id,engagement_stage,hs_grad_year,inactive_at',
+            ]))
             ->find($selectedValue)
         : null;
     $searchUrl ??= route('search.people.options');
     $inputClass = $dense ? 'crm-input-dense' : 'crm-input';
     $trigger = $searchOnFocus ? 'focus, input changed delay:180ms' : 'input changed delay:180ms';
+    $minimumQueryLength = max(0, (int) $minChars);
+    $emptyOptionsText = $minimumQueryLength > 0
+        ? 'Type at least '.$minimumQueryLength.' letters to search people.'
+        : 'Type to search people.';
+    $selectedPersonDetails = '';
+
+    if ($selectedPerson) {
+        $church = $selectedPerson->homeChurch;
+        $churchLabel = $church?->display_name;
+        $selectedPersonDetails = collect([
+            $churchLabel ? 'Church: '.$churchLabel : null,
+            $church?->pastor ? 'Pastor: '.$church->pastor : null,
+            $selectedPerson->age ? 'Age '.$selectedPerson->age : null,
+            $selectedPerson->recruitingProfile?->grade ? 'Grade '.$selectedPerson->recruitingProfile->grade : null,
+            $selectedPerson->effectiveInterestLevel(),
+        ])->filter()->join(' · ');
+    }
 @endphp
 
-<div class="relative" x-data="{ open: false }" @search-select-selected="open = false" @if ($onSelectedHxGet) data-search-select-hx-get="{{ $onSelectedHxGet }}" @endif @if ($onSelectedHxTarget) data-search-select-hx-target="{{ $onSelectedHxTarget }}" @endif>
+<div class="relative" x-data="{ open: false, minChars: {{ $minimumQueryLength }} }" @search-select-selected="open = false" @if ($onSelectedHxGet) data-search-select-hx-get="{{ $onSelectedHxGet }}" @endif @if ($onSelectedHxTarget) data-search-select-hx-target="{{ $onSelectedHxTarget }}" @endif>
     <x-input-label :for="$searchId" :value="$label" />
     <input id="{{ $valueId }}" type="hidden" name="{{ $name }}" value="{{ $selectedValue }}">
     <div class="relative mt-2" @click.outside="open = false">
@@ -45,13 +67,13 @@
             id="{{ $searchId }}"
             type="text"
             value="{{ $selectedPerson?->full_name ?? '' }}"
-            @focus="open = true"
-            @input="document.getElementById('{{ $valueId }}').value = ''; open = true"
+            @focus="open = minChars === 0 || $event.target.value.trim().length >= minChars"
+            @input="document.getElementById('{{ $valueId }}').value = ''; const details = $el.closest('[x-data]')?.querySelector('[data-search-select-details]'); if (details) { details.textContent = ''; details.hidden = true; } open = minChars === 0 || $event.target.value.trim().length >= minChars"
             hx-get="{{ $searchUrl }}"
             hx-trigger="{{ $trigger }}"
             hx-target="#{{ $optionsId }}"
             hx-swap="innerHTML"
-            hx-vals='js:{q: this.value, selected: document.getElementById("{{ $valueId }}").value, empty_label: this.dataset.emptyLabel, exclude_id: this.dataset.excludeId, allow_empty: this.dataset.allowEmpty}'
+            hx-vals='js:{q: this.value, selected: document.getElementById("{{ $valueId }}").value, empty_label: this.dataset.emptyLabel, exclude_id: this.dataset.excludeId, allow_empty: this.dataset.allowEmpty, min_chars: this.dataset.minChars}'
             placeholder="Search people..."
             class="{{ $inputClass }}"
             autocomplete="off"
@@ -60,14 +82,19 @@
             data-empty-label="{{ $emptyOption }}"
             data-exclude-id="{{ $excludeId }}"
             data-allow-empty="{{ $allowEmpty ? '1' : '0' }}"
+            data-min-chars="{{ $minimumQueryLength }}"
         >
 
         <div x-show="open" x-transition id="{{ $optionsId }}" class="absolute z-30 mt-2 max-h-72 w-full overflow-y-auto rounded-2xl border border-slate-200 bg-white shadow-xl shadow-slate-950/10" style="display: none;">
-            <div class="px-4 py-3 text-sm text-slate-500">Type to search people.</div>
+            <div class="px-4 py-3 text-sm text-slate-500">{{ $emptyOptionsText }}</div>
         </div>
     </div>
 
-    @if ($selectedPerson && $contextChurch !== 'none')
+    @if ($showSelectedDetails)
+        <p class="mt-2 text-sm leading-5 text-slate-600" data-search-select-details @if ($selectedPersonDetails === '') hidden @endif>{{ $selectedPersonDetails }}</p>
+    @endif
+
+    @if (! $showSelectedDetails && $selectedPerson && $contextChurch !== 'none')
         @php
             $church = $selectedPerson->homeChurch;
             $location = $church ? collect([$church->address_city, $church->address_state])->filter()->join(', ') : '';
@@ -79,5 +106,5 @@
         @endif
     @endif
 
-    <x-input-error :messages="$errors->get($name)" class="mt-2" />
+    <x-input-error :messages="$errorMessages ?? $errors->get($name)" class="mt-2" />
 </div>

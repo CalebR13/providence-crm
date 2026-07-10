@@ -909,11 +909,11 @@ class Phase2ArchitectureTest extends TestCase
 
         $this->actingAs($admin)
             ->post(route('import.preview'), ['tab' => 'interest-cards', 'csv_file' => $csv])
-            ->assertRedirect(route('import.index'));
+            ->assertRedirect(route('import.interest-cards.index'));
 
         $this->actingAs($admin)
             ->post(route('import.process'), ['tab' => 'interest-cards'])
-            ->assertRedirect(route('import.index'));
+            ->assertRedirect(route('import.interest-cards.index'));
 
         $person = Person::where('email', 'jane@example.com')->firstOrFail();
 

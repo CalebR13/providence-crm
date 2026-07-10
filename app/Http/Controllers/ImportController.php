@@ -24,9 +24,34 @@ class ImportController extends Controller
 {
     public function index(): View
     {
+        return view('import.events-nwbbc', $this->importViewData());
+    }
+
+    public function pipedriveIndex(): View
+    {
+        return view('import.pipedrive', $this->importViewData());
+    }
+
+    public function pipedriveEventAttendanceIndex(): View
+    {
+        return view('import.pipedrive-event-attendance', $this->importViewData());
+    }
+
+    public function interestCardsIndex(): View
+    {
+        return view('import.interest-cards', $this->importViewData());
+    }
+
+    public function eventsNwbbcRunsStatus(): View
+    {
+        return view('import._events-nwbbc-runs', $this->importViewData());
+    }
+
+    protected function importViewData(): array
+    {
         $eventsNwbbcClient = app(EventsNwbbcClient::class);
 
-        return view('import.index', [
+        return [
             'activeTab' => 'interest-cards',
             'preview' => session('import.preview'),
             'result' => session('import.result'),
@@ -51,7 +76,7 @@ class ImportController extends Controller
                 ->latest()
                 ->limit(10)
                 ->get(),
-        ]);
+        ];
     }
 
     public function preview(Request $request): RedirectResponse
@@ -67,7 +92,7 @@ class ImportController extends Controller
         session()->forget('import.result');
         session(['import.preview' => array_merge($preview, ['tab' => $validated['tab']])]);
 
-        return redirect()->route('import.index');
+        return redirect()->route('import.interest-cards.index');
     }
 
     public function process(Request $request): RedirectResponse
@@ -85,7 +110,7 @@ class ImportController extends Controller
         session()->forget('import.preview');
         session(['import.result' => $result]);
 
-        return redirect()->route('import.index');
+        return redirect()->route('import.interest-cards.index');
     }
 
     public function pipedriveDryRun(Request $request): RedirectResponse
@@ -180,7 +205,7 @@ class ImportController extends Controller
                 'output' => $this->pipedriveImportLabel($importRun->type).' run #'.$importRun->id.' is already '.str($importRun->status)->title().'.',
             ]]);
 
-            return redirect()->route('import.index');
+            return redirect()->route($this->importRouteForTab($this->pipedriveImportTab($importRun->type)));
         }
 
         DB::table('jobs')
@@ -207,7 +232,7 @@ class ImportController extends Controller
             'output' => $this->pipedriveImportLabel($importRun->type).' run #'.$importRun->id.' was canceled.',
         ]]);
 
-        return redirect()->route('import.index');
+        return redirect()->route($this->importRouteForTab($this->pipedriveImportTab($importRun->type)));
     }
 
     protected function queuePipedriveImport(bool $dryRun, ?Request $request = null, string $type = 'pipedrive'): RedirectResponse
@@ -231,7 +256,7 @@ class ImportController extends Controller
                     'output' => $exception->getMessage(),
                 ]]);
 
-                return redirect()->route('import.index');
+                return redirect()->route($this->importRouteForTab($tab));
             }
         }
 
@@ -243,7 +268,7 @@ class ImportController extends Controller
                 'output' => 'PIPEDRIVE_API_KEY is not configured. Add it to your environment before running the '.$label.' import.',
             ]]);
 
-            return redirect()->route('import.index');
+            return redirect()->route($this->importRouteForTab($tab));
         }
 
         $run = ImportRun::create([
@@ -269,7 +294,7 @@ class ImportController extends Controller
             'output' => $label.' '.($dryRun ? 'dry run' : 'import').' queued as run #'.$run->id.'. Refresh this page to follow progress.',
         ]]);
 
-        return redirect()->route('import.index');
+        return redirect()->route($this->importRouteForTab($tab));
     }
 
     protected function queueEventsNwbbcImport(bool $dryRun, Request $request, EventsNwbbcClient $client): RedirectResponse
@@ -325,6 +350,16 @@ class ImportController extends Controller
             'pipedrive_event_attendance' => 'pipedrive-event-attendance',
             'events_nwbbc' => 'events-nwbbc',
             default => 'pipedrive',
+        };
+    }
+
+    protected function importRouteForTab(string $tab): string
+    {
+        return match ($tab) {
+            'pipedrive' => 'import.pipedrive.index',
+            'pipedrive-event-attendance' => 'import.pipedrive.event-attendance.index',
+            'interest-cards' => 'import.interest-cards.index',
+            default => 'import.index',
         };
     }
 
