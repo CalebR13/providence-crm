@@ -1,4 +1,12 @@
-<x-segment-page segment-name="Academic" segment-description="Current students, alumni, former students, academic history, and completion status." :table-shell="true">
+<x-segment-page
+    segment-name="Academic"
+    segment-description="Current students, alumni, former students, academic history, and completion status."
+    :table-shell="true"
+    :create-href="route('people.create', ['profile' => 'academic'])"
+    create-type="academic"
+    :create-drawer-href="route('people.drawer.create', ['profile' => 'academic'])"
+    create-drawer-key="people.create.academic"
+>
     @php
         $selectedStudentStatuses = collect($filters['student_statuses']);
         $selectedStudentStatusLabels = $selectedStudentStatuses
@@ -78,6 +86,9 @@
         bulk-email-url="{{ route('segments.academic.bulk-emails') }}"
         bulk-export-url="{{ route('segments.academic.bulk-export') }}"
         bulk-apply-tag-url="{{ route('segments.academic.bulk-apply-tag') }}"
+        create-url="{{ route('people.create', ['profile' => 'academic']) }}"
+        create-drawer-url="{{ route('people.drawer.create', ['profile' => 'academic']) }}"
+        create-drawer-key="people.create.academic"
         :bulk-tag-options="$tagOptions"
         filter-drawer-url="{{ route('segments.academic.filters', request()->query()) }}"
         loading-label="students"

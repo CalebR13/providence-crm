@@ -2,6 +2,11 @@
     'segmentName',
     'segmentDescription',
     'tableShell' => false,
+    'createHref' => null,
+    'createLabel' => null,
+    'createType' => 'person',
+    'createDrawerHref' => null,
+    'createDrawerKey' => null,
 ])
 
 <x-app-layout>
@@ -9,6 +14,11 @@
         @include('segments._header', [
             'segmentName' => $segmentName,
             'segmentDescription' => $segmentDescription,
+            'createHref' => $createHref,
+            'createLabel' => $createLabel,
+            'createType' => $createType,
+            'createDrawerHref' => $createDrawerHref,
+            'createDrawerKey' => $createDrawerKey,
         ])
     </x-slot>
 

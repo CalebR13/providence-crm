@@ -139,6 +139,99 @@ class PersonFullProfileTest extends TestCase
         ]);
     }
 
+    public function test_segment_create_context_creates_academic_profile(): void
+    {
+        $user = User::factory()->create();
+
+        $this->actingAs($user)
+            ->get(route('people.drawer.create', ['profile' => 'academic']))
+            ->assertOk()
+            ->assertSee('New Student')
+            ->assertSee('profile_context', false);
+
+        $this->actingAs($user)
+            ->post(route('people.store'), [
+                'first_name' => 'New',
+                'last_name' => 'Student',
+                'profile_context' => 'academic',
+                'profile_selection' => 'application_submitted',
+                'pbc_grad_year' => 2030,
+                'major_studied' => 'Missions',
+            ])
+            ->assertRedirect();
+
+        $person = Person::query()->where('first_name', 'New')->where('last_name', 'Student')->firstOrFail();
+
+        $this->assertDatabaseHas('academic_profiles', [
+            'person_id' => $person->id,
+            'student_status' => 'application_submitted',
+            'pbc_grad_year' => 2030,
+            'major_studied' => 'Missions',
+        ]);
+    }
+
+    public function test_segment_create_context_creates_ministry_profile(): void
+    {
+        $user = User::factory()->create();
+        $church = Church::create(['name' => 'Segment Church']);
+
+        $this->actingAs($user)
+            ->get(route('people.drawer.create', ['profile' => 'ministry']))
+            ->assertOk()
+            ->assertSee('New Ministry Leader');
+
+        $this->actingAs($user)
+            ->post(route('people.store'), [
+                'first_name' => 'New',
+                'last_name' => 'Pastor',
+                'profile_context' => 'ministry',
+                'profile_selection' => 'none',
+                'ministry_role' => 'pastor',
+                'home_church_id' => $church->id,
+            ])
+            ->assertRedirect();
+
+        $person = Person::query()->where('first_name', 'New')->where('last_name', 'Pastor')->firstOrFail();
+
+        $this->assertDatabaseHas('ministry_profiles', [
+            'person_id' => $person->id,
+            'primary_role' => 'pastor',
+        ]);
+        $this->assertSame($church->id, $person->refresh()->home_church_id);
+    }
+
+    public function test_segment_create_context_creates_guest_speaker_profile(): void
+    {
+        $user = User::factory()->create();
+
+        $this->actingAs($user)
+            ->get(route('people.drawer.create', ['profile' => 'guest_speaker']))
+            ->assertOk()
+            ->assertSee('New Guest Speaker')
+            ->assertSee('Guest Speaker Profile');
+
+        $this->actingAs($user)
+            ->post(route('people.store'), [
+                'first_name' => 'Guest',
+                'last_name' => 'Speaker',
+                'profile_context' => 'guest_speaker',
+                'profile_selection' => 'none',
+                'shirt_size' => 'L',
+                'snack_preferences' => 'Trail mix',
+                'bio' => 'Conference speaker.',
+            ])
+            ->assertRedirect();
+
+        $person = Person::query()->where('first_name', 'Guest')->where('last_name', 'Speaker')->firstOrFail();
+
+        $this->assertDatabaseHas('guest_speaker_profiles', [
+            'person_id' => $person->id,
+            'shirt_size' => 'L',
+            'snack_preferences' => 'Trail mix',
+            'bio' => 'Conference speaker.',
+        ]);
+    }
+
     public function test_full_profile_treats_blank_ministry_role_as_missing_profile(): void
     {
         $user = User::factory()->create();

@@ -1,6 +1,6 @@
 <x-app-layout>
     <x-slot name="header">
-        <h2 class="text-3xl font-semibold text-white">New Person</h2>
+        <h2 class="text-3xl font-semibold text-white">{{ $createTitle ?? 'New Person' }}</h2>
     </x-slot>
 
     <div class="crm-shell">

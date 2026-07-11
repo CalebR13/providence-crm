@@ -12,6 +12,9 @@
         'recruit' => 'New Recruit',
         'church' => 'New Church',
         'activity' => 'New Activity',
+        'academic' => 'New Student',
+        'ministry' => 'New Ministry Leader',
+        'guest-speaker' => 'New Guest Speaker',
         default => 'New Person',
     };
 

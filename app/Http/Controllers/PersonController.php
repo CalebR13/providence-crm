@@ -582,26 +582,63 @@ class PersonController extends Controller
     {
         abort_unless($request->user()?->canAccessAnySegment(SegmentScope::keys()), 403);
 
-        return view('people.create', $this->createData());
+        return view('people.create', $this->createData($request));
     }
 
     public function drawerCreate(Request $request): View
     {
         abort_unless($request->user()?->canAccessAnySegment(SegmentScope::keys()), 403);
 
-        return view('people._drawer-create', $this->createData());
+        return view('people._drawer-create', $this->createData($request));
     }
 
-    protected function createData(): array
+    protected function createData(?Request $request = null): array
     {
+        $profileContext = $this->resolveCreateProfileContext($request?->query('profile', $request?->input('profile_context')), $request?->user());
+
         return [
             'person' => new Person,
+            'profileContext' => $profileContext,
+            'createTitle' => $this->createTitle($profileContext),
+            'createEyebrow' => $this->createEyebrow($profileContext),
             'genders' => Person::GENDERS,
             'completionStatuses' => Person::COMPLETION_STATUSES,
             'ministryRoleOptions' => Person::MINISTRY_ROLE_OPTIONS,
             'interestLevels' => Person::INTEREST_LEVELS,
             'recruiterOptions' => $this->recruiterOptions(),
         ];
+    }
+
+    protected function resolveCreateProfileContext(mixed $profile, ?User $user): ?string
+    {
+        $profile = is_string($profile) ? $profile : null;
+
+        return match ($profile) {
+            'academic' => $user?->canAccessSegment(SegmentScope::ACADEMIC) ? 'academic' : null,
+            'ministry' => $user?->canAccessSegment(SegmentScope::MINISTRY) ? 'ministry' : null,
+            'guest_speaker' => $user?->canAccessSegment(SegmentScope::GUEST_SPEAKERS) ? 'guest_speaker' : null,
+            default => null,
+        };
+    }
+
+    protected function createTitle(?string $profileContext): string
+    {
+        return match ($profileContext) {
+            'academic' => 'New Student',
+            'ministry' => 'New Ministry Leader',
+            'guest_speaker' => 'New Guest Speaker',
+            default => 'New Person',
+        };
+    }
+
+    protected function createEyebrow(?string $profileContext): string
+    {
+        return match ($profileContext) {
+            'academic' => 'Academic',
+            'ministry' => 'Ministry',
+            'guest_speaker' => 'Guest Speaker',
+            default => 'New Person',
+        };
     }
 
     public function store(Request $request): RedirectResponse|Response
@@ -614,7 +651,7 @@ class PersonController extends Controller
             if ($this->isHtmx($request)) {
                 $request->flash();
 
-                return response(view('people._drawer-create', array_merge($this->createData(), [
+                return response(view('people._drawer-create', array_merge($this->createData($request), [
                     'errors' => (new ViewErrorBag)->put('default', $exception->validator->errors()),
                 ])), 422);
             }
@@ -626,6 +663,11 @@ class PersonController extends Controller
 
         $person = Person::create($this->personAttributes($attributes));
         $person->syncProfileData($profileAttributes);
+
+        if (($attributes['profile_context'] ?? null) === 'guest_speaker') {
+            $person->guestSpeakerProfile()->updateOrCreate([], Arr::only($attributes, ['shirt_size', 'snack_preferences', 'bio', 'headshot_path']));
+        }
+
         $person->syncFoundationFromLegacy();
         $person->refresh()->load(['recruitingProfile', 'academicProfile', 'ministryProfile', 'churchAffiliations']);
         $person->syncRecruitedChurchFromChurchForRecruitingOnly();
@@ -1272,6 +1314,11 @@ class PersonController extends Controller
             'previous_affiliation_ended_year' => ['nullable', 'integer', 'between:1800,2200'],
             'previous_affiliation_ended_month' => ['nullable', 'integer', 'between:1,12'],
             'previous_affiliation_ended_day' => ['nullable', 'integer', 'between:1,31'],
+            'profile_context' => ['nullable', Rule::in(['academic', 'ministry', 'guest_speaker'])],
+            'shirt_size' => ['nullable', 'string', 'max:50'],
+            'snack_preferences' => ['nullable', 'string', 'max:1000'],
+            'bio' => ['nullable', 'string'],
+            'headshot_path' => ['nullable', 'string', 'max:2048'],
         ]);
 
         foreach (['mailing_list', 'previous_affiliation_ended_unknown'] as $booleanField) {
@@ -1286,7 +1333,21 @@ class PersonController extends Controller
 
         unset($validated['phone_international']);
 
+        $validated['profile_context'] = $this->resolveCreateProfileContext($validated['profile_context'] ?? null, $request->user());
+
         $validated['profile_selection'] = $this->resolveProfileSelection($validated['profile_selection'] ?? null, $person?->effectiveProfileStatus());
+
+        if (($validated['profile_context'] ?? null) === 'academic') {
+            $validated['profile_selection'] = $validated['profile_selection'] !== 'none'
+                ? $validated['profile_selection']
+                : 'application_submitted';
+        }
+
+        if (($validated['profile_context'] ?? null) === 'ministry' && blank($validated['ministry_role'] ?? null)) {
+            throw ValidationException::withMessages([
+                'ministry_role' => 'The ministry role field is required.',
+            ]);
+        }
 
         if ($validated['profile_selection'] === 'recruiting') {
             $validated['interest_level'] = $validated['interest_level'] ?? Person::DEFAULT_INTEREST_LEVEL;
@@ -1539,6 +1600,11 @@ class PersonController extends Controller
             'majors_of_interest',
             'interest_level',
             'recruiter_id',
+            'profile_context',
+            'shirt_size',
+            'snack_preferences',
+            'bio',
+            'headshot_path',
         ];
     }
 

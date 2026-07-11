@@ -1,4 +1,12 @@
-<x-segment-page segment-name="Ministry" segment-description="Pastors, assistants, church workers, youth contacts, and ministry prospects." :table-shell="true">
+<x-segment-page
+    segment-name="Ministry"
+    segment-description="Pastors, assistants, church workers, youth contacts, and ministry prospects."
+    :table-shell="true"
+    :create-href="route('people.create', ['profile' => 'ministry'])"
+    create-type="ministry"
+    :create-drawer-href="route('people.drawer.create', ['profile' => 'ministry'])"
+    create-drawer-key="people.create.ministry"
+>
     @php
         $selectedTagNames = $tagOptions->whereIn('id', collect($filters['tag_ids'])->map(fn ($id) => (int) $id))->pluck('name');
         $roleLabel = $filters['ministry_role'] !== ''
@@ -69,6 +77,9 @@
         bulk-apply-tag-url="{{ route('segments.ministry.bulk-apply-tag') }}"
         :bulk-tag-options="$tagOptions"
         filter-drawer-url="{{ route('segments.ministry.filters', request()->query()) }}"
+        create-url="{{ route('people.create', ['profile' => 'ministry']) }}"
+        create-drawer-url="{{ route('people.drawer.create', ['profile' => 'ministry']) }}"
+        create-drawer-key="people.create.ministry"
         loading-label="ministry people"
     >
         <x-slot name="filtersBar">

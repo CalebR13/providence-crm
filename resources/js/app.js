@@ -590,6 +590,9 @@ window.crmDrawers = {
         const urls = {
             'recruiting.intake.create': target?.dataset.recruitingIntakeCreateUrl,
             'people.create': target?.dataset.peopleCreateUrl,
+            'people.create.academic': target?.dataset.peopleCreateAcademicUrl,
+            'people.create.ministry': target?.dataset.peopleCreateMinistryUrl,
+            'people.create.guest_speaker': target?.dataset.peopleCreateGuestSpeakerUrl,
             'churches.create': target?.dataset.churchesCreateUrl,
             'activities.create': target?.dataset.activitiesCreateUrl,
             'admin.users.create': target?.dataset.adminUsersCreateUrl,

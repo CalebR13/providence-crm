@@ -1,15 +1,22 @@
 @csrf
 
 @php
+    $profileContext ??= null;
     $selectedMajors = collect(old('majors_of_interest', $person->effectiveMajorsOfInterest()))->values()->all();
-    $selectedProfile = old('profile_selection', $person->showsAcademicProfile()
+    $defaultProfileSelection = $profileContext === 'academic' ? 'application_submitted' : ($person->showsAcademicProfile()
         ? $person->effectiveStudentStatus()
         : ($person->showsRecruitingProfile() ? 'recruiting' : 'none'));
+    $selectedProfile = old('profile_selection', $defaultProfileSelection);
     $currentUser = auth()->user();
     $canEditRecruitingProfile = $currentUser?->canAccessSegment('recruiting');
     $canEditAcademicProfile = $currentUser?->canAccessSegment('academic');
     $canEditMinistryProfile = $currentUser?->canAccessSegment('ministry');
+    $canEditGuestSpeakerProfile = $currentUser?->canAccessSegment('guest_speakers');
 @endphp
+
+@if ($profileContext ?? null)
+    <input type="hidden" name="profile_context" value="{{ $profileContext }}">
+@endif
 
 <div
     x-data="personProfiles(true, @js($selectedProfile), @js((string) $person->home_church_id), @js($person->effectiveMinistryRole()), @js((string) old('home_church_id', $person->home_church_id)), @js(old('ministry_role', $person->effectiveMinistryRole())))"
@@ -92,7 +99,7 @@
             @if ($canEditMinistryProfile)
                 <div>
                     <x-input-label for="ministry_role" :value="'Ministry role'" />
-                    <select id="ministry_role" name="ministry_role" class="crm-select" x-model="selectedMinistryRole">
+                    <select id="ministry_role" name="ministry_role" class="crm-select" x-model="selectedMinistryRole" @required(($profileContext ?? null) === 'ministry')>
                         <option value="">Unknown / No Ministry Role</option>
                         @foreach ($ministryRoleOptions as $value => $label)
                             <option value="{{ $value }}" @selected(old('ministry_role', $person->effectiveMinistryRole()) === $value)>{{ $label }}</option>
@@ -332,6 +339,41 @@
                 </div>
             </template>
             @endif
+        </div>
+    </section>
+    @endif
+
+    @if ($canEditGuestSpeakerProfile && ($profileContext ?? null) === 'guest_speaker')
+    <section class="space-y-6 rounded-3xl border border-slate-200 px-6 py-6">
+        <div>
+            <p class="text-sm font-semibold uppercase tracking-[0.2em] text-sky-600">Guest Speaker Profile</p>
+            <p class="mt-2 text-sm text-slate-600">Speaker preferences and bio details are saved with the new guest speaker profile.</p>
+        </div>
+
+        <div class="grid gap-6 md:grid-cols-2">
+            <div>
+                <x-input-label for="shirt_size" :value="'Shirt size'" />
+                <input id="shirt_size" name="shirt_size" type="text" value="{{ old('shirt_size') }}" class="crm-input">
+                <x-input-error :messages="$errors->get('shirt_size')" class="mt-2" />
+            </div>
+
+            <div>
+                <x-input-label for="headshot_path" :value="'Headshot path or URL'" />
+                <input id="headshot_path" name="headshot_path" type="text" value="{{ old('headshot_path') }}" class="crm-input">
+                <x-input-error :messages="$errors->get('headshot_path')" class="mt-2" />
+            </div>
+
+            <div class="md:col-span-2">
+                <x-input-label for="snack_preferences" :value="'Snack preferences'" />
+                <textarea id="snack_preferences" name="snack_preferences" class="mt-1 min-h-20 w-full rounded-lg border-slate-300 text-sm shadow-sm focus:border-sky-500 focus:ring-sky-500">{{ old('snack_preferences') }}</textarea>
+                <x-input-error :messages="$errors->get('snack_preferences')" class="mt-2" />
+            </div>
+
+            <div class="md:col-span-2">
+                <x-input-label for="bio" :value="'Bio'" />
+                <textarea id="bio" name="bio" class="mt-1 min-h-28 w-full rounded-lg border-slate-300 text-sm shadow-sm focus:border-sky-500 focus:ring-sky-500">{{ old('bio') }}</textarea>
+                <x-input-error :messages="$errors->get('bio')" class="mt-2" />
+            </div>
         </div>
     </section>
     @endif

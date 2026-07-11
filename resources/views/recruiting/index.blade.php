@@ -1,4 +1,12 @@
-<x-segment-page segment-name="Recruiting" segment-description="Prospect pipeline workspace optimized for scanning and follow-up." :table-shell="true">
+<x-segment-page
+    segment-name="Recruiting"
+    segment-description="Prospect pipeline workspace optimized for scanning and follow-up."
+    :table-shell="true"
+    :create-href="route('recruiting.intake.create')"
+    create-type="recruit"
+    :create-drawer-href="route('recruiting.intake.drawer.create')"
+    create-drawer-key="recruiting.intake.create"
+>
     @php
         $selectedMajors = collect($filters['majors'])->push($filters['major'])->filter()->unique()->values();
         $selectedTagNames = $tagOptions->whereIn('id', collect($filters['tag_ids'])->map(fn ($id) => (int) $id))->pluck('name');
@@ -101,14 +109,6 @@
             $communicationStatusLabel ? 'Comms: '.$communicationStatusLabel : null,
         ])->filter()->values();
     @endphp
-
-    <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-            <p class="text-sm font-semibold text-slate-700">Recruit intake</p>
-            <p class="text-xs text-slate-500">Fast mobile card entry with duplicate checks.</p>
-        </div>
-        <x-new-record-button :href="route('recruiting.intake.create')" type="recruit" />
-    </div>
 
     <div class="grid grid-cols-[repeat(auto-fit,minmax(7.5rem,1fr))] gap-2">
         @include('segments._metric-card', [

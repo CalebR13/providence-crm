@@ -268,6 +268,9 @@
                 id="record-drawer"
                 @if (auth()->user()?->canAccessSegment('recruiting')) data-recruiting-intake-create-url="{{ route('recruiting.intake.drawer.create') }}" @endif
                 data-people-create-url="{{ route('people.drawer.create') }}"
+                @if (auth()->user()?->canAccessSegment('academic')) data-people-create-academic-url="{{ route('people.drawer.create', ['profile' => 'academic']) }}" @endif
+                @if (auth()->user()?->canAccessSegment('ministry')) data-people-create-ministry-url="{{ route('people.drawer.create', ['profile' => 'ministry']) }}" @endif
+                @if (auth()->user()?->canAccessSegment('guest_speakers')) data-people-create-guest-speaker-url="{{ route('people.drawer.create', ['profile' => 'guest_speaker']) }}" @endif
                 data-churches-create-url="{{ route('churches.drawer.create') }}"
                 data-activities-create-url="{{ route('activities.drawer.create') }}"
                 data-admin-users-create-url="{{ route('admin.users.drawer.create') }}"

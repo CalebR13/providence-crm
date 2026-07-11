@@ -1,4 +1,12 @@
-<x-segment-page segment-name="Guest Speakers" segment-description="Speaker history, event assignments, usage gaps, preferences, and contact details." :table-shell="true">
+<x-segment-page
+    segment-name="Guest Speakers"
+    segment-description="Speaker history, event assignments, usage gaps, preferences, and contact details."
+    :table-shell="true"
+    :create-href="route('people.create', ['profile' => 'guest_speaker'])"
+    create-type="guest-speaker"
+    :create-drawer-href="route('people.drawer.create', ['profile' => 'guest_speaker'])"
+    create-drawer-key="people.create.guest_speaker"
+>
     @php
         $activeFilters = collect([
             $filters['search'] !== '' ? 'Search: '.$filters['search'] : null,
@@ -58,6 +66,9 @@
         bulk-apply-tag-url="{{ route('segments.guest-speakers.bulk-apply-tag') }}"
         :bulk-tag-options="$tagOptions"
         filter-drawer-url="{{ route('segments.guest-speakers.filters', request()->query()) }}"
+        create-url="{{ route('people.create', ['profile' => 'guest_speaker']) }}"
+        create-drawer-url="{{ route('people.drawer.create', ['profile' => 'guest_speaker']) }}"
+        create-drawer-key="people.create.guest_speaker"
         loading-label="guest speakers"
     >
         @foreach ($people as $person)
