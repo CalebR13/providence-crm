@@ -36,6 +36,7 @@ class DatabaseSeeder extends Seeder
         $systemAdminRole->syncPermissions($permissions->values());
         Role::firstOrCreate(['name' => 'user', 'guard_name' => 'web']);
         Role::firstOrCreate(['name' => 'recruiting', 'guard_name' => 'web']);
+        Role::firstOrCreate(['name' => 'recruiter', 'guard_name' => 'web']);
 
         collect(SegmentScope::options())->each(fn (string $label, string $key) => SegmentScope::firstOrCreate([
             'key' => $key,

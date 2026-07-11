@@ -101,10 +101,10 @@ class DashboardTest extends TestCase
 
     protected function recruitingUser(array $attributes = []): User
     {
-        Role::findOrCreate('recruiting');
+        Role::findOrCreate('recruiter');
 
         $user = User::factory()->create($attributes);
-        $user->assignRole('recruiting');
+        $user->assignRole('recruiter');
 
         return $user;
     }

@@ -86,6 +86,29 @@ class RecruitIntakeTest extends TestCase
         }
     }
 
+    public function test_assignable_recruiters_require_recruiter_role(): void
+    {
+        Role::findOrCreate('recruiter');
+        Role::findOrCreate('recruiting');
+        Role::findOrCreate('system_admin');
+
+        $recruiter = User::factory()->create(['name' => 'Role Recruiter']);
+        $recruiter->assignRole('recruiter');
+
+        $recruitingScopeOnly = User::factory()->create(['name' => 'Scope Only']);
+
+        $legacyRecruitingRoleOnly = User::factory()->create(['name' => 'Legacy Recruiting']);
+        $legacyRecruitingRoleOnly->assignRole('recruiting');
+
+        $systemAdminOnly = User::factory()->create(['name' => 'Admin Only']);
+        $systemAdminOnly->assignRole('system_admin');
+
+        $disabledRecruiter = User::factory()->create(['name' => 'Disabled Recruiter', 'disabled_at' => now()]);
+        $disabledRecruiter->assignRole('recruiter');
+
+        $this->assertSame([$recruiter->id], User::query()->assignableRecruiters()->pluck('id')->all());
+    }
+
     public function test_recruit_intake_updates_selected_existing_person_from_submitted_fields(): void
     {
         $user = User::factory()->create();
@@ -326,10 +349,10 @@ class RecruitIntakeTest extends TestCase
 
     protected function recruitingUser(array $attributes = []): User
     {
-        Role::findOrCreate('recruiting');
+        Role::findOrCreate('recruiter');
 
         $user = User::factory()->create($attributes);
-        $user->assignRole('recruiting');
+        $user->assignRole('recruiter');
 
         return $user;
     }

@@ -215,6 +215,7 @@ class UserManagementTest extends TestCase
     public function test_system_admin_can_update_multiple_user_roles(): void
     {
         Role::findOrCreate('system_admin');
+        Role::findOrCreate('recruiter');
         Role::findOrCreate('user');
 
         $admin = User::factory()->create();
@@ -222,10 +223,10 @@ class UserManagementTest extends TestCase
         $user = User::factory()->create();
 
         $this->actingAs($admin)->patch(route('admin.users.roles.update', $user), [
-            'roles' => ['system_admin'],
+            'roles' => ['system_admin', 'recruiter'],
         ])->assertRedirect();
 
-        $this->assertTrue($user->fresh()->hasAllRoles(['user', 'system_admin']));
+        $this->assertTrue($user->fresh()->hasAllRoles(['user', 'system_admin', 'recruiter']));
     }
 
     public function test_system_admin_cannot_remove_own_system_admin_role(): void

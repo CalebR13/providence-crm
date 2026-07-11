@@ -56,11 +56,7 @@ class User extends Authenticatable
     {
         return $query
             ->whereNull('disabled_at')
-            ->where(function (Builder $query): void {
-                $query
-                    ->whereHas('segmentScopes', fn (Builder $scopeQuery) => $scopeQuery->where('key', SegmentScope::RECRUITING))
-                    ->orWhereHas('roles', fn (Builder $roleQuery) => $roleQuery->where('name', 'system_admin'));
-            });
+            ->whereHas('roles', fn (Builder $roleQuery) => $roleQuery->where('name', 'recruiter'));
     }
 
     public function isSystemAdmin(): bool

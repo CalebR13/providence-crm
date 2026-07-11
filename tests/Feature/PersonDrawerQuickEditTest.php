@@ -186,11 +186,11 @@ class PersonDrawerQuickEditTest extends TestCase
 
     public function test_person_drawer_recruiter_update_changes_active_profile_inline(): void
     {
-        Role::findOrCreate('recruiting');
+        Role::findOrCreate('recruiter');
 
         $user = User::factory()->create();
         $recruiter = User::factory()->create(['name' => 'Recruiting User']);
-        $recruiter->assignRole('recruiting');
+        $recruiter->assignRole('recruiter');
         $person = Person::create([
             'first_name' => 'Recruiter',
             'last_name' => 'Editor',
