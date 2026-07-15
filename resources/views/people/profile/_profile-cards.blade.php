@@ -35,7 +35,7 @@
                                 <form method="POST" action="{{ route('people.drawer.recruiting.deactivate', $person) }}" class="space-y-2 px-3 pb-2">@csrf<select name="inactive_reason" class="crm-select-dense" required><option value="" disabled selected>Choose reason</option>@foreach (App\Models\RecruitingProfile::INACTIVE_REASONS as $reason => $reasonLabel)<option value="{{ $reason }}">{{ $reasonLabel }}</option>@endforeach</select><button type="submit" class="w-full rounded-lg bg-red-600 px-3 py-2 text-xs font-semibold text-white transition hover:bg-red-700">Deactivate recruit</button></form>
                             </details>
                         @else
-                            <span class="block px-3 py-2 text-sm text-slate-500">No actions available</span>
+                            <button type="button" hx-get="{{ route('people.profile.recruiting.modal.reactivate', $person) }}" hx-target="#person-drawer-modal" hx-swap="outerHTML" class="block w-full rounded-lg px-3 py-2 text-left text-sm font-semibold text-slate-700 hover:bg-slate-50">Reactivate profile</button>
                         @endif
                     </x-slot>
                 </x-dropdown>

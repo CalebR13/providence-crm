@@ -850,6 +850,72 @@ class PersonController extends Controller
             ->with('status', str($profile)->replace('_', ' ')->title().' profile created.');
     }
 
+    public function profileRecruitingReactivateModal(Request $request, Person $person): View
+    {
+        $this->authorizePersonProfileAccess($request, $person, SegmentScope::RECRUITING);
+        $person = $this->loadPersonForProfile($person);
+        abort_unless($person->recruitingProfile?->inactive_at, 404);
+
+        return view('people.profile._profile-reactivate-modal', [
+            'person' => $person,
+        ]);
+    }
+
+    public function profileRecruitingReactivate(Request $request, Person $person): RedirectResponse|Response
+    {
+        $this->authorizePersonProfileAccess($request, $person, SegmentScope::RECRUITING);
+
+        try {
+            $validated = $request->validate([
+                'engagement_stage' => ['required', Rule::in(array_values(Person::RECRUITING_ENGAGEMENT_STAGES))],
+            ]);
+        } catch (ValidationException $exception) {
+            if ($this->isHtmx($request)) {
+                $request->flash();
+
+                return response(view('people.profile._profile-reactivate-modal', [
+                    'person' => $this->loadPersonForProfile($person),
+                    'errors' => (new ViewErrorBag)->put('default', $exception->validator->errors()),
+                ]), 422);
+            }
+
+            throw $exception;
+        }
+
+        $profile = $person->recruitingProfile()->inactive()->first();
+        abort_unless($profile, 404);
+
+        $previousStage = $profile->engagement_stage;
+        $previousReason = $profile->inactive_reason;
+
+        $profile->update([
+            'engagement_stage' => $validated['engagement_stage'],
+            'inactive_at' => null,
+            'inactive_reason' => null,
+        ]);
+
+        $person->refresh()->load(['recruitingProfile', 'academicProfile', 'ministryProfile', 'churchAffiliations']);
+        $person->syncRoles($person->derivedRoles());
+        app(PersonHistoryRecorder::class)->record(
+            $person,
+            'recruiting_profile_reactivated',
+            $person->full_name.' recruiting profile was reactivated at '.($person->recruitingStageLabel() ?: 'No Stage').'.',
+            'engagement_stage',
+            $previousStage,
+            $validated['engagement_stage'],
+            $person->recruitingProfile,
+            $request->user(),
+            metadata: ['inactive_reason' => $previousReason],
+        );
+
+        if ($this->isHtmx($request)) {
+            return response()->view('people.profile._profile-create-response', $this->personProfileData($person->fresh()));
+        }
+
+        return redirect()->route('people.show', $person)
+            ->with('status', 'Recruiting profile reactivated.');
+    }
+
     public function drawer(Request $request, Person $person): View
     {
         $this->authorizePersonAccess($request, $person);

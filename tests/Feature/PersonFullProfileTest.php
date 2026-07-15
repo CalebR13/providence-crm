@@ -286,6 +286,35 @@ class PersonFullProfileTest extends TestCase
         ]);
     }
 
+    public function test_full_profile_inactive_recruiting_profile_can_open_reactivation_modal(): void
+    {
+        $user = User::factory()->create();
+        $person = Person::create([
+            'first_name' => 'Inactive',
+            'last_name' => 'Recruit',
+        ]);
+        $person->recruitingProfile()->create([
+            'engagement_stage' => 'committed',
+            'inactive_at' => now(),
+            'inactive_reason' => 'no_response',
+        ]);
+
+        $this->actingAs($user)
+            ->get(route('people.show', $person))
+            ->assertOk()
+            ->assertSee('Reactivate profile')
+            ->assertSee(route('people.profile.recruiting.modal.reactivate', $person), false)
+            ->assertSee('Inactive')
+            ->assertSee('No response');
+
+        $this->actingAs($user)
+            ->get(route('people.profile.recruiting.modal.reactivate', $person))
+            ->assertOk()
+            ->assertSee('Reactivate Recruiting Profile')
+            ->assertSee(route('people.profile.recruiting.reactivate', $person), false)
+            ->assertSee('value="committed" selected', false);
+    }
+
     public function test_full_profile_church_change_uses_modal_and_oob_refresh(): void
     {
         $user = User::factory()->create();

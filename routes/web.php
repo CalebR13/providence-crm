@@ -169,6 +169,8 @@ Route::middleware(['auth', 'active_user'])->group(function () {
     Route::get('/people/{person}/profile/church/modal/edit', [PersonController::class, 'profileChurchModalEdit'])->name('people.profile.church.modal.edit');
     Route::get('/people/{person}/profile/profiles/{profile}/modal/create', [PersonController::class, 'profileProfileModalCreate'])->name('people.profile.profiles.modal.create');
     Route::post('/people/{person}/profile/profiles/{profile}', [PersonController::class, 'profileProfileStore'])->name('people.profile.profiles.store');
+    Route::get('/people/{person}/profile/recruiting/modal/reactivate', [PersonController::class, 'profileRecruitingReactivateModal'])->name('people.profile.recruiting.modal.reactivate');
+    Route::post('/people/{person}/profile/recruiting/reactivate', [PersonController::class, 'profileRecruitingReactivate'])->name('people.profile.recruiting.reactivate');
     Route::get('/people/{person}/drawer', [PersonController::class, 'drawer'])->name('people.drawer');
     Route::get('/people/{person}/drawer/edit', [PersonController::class, 'drawerEdit'])->name('people.drawer.edit');
     Route::get('/people/{person}/drawer/church/modal/edit', [PersonController::class, 'drawerChurchModalEdit'])->name('people.drawer.church.modal.edit');

@@ -290,6 +290,79 @@ class RecruitingDeactivateTest extends TestCase
             ->assertDontSee('Accepted Applicant');
     }
 
+    public function test_full_profile_reactivates_inactive_recruiting_profile_with_selected_stage(): void
+    {
+        $person = Person::create(['first_name' => 'Reactivate', 'last_name' => 'Recruit']);
+        $person->recruitingProfile()->create([
+            'engagement_stage' => 'engaged',
+            'inactive_at' => now(),
+            'inactive_reason' => 'no_response',
+        ]);
+        $person->academicProfile()->create(['student_status' => 'current_student']);
+        $person->syncRoles($person->derivedRoles());
+
+        $this->assertNotContains('Prospect', $person->refresh()->roles);
+        $this->assertContains('Student', $person->roles);
+
+        $this->actingAs(User::factory()->create())
+            ->withHeader('HX-Request', 'true')
+            ->post(route('people.profile.recruiting.reactivate', $person), [
+                'engagement_stage' => 'committed',
+            ])
+            ->assertOk()
+            ->assertSessionHasNoErrors()
+            ->assertSee('Recruiting Profile')
+            ->assertSee('Active')
+            ->assertSee('Committed')
+            ->assertSee('person-drawer-modal', false);
+
+        $profile = $person->recruitingProfile()->firstOrFail();
+
+        $this->assertNull($profile->inactive_at);
+        $this->assertNull($profile->inactive_reason);
+        $this->assertSame('committed', $profile->engagement_stage);
+        $this->assertDatabaseHas('academic_profiles', [
+            'person_id' => $person->id,
+            'student_status' => 'current_student',
+        ]);
+
+        $roles = $person->refresh()->roles;
+        $this->assertContains('Prospect', $roles);
+        $this->assertContains('Student', $roles);
+
+        $this->actingAs(User::factory()->create())
+            ->get(route('recruiting.index'))
+            ->assertOk()
+            ->assertSee('Reactivate Recruit');
+    }
+
+    public function test_full_profile_reactivation_requires_inactive_recruiting_profile(): void
+    {
+        $active = Person::create(['first_name' => 'Active', 'last_name' => 'Reactivate Guard']);
+        $active->recruitingProfile()->create(['engagement_stage' => 'engaged']);
+        $missing = Person::create(['first_name' => 'Missing', 'last_name' => 'Reactivate Guard']);
+
+        $this->actingAs(User::factory()->create())
+            ->get(route('people.profile.recruiting.modal.reactivate', $active))
+            ->assertNotFound();
+
+        $this->actingAs(User::factory()->create())
+            ->post(route('people.profile.recruiting.reactivate', $active), [
+                'engagement_stage' => 'aware',
+            ])
+            ->assertNotFound();
+
+        $this->actingAs(User::factory()->create())
+            ->get(route('people.profile.recruiting.modal.reactivate', $missing))
+            ->assertNotFound();
+
+        $this->actingAs(User::factory()->create())
+            ->post(route('people.profile.recruiting.reactivate', $missing), [
+                'engagement_stage' => 'aware',
+            ])
+            ->assertNotFound();
+    }
+
     public function test_drawer_recruiting_actions_require_active_recruiting_profile(): void
     {
         $person = Person::create(['first_name' => 'Inactive', 'last_name' => 'Guard']);
