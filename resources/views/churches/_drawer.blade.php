@@ -14,7 +14,7 @@
             <div class="min-w-0">
                 <p class="text-xs font-semibold uppercase tracking-[0.16em] text-sky-600">Church</p>
                 <h3 class="truncate text-xl font-semibold text-slate-950">{{ $church->display_name }}</h3>
-                <p class="mt-1 text-sm text-slate-500">{{ $church->pastor ? 'Pastor '.$church->pastor : ($location ?: 'Church record') }}</p>
+                <p class="mt-1 text-sm text-slate-500">{{ $church->seniorPastor ? 'Pastor '.$church->seniorPastor->full_name : ($church->pastor ? 'Unlinked pastor: '.$church->pastor : ($location ?: 'Church record')) }}</p>
             </div>
             <div class="flex shrink-0 items-center gap-1.5">
                 <a href="{{ route('churches.show', $church) }}" class="crm-drawer-icon-button" aria-label="Open full record" title="Full record">
@@ -35,7 +35,13 @@
             <div class="grid gap-4 sm:grid-cols-2">
                 <div>
                     <p class="crm-muted">Pastor</p>
-                    <p class="mt-1 font-semibold text-slate-950">{{ $church->pastor ?: 'N/A' }}</p>
+                    @if ($church->seniorPastor)
+                        <a href="{{ route('people.show', $church->seniorPastor) }}" hx-get="{{ route('people.drawer', $church->seniorPastor) }}" hx-target="#record-drawer" hx-swap="innerHTML" data-record-drawer-link data-drawer-key="people:{{ $church->seniorPastor->id }}" class="mt-1 block font-semibold text-sky-700 hover:text-sky-800">{{ $church->seniorPastor->full_name }}</a>
+                    @elseif ($church->pastor)
+                        <p class="mt-1 font-semibold text-amber-700">Unlinked: {{ $church->pastor }}</p>
+                    @else
+                        <p class="mt-1 font-semibold text-slate-500">N/A</p>
+                    @endif
                 </div>
                 <div>
                     <p class="crm-muted">Christian School</p>

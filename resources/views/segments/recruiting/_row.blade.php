@@ -36,6 +36,15 @@
                     @endif
                 </td>
                 @break
+            @case('senior_pastor')
+                <td>
+                    @if ($person->homeChurch?->seniorPastor)
+                        <a href="{{ route('people.show', $person->homeChurch->seniorPastor) }}" hx-get="{{ route('people.drawer', ['person' => $person->homeChurch->seniorPastor, 'snapshot' => 'ministry']) }}" hx-target="#record-drawer" hx-swap="innerHTML" data-record-drawer-link data-drawer-key="people:{{ $person->homeChurch->seniorPastor->id }}" class="font-medium text-sky-700 hover:text-sky-800">{{ $person->homeChurch->seniorPastor->full_name }}</a>
+                    @else
+                        <span class="text-slate-400">N/A</span>
+                    @endif
+                </td>
+                @break
             @case('church_address')
                 @php
                     $church = $person->homeChurch;

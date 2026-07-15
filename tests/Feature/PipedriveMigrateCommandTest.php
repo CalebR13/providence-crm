@@ -48,7 +48,7 @@ class PipedriveMigrateCommandTest extends TestCase
 
         $this->fakePipedrive([
             'organizations' => [
-                ['id' => 101, 'name' => 'First Baptist Church (Chattanooga, TN)', 'Pastor' => 'Andrew Collins', 'phone' => [['value' => '(423) 555-0101']]],
+                ['id' => 101, 'name' => 'First Baptist Church (Chattanooga, TN)', 'Pastor' => ['value' => 'Peter Pastor', 'person_id' => 204], 'phone' => [['value' => '(423) 555-0101']]],
                 ['id' => 102, 'name' => 'First Baptist Church (Birmingham, AL)', 'Pastor' => 'Caleb Morton'],
             ],
             'persons' => [
@@ -125,6 +125,8 @@ class PipedriveMigrateCommandTest extends TestCase
         $peter = $this->personByPipedriveId(204)->load(['personRoles', 'recruitingProfile', 'ministryProfile', 'churchAffiliations']);
 
         $this->assertSame($chattanooga->id, $john->home_church_id);
+        $this->assertSame($peter->id, $chattanooga->senior_pastor_id);
+        $this->assertNull($chattanooga->pastor);
         $this->assertSame('5035551212', $john->phone);
         $this->assertSame($chattanooga->id, $john->recruitingProfile->recruited_church_id);
         $this->assertSame(2027, $john->recruitingProfile->hs_grad_year);

@@ -37,7 +37,8 @@ class SearchController extends Controller
         $churches = mb_strlen($query) < 2 || $tokens === []
             ? collect()
             : Church::query()
-                ->select(['id', 'name', 'pastor', 'address_city', 'address_state'])
+                ->select(['id', 'name', 'senior_pastor_id', 'pastor', 'address_city', 'address_state'])
+                ->with('seniorPastor:id,first_name,last_name')
                 ->where(function ($builder) use ($tokens): void {
                     foreach ($tokens as $token) {
                         $like = '%'.$token.'%';
@@ -56,6 +57,14 @@ class SearchController extends Controller
                             if ($phoneTerm) {
                                 $term->orWhere('phone', 'like', '%'.$phoneTerm.'%');
                             }
+
+                            $term->orWhereHas('seniorPastor', function ($personQuery) use ($like): void {
+                                $personQuery
+                                    ->where('first_name', 'like', $like)
+                                    ->orWhere('last_name', 'like', $like)
+                                    ->orWhere('email', 'like', $like)
+                                    ->orWhere('phone', 'like', $like);
+                            });
                         });
                     }
                 })
@@ -95,7 +104,8 @@ class SearchController extends Controller
                 ->visibleToUser($request->user())
                 ->select(['id', 'first_name', 'last_name', 'maiden_name', 'birthday', 'home_church_id'])
                 ->with([
-                    'homeChurch' => fn ($query) => $query->select(['churches.id', 'name', 'pastor', 'address_city', 'address_state']),
+                    'homeChurch' => fn ($query) => $query->select(['churches.id', 'name', 'senior_pastor_id', 'pastor', 'address_city', 'address_state']),
+                    'homeChurch.seniorPastor:id,first_name,last_name',
                     'recruitingProfile:id,person_id,engagement_stage,hs_grad_year,inactive_at',
                     'academicProfile:id,person_id,student_status,pbc_grad_year,completion_status',
                     'ministryProfile:id,person_id,primary_role',
@@ -136,7 +146,8 @@ class SearchController extends Controller
                 ->visibleToUser($request->user())
                 ->select(['id', 'first_name', 'last_name', 'maiden_name', 'birthday', 'home_church_id'])
                 ->with([
-                    'homeChurch:id,name,pastor,address_city,address_state',
+                    'homeChurch:id,name,senior_pastor_id,pastor,address_city,address_state',
+                    'homeChurch.seniorPastor:id,first_name,last_name',
                     'ministryProfile:id,person_id,primary_role',
                     'recruitingProfile:id,person_id,engagement_stage,hs_grad_year,inactive_at',
                     'academicProfile:id,person_id,student_status,pbc_grad_year,completion_status',
@@ -171,7 +182,7 @@ class SearchController extends Controller
             : Person::query()
                 ->visibleToUser($request->user())
                 ->select(['id', 'first_name', 'last_name', 'maiden_name', 'home_church_id'])
-                ->with(['homeChurch:id,name,pastor,address_city,address_state', 'ministryProfile:id,person_id,primary_role'])
+                ->with(['homeChurch:id,name,senior_pastor_id,pastor,address_city,address_state', 'homeChurch.seniorPastor:id,first_name,last_name', 'ministryProfile:id,person_id,primary_role'])
                 ->whereHas('ministryProfile')
                 ->searchNameContact($query)
                 ->orderBy('first_name')
@@ -183,7 +194,7 @@ class SearchController extends Controller
             ? Person::query()
                 ->visibleToUser($request->user())
                 ->select(['id', 'first_name', 'last_name', 'maiden_name', 'home_church_id'])
-                ->with(['homeChurch:id,name,pastor,address_city,address_state'])
+                ->with(['homeChurch:id,name,senior_pastor_id,pastor,address_city,address_state', 'homeChurch.seniorPastor:id,first_name,last_name'])
                 ->whereDoesntHave('ministryProfile')
                 ->searchNameContact($query)
                 ->orderBy('first_name')

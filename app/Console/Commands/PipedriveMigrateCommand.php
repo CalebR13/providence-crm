@@ -8,11 +8,15 @@ use App\Models\ExternalReference;
 use App\Models\ImportRun;
 use App\Models\Note;
 use App\Models\Person;
+use App\Exceptions\SeniorPastorAssignmentException;
+use App\Services\SeniorPastorAssignmentService;
+use App\Services\SeniorPastorMatcher;
 use App\Models\Tag;
 use App\Services\PersonActivityProjection;
 use App\Support\LocalDateTime;
 use App\Support\PhoneNumber;
 use Illuminate\Console\Command;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 
@@ -34,6 +38,7 @@ class PipedriveMigrateCommand extends Command
         'Recruiting Profiles' => ['create' => 0, 'update' => 0],
         'Academic Profiles' => ['create' => 0, 'update' => 0],
         'Ministry Profiles' => ['create' => 0, 'update' => 0],
+        'Senior Pastor Links' => ['create' => 0, 'update' => 0],
         'People Roles' => ['create' => 0, 'update' => 0],
         'Spouse Links' => ['create' => 0, 'update' => 0],
         'Tags' => ['create' => 0, 'update' => 0],
@@ -58,6 +63,10 @@ class PipedriveMigrateCommand extends Command
     protected ?ImportRun $importRun = null;
 
     protected array $archiveRecords = [];
+
+    protected array $seniorPastorSourcePersonIds = [];
+
+    protected array $seniorPastorReview = [];
 
     public function handle(): int
     {
@@ -100,6 +109,7 @@ class PipedriveMigrateCommand extends Command
 
             $this->migrateOrganizations($organizationFields);
             $importedPeople = $this->migratePeople($personFields);
+            $this->linkImportedSeniorPastors();
             $dealMap = $this->migrateDeals($dealFields);
             $this->resolveSpouses($importedPeople['pending_spouses'], $importedPeople['imported_people']);
             $this->migrateNotes($dealMap);
@@ -181,9 +191,19 @@ class PipedriveMigrateCommand extends Command
 
                 $this->bumpSummary('Churches', $existing ? 'update' : 'create');
 
+                $pastorValue = $this->resolveFieldValue($organization, $fieldMap, ['Pastor']);
+                $pastorName = $this->stringValue($pastorValue);
+                $sourcePastorPersonId = is_array($pastorValue)
+                    ? $this->linkedEntityId($pastorValue['person_id'] ?? $pastorValue['person_id_value'] ?? $pastorValue['id'] ?? null)
+                    : null;
+
+                if ($sourcePastorPersonId) {
+                    $this->seniorPastorSourcePersonIds[$pipedriveId] = $sourcePastorPersonId;
+                }
+
                 $attributes = [
                     'name' => $parsedName['name'],
-                    'pastor' => $this->stringValue($this->resolveFieldValue($organization, $fieldMap, ['Pastor'])),
+                    'pastor' => $pastorName,
                     'address_city' => $addressCity,
                     'address_state' => $addressState,
                     'address_street' => $this->streetAddress($organization, 'address'),
@@ -196,6 +216,36 @@ class PipedriveMigrateCommand extends Command
 
                 if (! $this->isDryRun()) {
                     if ($existing) {
+                        $matcher = app(SeniorPastorMatcher::class);
+
+                        if ($existing->senior_pastor_id && filled($attributes['pastor'])) {
+                            $existing->loadMissing('seniorPastor');
+
+                            if ($matcher->normalizeName($existing->seniorPastor?->full_name) !== $matcher->normalizeName($attributes['pastor'])) {
+                                $this->seniorPastorReview[] = [
+                                    'church_id' => $existing->id,
+                                    'church_name' => $existing->display_name,
+                                    'existing_person_id' => $existing->senior_pastor_id,
+                                    'incoming_source_name' => $attributes['pastor'],
+                                    'reason' => 'source_pastor_name_conflicts_with_established_link',
+                                ];
+                            }
+
+                            unset($attributes['pastor']);
+                        } elseif (blank($attributes['pastor']) || (filled($existing->pastor) && $matcher->normalizeName($existing->pastor) !== $matcher->normalizeName($attributes['pastor']))) {
+                            if (filled($attributes['pastor']) && filled($existing->pastor) && $matcher->normalizeName($existing->pastor) !== $matcher->normalizeName($attributes['pastor'])) {
+                                $this->seniorPastorReview[] = [
+                                    'church_id' => $existing->id,
+                                    'church_name' => $existing->display_name,
+                                    'existing_source_name' => $existing->pastor,
+                                    'incoming_source_name' => $attributes['pastor'],
+                                    'reason' => 'source_pastor_name_changed',
+                                ];
+                            }
+
+                            unset($attributes['pastor']);
+                        }
+
                         $existing->update($attributes);
                         $churchModel = $existing->refresh();
                     } else {
@@ -312,7 +362,13 @@ class PipedriveMigrateCommand extends Command
 
                 if (! $this->isDryRun()) {
                     if ($existing) {
-                        $existing->update($personAttributes);
+                        DB::transaction(function () use ($existing, $personAttributes): void {
+                            if ((int) ($existing->home_church_id ?? 0) !== (int) ($personAttributes['home_church_id'] ?? 0)) {
+                                app(SeniorPastorAssignmentService::class)->clearForPerson($existing);
+                            }
+
+                            $existing->update($personAttributes);
+                        });
                         $personModel = $existing->refresh();
                     } else {
                         $personModel = Person::create($personAttributes);
@@ -353,6 +409,80 @@ class PipedriveMigrateCommand extends Command
             'pending_spouses' => $pendingSpouses,
             'imported_people' => $importedPeople,
         ];
+    }
+
+    protected function linkImportedSeniorPastors(): void
+    {
+        $matcher = app(SeniorPastorMatcher::class);
+        $assignments = app(SeniorPastorAssignmentService::class);
+        $peopleByPipedrive = $this->existingPersonIdsByPipedriveId();
+
+        Church::query()
+            ->whereHas('externalReferences', fn ($query) => $query
+                ->where('source', 'pipedrive')
+                ->where('external_id', 'not like', ''))
+            ->with('externalReferences')
+            ->orderBy('id')
+            ->chunkById(200, function ($churches) use ($matcher, $assignments, $peopleByPipedrive): void {
+                foreach ($churches as $church) {
+                    if ($church->senior_pastor_id) {
+                        continue;
+                    }
+
+                    $pipedriveId = $church->externalReferences
+                        ->first(fn (ExternalReference $reference) => $reference->source === 'pipedrive')?->external_id;
+                    $directPerson = null;
+                    $directPersonId = $pipedriveId ? ($this->seniorPastorSourcePersonIds[(int) $pipedriveId] ?? null) : null;
+
+                    if ($directPersonId) {
+                        $directPerson = Person::query()->find($peopleByPipedrive->get($directPersonId));
+
+                        if (! $directPerson || (int) $directPerson->home_church_id !== (int) $church->id) {
+                            $this->seniorPastorReview[] = [
+                                'church_id' => $church->id,
+                                'church_name' => $church->display_name,
+                                'reason' => 'source_person_home_church_mismatch',
+                                'source_person_id' => $directPersonId,
+                            ];
+
+                            continue;
+                        }
+                    }
+
+                    $report = $matcher->analyze($church);
+                    $person = $directPerson ?: ($report['confidence'] === 'high' && $report['selected_person_id']
+                        ? Person::query()->find($report['selected_person_id'])
+                        : null);
+
+                    if (! $person) {
+                        if ($report['review_reason']) {
+                            $this->seniorPastorReview[] = $report;
+                        }
+
+                        continue;
+                    }
+
+                    $this->bumpSummary('Senior Pastor Links', 'create');
+
+                    if ($this->isDryRun()) {
+                        $this->lineAndReport('WOULD LINK senior pastor '.$person->full_name.' to '.$church->display_name.'.');
+
+                        continue;
+                    }
+
+                    try {
+                        $assignments->assign($church, $person, source: 'pipedrive');
+                        $this->lineAndReport('LINK senior pastor '.$person->full_name.' to '.$church->display_name.'.');
+                    } catch (SeniorPastorAssignmentException $exception) {
+                        $this->seniorPastorReview[] = [
+                            'church_id' => $church->id,
+                            'church_name' => $church->display_name,
+                            'person_id' => $person->id,
+                            'reason' => $exception->getMessage(),
+                        ];
+                    }
+                }
+            });
     }
 
     protected function resolveSpouses(array $pendingSpouses, array $importedPeople): void
@@ -1503,9 +1633,9 @@ class PipedriveMigrateCommand extends Command
         return trim($value);
     }
 
-    protected function normalize(string $value): string
+    protected function normalize(?string $value): string
     {
-        return preg_replace('/[^a-z0-9]+/', '', strtolower($value)) ?: '';
+        return preg_replace('/[^a-z0-9]+/', '', strtolower((string) $value)) ?: '';
     }
 
     protected function bumpSummary(string $type, string $column, int $amount = 1): void
@@ -1661,6 +1791,7 @@ class PipedriveMigrateCommand extends Command
                 'records' => $this->summary,
                 'lead_types' => $this->leadTypeSummary,
                 'fallbacks' => $this->fallbacks,
+                'senior_pastor_review' => $this->seniorPastorReview,
             ],
         ])->save();
 

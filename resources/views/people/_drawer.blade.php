@@ -374,8 +374,8 @@
                                 <div class="sm:col-span-2">
                                     <p class="crm-muted">Church</p>
                                     <a href="{{ route('churches.show', $person->homeChurch) }}" hx-get="{{ route('churches.drawer', $person->homeChurch) }}" hx-target="#record-drawer" hx-swap="innerHTML" data-record-drawer-link data-drawer-key="churches:{{ $person->homeChurch->id }}" class="mt-1 block font-semibold text-sky-700 hover:text-sky-800">{{ $person->homeChurch->display_name }}</a>
-                                    @if ($person->homeChurch->pastor || $homeChurchLocation)
-                                        <p class="mt-0.5 text-xs text-slate-500">{{ collect([$person->homeChurch->pastor ? 'Pastor '.$person->homeChurch->pastor : null, $homeChurchLocation])->filter()->join(' · ') }}</p>
+                                    @if ($person->homeChurch->seniorPastor || $homeChurchLocation)
+                                        <p class="mt-0.5 text-xs text-slate-500">{{ collect([$person->homeChurch->seniorPastor ? 'Pastor '.$person->homeChurch->seniorPastor->full_name : null, $homeChurchLocation])->filter()->join(' · ') }}</p>
                                     @endif
                                     @if ($currentAffiliation?->started_at)
                                         <p class="mt-1 text-xs font-semibold text-emerald-700">Since {{ $currentAffiliation->started_at_label }}{{ $currentAffiliationTenure ? ' · '.$currentAffiliationTenure : '' }}</p>

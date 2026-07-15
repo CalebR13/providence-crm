@@ -245,6 +245,11 @@ class Person extends Model
         return $this->belongsTo(Church::class, 'home_church_id');
     }
 
+    public function seniorPastorChurch(): HasOne
+    {
+        return $this->hasOne(Church::class, 'senior_pastor_id');
+    }
+
     public function spouse(): BelongsTo
     {
         return $this->belongsTo(self::class, 'spouse_id');

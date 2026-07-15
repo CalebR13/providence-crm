@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\Church;
 use App\Models\Person;
 use App\Models\PersonMerge;
 use App\Models\User;
@@ -70,6 +71,8 @@ class PersonMergeService
             $this->mergePersonChangeEvents($survivor, $duplicate, $summary);
             $this->ensureHomeChurchAffiliation($survivor->fresh(), $summary);
             $this->refreshRoles($survivor->fresh(), $summary);
+
+            $this->transferSeniorPastorDesignation($survivor->fresh(), $duplicate, $summary);
 
             $duplicateId = $duplicate->id;
             $duplicate->delete();
@@ -579,6 +582,26 @@ class PersonMergeService
         ]);
 
         $this->increment($summary, 'home_church_affiliations_created');
+    }
+
+    protected function transferSeniorPastorDesignation(Person $survivor, Person $duplicate, array &$summary): void
+    {
+        $church = Church::query()->where('senior_pastor_id', $duplicate->id)->first();
+
+        if (! $church) {
+            return;
+        }
+
+        if ((int) $survivor->home_church_id === (int) $church->id
+            && ! Church::query()->where('senior_pastor_id', $survivor->id)->whereKeyNot($church->id)->exists()) {
+            app(SeniorPastorAssignmentService::class)->assign($church, $survivor, source: 'person_merge');
+            $this->increment($summary, 'senior_pastor_designations_transferred');
+
+            return;
+        }
+
+        app(SeniorPastorAssignmentService::class)->clear($church);
+        $this->increment($summary, 'senior_pastor_designations_cleared');
     }
 
     protected function refreshRoles(Person $survivor, array &$summary): void

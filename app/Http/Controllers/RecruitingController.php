@@ -54,6 +54,10 @@ class RecruitingController extends Controller
             $relations[] = 'ministryProfile';
         }
 
+        if (in_array('senior_pastor', $data['selectedColumns'], true)) {
+            $relations[] = 'homeChurch.seniorPastor:id,first_name,last_name,email,phone';
+        }
+
         $people = $this->applySort($this->applyFilters((clone $baseQuery), $data['filters']), $data['sort'], $data['sortableColumns'])
             ->with($relations)
             ->paginate($data['perPage'])
@@ -110,9 +114,15 @@ class RecruitingController extends Controller
         $ids = $this->selectedIds($request, 'ids');
         $excludedIds = $this->selectedIds($request, 'exclude_ids');
         $exportColumns = $this->resolveExportColumns($request, $this->recruitingExportColumns(), ['name', 'stage', 'recruiter', 'home_church', 'age', 'hs_grad_year', 'origin', 'majors', 'recruiting_tags', 'phone', 'email', 'last_communication']);
+        $homeChurchRelations = ['homeChurch'];
+
+        if (array_key_exists('senior_pastor', $exportColumns)) {
+            $homeChurchRelations[] = 'homeChurch.seniorPastor:id,first_name,last_name,email,phone';
+        }
+
         $query = $this->withActivitySummaryData(Person::query())
             ->activeRecruiting()
-            ->with(['homeChurch', 'recruitingProfile.recruiter', 'recruitingProfile.recruitedChurch', 'recruitingProfile.tags' => fn ($query) => $query->active(), 'externalReferences', 'tags' => fn ($query) => $query->active()]);
+            ->with(array_merge($homeChurchRelations, ['recruitingProfile.recruiter', 'recruitingProfile.recruitedChurch', 'recruitingProfile.tags' => fn ($query) => $query->active(), 'externalReferences', 'tags' => fn ($query) => $query->active()]));
 
         if ($request->input('selection_mode') === 'all') {
             $query = $this->applyFilters($query, $filters)
@@ -554,6 +564,7 @@ class RecruitingController extends Controller
             'stage' => 'Stage',
             'recruiter' => 'Recruiter',
             'home_church' => 'Church',
+            'senior_pastor' => 'Pastor',
             'church_address' => 'Church Address',
             'personal_address' => 'Personal Address',
             'age' => 'Age',
@@ -610,6 +621,7 @@ class RecruitingController extends Controller
             ],
             'Church' => [
                 'home_church' => ['label' => 'Church (City, State)', 'value' => fn (Person $person) => $person->homeChurch?->display_name],
+                'senior_pastor' => ['label' => 'Pastor', 'value' => fn (Person $person) => $person->homeChurch?->seniorPastor?->full_name],
                 'church_name' => ['label' => 'Church Name', 'value' => fn (Person $person) => $person->homeChurch?->name],
                 'church_phone' => ['label' => 'Church Phone', 'value' => fn (Person $person) => $person->homeChurch?->formatted_phone],
                 'church_email' => ['label' => 'Church Email', 'value' => fn (Person $person) => $person->homeChurch?->email],
@@ -668,6 +680,12 @@ class RecruitingController extends Controller
                 ->leftJoin('churches as sort_home_churches', 'sort_home_churches.id', '=', 'people.home_church_id')
                 ->select('people.*')
                 ->orderBy('sort_home_churches.name', $direction),
+            'senior_pastor' => fn (Builder $query, string $direction) => $query
+                ->leftJoin('churches as sort_senior_pastor_churches', 'sort_senior_pastor_churches.id', '=', 'people.home_church_id')
+                ->leftJoin('people as sort_senior_pastors', 'sort_senior_pastors.id', '=', 'sort_senior_pastor_churches.senior_pastor_id')
+                ->select('people.*')
+                ->orderBy('sort_senior_pastors.last_name', $direction)
+                ->orderBy('sort_senior_pastors.first_name', $direction),
             'age' => fn (Builder $query, string $direction) => $query
                 ->orderByRaw('case when birthday is null then 1 else 0 end')
                 ->orderBy('birthday', $direction === 'asc' ? 'desc' : 'asc'),

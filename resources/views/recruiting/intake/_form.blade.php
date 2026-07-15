@@ -12,7 +12,7 @@
     $stateGridClass = 'grid grid-cols-[minmax(0,1fr)_5rem_7rem] gap-3';
 
     $selectedChurch = $selectedChurchId !== ''
-        ? App\Models\Church::query()->select(['id', 'name', 'pastor', 'address_city', 'address_state'])->find($selectedChurchId)
+        ? App\Models\Church::query()->select(['id', 'name', 'senior_pastor_id', 'pastor', 'address_city', 'address_state'])->with('seniorPastor:id,first_name,last_name')->find($selectedChurchId)
         : null;
 
     $selectedExistingPerson = $existingPersonId !== ''
@@ -30,7 +30,7 @@
         ])->filter()->join(' · ')
         : '';
 
-    $churchFields = ['home_church_id', 'church_name', 'church_pastor', 'church_address_street', 'church_address_city', 'church_address_state', 'church_address_zip'];
+    $churchFields = ['home_church_id', 'church_name', 'church_pastor', 'church_senior_pastor_id', 'church_address_street', 'church_address_city', 'church_address_state', 'church_address_zip'];
     $personFields = ['first_name', 'last_name', 'gender', 'birthday', 'hs_grad_year'];
     $hasChurchErrors = collect($churchFields)->contains(fn (string $field) => $errors->has($field));
     $hasPersonErrors = collect($personFields)->contains(fn (string $field) => $errors->has($field));
@@ -305,6 +305,16 @@
             :inline-results="true"
         />
 
+        <x-person-search-select
+            name="church_senior_pastor_id"
+            label="Known senior pastor (optional)"
+            :selected="old('church_senior_pastor_id')"
+            empty-option="No senior pastor selected"
+            context-church="home"
+            min-chars="2"
+            :show-selected-details="true"
+        />
+
         <div x-show="selectedChurchId === '' && ! manualChurchOpen" x-transition class="flex flex-col gap-2 rounded-2xl border border-dashed border-slate-300 bg-slate-50 p-4 sm:flex-row sm:items-center sm:justify-between" style="display: none;">
             <p class="text-sm font-medium text-slate-600">No church selected.</p>
             <div class="flex flex-col gap-2 sm:flex-row">
@@ -321,7 +331,7 @@
                     <x-input-error :messages="$errors->get('church_name')" class="mt-2" />
                 </div>
                 <div class="sm:col-span-2">
-                    <x-input-label for="{{ $formId }}-church_pastor" :value="'Pastor name'" />
+                    <x-input-label for="{{ $formId }}-church_pastor" :value="'Unlinked pastor name (review only)'" />
                     <input id="{{ $formId }}-church_pastor" name="church_pastor" type="text" value="{{ old('church_pastor') }}" class="crm-input text-base" placeholder="Pastor's full name" :disabled="! manualChurchOpen">
                     <x-input-error :messages="$errors->get('church_pastor')" class="mt-2" />
                 </div>

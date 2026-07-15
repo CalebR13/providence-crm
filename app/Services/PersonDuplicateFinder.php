@@ -165,7 +165,8 @@ class PersonDuplicateFinder
 
         return $this->peopleCache[$cacheKey] = $query
             ->with([
-                'homeChurch:id,name,pastor,address_city,address_state',
+                'homeChurch:id,name,senior_pastor_id,pastor,address_city,address_state',
+                'homeChurch.seniorPastor:id,first_name,last_name',
                 'personRoles:id,person_id,role',
                 'recruitingProfile:id,person_id,engagement_stage,hs_grad_year,inactive_at,inactive_reason',
                 'academicProfile:id,person_id,student_status,pbc_grad_year,completion_status',
@@ -197,7 +198,8 @@ class PersonDuplicateFinder
         $people = Person::query()
             ->whereIn('id', $groups->pluck('person_ids')->flatten()->unique()->all())
             ->with([
-                'homeChurch:id,name,pastor,address_city,address_state',
+                'homeChurch:id,name,senior_pastor_id,pastor,address_city,address_state',
+                'homeChurch.seniorPastor:id,first_name,last_name',
                 'personRoles:id,person_id,role',
                 'recruitingProfile:id,person_id,engagement_stage,hs_grad_year,inactive_at,inactive_reason',
                 'academicProfile:id,person_id,student_status,pbc_grad_year,completion_status',

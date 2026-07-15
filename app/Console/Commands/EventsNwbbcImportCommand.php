@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Exceptions\SeniorPastorAssignmentException;
 use App\Models\Church;
 use App\Models\AppSetting;
 use App\Models\Event;
@@ -13,6 +14,8 @@ use App\Models\ImportReviewItem;
 use App\Models\Person;
 use App\Services\EventAttendanceStatusRecorder;
 use App\Services\EventsNwbbcClient;
+use App\Services\SeniorPastorAssignmentService;
+use App\Services\SeniorPastorMatcher;
 use App\Support\PhoneNumber;
 use Illuminate\Console\Command;
 use Illuminate\Database\Eloquent\Builder;
@@ -47,6 +50,8 @@ class EventsNwbbcImportCommand extends Command
         'attendances_created' => 0,
         'attendances_updated' => 0,
         'duplicates' => 0,
+        'senior_pastor_links' => 0,
+        'senior_pastor_reviews' => 0,
         'skipped' => 0,
     ];
 
@@ -155,6 +160,8 @@ class EventsNwbbcImportCommand extends Command
                     'ticket_type' => $registree['ticket_type']['title'] ?? null,
                 ], $statusEvents);
             }
+
+            $this->linkEventChurchSeniorPastor($church);
         }
     }
 
@@ -313,6 +320,26 @@ class EventsNwbbcImportCommand extends Command
         }
 
         if ($existing) {
+            $matcher = app(SeniorPastorMatcher::class);
+
+            if ($existing->senior_pastor_id && filled($attributes['pastor'])) {
+                $existing->loadMissing('seniorPastor');
+
+                if ($matcher->normalizeName($existing->seniorPastor?->full_name) !== $matcher->normalizeName($attributes['pastor'])) {
+                    $this->summary['senior_pastor_reviews']++;
+                    $this->lineAndReport('REVIEW church '.$existing->display_name.': source pastor conflicts with the established senior-pastor link.');
+                }
+
+                unset($attributes['pastor']);
+            } elseif (blank($attributes['pastor']) || (filled($existing->pastor) && $matcher->normalizeName($existing->pastor) !== $matcher->normalizeName($attributes['pastor']))) {
+                if (filled($attributes['pastor']) && filled($existing->pastor) && $matcher->normalizeName($existing->pastor) !== $matcher->normalizeName($attributes['pastor'])) {
+                    $this->summary['senior_pastor_reviews']++;
+                    $this->lineAndReport('REVIEW church '.$existing->display_name.': source pastor name changed.');
+                }
+
+                unset($attributes['pastor']);
+            }
+
             $this->fillBlankAttributes($existing, $attributes);
             $this->summary['churches_linked']++;
             $church = $existing->refresh();
@@ -328,6 +355,48 @@ class EventsNwbbcImportCommand extends Command
         ]);
 
         return $church;
+    }
+
+    protected function linkEventChurchSeniorPastor(?Church $church): void
+    {
+        if (! $church || $church->senior_pastor_id || blank($church->pastor)) {
+            return;
+        }
+
+        $report = app(SeniorPastorMatcher::class)->analyze($church);
+
+        if ($report['confidence'] !== 'high' || ! $report['selected_person_id']) {
+            if ($report['review_reason']) {
+                $this->summary['senior_pastor_reviews']++;
+                $this->lineAndReport('REVIEW church #'.$church->id.' senior pastor: '.$report['review_reason'].'.');
+            }
+
+            return;
+        }
+
+        $person = Person::query()->find($report['selected_person_id']);
+
+        if (! $person) {
+            $this->summary['senior_pastor_reviews']++;
+
+            return;
+        }
+
+        $this->summary['senior_pastor_links']++;
+
+        if ($this->isDryRun()) {
+            $this->lineAndReport('WOULD LINK senior pastor '.$person->full_name.' to '.$church->display_name.'.');
+
+            return;
+        }
+
+        try {
+            app(SeniorPastorAssignmentService::class)->assign($church, $person, source: 'events_nwbbc');
+            $this->lineAndReport('LINK senior pastor '.$person->full_name.' to '.$church->display_name.'.');
+        } catch (SeniorPastorAssignmentException $exception) {
+            $this->summary['senior_pastor_reviews']++;
+            $this->lineAndReport('REVIEW church #'.$church->id.' senior pastor: '.$exception->getMessage().'.');
+        }
     }
 
     protected function personFor(array $personData, ?Church $church): ?Person

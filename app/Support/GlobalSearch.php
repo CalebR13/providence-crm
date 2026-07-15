@@ -30,7 +30,7 @@ class GlobalSearch
 
         return Person::query()
             ->when($user, fn ($builder) => $builder->visibleToUser($user))
-            ->with(['homeChurch', 'personRoles'])
+            ->with(['homeChurch.seniorPastor', 'personRoles'])
             ->where(function ($builder) use ($query, $like) {
                 $builder
                     ->searchNameContact($query)
@@ -52,6 +52,7 @@ class GlobalSearch
         return Church::query()
             ->search($query)
             ->limit(40)
+            ->with('seniorPastor')
             ->get()
             ->map(fn (Church $church) => $this->mapChurchResult($church, $query))
             ->filter()
@@ -106,7 +107,7 @@ class GlobalSearch
         $location = collect([$church->address_city, $church->address_state])->filter()->join(', ');
         $match = $this->bestMatch($query, [
             'church name' => $church->name,
-            'pastor' => $church->pastor,
+            'pastor' => $church->seniorPastor?->full_name ?: $church->pastor,
             'email' => $church->email,
             'phone' => $church->formatted_phone,
             'website' => $church->website,
@@ -119,7 +120,7 @@ class GlobalSearch
         }
 
         $subtitleParts = collect([
-            $church->pastor ? 'Pastor '.$church->pastor : null,
+            $church->seniorPastor ? 'Pastor '.$church->seniorPastor->full_name : ($church->pastor ? 'Unlinked pastor: '.$church->pastor : null),
             $location,
             $church->email,
         ])->filter()->values();

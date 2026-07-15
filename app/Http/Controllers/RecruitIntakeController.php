@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Exceptions\SeniorPastorAssignmentException;
 use App\Models\Church;
 use App\Models\Person;
 use App\Models\RecruitingProfile;
@@ -9,6 +10,7 @@ use App\Models\SegmentScope;
 use App\Models\Tag;
 use App\Models\User;
 use App\Services\PersonHistoryRecorder;
+use App\Services\SeniorPastorAssignmentService;
 use App\Support\PersonTimeline;
 use App\Support\PhoneNumber;
 use Illuminate\Database\Eloquent\Builder;
@@ -126,32 +128,58 @@ class RecruitIntakeController extends Controller
             throw $exception;
         }
 
-        [$person, $selectedChurch] = DB::transaction(function () use ($attributes, $request): array {
-            $church = $this->resolveChurch($attributes);
-            $person = $this->resolvePerson($attributes, $church, $request);
-            $profile = $this->syncRecruitingProfile($person, $attributes, $church);
+        try {
+            [$person, $selectedChurch] = DB::transaction(function () use ($attributes, $request): array {
+                $church = $this->resolveChurch($attributes);
 
-            $this->attachInterestTags($profile, $attributes);
-            $this->recordIntakeNote($person, $attributes, $request);
+                if ($church && filled($attributes['church_senior_pastor_id'] ?? null)) {
+                    $seniorPastor = Person::query()
+                        ->visibleToUser($request->user())
+                        ->findOrFail((int) $attributes['church_senior_pastor_id']);
+                    $assignments = app(SeniorPastorAssignmentService::class);
 
-            $person->refresh()->load(['recruitingProfile', 'academicProfile', 'ministryProfile', 'churchAffiliations']);
-            $person->syncRoles($person->derivedRoles());
+                    if ($church->wasRecentlyCreated && ! $seniorPastor->home_church_id) {
+                        $assignments->transferHomeChurch(
+                            $seniorPastor,
+                            $church->id,
+                            fn (Person $person) => $assignments->assign($church, $person, source: 'recruit_intake'),
+                        );
+                    } else {
+                        $assignments->assign($church, $seniorPastor, source: 'recruit_intake');
+                    }
 
-            app(PersonHistoryRecorder::class)->record(
-                $person,
-                'recruit_intake_submitted',
-                $person->full_name.' was submitted through recruit intake.',
-                subject: $profile,
-                user: $request->user(),
-                source: 'recruit_intake',
-                metadata: [
-                    'used_existing_person' => filled($attributes['existing_person_id'] ?? null),
-                    'origin' => $attributes['origin'] ?? null,
-                ],
-            );
+                    $church->refresh();
+                }
 
-            return [$person, $church];
-        });
+                $person = $this->resolvePerson($attributes, $church, $request);
+                $profile = $this->syncRecruitingProfile($person, $attributes, $church);
+
+                $this->attachInterestTags($profile, $attributes);
+                $this->recordIntakeNote($person, $attributes, $request);
+
+                $person->refresh()->load(['recruitingProfile', 'academicProfile', 'ministryProfile', 'churchAffiliations']);
+                $person->syncRoles($person->derivedRoles());
+
+                app(PersonHistoryRecorder::class)->record(
+                    $person,
+                    'recruit_intake_submitted',
+                    $person->full_name.' was submitted through recruit intake.',
+                    subject: $profile,
+                    user: $request->user(),
+                    source: 'recruit_intake',
+                    metadata: [
+                        'used_existing_person' => filled($attributes['existing_person_id'] ?? null),
+                        'origin' => $attributes['origin'] ?? null,
+                    ],
+                );
+
+                return [$person, $church];
+            });
+        } catch (SeniorPastorAssignmentException $exception) {
+            throw ValidationException::withMessages([
+                'church_senior_pastor_id' => $exception->getMessage(),
+            ]);
+        }
 
         if ($this->isHtmx($request)) {
             return response()->view('people._drawer', $this->personDrawerData($person->fresh(), 'recruiting'));
@@ -223,6 +251,7 @@ class RecruitIntakeController extends Controller
             'home_church_id' => ['nullable', 'integer', Rule::exists('churches', 'id')],
             'church_name' => ['nullable', 'string', 'max:255'],
             'church_pastor' => ['nullable', 'string', 'max:255'],
+            'church_senior_pastor_id' => ['nullable', 'integer', Rule::exists('people', 'id')],
             'church_address_street' => ['nullable', 'string', 'max:255'],
             'church_address_city' => ['nullable', 'string', 'max:255'],
             'church_address_state' => ['nullable', 'string', 'size:2', Rule::in(array_keys(self::US_STATES))],
@@ -291,6 +320,7 @@ class RecruitIntakeController extends Controller
         return collect([
             'church_name',
             'church_pastor',
+            'church_senior_pastor_id',
             'church_address_street',
             'church_address_city',
             'church_address_state',
@@ -357,6 +387,9 @@ class RecruitIntakeController extends Controller
         }
 
         $person = Person::query()->visibleToUser($request->user())->findOrFail($existingPersonId);
+        if ((int) ($person->home_church_id ?? 0) !== (int) ($personAttributes['home_church_id'] ?? 0)) {
+            app(SeniorPastorAssignmentService::class)->clearForPerson($person);
+        }
         $person->fill($this->filledPersonAttributes($personAttributes));
 
         if ($person->isDirty()) {
@@ -490,7 +523,8 @@ class RecruitIntakeController extends Controller
             ->visibleToUser($request->user())
             ->select(['id', 'first_name', 'last_name', 'email', 'phone', 'birthday', 'home_church_id', 'gender', 'address_street', 'address_city', 'address_state', 'address_zip', 'updated_at'])
             ->with([
-                'homeChurch:id,name,pastor,address_city,address_state',
+                'homeChurch:id,name,senior_pastor_id,pastor,address_city,address_state',
+                'homeChurch.seniorPastor:id,first_name,last_name',
                 'recruitingProfile:id,person_id,engagement_stage,hs_grad_year,origin,majors_of_interest,recruited_church_id,recruiter_id,inactive_at',
                 'recruitingProfile.tags:id,name,slug,type,status',
                 'academicProfile:id,person_id,student_status,pbc_grad_year,completion_status',

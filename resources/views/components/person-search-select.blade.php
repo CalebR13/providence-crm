@@ -28,9 +28,9 @@
     $selectedValue = (string) ($selected ?? '');
     $contextChurch = in_array($contextChurch, ['any', 'home', 'none'], true) ? $contextChurch : 'any';
     $contextRelations = match ($contextChurch) {
-        'home' => ['homeChurch' => fn ($query) => $query->select(['churches.id', 'name', 'pastor', 'address_city', 'address_state'])],
+        'home' => ['homeChurch' => fn ($query) => $query->select(['churches.id', 'name', 'senior_pastor_id', 'pastor', 'address_city', 'address_state']), 'homeChurch.seniorPastor:id,first_name,last_name'],
         'none' => [],
-        default => ['homeChurch' => fn ($query) => $query->select(['churches.id', 'name', 'pastor', 'address_city', 'address_state'])],
+        default => ['homeChurch' => fn ($query) => $query->select(['churches.id', 'name', 'senior_pastor_id', 'pastor', 'address_city', 'address_state']), 'homeChurch.seniorPastor:id,first_name,last_name'],
     };
     $selectedPerson = $selectedValue !== '' && $currentUser
         ? App\Models\Person::query()
@@ -69,7 +69,7 @@
         $churchLabel = $church?->display_name;
         $selectedPersonDetails = collect([
             $churchLabel,
-            $church?->pastor ? 'Pastor '.$church->pastor : null,
+            $church?->seniorPastor ? 'Pastor '.$church->seniorPastor->full_name : null,
             $canViewRecruiting && $selectedPerson->hasActiveRecruitingProfile() && $selectedPerson->recruitingProfile?->grade ? 'Grade '.$selectedPerson->recruitingProfile->grade : null,
         ])->filter()->join(' · ');
     }
@@ -196,7 +196,7 @@
             $church = $selectedPerson->homeChurch;
             $location = $church ? collect([$church->address_city, $church->address_state])->filter()->join(', ') : '';
             $churchLabel = $contextChurch === 'home' ? $church?->name : $church?->display_name;
-            $subtitle = collect([$churchLabel, $church?->pastor ? 'Pastor '.$church->pastor : null, $location])->filter()->join(' · ');
+            $subtitle = collect([$churchLabel, $church?->seniorPastor ? 'Pastor '.$church->seniorPastor->full_name : null, $location])->filter()->join(' · ');
         @endphp
         @if ($subtitle !== '')
             <p class="mt-2 text-xs text-slate-500">{{ $subtitle }}</p>

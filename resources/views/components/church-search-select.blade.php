@@ -20,7 +20,7 @@
     $optionsId = $fieldId.'_options_'.substr(md5($searchId), 0, 8);
     $selectedValue = (string) ($selected ?? '');
     $selectedChurch = $selectedValue !== ''
-        ? App\Models\Church::query()->select(['id', 'name', 'pastor', 'address_city', 'address_state'])->find($selectedValue)
+        ? App\Models\Church::query()->select(['id', 'name', 'senior_pastor_id', 'pastor', 'address_city', 'address_state'])->with('seniorPastor:id,first_name,last_name')->find($selectedValue)
         : null;
     $searchUrl ??= route('search.churches.options');
     $inputClass = $dense ? 'crm-input-dense' : 'crm-input';
@@ -109,7 +109,7 @@
     @if ($selectedChurch)
         @php
             $location = collect([$selectedChurch->address_city, $selectedChurch->address_state])->filter()->join(', ');
-            $subtitle = collect([$selectedChurch->pastor ? 'Pastor '.$selectedChurch->pastor : null, $location])->filter()->join(' · ');
+            $subtitle = collect([$selectedChurch->seniorPastor ? 'Pastor '.$selectedChurch->seniorPastor->full_name : null, $location])->filter()->join(' · ');
         @endphp
         @if ($subtitle !== '')
             <p class="mt-2 text-xs text-slate-500">{{ $subtitle }}</p>

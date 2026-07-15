@@ -44,7 +44,7 @@ class DashboardController extends Controller
             ],
             'pipeline' => $pipeline,
             'recentPeople' => (clone $recruitingPeople)
-                ->with(['homeChurch', 'personRoles', 'recruitingProfile'])
+                ->with(['homeChurch.seniorPastor', 'personRoles', 'recruitingProfile'])
                 ->latest()
                 ->take(5)
                 ->get(),

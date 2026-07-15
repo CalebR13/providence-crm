@@ -9,10 +9,10 @@
     @php
         $church = $person->homeChurch;
         $profileSummaries = $person->profileSummaries(auth()->user());
-        $subtitle = collect([$person->maiden_name ? 'Maiden name: '.$person->maiden_name : null, $church?->display_name, $church?->pastor ? 'Pastor '.$church->pastor : null])->filter()->join(' · ');
+        $subtitle = collect([$person->maiden_name ? 'Maiden name: '.$person->maiden_name : null, $church?->display_name, $church?->seniorPastor ? 'Pastor '.$church->seniorPastor->full_name : null])->filter()->join(' · ');
         $details = collect([
             $church?->display_name,
-            $church?->pastor ? 'Pastor '.$church->pastor : null,
+            $church?->seniorPastor ? 'Pastor '.$church->seniorPastor->full_name : null,
             $person->recruitingProfile?->grade ? 'Grade '.$person->recruitingProfile->grade : null,
         ])->filter()->join(' · ');
     @endphp

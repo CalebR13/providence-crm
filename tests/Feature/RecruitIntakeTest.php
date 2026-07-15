@@ -257,6 +257,37 @@ class RecruitIntakeTest extends TestCase
         ]);
     }
 
+    public function test_new_church_can_assign_an_existing_unassigned_senior_pastor(): void
+    {
+        $user = User::factory()->create();
+        $pastor = Person::create([
+            'first_name' => 'Known',
+            'last_name' => 'Pastor',
+        ]);
+
+        $this->actingAs($user)->post(route('recruiting.intake.store'), [
+            'first_name' => 'New',
+            'last_name' => 'Recruit',
+            'church_name' => 'Harvest Baptist Church',
+            'church_senior_pastor_id' => $pastor->id,
+            'church_address_city' => 'Salem',
+            'church_address_state' => 'OR',
+            'interest_level' => 'Aware',
+            'after_submit' => 'show',
+        ])->assertRedirect();
+
+        $church = Church::query()->where('name', 'Harvest Baptist Church')->firstOrFail();
+
+        $this->assertDatabaseHas('people', [
+            'id' => $pastor->id,
+            'home_church_id' => $church->id,
+        ]);
+        $this->assertDatabaseHas('churches', [
+            'id' => $church->id,
+            'senior_pastor_id' => $pastor->id,
+        ]);
+    }
+
     public function test_exact_name_duplicate_candidate_is_a_possible_match(): void
     {
         $user = User::factory()->create();

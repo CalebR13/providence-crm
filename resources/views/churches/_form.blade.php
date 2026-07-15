@@ -8,9 +8,16 @@
     </div>
 
     <div>
-        <x-input-label for="pastor" :value="'Pastor'" />
-        <input id="pastor" name="pastor" type="text" value="{{ old('pastor', $church->pastor) }}" class="crm-input">
-        <x-input-error :messages="$errors->get('pastor')" class="mt-2" />
+        <x-person-search-select
+            name="senior_pastor_id"
+            label="Senior pastor"
+            :selected="old('senior_pastor_id', $church->senior_pastor_id)"
+            empty-option="No linked senior pastor"
+            context-church="home"
+            min-chars="2"
+            :show-selected-details="true"
+        />
+        <p class="mt-2 text-xs text-slate-500">The selected person must have this church as their home church.</p>
     </div>
 
     <div class="md:col-span-2">

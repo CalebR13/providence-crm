@@ -8,7 +8,7 @@
 @forelse ($churches as $church)
     @php
         $location = collect([$church->address_city, $church->address_state])->filter()->join(', ');
-        $subtitle = collect([$church->pastor ? 'Pastor '.$church->pastor : null, $location])->filter()->join(' · ');
+        $subtitle = collect([$church->seniorPastor ? 'Pastor '.$church->seniorPastor->full_name : null, $location])->filter()->join(' · ');
     @endphp
     <button type="button" class="block w-full border-b border-slate-100 px-4 py-3 text-left transition last:border-b-0 hover:bg-sky-50 {{ (string) $church->id === (string) $selected ? 'bg-sky-50 text-sky-700' : '' }}" data-search-select-option data-value="{{ $church->id }}" data-label="{{ $church->display_name }}">
         <p class="text-sm font-semibold {{ (string) $church->id === (string) $selected ? 'text-sky-700' : 'text-slate-800' }}">{{ $church->display_name }}</p>

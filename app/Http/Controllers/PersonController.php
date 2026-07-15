@@ -9,6 +9,7 @@ use App\Models\SegmentScope;
 use App\Models\Tag;
 use App\Models\User;
 use App\Services\PersonHistoryRecorder;
+use App\Services\SeniorPastorAssignmentService;
 use App\Support\PersonTimeline;
 use App\Support\PhoneNumber;
 use Illuminate\Database\Eloquent\Builder;
@@ -816,14 +817,20 @@ class PersonController extends Controller
             $originalChurchId = $person->home_church_id;
             $originalRole = $person->effectiveMinistryRole() ?: 'member';
 
-            $person->update(Arr::only($validated, ['home_church_id']));
-            $person->syncCurrentChurchAffiliation(
-                $validated['affiliation_change_mode'] ?? null,
-                $this->affiliationDateAttributes($validated),
-                $originalChurchId,
-                $originalRole,
-                $validated['ministry_role'] ?: 'member',
-            );
+            DB::transaction(function () use ($person, $validated, $originalChurchId, $originalRole): void {
+                if ((int) ($originalChurchId ?? 0) !== (int) ($validated['home_church_id'] ?? 0)) {
+                    app(SeniorPastorAssignmentService::class)->clearForPerson($person);
+                }
+
+                $person->update(Arr::only($validated, ['home_church_id']));
+                $person->syncCurrentChurchAffiliation(
+                    $validated['affiliation_change_mode'] ?? null,
+                    $this->affiliationDateAttributes($validated),
+                    $originalChurchId,
+                    $originalRole,
+                    $validated['ministry_role'] ?: 'member',
+                );
+            });
         }
 
         $person->refresh()->load(['recruitingProfile', 'academicProfile', 'ministryProfile', 'churchAffiliations']);
@@ -1097,15 +1104,21 @@ class PersonController extends Controller
             $originalRoleForHistory = $person->effectiveMinistryRole() ?: 'member';
             $originalChurchName = $person->homeChurch?->display_name;
 
-            $person->update(Arr::only($attributes, ['home_church_id']));
-            $person->syncCurrentChurchAffiliation(
-                $attributes['affiliation_change_mode'] ?? null,
-                $this->affiliationDateAttributes($attributes),
-                $originalChurchIdForHistory,
-                $originalRoleForHistory,
-                null,
-            );
-            $person->syncSpouseRelationshipFromLegacy();
+            DB::transaction(function () use ($person, $attributes, $originalChurchIdForHistory, $originalRoleForHistory): void {
+                if ((int) ($originalChurchIdForHistory ?? 0) !== (int) ($attributes['home_church_id'] ?? 0)) {
+                    app(SeniorPastorAssignmentService::class)->clearForPerson($person);
+                }
+
+                $person->update(Arr::only($attributes, ['home_church_id']));
+                $person->syncCurrentChurchAffiliation(
+                    $attributes['affiliation_change_mode'] ?? null,
+                    $this->affiliationDateAttributes($attributes),
+                    $originalChurchIdForHistory,
+                    $originalRoleForHistory,
+                    null,
+                );
+                $person->syncSpouseRelationshipFromLegacy();
+            });
             $person->refresh()->load(['homeChurch', 'personRoles', 'recruitingProfile', 'academicProfile', 'ministryProfile', 'churchAffiliations']);
 
             if ($originalChurchId !== (string) ($person->home_church_id ?? '')) {
@@ -1272,16 +1285,22 @@ class PersonController extends Controller
 
         $profileAttributes = $this->profileAttributesForUser($attributes, $person, $request->user());
 
-        $person->update($this->personAttributes($attributes));
-        $person->syncProfileData($profileAttributes, false);
-        $person->syncCurrentChurchAffiliation(
-            $attributes['affiliation_change_mode'] ?? null,
-            $this->affiliationDateAttributes($attributes),
-            $originalChurchId,
-            $originalRole,
-            array_key_exists('ministry_role', $profileAttributes) ? ($profileAttributes['ministry_role'] ?: 'member') : null,
-        );
-        $person->syncSpouseRelationshipFromLegacy();
+        DB::transaction(function () use ($person, $attributes, $profileAttributes, $originalChurchId, $originalRole): void {
+            if ((int) ($originalChurchId ?? 0) !== (int) ($attributes['home_church_id'] ?? 0)) {
+                app(SeniorPastorAssignmentService::class)->clearForPerson($person);
+            }
+
+            $person->update($this->personAttributes($attributes));
+            $person->syncProfileData($profileAttributes, false);
+            $person->syncCurrentChurchAffiliation(
+                $attributes['affiliation_change_mode'] ?? null,
+                $this->affiliationDateAttributes($attributes),
+                $originalChurchId,
+                $originalRole,
+                array_key_exists('ministry_role', $profileAttributes) ? ($profileAttributes['ministry_role'] ?: 'member') : null,
+            );
+            $person->syncSpouseRelationshipFromLegacy();
+        });
         $person->refresh()->load(['recruitingProfile', 'academicProfile', 'ministryProfile', 'churchAffiliations']);
 
         if ((string) ($originalChurchId ?? '') !== (string) ($person->home_church_id ?? '') || (! $hadRecruitingProfile && $person->recruitingProfile)) {
@@ -1303,7 +1322,10 @@ class PersonController extends Controller
     {
         $this->authorizePersonAccess($request, $person);
 
-        $person->delete();
+        DB::transaction(function () use ($person): void {
+            app(SeniorPastorAssignmentService::class)->clearForPerson($person);
+            $person->delete();
+        });
 
         return redirect()->route('people.index')
             ->with('status', 'Person deleted successfully.');
@@ -1677,7 +1699,7 @@ class PersonController extends Controller
     protected function loadPersonForDrawer(Person $person): Person
     {
         return $person
-            ->load(['homeChurch', 'spouse', 'personRoles', 'recruitingProfile.recruiter', 'recruitingProfile.tags', 'academicProfile', 'ministryProfile', 'guestSpeakerProfile', 'churchAffiliations.church', 'notes.creator', 'tags'])
+            ->load(['homeChurch.seniorPastor', 'spouse', 'personRoles', 'recruitingProfile.recruiter', 'recruitingProfile.tags', 'academicProfile', 'ministryProfile', 'guestSpeakerProfile', 'churchAffiliations.church', 'notes.creator', 'tags'])
             ->loadCount(['eventSpeakers as used_speaker_event_count' => fn (Builder $query) => $query->whereIn('status', ['confirmed', 'pending'])]);
     }
 
@@ -1754,7 +1776,7 @@ class PersonController extends Controller
     protected function loadPersonForProfile(Person $person): Person
     {
         return $person
-            ->load(['homeChurch', 'spouse', 'personRoles', 'recruitingProfile.recruiter', 'recruitingProfile.tags', 'academicProfile', 'ministryProfile', 'guestSpeakerProfile', 'churchAffiliations.church', 'notes.creator', 'tags'])
+            ->load(['homeChurch.seniorPastor', 'spouse', 'personRoles', 'recruitingProfile.recruiter', 'recruitingProfile.tags', 'academicProfile', 'ministryProfile', 'guestSpeakerProfile', 'churchAffiliations.church', 'notes.creator', 'tags'])
             ->loadCount(['eventSpeakers as used_speaker_event_count' => fn (Builder $query) => $query->whereIn('status', ['confirmed', 'pending'])]);
     }
 
@@ -2111,15 +2133,21 @@ class PersonController extends Controller
             $originalChurchId = $person->home_church_id;
             $originalRole = $person->effectiveMinistryRole() ?: 'member';
 
-            $person->update(Arr::only($attributes, ['home_church_id']));
-            $person->syncCurrentChurchAffiliation(
-                $attributes['affiliation_change_mode'] ?? null,
-                $this->affiliationDateAttributes($attributes),
-                $originalChurchId,
-                $originalRole,
-                null,
-            );
-            $person->syncSpouseRelationshipFromLegacy();
+            DB::transaction(function () use ($person, $attributes, $originalChurchId, $originalRole): void {
+                if ((int) ($originalChurchId ?? 0) !== (int) ($attributes['home_church_id'] ?? 0)) {
+                    app(SeniorPastorAssignmentService::class)->clearForPerson($person);
+                }
+
+                $person->update(Arr::only($attributes, ['home_church_id']));
+                $person->syncCurrentChurchAffiliation(
+                    $attributes['affiliation_change_mode'] ?? null,
+                    $this->affiliationDateAttributes($attributes),
+                    $originalChurchId,
+                    $originalRole,
+                    null,
+                );
+                $person->syncSpouseRelationshipFromLegacy();
+            });
             $person->refresh()->load(['recruitingProfile', 'academicProfile', 'ministryProfile', 'churchAffiliations']);
             $person->syncRecruitedChurchFromChurchForRecruitingOnly();
             $person->syncRoles($person->derivedRoles());

@@ -2,7 +2,10 @@
 
 namespace App\Http\Controllers;
 
+use App\Exceptions\SeniorPastorAssignmentException;
 use App\Models\Church;
+use App\Models\Person;
+use App\Services\SeniorPastorAssignmentService;
 use App\Support\ChurchTimeline;
 use App\Support\PhoneNumber;
 use Illuminate\Database\Eloquent\Builder;
@@ -10,7 +13,9 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\ViewErrorBag;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
@@ -30,7 +35,9 @@ class ChurchController extends Controller
         $selectedColumns = $this->resolveColumns($request, $availableColumns, $defaultColumns, $currentView);
         $sort = $this->resolveSort($request, $sortableColumns, 'created_at', 'desc', $currentView);
 
-        $query = Church::query()->withCount('homePeople');
+        $query = Church::query()
+            ->with('seniorPastor:id,first_name,last_name,email,phone')
+            ->withCount('homePeople');
 
         return view('churches.index', [
             'churches' => $this->applySort($this->applyIndexFilters($query, $filters), $sort, $sortableColumns)
@@ -94,7 +101,9 @@ class ChurchController extends Controller
         $ids = $this->selectedIds($request, 'ids');
         $excludedIds = $this->selectedIds($request, 'exclude_ids');
         $exportColumns = $this->resolveExportColumns($request, $this->churchExportColumns(), ['name', 'pastor', 'location', 'email', 'phone', 'christian_school', 'home_people_count']);
-        $query = Church::query()->with('externalReferences')->withCount('homePeople');
+        $query = Church::query()
+            ->with(['externalReferences', 'seniorPastor:id,first_name,last_name,email,phone'])
+            ->withCount('homePeople');
 
         if ($request->input('selection_mode') === 'all') {
             $query = $this->applyIndexFilters($query, $filters)
@@ -154,7 +163,7 @@ class ChurchController extends Controller
                 'name' => ['label' => 'Church (City, State)', 'value' => fn (Church $church) => $church->display_name],
                 'church_name' => ['label' => 'Church Name', 'value' => fn (Church $church) => $church->name],
                 'short_name' => ['label' => 'Short Church Name', 'value' => fn (Church $church) => $church->shortened_name],
-                'pastor' => ['label' => 'Pastor', 'value' => fn (Church $church) => $church->pastor],
+                'pastor' => ['label' => 'Pastor', 'value' => fn (Church $church) => $church->seniorPastor?->full_name ?: ($church->pastor ?: '')],
             ],
             'Contact' => [
                 'email' => ['label' => 'Email', 'value' => fn (Church $church) => $church->email],
@@ -184,7 +193,11 @@ class ChurchController extends Controller
     {
         return [
             'name' => 'name',
-            'pastor' => 'pastor',
+            'pastor' => fn (Builder $query, string $direction) => $query
+                ->leftJoin('people as sort_senior_pastors', 'sort_senior_pastors.id', '=', 'churches.senior_pastor_id')
+                ->select('churches.*')
+                ->orderBy('sort_senior_pastors.last_name', $direction)
+                ->orderBy('sort_senior_pastors.first_name', $direction),
             'location' => ['address_state', 'address_city', 'name'],
             'email' => 'email',
             'phone' => 'phone',
@@ -225,8 +238,17 @@ class ChurchController extends Controller
     public function store(Request $request): RedirectResponse|Response
     {
         try {
-            $church = Church::create($this->validatedData($request));
-        } catch (ValidationException $exception) {
+            $validated = $this->validatedData($request);
+            $seniorPastor = $this->selectedSeniorPastor($request, $validated);
+            $church = $this->persistChurch($validated, null, $seniorPastor);
+        } catch (\Throwable $exception) {
+            $originalException = $exception;
+            $exception = $this->asValidationException($exception);
+
+            if (! $exception) {
+                throw $originalException;
+            }
+
             if ($this->isHtmx($request)) {
                 $request->flash();
 
@@ -255,6 +277,7 @@ class ChurchController extends Controller
     {
         return view('churches.show', [
             'church' => $church->load([
+                'seniorPastor:id,first_name,last_name,email,phone',
                 'homePeople' => fn ($query) => $query->with('personRoles')->orderBy('last_name')->orderBy('first_name'),
             ]),
             'timelineItems' => app(ChurchTimeline::class)->itemsFor($church),
@@ -286,8 +309,17 @@ class ChurchController extends Controller
     public function update(Request $request, Church $church): RedirectResponse|Response
     {
         try {
-            $church->update($this->validatedData($request));
-        } catch (ValidationException $exception) {
+            $validated = $this->validatedData($request);
+            $seniorPastor = $this->selectedSeniorPastor($request, $validated);
+            $church = $this->persistChurch($validated, $church, $seniorPastor);
+        } catch (\Throwable $exception) {
+            $originalException = $exception;
+            $exception = $this->asValidationException($exception);
+
+            if (! $exception) {
+                throw $originalException;
+            }
+
             if ($this->isHtmx($request)) {
                 $request->flash();
 
@@ -325,7 +357,7 @@ class ChurchController extends Controller
     {
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255'],
-            'pastor' => ['nullable', 'string', 'max:255'],
+            'senior_pastor_id' => ['nullable', 'integer', 'exists:people,id'],
             'address_street' => ['nullable', 'string', 'max:255'],
             'address_city' => ['nullable', 'string', 'max:255'],
             'address_state' => ['nullable', 'string', 'size:2'],
@@ -363,8 +395,63 @@ class ChurchController extends Controller
         return $validated;
     }
 
+    protected function selectedSeniorPastor(Request $request, array $validated): ?Person
+    {
+        if (! array_key_exists('senior_pastor_id', $validated) || blank($validated['senior_pastor_id'])) {
+            return null;
+        }
+
+        $person = Person::query()
+            ->visibleToUser($request->user())
+            ->find((int) $validated['senior_pastor_id']);
+
+        if (! $person) {
+            throw ValidationException::withMessages([
+                'senior_pastor_id' => 'The selected person is not available to your account.',
+            ]);
+        }
+
+        return $person;
+    }
+
+    protected function persistChurch(array $validated, ?Church $church, ?Person $seniorPastor): Church
+    {
+        return DB::transaction(function () use ($validated, $church, $seniorPastor): Church {
+            $attributes = Arr::except($validated, ['senior_pastor_id']);
+
+            if ($church) {
+                $church = Church::query()->lockForUpdate()->findOrFail($church->id);
+                $church->fill($attributes)->save();
+            } else {
+                $church = Church::create($attributes);
+            }
+
+            if (array_key_exists('senior_pastor_id', $validated)) {
+                app(SeniorPastorAssignmentService::class)->assign($church, $seniorPastor);
+            }
+
+            return $church->refresh();
+        });
+    }
+
+    protected function asValidationException(\Throwable $exception): ?ValidationException
+    {
+        if ($exception instanceof ValidationException) {
+            return $exception;
+        }
+
+        if ($exception instanceof SeniorPastorAssignmentException) {
+            return ValidationException::withMessages([
+                'senior_pastor_id' => $exception->getMessage(),
+            ]);
+        }
+
+        return null;
+    }
+
     protected function loadChurchForDrawer(Church $church): Church
     {
+        $church->load('seniorPastor:id,first_name,last_name,email,phone');
         $church->loadCount('homePeople');
 
         $church->setRelation('homePeople', $church->homePeople()
@@ -393,10 +480,8 @@ class ChurchController extends Controller
             ->when($filters['has_christian_school'] !== '', fn (Builder $query) => $query->where('has_christian_school', $filters['has_christian_school'] === 'yes'))
             ->when($filters['has_pastor'] !== '', function (Builder $query) use ($filters) {
                 $filters['has_pastor'] === 'yes'
-                    ? $query->whereNotNull('pastor')->where('pastor', '!=', '')
-                    : $query->where(function (Builder $pastorQuery) {
-                        $pastorQuery->whereNull('pastor')->orWhere('pastor', '');
-                    });
+                    ? $query->whereNotNull('senior_pastor_id')
+                    : $query->whereNull('senior_pastor_id');
             })
             ->when($filters['has_people'] !== '', function (Builder $query) use ($filters) {
                 $filters['has_people'] === 'yes'

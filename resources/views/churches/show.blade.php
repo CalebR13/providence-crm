@@ -30,7 +30,13 @@
             <div class="grid gap-6 md:grid-cols-2 xl:grid-cols-4">
                 <div>
                     <p class="crm-muted">Pastor</p>
-                    <p class="mt-2 text-lg font-semibold text-slate-950">{{ $church->pastor ?: 'N/A' }}</p>
+                    @if ($church->seniorPastor)
+                        <a href="{{ route('people.show', $church->seniorPastor) }}" hx-get="{{ route('people.drawer', $church->seniorPastor) }}" hx-target="#record-drawer" hx-swap="innerHTML" data-record-drawer-link data-drawer-key="people:{{ $church->seniorPastor->id }}" class="mt-2 block text-lg font-semibold text-sky-700 hover:text-sky-800">{{ $church->seniorPastor->full_name }}</a>
+                    @elseif ($church->pastor)
+                        <p class="mt-2 text-lg font-semibold text-amber-700">Unlinked: {{ $church->pastor }}</p>
+                    @else
+                        <p class="mt-2 text-lg font-semibold text-slate-500">N/A</p>
+                    @endif
                 </div>
                 <div>
                     <p class="crm-muted">Phone</p>

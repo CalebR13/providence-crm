@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasManyThrough;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\MorphMany;
 use Illuminate\Support\Facades\DB;
 
@@ -18,6 +19,8 @@ class Church extends Model
 
     protected $fillable = [
         'name',
+        'senior_pastor_id',
+        // Legacy imported text remains review-only until the backfill is complete.
         'pastor',
         'address_street',
         'address_city',
@@ -104,11 +107,29 @@ class Church extends Model
                 $query->where('address_state', $state);
             }
 
-            static::applySearchTextTerms($query, $tokens);
+            $query->where(function (Builder $matchesQuery) use ($tokens, $phoneTerm, $state): void {
+                $matchesQuery->where(function (Builder $textQuery) use ($tokens): void {
+                    static::applySearchTextTerms($textQuery, $tokens);
+                })->orWhereHas('seniorPastor', function (Builder $personQuery) use ($tokens): void {
+                    $personQuery->where(function (Builder $nameQuery) use ($tokens): void {
+                        foreach ($tokens as $token) {
+                            $like = '%'.$token.'%';
 
-            if ($phoneTerm && ! $state && count($tokens) <= 1) {
-                $query->orWhere('phone', 'like', '%'.$phoneTerm.'%');
-            }
+                            $nameQuery->where(function (Builder $termQuery) use ($like): void {
+                                $termQuery
+                                    ->where('first_name', 'like', $like)
+                                    ->orWhere('last_name', 'like', $like)
+                                    ->orWhere('email', 'like', $like)
+                                    ->orWhere('phone', 'like', $like);
+                            });
+                        }
+                    });
+                });
+
+                if ($phoneTerm && ! $state && count($tokens) <= 1) {
+                    $matchesQuery->orWhere('phone', 'like', '%'.$phoneTerm.'%');
+                }
+            });
         });
     }
 
@@ -166,6 +187,11 @@ class Church extends Model
     public function homePeople(): HasMany
     {
         return $this->hasMany(Person::class, 'home_church_id');
+    }
+
+    public function seniorPastor(): BelongsTo
+    {
+        return $this->belongsTo(Person::class, 'senior_pastor_id');
     }
 
     public function recruitedPeople(): HasManyThrough

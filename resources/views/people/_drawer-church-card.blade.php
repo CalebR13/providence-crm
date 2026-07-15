@@ -105,8 +105,8 @@
                     x-data="{ copied: null, async copy(value, key) { await navigator.clipboard.writeText(value); this.copied = key; setTimeout(() => { if (this.copied === key) this.copied = null }, 1200) } }"
                     class="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs text-slate-500"
                 >
-                    @if ($person->homeChurch->pastor)
-                        <p class="flex items-center gap-1.5"><x-lucide-user class="h-3.5 w-3.5" /> Pastor {{ $person->homeChurch->pastor }}</p>
+                    @if ($person->homeChurch->seniorPastor)
+                        <a href="{{ route('people.show', $person->homeChurch->seniorPastor) }}" hx-get="{{ route('people.drawer', $person->homeChurch->seniorPastor) }}" hx-target="#record-drawer" hx-swap="innerHTML" data-record-drawer-link data-drawer-key="people:{{ $person->homeChurch->seniorPastor->id }}" class="flex items-center gap-1.5 text-sky-700 hover:text-sky-800"><x-lucide-user class="h-3.5 w-3.5" /> Pastor {{ $person->homeChurch->seniorPastor->full_name }}</a>
                     @endif
                     @if ($person->homeChurch->formatted_phone)
                         <button type="button" @click="copy(@js($person->homeChurch->formatted_phone), 'phone')" class="flex items-center gap-1.5 text-left transition hover:text-sky-700" title="Copy phone number">

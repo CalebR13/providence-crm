@@ -6,7 +6,7 @@
         $church = $person->homeChurch;
         $location = $church ? collect([$church->address_city, $church->address_state])->filter()->join(', ') : '';
 
-        return collect([$person->maiden_name ? 'Maiden name: '.$person->maiden_name : null, $church?->display_name, $church?->pastor ? 'Pastor '.$church->pastor : null, $location])->filter()->join(' · ');
+        return collect([$person->maiden_name ? 'Maiden name: '.$person->maiden_name : null, $church?->display_name, $church?->seniorPastor ? 'Pastor '.$church->seniorPastor->full_name : null, $location])->filter()->join(' · ');
     };
 @endphp
 

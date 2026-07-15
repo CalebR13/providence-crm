@@ -155,7 +155,7 @@ class DataQualityController extends Controller
             'people-without-church' => redirect()->route('admin.data-quality.no-church'),
             'recruiting-without-hs-grad-year' => $this->peopleListView($category, 'People with recruiting status but no HS grad year', $this->recruitingWithoutHsGradYearQuery()),
             'possible-duplicates' => redirect()->route('admin.data-quality.duplicates.index'),
-            'churches-without-pastor' => $this->churchListView($category, 'Churches with no pastor name', $this->churchesWithoutPastorQuery()),
+            'churches-without-pastor' => $this->churchListView($category, 'Churches with no linked senior pastor', $this->churchesWithoutPastorQuery()),
             'churches-without-people' => $this->churchListView($category, 'Churches with no people', $this->churchesWithoutPeopleQuery()),
             default => abort(404),
         };
@@ -167,7 +167,7 @@ class DataQualityController extends Controller
             'title' => $title,
             'category' => $category,
             'tabs' => $this->dataQualityTabs($activeTab),
-            'people' => $query->with(['homeChurch', 'personRoles', 'recruitingProfile'])->orderBy('people.last_name')->orderBy('people.first_name')->paginate(50),
+            'people' => $query->with(['homeChurch.seniorPastor', 'personRoles', 'recruitingProfile'])->orderBy('people.last_name')->orderBy('people.first_name')->paginate(50),
         ]);
     }
 
@@ -177,7 +177,11 @@ class DataQualityController extends Controller
             'title' => $title,
             'category' => $category,
             'tabs' => $this->dataQualityTabs(),
-            'churches' => $query->withCount('homePeople')->orderBy('name')->paginate(50),
+            'churches' => $query
+                ->with('seniorPastor:id,first_name,last_name')
+                ->withCount('homePeople')
+                ->orderBy('name')
+                ->paginate(50),
         ]);
     }
 
@@ -256,7 +260,7 @@ class DataQualityController extends Controller
             ],
             [
                 'key' => 'churches-without-pastor',
-                'label' => 'Churches with no pastor name',
+                'label' => 'Churches with no linked senior pastor',
                 'count' => $this->churchesWithoutPastorQuery()->count(),
                 'href' => route('admin.data-quality.show', 'churches-without-pastor'),
             ],
@@ -501,10 +505,7 @@ class DataQualityController extends Controller
 
     protected function churchesWithoutPastorQuery(): Builder
     {
-        return Church::query()
-            ->where(function (Builder $query) {
-                $query->whereNull('pastor')->orWhere('pastor', '');
-            });
+        return Church::query()->whereNull('senior_pastor_id');
     }
 
     protected function churchesWithoutPeopleQuery(): Builder

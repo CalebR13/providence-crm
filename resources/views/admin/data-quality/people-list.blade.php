@@ -36,7 +36,7 @@
                                 <td class="px-4 py-4 text-slate-600">
                                     @if ($person->homeChurch)
                                         <p title="{{ $person->homeChurch->display_name }}">{{ $person->homeChurch->shortened_name }}</p>
-                                        <p class="mt-1 text-xs text-slate-500">{{ collect([$person->homeChurch->pastor ? 'Pastor '.$person->homeChurch->pastor : null, collect([$person->homeChurch->address_city, $person->homeChurch->address_state])->filter()->join(', ')])->filter()->join(' · ') }}</p>
+                                        <p class="mt-1 text-xs text-slate-500">{{ collect([$person->homeChurch->seniorPastor ? 'Pastor '.$person->homeChurch->seniorPastor->full_name : null, collect([$person->homeChurch->address_city, $person->homeChurch->address_state])->filter()->join(', ')])->filter()->join(' · ') }}</p>
                                     @else
                                         Unassigned
                                     @endif

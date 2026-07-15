@@ -59,12 +59,22 @@
             selectable
         >
             @foreach ($churches as $church)
-                <tr class="hover:bg-sky-50/40" data-row-id="{{ $church->id }}" data-email="{{ $church->email }}" data-name="{{ $church->shortened_name }}" data-primary="{{ $church->pastor ?: 'No pastor' }}" data-secondary="{{ collect([$church->address_city, $church->address_state])->filter()->join(', ') }}" data-phone="{{ $church->formatted_phone }}" data-url="{{ route('churches.show', $church) }}">
+                <tr class="hover:bg-sky-50/40" data-row-id="{{ $church->id }}" data-email="{{ $church->email }}" data-name="{{ $church->shortened_name }}" data-primary="{{ $church->seniorPastor?->full_name ?: ($church->pastor ? 'Unlinked: '.$church->pastor : 'No pastor') }}" data-secondary="{{ collect([$church->address_city, $church->address_state])->filter()->join(', ') }}" data-phone="{{ $church->formatted_phone }}" data-url="{{ route('churches.show', $church) }}">
                     <td><input type="checkbox" value="{{ $church->id }}" :checked="isRowSelected('{{ $church->id }}')" @click="toggleRow('{{ $church->id }}', $event.target.checked, $event)" class="row-checkbox rounded border-slate-300 text-sky-600 focus:ring-sky-500"></td>
                     @foreach ($selectedColumns as $key)
                         @switch($key)
                             @case('name')<td class="crm-sticky-col font-semibold text-slate-950" title="{{ $church->display_name }}"><a href="{{ route('churches.show', $church) }}" hx-get="{{ route('churches.drawer', $church) }}" hx-target="#record-drawer" hx-swap="innerHTML" data-record-drawer-link data-drawer-key="churches:{{ $church->id }}" class="hover:text-sky-700">{{ $church->shortened_name }}</a></td>@break
-                            @case('pastor')<td>{{ $church->pastor ?: 'N/A' }}</td>@break
+                            @case('pastor')
+                                <td>
+                                    @if ($church->seniorPastor)
+                                        <a href="{{ route('people.show', $church->seniorPastor) }}" hx-get="{{ route('people.drawer', $church->seniorPastor) }}" hx-target="#record-drawer" hx-swap="innerHTML" data-record-drawer-link data-drawer-key="people:{{ $church->seniorPastor->id }}" class="font-medium text-sky-700 hover:text-sky-800">{{ $church->seniorPastor->full_name }}</a>
+                                    @elseif ($church->pastor)
+                                        <span class="text-amber-700">Unlinked: {{ $church->pastor }}</span>
+                                    @else
+                                        <span class="text-slate-400">N/A</span>
+                                    @endif
+                                </td>
+                            @break
                             @case('location')<td>{{ collect([$church->address_city, $church->address_state])->filter()->join(', ') ?: 'N/A' }}</td>@break
                             @case('email')<td>{{ $church->email ?: 'No email' }}</td>@break
                             @case('phone')<td>{{ $church->formatted_phone ?: 'No phone' }}</td>@break

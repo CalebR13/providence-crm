@@ -28,7 +28,7 @@
                         @forelse ($churches as $church)
                             <tr>
                                 <td class="px-4 py-4 font-medium text-slate-950" title="{{ $church->display_name }}">{{ $church->shortened_name }}</td>
-                                <td class="px-4 py-4 text-slate-600">{{ $church->pastor ?: 'N/A' }}</td>
+                                <td class="px-4 py-4 text-slate-600">{{ $church->seniorPastor?->full_name ?: ($church->pastor ? 'Unlinked: '.$church->pastor : 'N/A') }}</td>
                                 <td class="px-4 py-4 text-slate-600">{{ collect([$church->address_city, $church->address_state])->filter()->join(', ') ?: 'N/A' }}</td>
                                 <td class="px-4 py-4 text-slate-600">{{ $church->home_people_count }}</td>
                                 <td class="px-4 py-4 text-right"><a href="{{ route('churches.show', $church) }}" class="font-semibold text-sky-700">View</a></td>
