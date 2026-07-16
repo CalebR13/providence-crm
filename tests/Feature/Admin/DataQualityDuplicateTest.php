@@ -4,6 +4,7 @@ namespace Tests\Feature\Admin;
 
 use App\Models\Activity;
 use App\Models\Church;
+use App\Models\ChurchDataQualityReview;
 use App\Models\Event;
 use App\Models\EventAttendance;
 use App\Models\EventSpeaker;
@@ -22,6 +23,98 @@ use Tests\TestCase;
 class DataQualityDuplicateTest extends TestCase
 {
     use RefreshDatabase;
+
+    public function test_system_admin_can_review_and_link_a_church_senior_pastor_candidate(): void
+    {
+        $admin = $this->systemAdmin();
+        $church = Church::create([
+            'name' => 'Grace Baptist Church',
+            'address_city' => 'Nashville',
+            'address_state' => 'TN',
+        ]);
+        $person = Person::create([
+            'first_name' => 'Andrew',
+            'last_name' => 'Pastor',
+            'email' => 'andrew@example.com',
+            'home_church_id' => $church->id,
+        ]);
+        $person->syncChurchAffiliationFromLegacy('pastor');
+
+        $this->actingAs($admin)
+            ->get(route('admin.data-quality.index'))
+            ->assertOk()
+            ->assertSee('Churches with no linked senior pastor')
+            ->assertSee(route('admin.data-quality.show', 'churches-without-pastor'), false);
+
+        $this->actingAs($admin)
+            ->get(route('admin.data-quality.show', 'churches-without-pastor'))
+            ->assertOk()
+            ->assertSee('Grace Baptist Church')
+            ->assertSee('Andrew Pastor')
+            ->assertSee('Current Pastor affiliation')
+            ->assertSee('Link as pastor');
+
+        $this->actingAs($admin)
+            ->post(route('admin.data-quality.churches.link', $church), ['person_id' => $person->id])
+            ->assertRedirect();
+
+        $this->assertDatabaseHas('churches', [
+            'id' => $church->id,
+            'senior_pastor_id' => $person->id,
+            'pastor' => null,
+        ]);
+        $this->assertDatabaseHas('church_affiliations', [
+            'person_id' => $person->id,
+            'church_id' => $church->id,
+            'source' => 'legacy_people',
+            'is_current' => true,
+        ]);
+        $this->assertDatabaseMissing('church_data_quality_reviews', [
+            'church_id' => $church->id,
+            'issue_key' => ChurchDataQualityReview::ISSUE_MISSING_SENIOR_PASTOR,
+        ]);
+    }
+
+    public function test_system_admin_can_review_and_reopen_a_church_without_a_current_pastor(): void
+    {
+        $admin = $this->systemAdmin();
+        $church = Church::create(['name' => 'No Pastor Baptist Church']);
+
+        $this->actingAs($admin)
+            ->post(route('admin.data-quality.churches.review', $church), [
+                'decision' => ChurchDataQualityReview::DECISION_NO_CURRENT_PASTOR,
+                'notes' => 'Church is between pastors.',
+            ])
+            ->assertRedirect();
+
+        $this->assertDatabaseHas('church_data_quality_reviews', [
+            'church_id' => $church->id,
+            'issue_key' => ChurchDataQualityReview::ISSUE_MISSING_SENIOR_PASTOR,
+            'decision' => ChurchDataQualityReview::DECISION_NO_CURRENT_PASTOR,
+            'notes' => 'Church is between pastors.',
+            'decided_by' => $admin->id,
+        ]);
+
+        $this->actingAs($admin)
+            ->get(route('admin.data-quality.show', 'churches-without-pastor'))
+            ->assertOk()
+            ->assertDontSee('No Pastor Baptist Church');
+
+        $this->actingAs($admin)
+            ->get(route('admin.data-quality.show', ['churches-without-pastor', 'review' => 'reviewed']))
+            ->assertOk()
+            ->assertSee('No Pastor Baptist Church')
+            ->assertSee('Church is between pastors.');
+
+        $this->actingAs($admin)
+            ->delete(route('admin.data-quality.churches.review.reopen', $church))
+            ->assertRedirect();
+
+        $this->assertDatabaseMissing('church_data_quality_reviews', [
+            'church_id' => $church->id,
+            'issue_key' => ChurchDataQualityReview::ISSUE_MISSING_SENIOR_PASTOR,
+        ]);
+    }
 
     public function test_system_admin_can_review_and_dismiss_duplicate_groups(): void
     {
@@ -420,6 +513,7 @@ class DataQualityDuplicateTest extends TestCase
     public function test_data_quality_duplicate_routes_require_system_admin(): void
     {
         $user = User::factory()->create();
+        $church = Church::create(['name' => 'Protected Baptist Church']);
 
         $this->actingAs($user)
             ->get(route('admin.data-quality.duplicates.index'))
@@ -427,6 +521,16 @@ class DataQualityDuplicateTest extends TestCase
 
         $this->actingAs($user)
             ->post(route('admin.data-quality.duplicates.dismiss', 'missing-group'))
+            ->assertForbidden();
+
+        $this->actingAs($user)
+            ->post(route('admin.data-quality.churches.review', $church), [
+                'decision' => ChurchDataQualityReview::DECISION_DEFERRED,
+            ])
+            ->assertForbidden();
+
+        $this->actingAs($user)
+            ->post(route('admin.data-quality.churches.link', $church), ['person_id' => 1])
             ->assertForbidden();
     }
 

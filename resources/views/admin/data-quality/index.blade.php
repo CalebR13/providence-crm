@@ -14,6 +14,9 @@
                 <a href="{{ $category['href'] }}" class="crm-panel p-6 transition hover:-translate-y-0.5 hover:shadow-2xl">
                     <p class="text-sm font-semibold uppercase tracking-[0.2em] text-sky-600">Issue</p>
                     <h3 class="mt-3 text-lg font-semibold text-slate-950">{{ $category['label'] }}</h3>
+                    @if (! empty($category['description']))
+                        <p class="mt-2 text-sm text-slate-500">{{ $category['description'] }}</p>
+                    @endif
                     <div class="mt-6 flex items-end justify-between">
                         <p class="text-4xl font-semibold text-slate-950">{{ $category['count'] }}</p>
                         <span class="text-sm font-semibold text-sky-700">View records</span>

@@ -134,6 +134,9 @@ Route::middleware(['auth', 'active_user'])->group(function () {
         Route::post('/admin/data-quality/duplicates/{groupKey}/merge', [DataQualityController::class, 'merge'])->name('admin.data-quality.duplicates.merge');
         Route::post('/admin/data-quality/duplicates/{groupKey}/dismiss', [DataQualityController::class, 'dismiss'])->name('admin.data-quality.duplicates.dismiss');
         Route::get('/admin/data-quality/no-church', [DataQualityController::class, 'noChurch'])->name('admin.data-quality.no-church');
+        Route::post('/admin/data-quality/churches-without-pastor/{church}/link', [DataQualityController::class, 'linkSeniorPastor'])->name('admin.data-quality.churches.link');
+        Route::post('/admin/data-quality/churches-without-pastor/{church}/review', [DataQualityController::class, 'reviewMissingSeniorPastor'])->name('admin.data-quality.churches.review');
+        Route::delete('/admin/data-quality/churches-without-pastor/{church}/review', [DataQualityController::class, 'reopenMissingSeniorPastorReview'])->name('admin.data-quality.churches.review.reopen');
         Route::get('/admin/data-quality/{category}', [DataQualityController::class, 'show'])->name('admin.data-quality.show');
         Route::get('/import', [ImportController::class, 'index'])->name('import.index');
         Route::get('/import/pipedrive', [ImportController::class, 'pipedriveIndex'])->name('import.pipedrive.index');

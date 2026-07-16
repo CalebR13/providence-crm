@@ -2,14 +2,19 @@
 
 namespace App\Http\Controllers;
 
+use App\Exceptions\SeniorPastorAssignmentException;
 use App\Models\Church;
+use App\Models\ChurchDataQualityReview;
 use App\Models\Person;
 use App\Models\PersonDuplicateDecision;
 use App\Services\PersonDuplicateFinder;
 use App\Services\PersonMergeService;
+use App\Services\SeniorPastorAssignmentService;
+use App\Services\SeniorPastorMatcher;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
@@ -147,7 +152,7 @@ class DataQualityController extends Controller
             ->with('status', 'Duplicate group marked as not a duplicate.');
     }
 
-    public function show(string $category): View|RedirectResponse
+    public function show(Request $request, string $category, SeniorPastorMatcher $matcher): View|RedirectResponse
     {
         return match ($category) {
             'people-without-roles' => $this->peopleListView($category, 'People with no roles assigned', $this->peopleWithoutRolesQuery()),
@@ -155,10 +160,80 @@ class DataQualityController extends Controller
             'people-without-church' => redirect()->route('admin.data-quality.no-church'),
             'recruiting-without-hs-grad-year' => $this->peopleListView($category, 'People with recruiting status but no HS grad year', $this->recruitingWithoutHsGradYearQuery()),
             'possible-duplicates' => redirect()->route('admin.data-quality.duplicates.index'),
-            'churches-without-pastor' => $this->churchListView($category, 'Churches with no linked senior pastor', $this->churchesWithoutPastorQuery()),
+            'churches-without-pastor' => $this->churchesWithoutPastorView($request, $matcher),
             'churches-without-people' => $this->churchListView($category, 'Churches with no people', $this->churchesWithoutPeopleQuery()),
             default => abort(404),
         };
+    }
+
+    public function linkSeniorPastor(Request $request, Church $church, SeniorPastorMatcher $matcher, SeniorPastorAssignmentService $assignments): RedirectResponse
+    {
+        $validated = $request->validate([
+            'person_id' => ['required', 'integer', 'exists:people,id'],
+        ]);
+
+        if ($church->senior_pastor_id) {
+            return back()->withErrors(['person_id' => 'This church already has a linked senior pastor.']);
+        }
+
+        $person = Person::query()->findOrFail((int) $validated['person_id']);
+        $isCandidate = $matcher->candidates($church)->contains(fn (Person $candidate): bool => $candidate->is($person));
+
+        if (! $isCandidate) {
+            return back()
+                ->withErrors(['person_id' => 'Select a Pastor candidate whose home church matches this church.'])
+                ->withInput();
+        }
+
+        try {
+            $assignments->assign($church, $person, source: 'data_quality');
+        } catch (SeniorPastorAssignmentException $exception) {
+            return back()->withErrors(['person_id' => $exception->getMessage()])->withInput();
+        }
+
+        ChurchDataQualityReview::query()
+            ->where('church_id', $church->id)
+            ->where('issue_key', ChurchDataQualityReview::ISSUE_MISSING_SENIOR_PASTOR)
+            ->delete();
+
+        return back()->with('status', $person->full_name.' is now linked as the senior pastor.');
+    }
+
+    public function reviewMissingSeniorPastor(Request $request, Church $church): RedirectResponse
+    {
+        $validated = $request->validate([
+            'decision' => ['required', Rule::in([
+                ChurchDataQualityReview::DECISION_NO_CURRENT_PASTOR,
+                ChurchDataQualityReview::DECISION_DEFERRED,
+            ])],
+            'notes' => ['nullable', 'string', 'max:2000'],
+        ]);
+
+        if ($church->senior_pastor_id) {
+            return back()->withErrors(['decision' => 'This church already has a linked senior pastor.']);
+        }
+
+        ChurchDataQualityReview::updateOrCreate([
+            'church_id' => $church->id,
+            'issue_key' => ChurchDataQualityReview::ISSUE_MISSING_SENIOR_PASTOR,
+        ], [
+            'decision' => $validated['decision'],
+            'notes' => $validated['notes'] ?? null,
+            'decided_by' => $request->user()?->id,
+            'decided_at' => now(),
+        ]);
+
+        return back()->with('status', 'Church review decision saved.');
+    }
+
+    public function reopenMissingSeniorPastorReview(Church $church): RedirectResponse
+    {
+        ChurchDataQualityReview::query()
+            ->where('church_id', $church->id)
+            ->where('issue_key', ChurchDataQualityReview::ISSUE_MISSING_SENIOR_PASTOR)
+            ->delete();
+
+        return back()->with('status', 'Church returned to the unresolved review queue.');
     }
 
     protected function peopleListView(string $category, string $title, Builder $query, ?string $activeTab = null): View
@@ -183,6 +258,92 @@ class DataQualityController extends Controller
                 ->orderBy('name')
                 ->paginate(50),
         ]);
+    }
+
+    protected function churchesWithoutPastorView(Request $request, SeniorPastorMatcher $matcher): View
+    {
+        $reviewFilter = in_array($request->query('review'), ['all', 'reviewed'], true)
+            ? $request->query('review')
+            : 'unresolved';
+        $search = trim((string) $request->query('search', ''));
+        $state = strtoupper(trim((string) $request->query('state', '')));
+        $hasPeople = (string) $request->query('has_people', '');
+
+        $churches = $this->churchesWithoutPastorQuery($reviewFilter)
+            ->when($search !== '', fn (Builder $query) => $query->search($search))
+            ->when($state !== '', fn (Builder $query) => $query->where('address_state', $state))
+            ->when($hasPeople === 'yes', fn (Builder $query) => $query->has('homePeople'))
+            ->when($hasPeople === 'no', fn (Builder $query) => $query->doesntHave('homePeople'))
+            ->with([
+                'externalReferences',
+                'dataQualityReviews' => fn ($query) => $query
+                    ->where('issue_key', ChurchDataQualityReview::ISSUE_MISSING_SENIOR_PASTOR)
+                    ->with('decidedBy:id,name'),
+            ])
+            ->withCount('homePeople')
+            ->orderBy('name')
+            ->paginate(25)
+            ->withQueryString();
+
+        $churches->setCollection($churches->getCollection()->map(function (Church $church) use ($matcher): array {
+            $candidates = $matcher->candidates($church);
+
+            return [
+                'church' => $church,
+                'report' => $matcher->analyze($church, $candidates),
+                'candidates' => $this->seniorPastorCandidateDetails($church, $candidates),
+                'review' => $church->dataQualityReviews->first(),
+            ];
+        }));
+
+        return view('admin.data-quality.church-senior-pastor-list', [
+            'title' => 'Churches with no linked senior pastor',
+            'churches' => $churches,
+            'reviewFilter' => $reviewFilter,
+            'filters' => [
+                'search' => $search,
+                'state' => $state,
+                'has_people' => $hasPeople,
+            ],
+            'unresolvedCount' => $this->churchesWithoutPastorQuery()->count(),
+            'reviewedCount' => $this->churchesWithoutPastorQuery('reviewed')->count(),
+            'tabs' => $this->dataQualityTabs('churches'),
+        ]);
+    }
+
+    protected function seniorPastorCandidateDetails(Church $church, Collection $candidates): Collection
+    {
+        return $candidates->map(function (Person $person) use ($church): array {
+            $affiliation = $person->churchAffiliations->first();
+            $signals = collect();
+
+            if ($affiliation?->role === 'pastor' && $affiliation->is_current) {
+                $signals->push('Current Pastor affiliation');
+            }
+
+            if ($person->ministryProfile?->primary_role === 'pastor') {
+                $signals->push('Pastor ministry profile');
+            }
+
+            if ($person->personRoles->contains('role', 'Pastor')) {
+                $signals->push('Pastor role');
+            }
+
+            return [
+                'id' => $person->id,
+                'name' => $person->full_name,
+                'email' => $person->email,
+                'phone' => $person->formatted_phone,
+                'affiliation_title' => $affiliation?->title,
+                'affiliation_role' => $affiliation?->role,
+                'affiliation_is_primary' => (bool) $affiliation?->is_primary,
+                'ministry_role' => $person->ministryProfile?->primary_role,
+                'roles' => $person->personRoles->pluck('role')->values()->all(),
+                'signals' => $signals->unique()->values()->all(),
+                'pipedrive_id' => $person->externalReferences->firstWhere('source', 'pipedrive')?->external_id,
+                'home_church_matches' => (int) $person->home_church_id === (int) $church->id,
+            ];
+        })->values();
     }
 
     protected function dataQualityTabs(?string $active = null, ?array $duplicateSummary = null, ?int $overviewCount = null): array
@@ -213,6 +374,14 @@ class DataQualityController extends Controller
                 'count' => $this->peopleWithoutChurchQuery()->count(),
                 'route' => route('admin.data-quality.no-church'),
                 'active' => $active === 'no-church' || ($active === null && request()->routeIs('admin.data-quality.no-church')),
+            ],
+            [
+                'key' => 'churches',
+                'name' => 'Churches',
+                'description' => 'Review missing senior-pastor links.',
+                'count' => $this->churchesWithoutPastorQuery()->count(),
+                'route' => route('admin.data-quality.show', 'churches-without-pastor'),
+                'active' => $active === 'churches' || ($active === null && request()->route('category') === 'churches-without-pastor'),
             ],
         ];
     }
@@ -263,6 +432,7 @@ class DataQualityController extends Controller
                 'label' => 'Churches with no linked senior pastor',
                 'count' => $this->churchesWithoutPastorQuery()->count(),
                 'href' => route('admin.data-quality.show', 'churches-without-pastor'),
+                'description' => 'Review candidates, legacy pastor names, and unresolved churches.',
             ],
             [
                 'key' => 'churches-without-people',
@@ -503,9 +673,12 @@ class DataQualityController extends Controller
             ->select('people.*');
     }
 
-    protected function churchesWithoutPastorQuery(): Builder
+    protected function churchesWithoutPastorQuery(string $reviewFilter = 'unresolved'): Builder
     {
-        return Church::query()->whereNull('senior_pastor_id');
+        return Church::query()
+            ->whereNull('senior_pastor_id')
+            ->when($reviewFilter === 'unresolved', fn (Builder $query) => $query->whereDoesntHave('dataQualityReviews', fn (Builder $reviewQuery) => $reviewQuery->where('issue_key', ChurchDataQualityReview::ISSUE_MISSING_SENIOR_PASTOR)))
+            ->when($reviewFilter === 'reviewed', fn (Builder $query) => $query->whereHas('dataQualityReviews', fn (Builder $reviewQuery) => $reviewQuery->where('issue_key', ChurchDataQualityReview::ISSUE_MISSING_SENIOR_PASTOR)));
     }
 
     protected function churchesWithoutPeopleQuery(): Builder

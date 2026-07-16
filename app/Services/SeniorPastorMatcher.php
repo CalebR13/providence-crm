@@ -12,10 +12,10 @@ class SeniorPastorMatcher
 {
     public const ELIGIBLE_AFFILIATION_ROLES = ['pastor'];
 
-    public function analyze(Church $church): array
+    public function analyze(Church $church, ?Collection $candidateOverride = null): array
     {
         $legacyName = trim((string) $church->pastor);
-        $candidates = $this->candidates($church);
+        $candidates = $candidateOverride ?? $this->candidates($church);
         $normalizedLegacyName = $this->normalizeName($legacyName);
         $exactCandidates = $normalizedLegacyName === ''
             ? collect()
@@ -100,6 +100,7 @@ class SeniorPastorMatcher
             ->with(['churchAffiliations' => fn ($query) => $query
                 ->where('church_id', $church->id)
                 ->where('is_current', true), 'ministryProfile', 'personRoles'])
+            ->with('externalReferences')
             ->orderBy('last_name')
             ->orderBy('first_name')
             ->get(['id', 'first_name', 'last_name', 'home_church_id']);
