@@ -48,7 +48,7 @@ class PipedriveMigrateCommandTest extends TestCase
 
         $this->fakePipedrive([
             'organizations' => [
-                ['id' => 101, 'name' => 'First Baptist Church (Chattanooga, TN)', 'Pastor' => ['value' => 'Peter Pastor', 'person_id' => 204], 'phone' => [['value' => '(423) 555-0101']]],
+                ['id' => 101, 'name' => 'First Baptist Church (Chattanooga, TN)', 'Pastor' => ['name' => 'Source Pastor Label', 'value' => 204], 'phone' => [['value' => '(423) 555-0101']]],
                 ['id' => 102, 'name' => 'First Baptist Church (Birmingham, AL)', 'Pastor' => 'Caleb Morton'],
             ],
             'persons' => [

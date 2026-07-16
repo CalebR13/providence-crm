@@ -54,7 +54,7 @@
                     <p class="crm-muted">Website</p>
                     <p class="mt-2 text-slate-700">
                         @if ($church->website)
-                            <a href="{{ $church->website }}" target="_blank" class="font-semibold text-sky-700">{{ $church->website }}</a>
+                            <a href="{{ $church->website }}" target="_blank" class="font-semibold text-sky-700">{{ preg_replace('/^https?:\/\//i', '', $church->website) }}</a>
                         @else
                             N/A
                         @endif

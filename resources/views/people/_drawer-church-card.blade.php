@@ -123,7 +123,7 @@
                         </button>
                     @endif
                     @if ($person->homeChurch->website)
-                        <a href="{{ $person->homeChurch->website }}" target="_blank" rel="noopener" class="flex items-center gap-1.5 text-sky-700 hover:text-sky-800"><x-lucide-globe class="h-3.5 w-3.5" /> {{ $person->homeChurch->website }}</a>
+                        <a href="{{ $person->homeChurch->website }}" target="_blank" rel="noopener" class="flex items-center gap-1.5 text-sky-700 hover:text-sky-800"><x-lucide-globe class="h-3.5 w-3.5" /> {{ preg_replace('/^https?:\/\//i', '', $person->homeChurch->website) }}</a>
                     @endif
                 </div>
             @else

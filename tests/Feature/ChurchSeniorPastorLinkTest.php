@@ -7,8 +7,10 @@ use App\Models\Church;
 use App\Models\Person;
 use App\Models\User;
 use App\Services\SeniorPastorAssignmentService;
+use App\Services\SeniorPastorMatcher;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\File;
 use Tests\TestCase;
 
 class ChurchSeniorPastorLinkTest extends TestCase
@@ -126,6 +128,122 @@ class ChurchSeniorPastorLinkTest extends TestCase
             ->assertSuccessful();
 
         $this->assertSame(1, Church::query()->where('senior_pastor_id', $person->id)->count());
+    }
+
+    public function test_backfill_promotes_a_unique_current_pastor_affiliation_to_canonical_link(): void
+    {
+        $church = Church::create(['name' => 'Affiliation Baptist Church']);
+        $person = Person::create([
+            'first_name' => 'Keith',
+            'last_name' => 'McIntyre',
+            'home_church_id' => $church->id,
+        ]);
+        $person->syncChurchAffiliationFromLegacy('pastor');
+
+        $report = app(SeniorPastorMatcher::class)->analyze($church->refresh());
+
+        $this->assertSame($person->id, $report['selected_person_id']);
+        $this->assertSame('unique_current_pastor_affiliation', $report['match_reason']);
+        $this->assertSame('high', $report['confidence']);
+
+        $this->artisan('churches:backfill-senior-pastors', ['--dry-run' => true])
+            ->expectsOutputToContain('"match_reason":"unique_current_pastor_affiliation"')
+            ->assertSuccessful();
+
+        $this->assertDatabaseHas('churches', [
+            'id' => $church->id,
+            'senior_pastor_id' => null,
+        ]);
+
+        $this->artisan('churches:backfill-senior-pastors', ['--apply' => true])
+            ->assertSuccessful();
+
+        $this->assertDatabaseHas('churches', [
+            'id' => $church->id,
+            'senior_pastor_id' => $person->id,
+            'pastor' => null,
+        ]);
+    }
+
+    public function test_pipedrive_archive_uses_external_person_ids_and_leaves_mismatches_for_review(): void
+    {
+        $archivePath = storage_path('framework/testing/pipedrive-senior-pastor-archive');
+        File::deleteDirectory($archivePath);
+        File::ensureDirectoryExists($archivePath.'/metadata');
+        File::ensureDirectoryExists($archivePath.'/records');
+
+        $church = Church::create([
+            'name' => 'Archive Baptist Church',
+            'pastor' => 'Legacy Source Name',
+        ]);
+        $mismatchChurch = Church::create(['name' => 'Mismatch Baptist Church']);
+        $missingPersonChurch = Church::create(['name' => 'Missing Person Baptist Church']);
+        $otherChurch = Church::create(['name' => 'Other Baptist Church']);
+        $pastor = Person::create([
+            'first_name' => 'Archive',
+            'last_name' => 'Pastor',
+            'home_church_id' => $church->id,
+        ]);
+        $mismatchPerson = Person::create([
+            'first_name' => 'Mismatch',
+            'last_name' => 'Pastor',
+            'home_church_id' => $otherChurch->id,
+        ]);
+
+        $church->externalReferences()->create(['source' => 'pipedrive', 'external_id' => '1001']);
+        $mismatchChurch->externalReferences()->create(['source' => 'pipedrive', 'external_id' => '1002']);
+        $missingPersonChurch->externalReferences()->create(['source' => 'pipedrive', 'external_id' => '1003']);
+        $pastor->externalReferences()->create(['source' => 'pipedrive', 'external_id' => '2001']);
+        $mismatchPerson->externalReferences()->create(['source' => 'pipedrive', 'external_id' => '2002']);
+
+        File::put($archivePath.'/metadata/organizationFields.jsonl', json_encode([
+            'name' => 'Pastor',
+            'key' => 'pastor_source_key',
+            'field_type' => 'people',
+        ]).PHP_EOL);
+        File::put($archivePath.'/records/organizations.jsonl', collect([
+            ['id' => 1001, 'name' => 'Archive Baptist Church', 'pastor_source_key' => ['name' => 'Unrelated Source Label', 'value' => 2001]],
+            ['id' => 1002, 'name' => 'Mismatch Baptist Church', 'pastor_source_key' => ['name' => 'Mismatch Pastor', 'value' => 2002]],
+            ['id' => 1003, 'name' => 'Missing Person Baptist Church', 'pastor_source_key' => ['name' => 'Missing Pastor', 'value' => 2003]],
+        ])->map(fn (array $row) => json_encode($row))->implode(PHP_EOL).PHP_EOL);
+        File::put($archivePath.'/records/persons.jsonl', PHP_EOL);
+
+        $this->artisan('churches:backfill-senior-pastors', [
+            '--pipedrive-archive' => $archivePath,
+            '--dry-run' => true,
+        ])
+            ->expectsOutputToContain('"match_reason":"pipedrive_external_person_id"')
+            ->expectsOutputToContain('"review_reason":"pipedrive_person_home_church_mismatch"')
+            ->expectsOutputToContain('"review_reason":"pipedrive_person_not_imported"')
+            ->assertSuccessful();
+
+        $this->assertDatabaseHas('churches', [
+            'id' => $church->id,
+            'senior_pastor_id' => null,
+            'pastor' => 'Legacy Source Name',
+        ]);
+
+        $this->artisan('churches:backfill-senior-pastors', [
+            '--pipedrive-archive' => $archivePath,
+            '--apply' => true,
+        ])->assertSuccessful();
+
+        $this->assertDatabaseHas('churches', [
+            'id' => $church->id,
+            'senior_pastor_id' => $pastor->id,
+            'pastor' => null,
+        ]);
+        $this->assertDatabaseHas('churches', [
+            'id' => $mismatchChurch->id,
+            'senior_pastor_id' => null,
+        ]);
+        $this->assertDatabaseHas('import_runs', [
+            'type' => 'churches_senior_pastor_backfill',
+            'source' => 'pipedrive_archive',
+            'status' => 'completed',
+        ]);
+
+        File::deleteDirectory($archivePath);
     }
 
     public function test_church_views_link_to_the_current_person_record_and_search_uses_current_name(): void

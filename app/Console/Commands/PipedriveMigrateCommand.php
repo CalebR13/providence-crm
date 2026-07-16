@@ -2,17 +2,17 @@
 
 namespace App\Console\Commands;
 
+use App\Exceptions\SeniorPastorAssignmentException;
 use App\Models\Activity;
 use App\Models\Church;
 use App\Models\ExternalReference;
 use App\Models\ImportRun;
 use App\Models\Note;
 use App\Models\Person;
-use App\Exceptions\SeniorPastorAssignmentException;
-use App\Services\SeniorPastorAssignmentService;
-use App\Services\SeniorPastorMatcher;
 use App\Models\Tag;
 use App\Services\PersonActivityProjection;
+use App\Services\SeniorPastorAssignmentService;
+use App\Services\SeniorPastorMatcher;
 use App\Support\LocalDateTime;
 use App\Support\PhoneNumber;
 use Illuminate\Console\Command;
@@ -194,7 +194,7 @@ class PipedriveMigrateCommand extends Command
                 $pastorValue = $this->resolveFieldValue($organization, $fieldMap, ['Pastor']);
                 $pastorName = $this->stringValue($pastorValue);
                 $sourcePastorPersonId = is_array($pastorValue)
-                    ? $this->linkedEntityId($pastorValue['person_id'] ?? $pastorValue['person_id_value'] ?? $pastorValue['id'] ?? null)
+                    ? $this->linkedEntityId($pastorValue)
                     : null;
 
                 if ($sourcePastorPersonId) {

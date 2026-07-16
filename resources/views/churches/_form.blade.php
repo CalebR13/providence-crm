@@ -57,7 +57,8 @@
 
     <div>
         <x-input-label for="website" :value="'Website'" />
-        <input id="website" name="website" type="url" value="{{ old('website', $church->website) }}" class="crm-input" placeholder="https://example.org">
+        <input id="website" name="website" type="text" inputmode="url" value="{{ old('website', $church->website) }}" class="crm-input" placeholder="example.org">
+        <p class="mt-2 text-xs text-slate-500">https:// will be added automatically.</p>
         <x-input-error :messages="$errors->get('website')" class="mt-2" />
     </div>
 

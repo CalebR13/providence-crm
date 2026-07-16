@@ -47,7 +47,7 @@ class SeniorPastorMatcher
             if ($hasCurrentPastorAffiliation) {
                 $result['selected_person_id'] = $candidates->first()->id;
                 $result['match_reason'] = 'unique_current_pastor_affiliation';
-                $result['confidence'] = 'suggestion';
+                $result['confidence'] = 'high';
             } elseif ($candidates->count() === 1) {
                 $result['selected_person_id'] = $candidates->first()->id;
                 $result['review_reason'] = 'candidate_has_no_current_pastor_affiliation';

@@ -6,6 +6,7 @@ use App\Exceptions\SeniorPastorAssignmentException;
 use App\Models\Church;
 use App\Models\ImportRun;
 use App\Models\Person;
+use App\Services\PipedriveArchiveSeniorPastorMatcher;
 use App\Services\SeniorPastorAssignmentService;
 use App\Services\SeniorPastorMatcher;
 use Illuminate\Console\Command;
@@ -14,12 +15,16 @@ class ChurchesBackfillSeniorPastorsCommand extends Command
 {
     protected $signature = 'churches:backfill-senior-pastors
         {--dry-run : Report proposed links without changing church or person data}
-        {--apply : Apply only high-confidence exact matches}';
+        {--apply : Apply only high-confidence exact matches}
+        {--pipedrive-archive= : Use Pastor person IDs from a Pipedrive archive directory}';
 
     protected $description = 'Recover high-confidence church senior-pastor links from imported text and relationships';
 
-    public function handle(SeniorPastorMatcher $matcher, SeniorPastorAssignmentService $assignments): int
-    {
+    public function handle(
+        SeniorPastorMatcher $matcher,
+        SeniorPastorAssignmentService $assignments,
+        PipedriveArchiveSeniorPastorMatcher $pipedriveMatcher,
+    ): int {
         if ($this->option('dry-run') && $this->option('apply')) {
             $this->error('Use either --dry-run or --apply, not both.');
 
@@ -27,6 +32,11 @@ class ChurchesBackfillSeniorPastorsCommand extends Command
         }
 
         $apply = (bool) $this->option('apply');
+        $archivePath = $this->archivePath();
+        $pipedriveReports = $archivePath ? $pipedriveMatcher->analyze($archivePath) : collect();
+        $pipedriveReportsByChurch = $pipedriveReports
+            ->filter(fn (array $report): bool => filled($report['church_id']))
+            ->keyBy('church_id');
         $reports = [];
         $inventory = [
             'legacy_nonblank' => 0,
@@ -38,13 +48,17 @@ class ChurchesBackfillSeniorPastorsCommand extends Command
             'already_linked' => 0,
             'applied' => 0,
             'assignment_conflicts' => 0,
+            'pipedrive_source_matches' => 0,
+            'pipedrive_source_reviews' => 0,
         ];
 
         Church::query()
             ->orderBy('id')
-            ->chunkById(200, function ($churches) use (&$reports, &$inventory, $matcher, $assignments, $apply): void {
+            ->chunkById(200, function ($churches) use (&$reports, &$inventory, $matcher, $assignments, $apply, $pipedriveReportsByChurch): void {
                 foreach ($churches as $church) {
-                    $report = $matcher->analyze($church);
+                    $report = $church->senior_pastor_id
+                        ? $matcher->analyze($church)
+                        : ($pipedriveReportsByChurch->get($church->id) ?: $matcher->analyze($church));
                     $reports[] = $report;
                     $this->countInventory($inventory, $report);
 
@@ -59,7 +73,11 @@ class ChurchesBackfillSeniorPastorsCommand extends Command
                             throw SeniorPastorAssignmentException::homeChurchMismatch();
                         }
 
-                        $assignments->assign($church, $person, source: 'backfill');
+                        $assignments->assign(
+                            $church,
+                            $person,
+                            source: $report['match_reason'] === 'pipedrive_external_person_id' ? 'pipedrive_archive' : 'backfill',
+                        );
                         $inventory['applied']++;
                         $report['applied'] = true;
                     } catch (SeniorPastorAssignmentException $exception) {
@@ -72,6 +90,11 @@ class ChurchesBackfillSeniorPastorsCommand extends Command
                 }
             });
 
+        foreach ($pipedriveReports->filter(fn (array $report): bool => blank($report['church_id'])) as $report) {
+            $reports[] = $report;
+            $this->countInventory($inventory, $report);
+        }
+
         $summary = [
             'mode' => $apply ? 'apply' : 'dry-run',
             'inventory' => $inventory,
@@ -79,6 +102,11 @@ class ChurchesBackfillSeniorPastorsCommand extends Command
         ];
 
         $this->info('Church senior-pastor '.($apply ? 'backfill' : 'inventory').' complete.');
+
+        if ($archivePath) {
+            $this->line('Pipedrive archive: '.$archivePath);
+        }
+
         $this->table(
             ['Metric', 'Count'],
             collect($inventory)->map(fn (int $count, string $metric) => [
@@ -97,6 +125,9 @@ class ChurchesBackfillSeniorPastorsCommand extends Command
                 'match_reason' => $report['match_reason'],
                 'confidence' => $report['confidence'],
                 'review_reason' => $report['review_reason'],
+                'source_organization_id' => $report['source_organization_id'] ?? null,
+                'source_person_id' => $report['source_person_id'] ?? null,
+                'source_pastor_name' => $report['source_pastor_name'] ?? null,
                 'applied' => $report['applied'] ?? false,
             ], JSON_UNESCAPED_SLASHES));
         }
@@ -105,7 +136,7 @@ class ChurchesBackfillSeniorPastorsCommand extends Command
             ImportRun::create([
                 'type' => 'churches_senior_pastor_backfill',
                 'mode' => 'apply',
-                'source' => 'database',
+                'source' => $archivePath ? 'pipedrive_archive' : 'database',
                 'status' => 'completed',
                 'progress_step' => 'complete',
                 'progress_current' => count($reports),
@@ -122,8 +153,25 @@ class ChurchesBackfillSeniorPastorsCommand extends Command
         return self::SUCCESS;
     }
 
+    protected function archivePath(): ?string
+    {
+        $archive = trim((string) $this->option('pipedrive-archive'));
+
+        if ($archive === '') {
+            return null;
+        }
+
+        return str_starts_with($archive, '/') ? $archive : base_path($archive);
+    }
+
     protected function countInventory(array &$inventory, array $report): void
     {
+        if ($report['match_reason'] === 'pipedrive_external_person_id') {
+            $inventory['pipedrive_source_matches']++;
+        } elseif (str_starts_with((string) ($report['review_reason'] ?? ''), 'pipedrive_')) {
+            $inventory['pipedrive_source_reviews']++;
+        }
+
         if ($report['match_reason'] === 'already_linked') {
             $inventory['already_linked']++;
 

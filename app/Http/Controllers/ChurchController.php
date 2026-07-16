@@ -355,6 +355,16 @@ class ChurchController extends Controller
 
     protected function validatedData(Request $request): array
     {
+        $website = trim((string) $request->input('website', ''));
+
+        if ($website === '') {
+            $request->merge(['website' => null]);
+        } elseif (! preg_match('/^https?:\/\//i', $website)) {
+            $request->merge(['website' => 'https://'.$website]);
+        } else {
+            $request->merge(['website' => $website]);
+        }
+
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255'],
             'senior_pastor_id' => ['nullable', 'integer', 'exists:people,id'],
