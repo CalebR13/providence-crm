@@ -30,6 +30,50 @@ class UserManagementTest extends TestCase
             ->assertForbidden();
     }
 
+    public function test_system_admin_can_load_user_create_drawer_with_success_close_handler(): void
+    {
+        Role::findOrCreate('system_admin');
+        Role::findOrCreate('user');
+
+        $admin = User::factory()->create();
+        $admin->assignRole('system_admin');
+
+        $this->actingAs($admin)
+            ->withHeader('HX-Request', 'true')
+            ->get(route('admin.users.drawer.create'))
+            ->assertOk()
+            ->assertSee('Add User')
+            ->assertSee('hx-target="#user-settings-rows"', false)
+            ->assertSee('hx-on::after-request="if (event.detail.successful) window.crmDrawers?.closeRecordDrawer()"', false);
+    }
+
+    public function test_htmx_user_create_returns_new_row_and_closes_drawer(): void
+    {
+        Role::findOrCreate('system_admin');
+        Role::findOrCreate('user');
+        SegmentScope::firstOrCreate(['key' => SegmentScope::RECRUITING], ['label' => 'Recruiting']);
+
+        $admin = User::factory()->create();
+        $admin->assignRole('system_admin');
+
+        $response = $this->actingAs($admin)
+            ->withHeader('HX-Request', 'true')
+            ->post(route('admin.users.invitations.store'), [
+                'first_name' => 'Htmx',
+                'last_name' => 'User',
+                'email' => 'htmx-user@example.com',
+                'segment_scopes' => [SegmentScope::RECRUITING],
+            ]);
+
+        $user = User::where('email', 'htmx-user@example.com')->firstOrFail();
+
+        $response->assertOk()
+            ->assertSee('id="user-row-'.$user->id.'"', false)
+            ->assertSee('id="user-invite-link-panel" hx-swap-oob="innerHTML"', false)
+            ->assertSee('id="record-drawer" hx-swap-oob="innerHTML"', false)
+            ->assertSee('Htmx User');
+    }
+
     public function test_system_admin_can_create_user_and_setup_link(): void
     {
         Role::findOrCreate('system_admin');

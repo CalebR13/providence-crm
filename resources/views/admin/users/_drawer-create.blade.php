@@ -14,7 +14,7 @@
         </div>
     </div>
 
-    <form method="POST" action="{{ route('admin.users.invitations.store') }}" hx-post="{{ route('admin.users.invitations.store') }}" hx-target="#user-settings-rows" hx-swap="beforeend" class="space-y-6 p-5">
+    <form method="POST" action="{{ route('admin.users.invitations.store') }}" hx-post="{{ route('admin.users.invitations.store') }}" hx-target="#user-settings-rows" hx-swap="beforeend" hx-on::after-request="if (event.detail.successful) window.crmDrawers?.closeRecordDrawer()" class="space-y-6 p-5">
         @csrf
 
         <section class="rounded-2xl border border-slate-200 p-4">
