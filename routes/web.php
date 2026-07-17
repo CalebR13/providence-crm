@@ -1,11 +1,11 @@
 <?php
 
+use App\Http\Controllers\AcademicController;
 use App\Http\Controllers\Admin\ActivityTypeController as AdminActivityTypeController;
 use App\Http\Controllers\Admin\EventController as AdminEventController;
 use App\Http\Controllers\Admin\GeneralSettingsController;
 use App\Http\Controllers\Admin\TagController as AdminTagController;
 use App\Http\Controllers\Admin\UserController as AdminUserController;
-use App\Http\Controllers\AcademicController;
 use App\Http\Controllers\ChurchController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DataQualityController;
@@ -18,9 +18,9 @@ use App\Http\Controllers\MinistryController;
 use App\Http\Controllers\PersonController;
 use App\Http\Controllers\PersonNoteController;
 use App\Http\Controllers\ProfileController;
-use App\Http\Controllers\RecruitIntakeController;
 use App\Http\Controllers\RecruitingActivityController;
 use App\Http\Controllers\RecruitingController;
+use App\Http\Controllers\RecruitIntakeController;
 use App\Http\Controllers\SavedViewController;
 use App\Http\Controllers\SearchController;
 use App\Models\SegmentScope;
@@ -181,6 +181,7 @@ Route::middleware(['auth', 'active_user'])->group(function () {
     Route::patch('/people/{person}/drawer/fields/{field}', [PersonController::class, 'drawerFieldUpdate'])->name('people.drawer.fields.update');
     Route::post('/people/{person}/drawer/recruiting/deactivate', [PersonController::class, 'drawerRecruitingDeactivate'])->name('people.drawer.recruiting.deactivate');
     Route::post('/people/{person}/drawer/recruiting/accept-application', [PersonController::class, 'drawerRecruitingAcceptApplication'])->name('people.drawer.recruiting.accept-application');
+    Route::post('/people/{person}/drawer/academic/deactivate', [PersonController::class, 'drawerAcademicDeactivate'])->name('people.drawer.academic.deactivate');
     Route::get('/people/{person}/notes/modal/create', [PersonNoteController::class, 'modalCreate'])->name('people.notes.modal.create');
     Route::post('/people/{person}/notes', [PersonNoteController::class, 'store'])->name('people.notes.store');
     Route::get('/people/{person}/notes/{note}/modal/edit', [PersonNoteController::class, 'modalEdit'])->name('people.notes.modal.edit');

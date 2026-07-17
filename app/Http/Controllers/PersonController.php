@@ -2,12 +2,14 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\AcademicProfile;
 use App\Models\Church;
 use App\Models\Person;
 use App\Models\RecruitingProfile;
 use App\Models\SegmentScope;
 use App\Models\Tag;
 use App\Models\User;
+use App\Services\PersonActivityProjection;
 use App\Services\PersonHistoryRecorder;
 use App\Services\SeniorPastorAssignmentService;
 use App\Support\PersonTimeline;
@@ -451,14 +453,14 @@ class PersonController extends Controller
                 'ministry_role' => ['label' => 'Ministry Role', 'value' => fn (Person $person) => $person->ministry_role_label],
                 'stage' => ['label' => 'Stage', 'value' => fn (Person $person) => $person->recruitingStageLabel()],
                 'engagement_stage' => ['label' => 'Engagement Stage Code', 'value' => fn (Person $person) => $person->recruitingProfile?->engagement_stage],
-                'profile_selection' => ['label' => 'Profile Selection', 'value' => fn (Person $person) => $this->csvTitle($person->effectiveProfileStatus())],
+                'profile_selection' => ['label' => 'Profile Selection', 'value' => fn (Person $person) => $person->effectiveProfileStatus() === 'prospect' ? 'Prospect' : Person::studentStatusLabel($person->effectiveProfileStatus(), '')],
                 'recruiter' => ['label' => 'Recruiter', 'value' => fn (Person $person) => $person->recruitingProfile?->recruiter?->name],
                 'recruiter_id' => ['label' => 'Recruiter ID', 'value' => fn (Person $person) => $person->recruitingProfile?->recruiter_id],
                 'recruited_church' => ['label' => 'Recruited Church', 'value' => fn (Person $person) => $person->recruitingProfile?->recruitedChurch?->display_name],
                 'recruited_church_id' => ['label' => 'Recruited Church ID', 'value' => fn (Person $person) => $person->recruitingProfile?->recruited_church_id],
                 'hs_grad_year' => ['label' => 'HS Grad', 'value' => fn (Person $person) => $person->effectiveHsGradYear()],
                 'pbc_grad_year' => ['label' => 'PBC Grad', 'value' => fn (Person $person) => $person->effectivePbcGradYear()],
-                'student_status' => ['label' => 'Student Status', 'value' => fn (Person $person) => $this->csvTitle($person->effectiveStudentStatus())],
+                'student_status' => ['label' => 'Student Status', 'value' => fn (Person $person) => Person::studentStatusLabel($person->effectiveStudentStatus(), '')],
                 'major_studied' => ['label' => 'Major Studied', 'value' => fn (Person $person) => $person->effectiveMajorStudied()],
                 'completion_status' => ['label' => 'Completion Status', 'value' => fn (Person $person) => $this->csvTitle($person->effectiveCompletionStatus())],
                 'origin' => ['label' => 'Origin', 'value' => fn (Person $person) => $this->csvTitle($person->effectiveOrigin())],
@@ -806,6 +808,8 @@ class PersonController extends Controller
                 'pbc_grad_year' => $validated['pbc_grad_year'] ?? null,
                 'major_studied' => $validated['major_studied'] ?? null,
                 'completion_status' => $validated['completion_status'] ?? null,
+                'inactive_at' => null,
+                'inactive_reason' => null,
             ]),
             'ministry' => $person->ministryProfile()->updateOrCreate([], [
                 'primary_role' => $validated['ministry_role'],
@@ -1218,6 +1222,8 @@ class PersonController extends Controller
         DB::transaction(function () use ($person): void {
             $person->academicProfile()->updateOrCreate([], [
                 'student_status' => 'application_submitted',
+                'inactive_at' => null,
+                'inactive_reason' => null,
             ]);
 
             $person->recruitingProfile()
@@ -1244,6 +1250,63 @@ class PersonController extends Controller
 
         return redirect()->route('people.show', $person)
             ->with('status', 'Application accepted.');
+    }
+
+    public function drawerAcademicDeactivate(Request $request, Person $person): RedirectResponse|Response
+    {
+        $this->authorizePersonProfileAccess($request, $person, SegmentScope::ACADEMIC);
+        $person->loadMissing('academicProfile');
+        abort_unless($person->hasActiveAcademicProfile(), 404);
+
+        $validated = $request->validate([
+            'inactive_reason' => ['required', Rule::in(array_keys(AcademicProfile::INACTIVE_REASONS))],
+            'note' => ['nullable', 'string'],
+        ]);
+
+        $profile = $person->academicProfile()->active()->first();
+        abort_unless($profile, 404);
+
+        $noteBody = trim((string) ($validated['note'] ?? ''));
+        $reasonLabel = AcademicProfile::INACTIVE_REASONS[$validated['inactive_reason']] ?? $validated['inactive_reason'];
+
+        DB::transaction(function () use ($person, $profile, $validated, $noteBody, $request): void {
+            $profile->update([
+                'inactive_at' => now(),
+                'inactive_reason' => $validated['inactive_reason'],
+            ]);
+
+            if ($noteBody !== '') {
+                $note = $person->notes()->create([
+                    'body' => $noteBody,
+                    'format' => 'markdown',
+                    'created_by' => $request->user()?->id,
+                    'updated_by' => $request->user()?->id,
+                ]);
+
+                app(PersonActivityProjection::class)->touchForNote($note);
+            }
+        });
+
+        $person->refresh()->load(['recruitingProfile', 'academicProfile', 'ministryProfile', 'churchAffiliations']);
+        $person->syncRoles($person->derivedRoles());
+        app(PersonHistoryRecorder::class)->record(
+            $person,
+            'academic_profile_deactivated',
+            $person->full_name.' academic profile was deactivated: '.$reasonLabel.'.',
+            'inactive_reason',
+            null,
+            $validated['inactive_reason'],
+            $person->academicProfile,
+            $request->user(),
+            metadata: ['note_added' => $noteBody !== ''],
+        );
+
+        if ($this->isHtmx($request)) {
+            return response()->view('people._drawer', $this->personDrawerData($person, 'academic'));
+        }
+
+        return redirect()->route('people.show', $person)
+            ->with('status', 'Academic profile deactivated.');
     }
 
     public function edit(Request $request, Person $person): View
@@ -2168,7 +2231,7 @@ class PersonController extends Controller
     protected function applyProfileSelection(Person $person, string $profileSelection): void
     {
         if ($profileSelection === 'recruiting') {
-            $person->academicProfile()->delete();
+            $person->academicProfile()->whereNull('inactive_at')->delete();
             $person->recruitingProfile()->updateOrCreate([], [
                 'engagement_stage' => $person->recruitingProfile?->engagement_stage ?: Person::DEFAULT_RECRUITING_ENGAGEMENT_STAGE,
             ]);
@@ -2179,6 +2242,8 @@ class PersonController extends Controller
         if (in_array($profileSelection, ['application_submitted', 'current_student', 'alumni', 'former_student'], true)) {
             $person->academicProfile()->updateOrCreate([], [
                 'student_status' => $profileSelection,
+                'inactive_at' => null,
+                'inactive_reason' => null,
             ]);
             $person->recruitingProfile()->active()->update([
                 'inactive_at' => now(),
@@ -2188,7 +2253,7 @@ class PersonController extends Controller
             return;
         }
 
-        $person->academicProfile()->delete();
+        $person->academicProfile()->whereNull('inactive_at')->delete();
         $person->recruitingProfile()->whereNull('inactive_at')->delete();
     }
 

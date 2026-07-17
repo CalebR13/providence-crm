@@ -1,4 +1,4 @@
-<tr class="hover:bg-sky-50/40" data-row-id="{{ $person->id }}" data-email="{{ $person->email }}" data-name="{{ $person->full_name }}" data-primary="{{ $person->effectiveStudentStatus() ? str($person->effectiveStudentStatus())->replace('_', ' ')->title() : 'N/A' }}" data-secondary="{{ $person->homeChurch?->display_name }}" data-phone="{{ $person->formatted_phone }}" data-url="{{ route('people.show', $person) }}">
+<tr class="hover:bg-sky-50/40" data-row-id="{{ $person->id }}" data-email="{{ $person->email }}" data-name="{{ $person->full_name }}" data-primary="{{ App\Models\Person::studentStatusLabel($person->effectiveStudentStatus()) }}" data-secondary="{{ $person->homeChurch?->display_name }}" data-phone="{{ $person->formatted_phone }}" data-url="{{ route('people.show', $person) }}">
     <td><input type="checkbox" value="{{ $person->id }}" :checked="isRowSelected('{{ $person->id }}')" @click="toggleRow('{{ $person->id }}', $event.target.checked, $event)" class="row-checkbox rounded border-slate-300 text-sky-600 focus:ring-sky-500"></td>
     @foreach ($selectedColumns as $key)
         @switch($key)
@@ -6,7 +6,7 @@
                 <td class="crm-sticky-col font-semibold text-slate-950"><a href="{{ route('people.show', $person) }}" hx-get="{{ route('people.drawer', ['person' => $person, 'snapshot' => 'academic']) }}" hx-target="#record-drawer" hx-swap="innerHTML" data-record-drawer-link data-drawer-key="people:{{ $person->id }}" class="hover:text-sky-700">{{ $person->full_name }}</a></td>
                 @break
             @case('student_status')
-                <td>{{ $person->effectiveStudentStatus() ? str($person->effectiveStudentStatus())->replace('_', ' ')->title() : 'N/A' }}</td>
+                <td>{{ App\Models\Person::studentStatusLabel($person->effectiveStudentStatus()) }}</td>
                 @break
             @case('pbc_grad_year')
                 <td>{{ $person->effectivePbcGradYear() ?: 'N/A' }}</td>

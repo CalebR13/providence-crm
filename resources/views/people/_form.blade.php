@@ -3,9 +3,9 @@
 @php
     $profileContext ??= null;
     $selectedMajors = collect(old('majors_of_interest', $person->effectiveMajorsOfInterest()))->values()->all();
-    $defaultProfileSelection = $profileContext === 'academic' ? 'application_submitted' : ($person->showsAcademicProfile()
+    $defaultProfileSelection = $profileContext === 'academic' ? 'application_submitted' : ($person->hasActiveAcademicProfile()
         ? $person->effectiveStudentStatus()
-        : ($person->showsRecruitingProfile() ? 'recruiting' : 'none'));
+        : ($person->hasActiveRecruitingProfile() ? 'recruiting' : 'none'));
     $selectedProfile = old('profile_selection', $defaultProfileSelection);
     $currentUser = auth()->user();
     $canEditRecruitingProfile = $currentUser?->canAccessSegment('recruiting');

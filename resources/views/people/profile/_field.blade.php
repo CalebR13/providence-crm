@@ -17,7 +17,7 @@
     $currentAffiliation = $person->currentPrimaryAffiliation();
     $currentProfileSelection = $person->hasActiveRecruitingProfile()
         ? 'recruiting'
-        : ($person->effectiveStudentStatus() ?: 'none');
+        : ($person->hasActiveAcademicProfile() ? $person->effectiveStudentStatus() : 'none');
     $fieldLabels = [
         'name' => 'Name',
         'first_name' => 'First name',
@@ -343,13 +343,13 @@
                                 @endif
                             </div>
                             @break
-                        @case('profile_selection') {{ $currentProfileSelection === 'recruiting' ? 'Recruiting profile' : ($currentProfileSelection === 'none' ? 'No active recruiting or academic profile' : str($currentProfileSelection)->replace('_', ' ')->title()) }} @break
+                        @case('profile_selection') {{ $currentProfileSelection === 'recruiting' ? 'Recruiting profile' : ($currentProfileSelection === 'none' ? 'No active recruiting or academic profile' : App\Models\Person::studentStatusLabel($currentProfileSelection)) }} @break
                         @case('recruiting_stage') <span @class(['text-slate-500' => ! $person->recruitingProfile])>{{ $person->recruitingStageLabel() ?: 'N/A' }}</span> @break
                         @case('recruiter') <span @class(['text-slate-500' => ! $person->recruitingProfile?->recruiter])>{{ $person->recruitingProfile?->recruiter?->name ?: 'Unassigned' }}</span> @break
                         @case('hs_grad_year') <span @class(['text-slate-500' => ! $person->effectiveHsGradYear()])>{{ $person->effectiveHsGradYear() ?: 'N/A' }}{{ $person->recruitingProfile?->grade ? ' · '.$person->recruitingProfile->grade.' grade' : '' }}</span> @break
                         @case('origin') <span @class(['text-slate-500' => ! $person->effectiveOrigin()])>{{ $person->effectiveOrigin() ? str($person->effectiveOrigin())->replace('_', ' ')->title() : 'N/A' }}</span> @break
                         @case('majors_of_interest') <span @class(['text-slate-500' => collect($person->effectiveMajorsOfInterest())->isEmpty()])>{{ collect($person->effectiveMajorsOfInterest())->join(', ') ?: 'N/A' }}</span> @break
-                        @case('academic_status') <span @class(['text-slate-500' => ! $person->effectiveStudentStatus()])>{{ $person->effectiveStudentStatus() ? str($person->effectiveStudentStatus())->replace('_', ' ')->title() : 'N/A' }}</span> @break
+                        @case('academic_status') <span @class(['text-slate-500' => ! $person->effectiveStudentStatus()])>{{ App\Models\Person::studentStatusLabel($person->effectiveStudentStatus()) }}</span> @break
                         @case('pbc_grad_year') <span @class(['text-slate-500' => ! $person->effectivePbcGradYear()])>{{ $person->effectivePbcGradYear() ?: 'N/A' }}</span> @break
                         @case('major_studied') <span @class(['text-slate-500' => ! $person->effectiveMajorStudied()])>{{ $person->effectiveMajorStudied() ?: 'N/A' }}</span> @break
                         @case('completion_status') <span @class(['text-slate-500' => ! $person->effectiveCompletionStatus()])>{{ $person->effectiveCompletionStatus() ? str($person->effectiveCompletionStatus())->replace('_', ' ')->title() : 'N/A' }}</span> @break

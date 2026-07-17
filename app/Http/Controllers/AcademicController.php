@@ -15,17 +15,10 @@ use Illuminate\View\View;
 
 class AcademicController extends Controller
 {
-    private const STUDENT_STATUSES = [
-        'application_submitted' => 'Onboarding',
-        'current_student' => 'Current Student',
-        'alumni' => 'Alumni',
-        'former_student' => 'Former Student',
-    ];
-
     public function index(Request $request): View
     {
         $data = $this->tableState($request);
-        $baseQuery = Person::query()->whereHas('academicProfile');
+        $baseQuery = Person::query()->whereHas('academicProfile', fn (Builder $query) => $query->active());
 
         $people = $this->applySort($this->applyFilters((clone $baseQuery), $data['filters']), $data['sort'], $data['sortableColumns'])
             ->with([
@@ -39,7 +32,7 @@ class AcademicController extends Controller
 
         return view('segments.academic.index', array_merge($data, $this->filterOptions(), [
             'people' => $people,
-            'statusCounts' => collect(self::STUDENT_STATUSES)
+            'statusCounts' => collect(Person::STUDENT_STATUS_LABELS)
                 ->map(fn (string $label, string $status) => [
                     'status' => $status,
                     'label' => $label,
@@ -76,7 +69,7 @@ class AcademicController extends Controller
         $filters = $this->resolveFilters($request, $this->filterDefaults());
         $excludedIds = $this->selectedIds($request, 'exclude_ids');
 
-        $emails = $this->applyFilters(Person::query()->whereHas('academicProfile'), $filters)
+        $emails = $this->applyFilters(Person::query()->whereHas('academicProfile', fn (Builder $query) => $query->active()), $filters)
             ->when($excludedIds->isNotEmpty(), fn (Builder $query) => $query->whereKeyNot($excludedIds->all()))
             ->whereNotNull('email')
             ->where('email', '!=', '')
@@ -99,7 +92,7 @@ class AcademicController extends Controller
         $excludedIds = $this->selectedIds($request, 'exclude_ids');
         $exportColumns = $this->resolveExportColumns($request, $this->academicExportColumns(), ['name', 'student_status', 'pbc_grad_year', 'major_studied', 'completion_status', 'home_church', 'email', 'phone']);
         $query = Person::query()
-            ->whereHas('academicProfile')
+            ->whereHas('academicProfile', fn (Builder $query) => $query->active())
             ->with(['homeChurch', 'academicProfile.tags' => fn ($query) => $query->active(), 'externalReferences', 'tags' => fn ($query) => $query->active()]);
 
         if ($request->input('selection_mode') === 'all') {
@@ -123,7 +116,7 @@ class AcademicController extends Controller
         $validated = $this->validateBulkApplyTagRequest($request);
         $ids = $this->selectedIds($request, 'ids');
         $excludedIds = $this->selectedIds($request, 'exclude_ids');
-        $query = Person::query()->whereHas('academicProfile');
+        $query = Person::query()->whereHas('academicProfile', fn (Builder $query) => $query->active());
 
         if ($validated['selection_mode'] === 'all') {
             $query = $this->applyFilters($query, $filters)
@@ -182,7 +175,7 @@ class AcademicController extends Controller
     protected function resolveAcademicFilters(Request $request, mixed $view = null): array
     {
         $filters = $this->resolveFilters($request, $this->filterDefaults(), $view);
-        $filters['student_statuses'] = $this->normalizedStringSet($filters['student_statuses'], array_keys(self::STUDENT_STATUSES));
+        $filters['student_statuses'] = $this->normalizedStringSet($filters['student_statuses'], array_keys(Person::STUDENT_STATUS_LABELS));
         $filters['completion_status'] = in_array($filters['completion_status'], Person::COMPLETION_STATUSES, true) ? $filters['completion_status'] : '';
         $filters['major_studied'] = in_array($filters['major_studied'], Person::MAJORS_OF_INTEREST, true) ? $filters['major_studied'] : '';
         $filters['pbc_grad_year'] = $this->positiveInteger($filters['pbc_grad_year']) ?: '';
@@ -200,11 +193,12 @@ class AcademicController extends Controller
     protected function filterOptions(): array
     {
         return [
-            'studentStatusOptions' => self::STUDENT_STATUSES,
+            'studentStatusOptions' => Person::STUDENT_STATUS_LABELS,
             'completionStatusOptions' => Person::COMPLETION_STATUSES,
             'majorOptions' => Person::MAJORS_OF_INTEREST,
             'pbcGradYears' => Person::query()
                 ->join('academic_profiles', 'academic_profiles.person_id', '=', 'people.id')
+                ->whereNull('academic_profiles.inactive_at')
                 ->whereNotNull('academic_profiles.pbc_grad_year')
                 ->distinct()
                 ->orderByDesc('academic_profiles.pbc_grad_year')
@@ -267,7 +261,7 @@ class AcademicController extends Controller
                 'age' => ['label' => 'Age', 'value' => fn (Person $person) => $person->age],
             ],
             'Academic' => [
-                'student_status' => ['label' => 'Student Status', 'value' => fn (Person $person) => $this->csvTitle($person->effectiveStudentStatus())],
+                'student_status' => ['label' => 'Student Status', 'value' => fn (Person $person) => Person::studentStatusLabel($person->effectiveStudentStatus(), '')],
                 'pbc_grad_year' => ['label' => 'PBC Grad', 'value' => fn (Person $person) => $person->effectivePbcGradYear()],
                 'major_studied' => ['label' => 'Major Studied', 'value' => fn (Person $person) => $person->effectiveMajorStudied()],
                 'completion_status' => ['label' => 'Completion Status', 'value' => fn (Person $person) => $this->csvTitle($person->effectiveCompletionStatus())],

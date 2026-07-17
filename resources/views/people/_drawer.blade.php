@@ -167,7 +167,7 @@
         @include('people._drawer-church-card', ['person' => $person])
 
         @if ($hasProfileSnapshot)
-            <section class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm shadow-slate-950/5" x-data="{ actionsOpen: false, acceptApplicationOpen: false, deactivateRecruitOpen: false }" @keydown.escape.window="actionsOpen = false">
+            <section class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm shadow-slate-950/5" x-data="{ actionsOpen: false, acceptApplicationOpen: false, deactivateRecruitOpen: false, deactivateAcademicOpen: false }" @keydown.escape.window="actionsOpen = false">
                 <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                     <div class="flex items-center gap-2">
                         <span @class([
@@ -218,6 +218,23 @@
                                     <span>
                                         <span class="block text-sm font-semibold text-slate-950">Deactivate Recruit</span>
                                         <span class="mt-0.5 block text-xs leading-5 text-slate-500">Remove from active recruiting.</span>
+                                    </span>
+                                </button>
+                            </div>
+                        </div>
+                    @elseif ($canViewAcademic && $selectedSnapshotKey === 'academic' && $person->hasActiveAcademicProfile())
+                        <div class="relative self-start" @click.outside="actionsOpen = false">
+                            <button type="button" class="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-600 shadow-sm shadow-slate-950/5 transition hover:border-violet-200 hover:bg-violet-50 hover:text-violet-700 focus:outline-none focus:ring-2 focus:ring-violet-200" @click="actionsOpen = ! actionsOpen" :aria-expanded="actionsOpen.toString()" aria-haspopup="menu">
+                                <x-lucide-more-horizontal class="h-4 w-4" />
+                                <span>Academic Actions</span>
+                            </button>
+
+                            <div x-show="actionsOpen" x-transition class="crm-popover right-0 z-50 w-72 p-1" style="display: none;" role="menu">
+                                <button type="button" class="flex w-full items-start gap-3 rounded-lg px-3 py-3 text-left transition hover:bg-red-50 focus:bg-red-50 focus:outline-none" role="menuitem" @click="actionsOpen = false; deactivateAcademicOpen = true">
+                                    <span class="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-red-50 text-red-700 ring-1 ring-red-100"><x-lucide-user-x class="h-5 w-5" /></span>
+                                    <span>
+                                        <span class="block text-sm font-semibold text-slate-950">Deactivate Academic Profile</span>
+                                        <span class="mt-0.5 block text-xs leading-5 text-slate-500">Remove from active academic tracking.</span>
                                     </span>
                                 </button>
                             </div>
@@ -327,9 +344,18 @@
                 @if ($selectedSnapshotKey === 'academic')
                     <div class="mt-4 border-t border-slate-100 pt-4">
                         <div class="grid gap-3 sm:grid-cols-2">
+                            @if ($person->academicProfile?->inactive_at)
+                                <div>
+                                    <p class="crm-muted">Academic state</p>
+                                    <p class="mt-1 font-semibold text-slate-950">Inactive</p>
+                                    @if ($person->academicProfile->inactive_reason)
+                                        <p class="mt-0.5 text-xs text-slate-500">{{ App\Models\AcademicProfile::INACTIVE_REASONS[$person->academicProfile->inactive_reason] ?? str($person->academicProfile->inactive_reason)->replace('_', ' ')->title() }}</p>
+                                    @endif
+                                </div>
+                            @endif
                             <div>
                                 <p class="crm-muted">Student status</p>
-                                <p class="mt-1 font-semibold text-slate-950">{{ $person->effectiveStudentStatus() ? str($person->effectiveStudentStatus())->replace('_', ' ')->title() : 'N/A' }}</p>
+                                <p class="mt-1 font-semibold text-slate-950">{{ App\Models\Person::studentStatusLabel($person->effectiveStudentStatus()) }}</p>
                             </div>
                             <div>
                                 <p class="crm-muted">PBC Grad</p>
@@ -349,6 +375,53 @@
                             @endif
                         </div>
                     </div>
+
+                    @if ($person->hasActiveAcademicProfile())
+                        <div x-show="deactivateAcademicOpen" x-transition.opacity class="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/30 p-4" style="display: none;" @click.self="deactivateAcademicOpen = false">
+                            <div class="w-full max-w-md rounded-2xl border border-red-200 bg-white p-5 text-sm text-slate-700 shadow-2xl shadow-slate-950/20">
+                                <form method="POST" action="{{ route('people.drawer.academic.deactivate', $person) }}" hx-post="{{ route('people.drawer.academic.deactivate', $person) }}" hx-target="#record-drawer" hx-swap="innerHTML" class="space-y-4">
+                                    @csrf
+                                    <div class="flex items-start gap-3">
+                                        <span class="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-red-50 text-red-700 ring-1 ring-red-100"><x-lucide-user-x class="h-5 w-5" /></span>
+                                        <div>
+                                            <p class="text-xs font-semibold uppercase tracking-[0.16em] text-red-600">Deactivate Academic Profile</p>
+                                            <h4 class="mt-1 text-lg font-semibold text-slate-950">Remove {{ $person->full_name }} from active Academic?</h4>
+                                        </div>
+                                    </div>
+
+                                    <div class="rounded-xl bg-slate-50 p-3 text-xs leading-5 text-slate-600 ring-1 ring-slate-200">
+                                        <p class="font-semibold text-slate-900">This will happen immediately:</p>
+                                        <ul class="mt-2 space-y-1">
+                                            <li>They will no longer appear in the Academic segment.</li>
+                                            <li>The academic profile will be kept for historical context.</li>
+                                            <li>The selected inactive reason will be saved on the academic profile.</li>
+                                            <li>An optional note will be added to their timeline.</li>
+                                        </ul>
+                                    </div>
+
+                                    <label class="block">
+                                        <span class="text-xs font-semibold uppercase tracking-[0.14em] text-slate-500">Inactive reason</span>
+                                        <select name="inactive_reason" class="crm-select-dense mt-1" required>
+                                            <option value="" disabled selected>Choose a reason</option>
+                                            @foreach (App\Models\AcademicProfile::INACTIVE_REASONS as $reason => $label)
+                                                <option value="{{ $reason }}">{{ $label }}</option>
+                                            @endforeach
+                                        </select>
+                                    </label>
+
+                                    <label class="block">
+                                        <span class="text-xs font-semibold uppercase tracking-[0.14em] text-slate-500">Note</span>
+                                        <textarea name="note" class="mt-1 min-h-28 w-full rounded-lg border-slate-300 text-sm shadow-sm focus:border-sky-500 focus:ring-sky-500" placeholder="Optional note"></textarea>
+                                    </label>
+
+                                    <div class="flex items-center justify-end gap-2">
+                                        <button type="button" class="rounded-lg px-3 py-2 text-xs font-semibold text-slate-500 transition hover:bg-slate-100 hover:text-slate-800" @click="deactivateAcademicOpen = false">Cancel</button>
+                                        <button type="submit" class="inline-flex items-center gap-2 rounded-lg bg-red-600 px-3 py-2 text-xs font-semibold text-white shadow-sm shadow-red-950/10 transition hover:bg-red-700"><x-lucide-user-x class="h-4 w-4" />Deactivate Academic</button>
+                                    </div>
+                                </form>
+                            </div>
+                        </div>
+                    @endif
                 @endif
 
                 @if ($selectedSnapshotKey === 'ministry')

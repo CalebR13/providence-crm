@@ -81,6 +81,13 @@ class Person extends Model
         'dismissed',
     ];
 
+    public const STUDENT_STATUS_LABELS = [
+        'application_submitted' => 'Onboarding',
+        'current_student' => 'Current Student',
+        'alumni' => 'Alumni',
+        'former_student' => 'Former Student',
+    ];
+
     public const GENDERS = [
         'male',
         'female',
@@ -319,6 +326,11 @@ class Person extends Model
         return $this->hasOne(AcademicProfile::class);
     }
 
+    public function activeAcademicProfile(): HasOne
+    {
+        return $this->hasOne(AcademicProfile::class)->whereNull('inactive_at');
+    }
+
     public function ministryProfile(): HasOne
     {
         return $this->hasOne(MinistryProfile::class);
@@ -408,6 +420,7 @@ class Person extends Model
     public function syncProfileData(array $data, bool $syncChurchAffiliation = true): void
     {
         $existingRecruitingProfile = $this->recruitingProfile()->first();
+        $existingAcademicProfile = $this->academicProfile()->first();
         $hasProfileSelection = array_key_exists('profile_selection', $data);
         $profileSelection = $data['profile_selection'] ?? null;
         $hasInterestLevel = array_key_exists('interest_level', $data);
@@ -461,6 +474,8 @@ class Person extends Model
                 'pbc_grad_year' => $data['pbc_grad_year'] ?? null,
                 'major_studied' => $data['major_studied'] ?? null,
                 'completion_status' => $data['completion_status'] ?? null,
+                'inactive_at' => null,
+                'inactive_reason' => null,
             ]);
 
             $this->recruitingProfile()
@@ -469,7 +484,7 @@ class Person extends Model
                     'inactive_at' => now(),
                     'inactive_reason' => 'converted_to_academic',
                 ]);
-        } else {
+        } elseif (! $existingAcademicProfile?->inactive_at) {
             $this->academicProfile()->delete();
         }
 
@@ -795,6 +810,15 @@ class Person extends Model
         return $this->academicProfile !== null;
     }
 
+    public function hasActiveAcademicProfile(): bool
+    {
+        if ($this->relationLoaded('academicProfile')) {
+            return $this->academicProfile !== null && $this->academicProfile->inactive_at === null;
+        }
+
+        return $this->activeAcademicProfile()->exists();
+    }
+
     public function hasAnySegmentScopeProfile(array $scopes): bool
     {
         $scopes = SegmentScope::normalizeKeys($scopes);
@@ -887,12 +911,26 @@ class Person extends Model
             return 'prospect';
         }
 
-        return $this->effectiveStudentStatus();
+        return $this->effectiveActiveStudentStatus();
     }
 
     public function effectiveStudentStatus(): ?string
     {
         return $this->academicProfile?->student_status;
+    }
+
+    public function effectiveActiveStudentStatus(): ?string
+    {
+        return $this->hasActiveAcademicProfile() ? $this->effectiveStudentStatus() : null;
+    }
+
+    public static function studentStatusLabel(?string $status, string $missingLabel = 'N/A'): string
+    {
+        if (! $status) {
+            return $missingLabel;
+        }
+
+        return self::STUDENT_STATUS_LABELS[$status] ?? str($status)->replace('_', ' ')->title()->toString();
     }
 
     public function effectivePbcGradYear(): ?int
@@ -943,7 +981,7 @@ class Person extends Model
             ];
         }
 
-        if (($user === null || $user->canAccessPersonProfile($this, SegmentScope::ACADEMIC)) && $this->academicProfile) {
+        if (($user === null || $user->canAccessPersonProfile($this, SegmentScope::ACADEMIC)) && $this->hasActiveAcademicProfile()) {
             $detail = $this->academicSummaryDetail();
 
             if ($this->effectivePbcGradYear() && ! str_contains((string) $detail, (string) $this->effectivePbcGradYear())) {
@@ -1002,20 +1040,20 @@ class Person extends Model
 
     protected function academicSummaryDetail(): ?string
     {
-        if ($this->effectiveStudentStatus() === 'application_submitted') {
+        if ($this->effectiveActiveStudentStatus() === 'application_submitted') {
             return 'Onboarding';
         }
 
-        if ($this->effectiveStudentStatus() === 'current_student') {
+        if ($this->effectiveActiveStudentStatus() === 'current_student') {
             return 'Enrolled';
         }
 
-        if ($this->effectiveStudentStatus() === 'alumni' && $this->effectiveCompletionStatus() === 'graduated' && $this->effectivePbcGradYear()) {
+        if ($this->effectiveActiveStudentStatus() === 'alumni' && $this->effectiveCompletionStatus() === 'graduated' && $this->effectivePbcGradYear()) {
             return $this->effectivePbcGradYear().' Grad';
         }
 
-        return $this->effectiveStudentStatus()
-            ? str($this->effectiveStudentStatus())->replace('_', ' ')->title()->toString()
+        return $this->effectiveActiveStudentStatus()
+            ? self::studentStatusLabel($this->effectiveActiveStudentStatus())
             : null;
     }
 
@@ -1046,7 +1084,7 @@ class Person extends Model
             $roles[] = 'Prospect';
         }
 
-        $roles[] = match ($this->effectiveStudentStatus()) {
+        $roles[] = match ($this->effectiveActiveStudentStatus()) {
             'application_submitted' => 'Onboarding',
             'current_student' => 'Student',
             'alumni' => 'Alumni',

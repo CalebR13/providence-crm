@@ -77,12 +77,31 @@
                 </div>
             </div>
             <div class="flex items-center gap-2">
-                @if ($person->academicProfile)<span class="rounded-full bg-violet-50 px-2.5 py-1 text-xs font-semibold text-violet-700 ring-1 ring-violet-100">Active</span>@endif
-                <x-dropdown align="right" width="w-48" contentClasses="overflow-hidden rounded-xl border border-slate-200 bg-white p-1 shadow-xl shadow-slate-950/10">
+                @if ($person->hasActiveAcademicProfile())
+                    <span class="rounded-full bg-violet-50 px-2.5 py-1 text-xs font-semibold text-violet-700 ring-1 ring-violet-100">Active</span>
+                @elseif ($person->academicProfile)
+                    <span class="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-600 ring-1 ring-slate-200">Inactive</span>
+                @endif
+                <x-dropdown align="right" width="w-72" contentClasses="overflow-hidden rounded-xl border border-slate-200 bg-white p-1 shadow-xl shadow-slate-950/10">
                     <x-slot name="trigger"><button type="button" class="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 transition hover:bg-slate-100 hover:text-slate-700" aria-label="Academic profile actions"><x-lucide-ellipsis class="h-4 w-4" /></button></x-slot>
                     <x-slot name="content">
                         @if (! $person->academicProfile)
                             <button type="button" hx-get="{{ route('people.profile.profiles.modal.create', [$person, 'academic']) }}" hx-target="#person-drawer-modal" hx-swap="outerHTML" class="block w-full rounded-lg px-3 py-2 text-left text-sm font-semibold text-slate-700 hover:bg-slate-50">Create profile</button>
+                        @elseif ($person->hasActiveAcademicProfile())
+                            <details class="relative">
+                                <summary class="block cursor-pointer rounded-lg px-3 py-2 text-sm font-semibold text-red-700 hover:bg-red-50">Deactivate</summary>
+                                <form method="POST" action="{{ route('people.drawer.academic.deactivate', $person) }}" class="space-y-2 px-3 pb-2">
+                                    @csrf
+                                    <select name="inactive_reason" class="crm-select-dense" required>
+                                        <option value="" disabled selected>Choose reason</option>
+                                        @foreach (App\Models\AcademicProfile::INACTIVE_REASONS as $reason => $reasonLabel)
+                                            <option value="{{ $reason }}">{{ $reasonLabel }}</option>
+                                        @endforeach
+                                    </select>
+                                    <textarea name="note" class="min-h-24 w-full rounded-lg border-slate-300 text-sm shadow-sm focus:border-sky-500 focus:ring-sky-500" placeholder="Optional note"></textarea>
+                                    <button type="submit" class="w-full rounded-lg bg-red-600 px-3 py-2 text-xs font-semibold text-white transition hover:bg-red-700">Deactivate academic profile</button>
+                                </form>
+                            </details>
                         @else
                             <span class="block px-3 py-2 text-sm text-slate-500">No actions available</span>
                         @endif
@@ -93,6 +112,12 @@
 
         @if ($person->academicProfile)
             <div class="mt-4 grid gap-2 sm:grid-cols-2">
+                @if ($person->academicProfile->inactive_at)
+                    <div class="rounded-xl bg-slate-50 px-3 py-2 sm:col-span-2">
+                        <p class="text-xs font-medium text-slate-500">Inactive reason</p>
+                        <p class="mt-1 text-sm font-semibold text-slate-950">{{ App\Models\AcademicProfile::INACTIVE_REASONS[$person->academicProfile->inactive_reason] ?? str($person->academicProfile->inactive_reason)->replace('_', ' ')->title() }}</p>
+                    </div>
+                @endif
                 @include('people.profile._field', ['person' => $person, 'field' => 'academic_status'])
                 @include('people.profile._field', ['person' => $person, 'field' => 'pbc_grad_year'])
                 @include('people.profile._field', ['person' => $person, 'field' => 'major_studied'])
