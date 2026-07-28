@@ -54,6 +54,53 @@ class MinistrySegmentTest extends TestCase
             ->assertDontSee($withChurch->full_name);
     }
 
+    public function test_ministry_segment_can_filter_by_multiple_church_states(): void
+    {
+        $washingtonChurch = Church::create(['name' => 'Washington Ministry Church', 'address_state' => 'WA']);
+        $oregonChurch = Church::create(['name' => 'Oregon Ministry Church', 'address_state' => 'OR']);
+        $idahoChurch = Church::create(['name' => 'Idaho Ministry Church', 'address_state' => 'ID']);
+        $washingtonPerson = $this->ministryPerson('Willa', 'Washington', $washingtonChurch);
+        $oregonPerson = $this->ministryPerson('Opal', 'Oregon', $oregonChurch);
+        $idahoPerson = $this->ministryPerson('Ida', 'Idaho', $idahoChurch);
+        $idahoPerson->update(['address_state' => 'WA']);
+        $user = User::factory()->create();
+
+        $this->actingAs($user)
+            ->get(route('segments.ministry.index', ['states' => ['WA']]))
+            ->assertOk()
+            ->assertSee($washingtonPerson->full_name)
+            ->assertDontSee($oregonPerson->full_name)
+            ->assertDontSee($idahoPerson->full_name);
+
+        $this->actingAs($user)
+            ->get(route('segments.ministry.index', ['states' => ['WA', 'OR']]))
+            ->assertOk()
+            ->assertSee($washingtonPerson->full_name)
+            ->assertSee($oregonPerson->full_name)
+            ->assertDontSee($idahoPerson->full_name);
+    }
+
+    public function test_ministry_state_filter_only_offers_states_with_ministry_people(): void
+    {
+        $activeChurch = Church::create(['name' => 'Active State Church', 'address_state' => 'WA']);
+        Church::create(['name' => 'No Ministry State Church', 'address_state' => 'NV']);
+        $this->ministryPerson('Minnie', 'Stateoption', $activeChurch);
+        $user = User::factory()->create();
+
+        $this->actingAs($user)
+            ->get(route('segments.ministry.index', ['states' => ['WA']]))
+            ->assertOk()
+            ->assertSee('name="states[]"', false)
+            ->assertSee('value="WA"', false)
+            ->assertDontSee('value="NV"', false);
+
+        $this->actingAs($user)
+            ->get(route('segments.ministry.filters', ['states' => ['WA']]))
+            ->assertOk()
+            ->assertSee('name="states[]" value="WA" checked', false)
+            ->assertDontSee('value="NV"', false);
+    }
+
     public function test_ministry_church_options_only_show_churches_with_ministry_people(): void
     {
         $activeChurch = Church::create(['name' => 'Active Ministry Church']);

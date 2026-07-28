@@ -22,6 +22,19 @@
                     <p id="drawer_churches_loading" class="mt-1 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-500">Loading churches with ministry people...</p>
                 </div>
             </div>
+            <fieldset>
+                <legend class="text-sm font-medium text-slate-700">Church State</legend>
+                <div class="mt-1 max-h-48 overflow-y-auto rounded-xl border border-slate-200 bg-white">
+                    @forelse ($states as $state)
+                        <label class="flex cursor-pointer items-center gap-2 px-3 py-2.5 text-sm font-medium text-slate-700 transition hover:bg-sky-50">
+                            <input type="checkbox" name="states[]" value="{{ $state }}" @checked(collect($filters['states'])->contains($state)) class="rounded border-slate-300 text-sky-600 focus:ring-sky-500">
+                            <span>{{ $state }}</span>
+                        </label>
+                    @empty
+                        <p class="px-3 py-2.5 text-sm text-slate-500">No church states available.</p>
+                    @endforelse
+                </div>
+            </fieldset>
             <div><x-input-label for="missing_contact" :value="'Contact'" /><select id="missing_contact" name="missing_contact" class="crm-select-dense mt-1"><option value="">All ministry people</option><option value="yes" @selected($filters['missing_contact'] === 'yes')>Missing email and phone</option></select></div>
         </div>
         <div class="flex items-center justify-between border-t border-slate-200 p-4"><a href="{{ route('segments.ministry.index', ['per_page' => $perPage, 'columns' => $selectedColumns]) }}" class="text-sm font-semibold text-slate-600">Clear filters</a><button class="crm-button-primary" type="submit">Apply filters</button></div>

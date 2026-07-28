@@ -189,6 +189,13 @@ class MinistryController extends Controller
             'currentView' => $currentView,
             'systemViews' => $this->ministrySystemViews(),
             'selectedChurches' => $this->selectedFilterChurches($filters),
+            'states' => Church::query()
+                ->whereHas('homePeople.ministryProfile')
+                ->whereNotNull('address_state')
+                ->where('address_state', '!=', '')
+                ->distinct()
+                ->orderBy('address_state')
+                ->pluck('address_state'),
             'tagOptions' => Tag::query()
                 ->active()
                 ->forScope(Tag::SCOPE_MINISTRY)
@@ -205,6 +212,7 @@ class MinistryController extends Controller
             'home_church_id' => '',
             'home_church_ids' => [],
             'church_status' => '',
+            'states' => [],
             'missing_home_church' => '',
             'missing_contact' => '',
             'tag_ids' => [],
@@ -220,6 +228,7 @@ class MinistryController extends Controller
             collect([$filters['home_church_ids'], $filters['home_church_id']])->flatten()->all()
         );
         $filters['church_status'] = in_array($filters['church_status'], ['has', 'none'], true) ? $filters['church_status'] : '';
+        $filters['states'] = collect($filters['states'])->map(fn (mixed $state) => trim((string) $state))->filter()->unique()->values()->all();
 
         if ($filters['missing_home_church'] === 'yes') {
             $filters['church_status'] = 'none';
@@ -419,6 +428,7 @@ class MinistryController extends Controller
             ->when($filters['home_church_ids'] !== [], fn (Builder $query) => $query->whereIn('home_church_id', $filters['home_church_ids']))
             ->when($filters['church_status'] === 'has', fn (Builder $query) => $query->whereNotNull('home_church_id'))
             ->when($filters['church_status'] === 'none', fn (Builder $query) => $query->whereNull('home_church_id'))
+            ->when($filters['states'] !== [], fn (Builder $query) => $query->whereHas('homeChurch', fn (Builder $churchQuery) => $churchQuery->whereIn('address_state', $filters['states'])))
             ->when($filters['tag_ids'] !== [], fn (Builder $query) => $query->whereHas('ministryProfile.tags', fn (Builder $tagQuery) => $tagQuery->active()->forScope(Tag::SCOPE_MINISTRY)->whereIn('tags.id', collect($filters['tag_ids'])->map(fn (mixed $id) => (int) $id)->filter()->all())))
             ->when($filters['missing_contact'] === 'yes', function (Builder $query) {
                 $query

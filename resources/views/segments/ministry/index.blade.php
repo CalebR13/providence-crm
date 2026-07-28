@@ -23,6 +23,9 @@
                 'none' => 'No Church',
                 default => null,
             };
+        $stateLabel = $filters['states'] !== []
+            ? collect($filters['states'])->take(1)->join(', ').(count($filters['states']) > 1 ? ' +'.(count($filters['states']) - 1) : '')
+            : null;
         $tagLabel = $selectedTagNames->isNotEmpty()
             ? $selectedTagNames->take(1)->join(', ').($selectedTagNames->count() > 1 ? ' +'.($selectedTagNames->count() - 1) : '')
             : null;
@@ -32,6 +35,7 @@
             $selectedChurchNames->isNotEmpty() ? 'Church: '.$selectedChurchNames->join(', ') : null,
             $selectedChurchNames->isEmpty() && $filters['church_status'] === 'has' ? 'Church: Has Church' : null,
             $selectedChurchNames->isEmpty() && $filters['church_status'] === 'none' ? 'Church: No Church' : null,
+            $filters['states'] !== [] ? 'State: '.collect($filters['states'])->join(', ') : null,
             $filters['missing_contact'] === 'yes' ? 'Missing contact' : null,
             $selectedTagNames->isNotEmpty() ? 'Tags: '.$selectedTagNames->join(', ') : null,
         ])->filter()->values();
@@ -148,6 +152,33 @@
                         <div class="flex items-center justify-between border-t border-slate-100 bg-slate-50 px-4 py-3">
                             <button type="button" class="text-sm font-semibold text-slate-500 transition hover:text-sky-700" @click="window.dispatchEvent(new CustomEvent('clear-ministry-churches'))">Clear</button>
                             <button type="submit" class="crm-button-primary px-3 py-1.5 text-xs">Apply</button>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="relative" @click.outside="open === 'state' && (open = null)">
+                    <button type="button" @click="toggle('state')" @class(['crm-chip h-9 border transition hover:border-sky-300 hover:bg-white', 'border-sky-300 bg-sky-50 text-sky-800' => $filters['states'] !== []])>
+                        State{{ $stateLabel ? ': '.$stateLabel : '' }}
+                    </button>
+                    <div x-show="open === 'state'" x-transition x-data='{ selectedStates: @json(collect($filters['states'])->values()) }' class="crm-popover w-64 p-0" style="display: none;">
+                        <div class="max-h-[26rem] overflow-y-auto p-3">
+                            <div class="flex items-center justify-between gap-3">
+                                <span id="ministry-state-filter-label" class="text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">Church State</span>
+                                <span class="flex items-center gap-2">
+                                    <button type="button" class="text-xs font-semibold text-slate-500 transition hover:text-sky-700 disabled:text-slate-300" :disabled="selectedStates.length === 0" @click="selectedStates = []">Clear</button>
+                                    <button type="submit" class="crm-button-primary px-3 py-1.5 text-xs">Apply</button>
+                                </span>
+                            </div>
+                            <div role="group" aria-labelledby="ministry-state-filter-label" class="mt-3 max-h-72 overflow-y-auto rounded-xl border border-slate-200 bg-white">
+                                @forelse ($states as $state)
+                                    <label data-value="{{ $state }}" class="flex cursor-pointer items-center gap-2 px-3 py-2.5 text-sm font-medium transition hover:bg-sky-50" :class="selectedStates.includes($el.dataset.value) ? 'bg-sky-50 text-sky-900' : 'text-slate-700'">
+                                        <input type="checkbox" name="states[]" value="{{ $state }}" x-model="selectedStates" @checked(collect($filters['states'])->contains($state)) class="rounded border-slate-300 text-sky-600 focus:ring-sky-500">
+                                        <span>{{ $state }}</span>
+                                    </label>
+                                @empty
+                                    <p class="px-3 py-2.5 text-sm text-slate-500">No church states available.</p>
+                                @endforelse
+                            </div>
                         </div>
                     </div>
                 </div>
