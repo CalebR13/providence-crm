@@ -7,6 +7,18 @@
 <a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
 </p>
 
+## Project Development
+
+This project runs locally with DDEV. Use `ddev` for PHP, Artisan, Composer, and npm commands.
+
+For production deployment instructions, see [docs/deployment.md](docs/deployment.md). The short version is:
+
+```bash
+ddev deploy
+```
+
+This requires a clean `main` branch and runs the production build before creating a release tag and pushing to Ploi.
+
 ## About Laravel
 
 Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:

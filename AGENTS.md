@@ -4,6 +4,10 @@
 
 Use `ddev` for PHP and npm commands, e.g. `ddev php`, `ddev composer`, `ddev artisan`, and `ddev npm`.
 
+## Deployment
+
+Run production deploys with `ddev deploy` from a clean `main` branch. The command runs the production build, creates the next release tag, and pushes `main` and the tag to `origin` to trigger Ploi. It is not a dry run and must not be run unless deployment is explicitly requested. See [docs/deployment.md](docs/deployment.md) for release-level options and the full workflow.
+
 ## Database Safety
 
 Never run fresh migrations, database wipes, or seed commands that could wipe or overwrite data without asking first.
