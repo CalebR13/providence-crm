@@ -311,12 +311,17 @@ class Person extends Model
                 $scopeQuery->orWhereHas('guestSpeakerProfile');
             }
 
+            if (in_array(SegmentScope::CAMPAIGNS, $scopeKeys, true)) {
+                $scopeQuery->orWhereHas('campaignMembers');
+            }
+
             $scopeQuery->orWhere(function (Builder $noProfileQuery): void {
                 $noProfileQuery
                     ->whereDoesntHave('recruitingProfile')
                     ->whereDoesntHave('academicProfile')
                     ->whereDoesntHave('ministryProfile')
-                    ->whereDoesntHave('guestSpeakerProfile');
+                    ->whereDoesntHave('guestSpeakerProfile')
+                    ->whereDoesntHave('campaignMembers');
             });
         });
     }
@@ -399,6 +404,11 @@ class Person extends Model
     public function eventAttendanceStatusEvents(): HasMany
     {
         return $this->hasMany(EventAttendanceStatusEvent::class);
+    }
+
+    public function campaignMembers(): HasMany
+    {
+        return $this->hasMany(CampaignMember::class);
     }
 
     public function changeEvents(): HasMany
@@ -836,7 +846,8 @@ class Person extends Model
         return $this->hasRecruitingProfile()
             || ($this->relationLoaded('academicProfile') ? $this->academicProfile !== null : $this->academicProfile()->exists())
             || $this->showsMinistryProfile()
-            || ($this->relationLoaded('guestSpeakerProfile') ? $this->guestSpeakerProfile !== null : $this->guestSpeakerProfile()->exists());
+            || ($this->relationLoaded('guestSpeakerProfile') ? $this->guestSpeakerProfile !== null : $this->guestSpeakerProfile()->exists())
+            || ($this->relationLoaded('campaignMembers') ? $this->campaignMembers->isNotEmpty() : $this->campaignMembers()->exists());
     }
 
     public function hasSegmentScopeProfile(string $scope): bool
@@ -850,6 +861,9 @@ class Person extends Model
             SegmentScope::GUEST_SPEAKERS => $this->relationLoaded('guestSpeakerProfile')
                 ? $this->guestSpeakerProfile !== null
                 : $this->guestSpeakerProfile()->exists(),
+            SegmentScope::CAMPAIGNS => $this->relationLoaded('campaignMembers')
+                ? $this->campaignMembers->isNotEmpty()
+                : $this->campaignMembers()->exists(),
             default => false,
         };
     }

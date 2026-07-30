@@ -47,6 +47,19 @@ class User extends Authenticatable
         return $this->hasMany(RecruitingProfile::class, 'recruiter_id');
     }
 
+    public function campaignAssignments(): HasMany
+    {
+        return $this->hasMany(CampaignAssignment::class);
+    }
+
+    public function scopeAssignableCampaignStaff(Builder $query): Builder
+    {
+        return $query->whereNull('disabled_at')->where(function (Builder $query): void {
+            $query->whereHas('segmentScopes', fn (Builder $scopeQuery) => $scopeQuery->where('key', SegmentScope::CAMPAIGNS))
+                ->orWhereHas('roles', fn (Builder $roleQuery) => $roleQuery->where('name', 'system_admin'));
+        });
+    }
+
     public function segmentScopes(): BelongsToMany
     {
         return $this->belongsToMany(SegmentScope::class)->withTimestamps();

@@ -1,0 +1,388 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\Activity;
+use App\Models\Campaign;
+use App\Models\CampaignMember;
+use App\Models\CampaignStage;
+use App\Models\Church;
+use App\Models\Person;
+use App\Models\User;
+use App\Services\CampaignMemberService;
+use App\Support\LocalDateTime;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Http\Response;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
+use Illuminate\View\View;
+
+class CampaignMemberController extends Controller
+{
+    private const UNASSIGNED = '__unassigned';
+
+    public function index(Request $request): View
+    {
+        $resource = 'campaign-members';
+        $currentView = $this->resolveCurrentView($request, $resource, ['campaign_id']);
+        $filters = $this->resolveCampaignFilters($request, $currentView);
+        $campaign = Campaign::query()->with(['stages', 'eventYear.event'])->findOrFail((int) $filters['campaign_id']);
+        $availableColumns = $this->columns();
+        $selectedColumns = $this->resolveColumns($request, $availableColumns, ['name', 'stage', 'assignee', 'church', 'last_call', 'follow_up', 'phone', 'email'], $currentView);
+        $sortableColumns = $this->sortableColumns();
+        $sort = $this->resolveSort($request, $sortableColumns, 'follow_up', 'asc', $currentView);
+        $perPage = $this->resolvePerPage($request, $currentView);
+        $query = $this->applyFilters($this->baseQuery($campaign), $filters);
+        $members = $this->applySort($query, $sort, $sortableColumns)
+            ->with(['person', 'church', 'currentStage', 'currentAssignment.user'])
+            ->paginate($perPage)
+            ->withQueryString();
+
+        return view('campaign-members.index', [
+            'campaign' => $campaign,
+            'members' => $members,
+            'filters' => $filters,
+            'stats' => $this->metrics($campaign),
+            'resource' => $resource,
+            'availableColumns' => $availableColumns,
+            'selectedColumns' => $selectedColumns,
+            'exportColumns' => $this->exportColumnOptions($this->exportColumns()),
+            'sortableColumns' => $sortableColumns,
+            'sort' => $sort,
+            'perPage' => $perPage,
+            'perPageOptions' => [50, 100, 200],
+            'perPageCookieName' => $this->tablePerPageCookieName($request),
+            'preferenceCookieScope' => $this->tablePreferenceCookieScope($request),
+            'density' => $this->resolveTableDensity($request, $resource),
+            'densityCookieName' => $this->tableDensityCookieName($request, $resource),
+            'savedViews' => $this->savedViewsFor($request, $resource),
+            'currentView' => $currentView,
+            'systemViews' => $this->systemViews($campaign, $request->user()->id),
+            'assignees' => User::query()->assignableCampaignStaff()->orderBy('name')->get(['id', 'name']),
+            'activeFilters' => $this->activeFilterLabels($filters, $campaign),
+        ]);
+    }
+
+    public function store(Request $request, Campaign $campaign, CampaignMemberService $service): RedirectResponse
+    {
+        $validated = $request->validate([
+            'person_id' => ['required', 'integer', 'exists:people,id'],
+            'church_id' => ['nullable', 'integer', 'exists:churches,id'],
+            'stage_id' => ['nullable', 'integer', 'exists:campaign_stages,id'],
+            'assignee_id' => ['nullable', 'integer', 'exists:users,id'],
+        ]);
+        $person = Person::query()->visibleToUser($request->user())->findOrFail($validated['person_id']);
+        $church = filled($validated['church_id'] ?? null) ? Church::findOrFail($validated['church_id']) : $person->homeChurch;
+        $stage = filled($validated['stage_id'] ?? null) ? CampaignStage::findOrFail($validated['stage_id']) : null;
+        $member = $service->addMember($campaign, $person, $church, $stage, $request->user());
+        if (filled($validated['assignee_id'] ?? null)) {
+            $assignee = User::query()->assignableCampaignStaff()->findOrFail($validated['assignee_id']);
+            $service->assign($member, $assignee, $request->user());
+        }
+
+        return back()->with('status', $person->full_name.' added to '.$campaign->name.'.');
+    }
+
+    public function drawer(Request $request, CampaignMember $campaignMember): View
+    {
+        $campaignMember->load(['campaign', 'person', 'church', 'currentStage', 'currentAssignment.user', 'stageEvents.fromStage', 'stageEvents.toStage', 'assignmentEvents.fromUser', 'assignmentEvents.toUser', 'suppressionEvents', 'notes.creator']);
+        $activities = Activity::query()
+            ->whereHas('targets', fn (Builder $query) => $query->where('target_type', CampaignMember::class)->where('target_id', $campaignMember->id))
+            ->with('creator')
+            ->latest('occurred_at')
+            ->limit(20)
+            ->get();
+
+        return view('campaign-members._drawer', ['member' => $campaignMember, 'activities' => $activities]);
+    }
+
+    public function callModal(CampaignMember $campaignMember): View
+    {
+        $campaignMember->load(['campaign', 'person', 'church']);
+
+        return view('campaign-members._call-modal', ['member' => $campaignMember]);
+    }
+
+    public function storeCall(Request $request, CampaignMember $campaignMember, CampaignMemberService $service): RedirectResponse|Response
+    {
+        $validated = $request->validate([
+            'outcome' => ['required', Rule::in(array_keys(CampaignMember::CALL_OUTCOMES))],
+            'occurred_at' => ['required', 'date'],
+            'follow_up_at' => ['nullable', 'date'],
+            'body' => ['nullable', 'string'],
+        ]);
+        $service->logCall(
+            $campaignMember,
+            $validated['outcome'],
+            LocalDateTime::fromInput($validated['occurred_at']),
+            filled($validated['follow_up_at'] ?? null) ? LocalDateTime::fromInput($validated['follow_up_at']) : null,
+            $validated['body'] ?? null,
+            $request->user(),
+        );
+
+        if ($request->headers->get('HX-Request') === 'true') {
+            return response('', 204)->header('HX-Refresh', 'true');
+        }
+
+        return back()->with('status', 'Call recorded.');
+    }
+
+    public function noteModal(CampaignMember $campaignMember): View
+    {
+        $campaignMember->load(['campaign', 'person']);
+
+        return view('campaign-members._note-modal', ['member' => $campaignMember]);
+    }
+
+    public function storeNote(Request $request, CampaignMember $campaignMember): RedirectResponse|Response
+    {
+        $validated = $request->validate(['body' => ['required', 'string']]);
+        $campaignMember->notes()->create([
+            'body' => $validated['body'],
+            'format' => 'markdown',
+            'created_by' => $request->user()->id,
+            'updated_by' => $request->user()->id,
+        ]);
+
+        if ($request->headers->get('HX-Request') === 'true') {
+            return response('', 204)->header('HX-Refresh', 'true');
+        }
+
+        return back()->with('status', 'Campaign note added.');
+    }
+
+    public function suppress(Request $request, CampaignMember $campaignMember, CampaignMemberService $service): RedirectResponse
+    {
+        $validated = $request->validate(['reason' => ['required', 'string', 'max:1000']]);
+        $service->suppress($campaignMember, $validated['reason'], $request->user());
+
+        return back()->with('status', 'Campaign member suppressed from calls.');
+    }
+
+    public function unsuppress(Request $request, CampaignMember $campaignMember, CampaignMemberService $service): RedirectResponse
+    {
+        $validated = $request->validate(['reason' => ['nullable', 'string', 'max:1000']]);
+        $service->unsuppress($campaignMember, $validated['reason'] ?? null, $request->user());
+
+        return back()->with('status', 'Campaign member suppression removed.');
+    }
+
+    public function bulkAssign(Request $request, CampaignMemberService $service): RedirectResponse
+    {
+        $validated = $request->validate([
+            'selection_mode' => ['required', Rule::in(['explicit', 'all'])],
+            'bulk_recruiter_id' => ['nullable', 'integer'],
+            'ids' => ['nullable', 'array'],
+            'ids.*' => ['integer'],
+            'exclude_ids' => ['nullable', 'array'],
+            'exclude_ids.*' => ['integer'],
+        ]);
+        $filters = $this->resolveCampaignFilters($request);
+        $campaign = Campaign::findOrFail((int) $filters['campaign_id']);
+        $assignee = filled($validated['bulk_recruiter_id'] ?? null)
+            ? User::query()->assignableCampaignStaff()->findOrFail((int) $validated['bulk_recruiter_id'])
+            : null;
+        $members = $this->selectedMembers($request, $campaign, $filters, $validated['selection_mode']);
+        $members->each(fn (CampaignMember $member) => $service->assign($member, $assignee, $request->user(), 'bulk'));
+
+        return back()->with('status', ($assignee ? 'Caller assigned' : 'Assignment cleared').' for '.number_format($members->count()).' campaign members.');
+    }
+
+    public function bulkStage(Request $request, CampaignMemberService $service): RedirectResponse
+    {
+        $validated = $request->validate([
+            'selection_mode' => ['required', Rule::in(['explicit', 'all'])],
+            'bulk_stage' => ['required', 'integer', 'exists:campaign_stages,id'],
+            'ids' => ['nullable', 'array'],
+            'ids.*' => ['integer'],
+            'exclude_ids' => ['nullable', 'array'],
+            'exclude_ids.*' => ['integer'],
+        ]);
+        $filters = $this->resolveCampaignFilters($request);
+        $campaign = Campaign::findOrFail((int) $filters['campaign_id']);
+        $stage = $campaign->stages()->findOrFail((int) $validated['bulk_stage']);
+        $members = $this->selectedMembers($request, $campaign, $filters, $validated['selection_mode']);
+        $members->each(fn (CampaignMember $member) => $service->changeStage($member, $stage, $request->user(), 'bulk'));
+
+        return back()->with('status', 'Changed stage for '.number_format($members->count()).' campaign members.');
+    }
+
+    public function bulkEmails(Request $request)
+    {
+        $filters = $this->resolveCampaignFilters($request);
+        $campaign = Campaign::findOrFail((int) $filters['campaign_id']);
+        $excluded = collect($request->input('exclude_ids', []))->map(fn ($id) => (int) $id)->filter();
+        $emails = $this->applyFilters($this->baseQuery($campaign), $filters)
+            ->when($excluded->isNotEmpty(), fn (Builder $query) => $query->whereKeyNot($excluded))
+            ->join('people', 'people.id', '=', 'campaign_members.person_id')
+            ->whereNotNull('people.email')->where('people.email', '!=', '')
+            ->orderBy('people.email')->pluck('people.email')->unique()->values();
+
+        return response()->json(['count' => $emails->count(), 'emails' => $emails]);
+    }
+
+    public function bulkExport(Request $request)
+    {
+        $filters = $this->resolveCampaignFilters($request);
+        $campaign = Campaign::findOrFail((int) $filters['campaign_id']);
+        $validated = $request->validate([
+            'selection_mode' => ['required', Rule::in(['explicit', 'all'])],
+            'ids' => ['nullable', 'array'], 'ids.*' => ['integer'],
+            'exclude_ids' => ['nullable', 'array'], 'exclude_ids.*' => ['integer'],
+        ]);
+        $query = $this->baseQuery($campaign)->with(['person', 'church', 'currentStage', 'currentAssignment.user', 'externalReferences']);
+        if ($validated['selection_mode'] === 'all') {
+            $query = $this->applyFilters($query, $filters);
+            $excluded = collect($validated['exclude_ids'] ?? [])->map(fn ($id) => (int) $id)->filter();
+            $query->when($excluded->isNotEmpty(), fn (Builder $query) => $query->whereKeyNot($excluded));
+        } else {
+            $query->whereKey(collect($validated['ids'] ?? [])->map(fn ($id) => (int) $id)->filter());
+        }
+        $columns = $this->resolveExportColumns($request, $this->exportColumns(), ['name', 'stage', 'assignee', 'church', 'phone', 'email', 'last_call', 'follow_up', 'suppressed']);
+
+        return $this->streamCsvExport($query, $columns, $campaign->slug.'-campaign-'.now()->format('Y-m-d-His').'.csv', fn (Builder $query) => $query->orderBy('id'));
+    }
+
+    private function baseQuery(Campaign $campaign): Builder
+    {
+        return CampaignMember::query()->where('campaign_id', $campaign->id)->whereNull('inactive_at');
+    }
+
+    private function resolveCampaignFilters(Request $request, mixed $view = null): array
+    {
+        $filters = $this->resolveFilters($request, [
+            'campaign_id' => '', 'search' => '', 'stage_ids' => [], 'assignee_ids' => [],
+            'callability' => '', 'call_status' => '', 'follow_up' => '', 'has_phone' => '',
+        ], $view);
+        $filters['campaign_id'] = (string) ((int) $filters['campaign_id']);
+        $filters['stage_ids'] = collect($filters['stage_ids'])->map(fn ($id) => (int) $id)->filter()->unique()->values()->all();
+        $includeUnassigned = collect($filters['assignee_ids'])->contains(self::UNASSIGNED);
+        $filters['assignee_ids'] = collect($filters['assignee_ids'])->map(fn ($id) => (int) $id)->filter()->unique()->values()->all();
+        if ($includeUnassigned) {
+            $filters['assignee_ids'][] = self::UNASSIGNED;
+        }
+        $filters['callability'] = in_array($filters['callability'], ['callable', 'suppressed'], true) ? $filters['callability'] : '';
+        $filters['call_status'] = $filters['call_status'] === 'never' ? 'never' : '';
+        $filters['follow_up'] = in_array($filters['follow_up'], ['due', 'upcoming', 'none'], true) ? $filters['follow_up'] : '';
+        $filters['has_phone'] = in_array($filters['has_phone'], ['yes', 'no'], true) ? $filters['has_phone'] : '';
+
+        return $filters;
+    }
+
+    private function applyFilters(Builder $query, array $filters): Builder
+    {
+        $assigneeIds = collect($filters['assignee_ids'])->reject(fn ($id) => $id === self::UNASSIGNED)->all();
+        $includeUnassigned = in_array(self::UNASSIGNED, $filters['assignee_ids'], true);
+
+        return $query
+            ->when($filters['search'] !== '', fn (Builder $query) => $query->whereHas('person', fn (Builder $personQuery) => $personQuery->searchNameContact($filters['search'])))
+            ->when($filters['stage_ids'] !== [], fn (Builder $query) => $query->whereIn('current_stage_id', $filters['stage_ids']))
+            ->when($assigneeIds !== [] || $includeUnassigned, function (Builder $query) use ($assigneeIds, $includeUnassigned) {
+                $query->where(function (Builder $query) use ($assigneeIds, $includeUnassigned) {
+                    if ($assigneeIds !== []) {
+                        $query->whereHas('currentAssignment', fn (Builder $assignment) => $assignment->whereIn('user_id', $assigneeIds));
+                    }
+                    if ($includeUnassigned) {
+                        $assigneeIds === [] ? $query->whereDoesntHave('currentAssignment') : $query->orWhereDoesntHave('currentAssignment');
+                    }
+                });
+            })
+            ->when($filters['callability'] === 'callable', fn (Builder $query) => $query->whereNull('suppressed_at'))
+            ->when($filters['callability'] === 'suppressed', fn (Builder $query) => $query->whereNotNull('suppressed_at'))
+            ->when($filters['call_status'] === 'never', fn (Builder $query) => $query->whereNull('last_called_at'))
+            ->when($filters['follow_up'] === 'due', fn (Builder $query) => $query->whereNotNull('next_follow_up_at')->where('next_follow_up_at', '<=', now()))
+            ->when($filters['follow_up'] === 'upcoming', fn (Builder $query) => $query->where('next_follow_up_at', '>', now()))
+            ->when($filters['follow_up'] === 'none', fn (Builder $query) => $query->whereNull('next_follow_up_at'))
+            ->when($filters['has_phone'] === 'yes', fn (Builder $query) => $query->whereHas('person', fn (Builder $person) => $person->whereNotNull('phone')->where('phone', '!=', '')))
+            ->when($filters['has_phone'] === 'no', fn (Builder $query) => $query->whereHas('person', fn (Builder $person) => $person->whereNull('phone')->orWhere('phone', '')));
+    }
+
+    private function selectedMembers(Request $request, Campaign $campaign, array $filters, string $mode): Collection
+    {
+        $query = $this->baseQuery($campaign);
+        if ($mode === 'all') {
+            $this->applyFilters($query, $filters);
+            $excluded = collect($request->input('exclude_ids', []))->map(fn ($id) => (int) $id)->filter();
+            $query->when($excluded->isNotEmpty(), fn (Builder $query) => $query->whereKeyNot($excluded));
+        } else {
+            $ids = collect($request->input('ids', []))->map(fn ($id) => (int) $id)->filter();
+            if ($ids->isEmpty()) {
+                abort(422, 'Select at least one campaign member.');
+            }
+            $query->whereKey($ids);
+        }
+
+        return $query->get();
+    }
+
+    private function metrics(Campaign $campaign): array
+    {
+        $row = DB::table('campaign_members')->where('campaign_id', $campaign->id)->whereNull('inactive_at')
+            ->selectRaw('COUNT(*) as total')
+            ->selectRaw('SUM(CASE WHEN suppressed_at IS NOT NULL THEN 1 ELSE 0 END) as suppressed')
+            ->selectRaw('SUM(CASE WHEN last_called_at IS NULL AND suppressed_at IS NULL THEN 1 ELSE 0 END) as never_called')
+            ->selectRaw('SUM(CASE WHEN next_follow_up_at IS NOT NULL AND next_follow_up_at <= ? AND suppressed_at IS NULL THEN 1 ELSE 0 END) as follow_up_due', [now()])
+            ->first();
+        $assignedToMe = $campaign->members()->active()->whereHas('currentAssignment', fn (Builder $query) => $query->where('user_id', auth()->id()))->count();
+
+        return ['total' => (int) $row->total, 'suppressed' => (int) $row->suppressed, 'never_called' => (int) $row->never_called, 'follow_up_due' => (int) $row->follow_up_due, 'assigned_to_me' => $assignedToMe];
+    }
+
+    private function columns(): array
+    {
+        return ['name' => 'Name', 'stage' => 'Stage', 'assignee' => 'Caller', 'church' => 'Church', 'last_call' => 'Last call', 'follow_up' => 'Follow-up', 'phone' => 'Phone', 'email' => 'Email', 'source' => 'Source'];
+    }
+
+    private function sortableColumns(): array
+    {
+        return [
+            'name' => fn (Builder $query, string $direction) => $query->join('people as sort_people', 'sort_people.id', '=', 'campaign_members.person_id')->select('campaign_members.*')->orderBy('sort_people.last_name', $direction)->orderBy('sort_people.first_name', $direction),
+            'stage' => fn (Builder $query, string $direction) => $query->leftJoin('campaign_stages as sort_stages', 'sort_stages.id', '=', 'campaign_members.current_stage_id')->select('campaign_members.*')->orderBy('sort_stages.position', $direction),
+            'last_call' => 'last_called_at', 'follow_up' => 'next_follow_up_at', 'source' => 'source', 'created_at' => 'created_at',
+        ];
+    }
+
+    private function exportColumns(): array
+    {
+        return ['Campaign' => [
+            'name' => ['label' => 'Name', 'value' => fn (CampaignMember $member) => $member->person->full_name],
+            'stage' => ['label' => 'Stage', 'value' => fn (CampaignMember $member) => $member->currentStage?->name],
+            'assignee' => ['label' => 'Caller', 'value' => fn (CampaignMember $member) => $member->currentAssignment?->user?->name],
+            'church' => ['label' => 'Church', 'value' => fn (CampaignMember $member) => $member->church?->display_name],
+            'phone' => ['label' => 'Phone', 'value' => fn (CampaignMember $member) => $member->person->formatted_phone],
+            'email' => ['label' => 'Email', 'value' => fn (CampaignMember $member) => $member->person->email],
+            'last_call' => ['label' => 'Last Call', 'value' => fn (CampaignMember $member) => $member->last_called_at],
+            'follow_up' => ['label' => 'Follow-up', 'value' => fn (CampaignMember $member) => $member->next_follow_up_at],
+            'suppressed' => ['label' => 'Do Not Call', 'value' => fn (CampaignMember $member) => $member->isSuppressed()],
+            'source' => ['label' => 'Source', 'value' => fn (CampaignMember $member) => $member->source],
+            'alumni_year' => ['label' => 'Alumni Year', 'value' => fn (CampaignMember $member) => data_get($member->context, 'alumni_year')],
+            'prior_attendance' => ['label' => 'Prior Attendance', 'value' => fn (CampaignMember $member) => data_get($member->context, 'prior_attendance')],
+        ]];
+    }
+
+    private function systemViews(Campaign $campaign, int $userId): array
+    {
+        return [
+            ['name' => 'All members', 'url' => route('campaign-members.index', ['campaign_id' => $campaign->id])],
+            ['name' => 'My Call List', 'url' => route('campaign-members.index', ['campaign_id' => $campaign->id, 'assignee_ids' => [$userId], 'callability' => 'callable', 'has_phone' => 'yes', 'sort' => 'follow_up', 'direction' => 'asc'])],
+            ['name' => 'Follow-up due', 'url' => route('campaign-members.index', ['campaign_id' => $campaign->id, 'follow_up' => 'due', 'callability' => 'callable'])],
+            ['name' => 'Unassigned', 'url' => route('campaign-members.index', ['campaign_id' => $campaign->id, 'assignee_ids' => [self::UNASSIGNED]])],
+        ];
+    }
+
+    private function activeFilterLabels(array $filters, Campaign $campaign): Collection
+    {
+        return collect([
+            $filters['search'] ? 'Search: '.$filters['search'] : null,
+            $filters['stage_ids'] ? 'Stages: '.$campaign->stages->whereIn('id', $filters['stage_ids'])->pluck('name')->join(', ') : null,
+            $filters['assignee_ids'] ? 'Caller filter active' : null,
+            $filters['callability'] ? str($filters['callability'])->headline()->toString() : null,
+            $filters['call_status'] === 'never' ? 'Never called' : null,
+            $filters['follow_up'] ? 'Follow-up: '.str($filters['follow_up'])->headline() : null,
+            $filters['has_phone'] ? ($filters['has_phone'] === 'yes' ? 'Has phone' : 'Missing phone') : null,
+        ])->filter()->values();
+    }
+}

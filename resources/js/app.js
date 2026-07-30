@@ -607,6 +607,7 @@ window.crmDrawers = {
             people: target?.dataset.peopleDrawerUrlTemplate,
             churches: target?.dataset.churchesDrawerUrlTemplate,
             'event-speakers': target?.dataset.eventSpeakersDrawerUrlTemplate,
+            'campaign-members': target?.dataset.campaignMembersDrawerUrlTemplate,
         };
 
         if (!id || !templates[resource]) {
@@ -1485,7 +1486,7 @@ Alpine.data('infiniteTable', (rowsId, initialNextUrl = '') => ({
     },
 }));
 
-Alpine.data('powerTable', ({ rowsId, initialNextUrl = '', resource = 'table', createUrl = '', createDrawerUrl = '', createDrawerKey = '', initialDensity = 'compact', densityCookieName = '', perPageCookieName = '', preferenceCookieScope = 'guest', filterDrawerUrl = '', filterDrawerTarget = '#filter-drawer', initialTotal = 0, initialFrom = 0, initialTo = 0, resultLabel = 'records', visibleColumns = [], exportColumns = {}, bulkEmailUrl = '', bulkExportUrl = '', bulkApplyTagUrl = '', bulkRecruiterUrl = '', bulkStageUrl = '', bulkDeactivateUrl = '', bulkFilters = {} }) => ({
+Alpine.data('powerTable', ({ rowsId, initialNextUrl = '', resource = 'table', createUrl = '', createDrawerUrl = '', createDrawerKey = '', initialDensity = 'compact', densityCookieName = '', perPageCookieName = '', preferenceCookieScope = 'guest', filterDrawerUrl = '', filterDrawerTarget = '#filter-drawer', initialTotal = 0, initialFrom = 0, initialTo = 0, resultLabel = 'records', visibleColumns = [], exportColumns = {}, bulkEmailUrl = '', bulkExportUrl = '', bulkApplyTagUrl = '', bulkRecruiterUrl = '', bulkStageUrl = '', bulkDeactivateUrl = '', bulkFilters = {}, bulkRecordLabel = 'recruits' }) => ({
     rowsId,
     resource,
     createUrl,
@@ -1531,6 +1532,7 @@ Alpine.data('powerTable', ({ rowsId, initialNextUrl = '', resource = 'table', cr
     bulkStageUrl,
     bulkDeactivateUrl,
     bulkFilters,
+    bulkRecordLabel,
 
     init() {
         this.$nextTick(() => {
@@ -2038,7 +2040,7 @@ Alpine.data('powerTable', ({ rowsId, initialNextUrl = '', resource = 'table', cr
 
         const normalizedRecruiterId = recruiterId === '__unassigned' || recruiterId === null || recruiterId === undefined ? '' : String(recruiterId);
 
-        if (normalizedRecruiterId === '' && !window.confirm('Mark selected recruits as unassigned?')) {
+        if (normalizedRecruiterId === '' && !window.confirm(`Mark selected ${this.bulkRecordLabel} as unassigned?`)) {
             return;
         }
 

@@ -26,10 +26,12 @@ This is the only cross-repository implementation tracker for the Old Paths 2026 
 | Continuous stay policy | `pbc-maverick-portal` | Complete | Events-to-Maverick Draft v1 | Split stays rejected; all intervening nights remain reserved and chargeable |
 | Lodging request API | `pbc-maverick-portal` | Review | Events-to-Maverick Draft v1 | Configure a pre-production event/client and verify the shared Events fixture |
 | Lodging program status API | `pbc-maverick-portal` | Review | Events-to-Maverick Draft v1 | Configure and accept manual Old Paths program statuses/messages |
+| Hotel overflow placement | `pbc-maverick-portal` / Operations | Planned | Events-to-Maverick Draft v1 | Define and implement or formally approve the manual PBC-versus-hotel placement workflow |
 | RSVP and party intake | `events.nwbbc.com` | Review | Both Draft v1 contracts | Staff acceptance and pre-production configuration |
 | Event services and reports | `events.nwbbc.com` | Review | Events-to-Bridge Draft v1 | Staff acceptance of dashboard and CSV formats |
 | Bridge snapshot API | `events.nwbbc.com` | Review | Events-to-Bridge Draft v1 | Shared fixture/live pre-production verification before v2 activation |
 | Maverick client and retries | `events.nwbbc.com` | Review | Events-to-Maverick Draft v1 | Resolve Maverick operational-version/update guards and run shared fixture live |
+| Existing Events data conversion | `events.nwbbc.com` | Blocked | Both Draft v1 contracts | Decide whether Old Paths 2026 is new or imported; populated events cannot currently switch to free RSVP safely |
 | Legacy form correction | `nwbbc.com/nwbbc-processwire` | Planned | N/A | Correct stale labels if form remains open |
 | Public cutover | `nwbbc.com/nwbbc-processwire` | Planned | N/A | End-to-end acceptance complete |
 | Coda archival/reconciliation | Operations | Planned | N/A | Successful import and production cutover |
@@ -42,6 +44,21 @@ This is the only cross-repository implementation tracker for the Old Paths 2026 
 | Events-to-Maverick | Draft v1 | Events consumer implemented; freeze pending | Maverick provider implemented; defects remain | Events consumer and Maverick provider suites pass; equivalent checked-in fixture/live verification pending |
 
 No integration implementation should depend on an undocumented payload field. Mark a contract Frozen v1 only after both owning repositories agree on identifiers, enums, validation, update behavior, and error semantics.
+
+## Remaining Implementation Priority
+
+These are the remaining code and design items before pre-production rehearsal:
+
+1. Fix Maverick operational versioning so every staff change that affects the integration representation advances `version`, then enforce explicit update guards for approved or placed requests.
+2. Add an integration-source cancellation audit in Maverick and complete provider tests for notification deduplication, protected-state conflict, concurrent first delivery, and the continuous-stay lifecycle matrix.
+3. Validate Maverick success and program-status response identities and required fields in Events before recording successful delivery.
+4. Add a staff retry action for terminal Maverick delivery failures after configuration or source data is corrected.
+5. Decide whether Old Paths 2026 is a new Events record or imported data. If imported/populated, implement an audited conversion and semantic backfill for free RSVP, public IDs, contact attendance, status timestamps, demographics, services, and lodging eligibility without guessing unknown facts.
+6. Approve and implement the Events-to-Bridge v1 compatibility or coordinated v2 transition strategy.
+7. Reconcile checked-in fixtures and identifier semantics across all providers and consumers, then run live-safe Bridge import and Maverick create/replay/update/cancel exchanges.
+8. Define and implement, or explicitly approve as manual, the PBC-room versus hotel-overflow placement workflow required by the alumni guarantee.
+
+After those items, remaining work is operational: Events migration rehearsal, Coda review/import approval, credentials and Old Paths configuration, staff acceptance, website switch, deployments, and cutover reconciliation.
 
 ## Phase 0: Documentation And Contract Freeze
 
@@ -91,7 +108,7 @@ Exit criteria:
 
 Completion record:
 
-- Branch/commit: `main`; implementation is present in the working tree and is not committed
+- Branch/commit: `main`, one commit ahead of `origin/main`; the Old Paths implementation remains present in the working tree and is not committed
 - Tests: Full Bridge suite passed with 397 tests and 2,284 assertions
 - Production asset build: Passed with `ddev npm run build`
 - Focused contract verification: Reviewed-only source pinning, person/church decisions, nullable person IDs, cancellation checkpoints/history, non-attending organizer handling, enum rejection, ambiguity review, pagination, sensitive-field rejection, idempotency, suppression invariants, and conversion pass
@@ -132,14 +149,14 @@ Exit criteria:
 
 Completion record:
 
-- Branch/commit: `main`; implementation is present in the `pbc-maverick-portal` working tree and is not committed
-- Implementation: Scoped opaque bearer credentials, event/program configuration, continuous-stay create/read/update/cancel API, manual program-status API, external revision/version checks, persisted idempotency responses, safe public response projection, integration audits, and one-time configuration/token commands
+- Branch/commit: `dev`; Old Paths implementation committed as `3e031b9 Add Events lodging integration` and local branch is one commit ahead of `origin/dev`
+- Implementation: Scoped opaque bearer credentials, event/program configuration, continuous-stay create/read/update/cancel API, manual program-status API, external revision/version checks, persisted idempotency responses, safe public response projection, create/update integration audits, and one-time configuration/token commands
 - Continuous-stay safety: Generic request updates cannot write dates; lodging intake/date changes require checkout after check-in; visit transitions, room assignment, adjunct assignment, and date changes use deterministic database locks and in-transaction conflict checks
 - Migration: Additive integration migration applied locally in 403.26 ms; it added integration/configuration/link/idempotency tables and nullable party identity/demographic fields without rewriting existing requests
 - Focused tests: Events lodging integration plus complete guest-system suite passed with 98 tests and 557 assertions
 - Full-suite baseline: 531 tests passed; four unrelated existing failures remain in ACL superadmin bypass, applicant registration, and two student-pass approval cases. A date-boundary housekeeping assertion also reproduces independently when campus and UTC dates differ.
 - Formatting: Changed PHP files pass targeted Pint; repository-wide Pint retains the pre-existing `StudentPinService` style issue
-- Remaining follow-up: Configure a non-production Events client and Old Paths event policy, verify the shared provider fixture and notification delivery after commit, obtain staff acceptance, resolve or formally baseline unrelated full-suite failures, and freeze the contract with Events
+- Remaining follow-up: Correct operational versioning and approved/placed update guards, add cancellation audit and missing provider tests, define hotel overflow, configure a non-production Events client and Old Paths policy, verify shared fixtures/live delivery, obtain staff acceptance, resolve or formally baseline unrelated full-suite failures, and freeze the contract with Events
 
 ## Phase 3: Laravel Events
 
@@ -171,13 +188,13 @@ Exit criteria:
 
 Completion record:
 
-- Branch/commit: `main`; implementation is present in the `events.nwbbc.com` working tree and is not committed; local branch was already nine commits ahead of `origin/main`
+- Branch/commit: `main`; Old Paths implementation committed as `2bbfe66 Implement Old Paths 2026 RSVP integrations`; local branch is ten commits ahead of `origin/main`, with only this follow-up plan reconciliation now modified
 - Implementation: Additive RSVP/services/demographics/lodging/delivery schema; checkout-free create/edit/cancel flow; continuous-stay UI; manual program-status consumption with outage-tolerant intent capture; durable queued Maverick delivery; Bridge v2 snapshot API; manager configuration, dashboards, and CSV exports
 - Tests: Full Events suite passed with 135 tests and 1,067 assertions, including paid registration, Stripe payment, ticket operations, check-in, anti-abuse, and integration concurrency regressions
 - Contract verification: Events provider fixture tests pass for Bridge v2; Events consumer fixture/retry/replay/stale/cancel/status-boundary tests pass for Maverick Draft v1
 - Formatting/build: All changed PHP files pass Pint; production Vite asset build passed; `git diff --check` passed
 - Database safety: The additive migration passed the SQLite test suite but was not applied to the existing local MariaDB database; no database engine migration, fresh migration, wipe, or seed ran
-- Remaining follow-up: Resolve Maverick operational version/update guards, reconcile the checked-in fixtures across repositories, configure non-production credentials/event policy, verify live Bridge and Maverick exchanges, rehearse the migration on a safe clone, obtain staff acceptance, then freeze contracts
+- Remaining follow-up: Decide and implement the existing-event conversion/backfill path; validate Maverick success/status responses; add terminal-failure retry; approve Bridge v1 compatibility; resolve Maverick operational version/update guards; reconcile fixtures; configure non-production credentials/event policy; verify live exchanges; rehearse the migration on a safe clone; obtain staff acceptance; then freeze contracts
 
 ## Phase 4: Website And End-To-End Cutover
 
@@ -217,6 +234,9 @@ Completion record:
 | Service counts are wrong after party edits/cancellation | Canonical active party members and registration service selections; fixture reports | Control verified in Events tests |
 | Sensitive lodging details leak into Bridge or public API | Field allow-list and contract tests | Events provider and Bridge consumer controls verified independently; shared verification pending |
 | Credential disclosed during planning remains active | Rotate token and do not persist it in repository files | Token rotated; repository remains credential-free |
+| Maverick staff changes are invisible to `If-Match` | Advance integration `version` for every represented operational change | Open provider defect; blocks contract freeze |
+| Existing populated Events record cannot safely become free RSVP | Decide new-versus-imported event strategy and implement an audited conversion/backfill if needed | Open production-data blocker |
+| Alumni guarantee requires hotel overflow but no canonical placement workflow exists | Define a Maverick model or approved manual process that distinguishes PBC and hotel placement | Open |
 
 ## Update Rules
 

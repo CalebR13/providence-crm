@@ -1,7 +1,7 @@
 # Old Paths 2026 Integration Blueprint
 
-Status: Bridge, Maverick, and Events implementations are under review; shared fixture/live verification, contract freeze, migration rehearsal, and rollout remain pending  
-Last updated: 2026-07-30  
+Status: Bridge, Maverick, and Events implementations are under review; Bridge migration rehearsal passed, while shared fixture/live verification, Events migration rehearsal, contract freeze, and rollout remain pending
+Last updated: 2026-07-30
 Coordinating repository: Providence CRM (Bridge)
 
 ## Purpose
@@ -26,7 +26,7 @@ Related documents:
 - Answer operational questions about total attendance, age groups, gender, services attended, cancellations, and lodging.
 - Create qualifying lodging requests in PBC Maverick without manual re-entry.
 - Preserve one canonical owner for each kind of data.
-- Deliver the work systematically, one primary repository at a time, against frozen contracts.
+- Deliver the work systematically, one primary repository at a time. Draft implementations may prove fixtures, but no integration is enabled in production until its contract is frozen.
 
 ## Non-Goals
 
@@ -243,7 +243,7 @@ Example:
 }
 ```
 
-This reserves the nights of September 21, 22, and 23. A guest who does not want to reserve an intervening night must use separate lodging requests handled as separate visits.
+This reserves the nights of September 21, 22, and 23. Temporary absence does not release an intervening night or reduce the chargeable stay.
 
 ### Submission Reliability
 
@@ -317,7 +317,7 @@ Implementation proceeds one primary repository at a time:
 
 1. Freeze this blueprint and both integration contracts in Bridge.
 2. Complete Bridge campaigns, activity behavior, Coda import, and mocked Events synchronization.
-3. Complete the Maverick lodging API, lodging-program status API, and multiple-stay support.
+3. Complete the Maverick continuous-stay lodging API, lodging-program status API, and lifecycle/concurrency hardening.
 4. Complete Laravel Events RSVP, services, reports, exports, Bridge snapshot, and Maverick client.
 5. Make the small NWBBC website cutover.
 6. Run one planned end-to-end integration and migration rehearsal.
@@ -358,5 +358,5 @@ A documentation-only status update in Bridge follows each repository milestone. 
 | 2026-07-29 | Lodging uses one continuous check-in/check-out interval; every intervening night remains reserved and chargeable. |
 | 2026-07-29 | Alumni-in-ministry lodging is guaranteed at PBC or a hotel, subject to staff eligibility review. |
 | 2026-07-29 | Full-time ministry lodging is a non-guaranteed waitlist, subject to staff eligibility review. |
-| 2026-07-29 | Split stays within one Maverick request are intentionally unsupported; separate lodging requests are required to avoid paying for intervening nights. |
+| 2026-07-29 | Split stays within one Maverick request are intentionally unsupported; temporary absence does not release an intervening night or reduce the chargeable stay. |
 | 2026-07-30 | Maverick status downtime does not block RSVP intent; Events accepts and visibly queues qualifying lodging delivery for retry. |

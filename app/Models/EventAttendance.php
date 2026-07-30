@@ -8,14 +8,15 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class EventAttendance extends Model
 {
-    public const STATUSES = ['registered', 'attended', 'declined', 'no_show'];
+    public const STATUSES = ['registered', 'attended', 'cancelled', 'declined', 'no_show'];
 
-    protected $fillable = ['event_id', 'event_year_id', 'person_id', 'church_id', 'status', 'occurred_at', 'source', 'external_reference_id'];
+    protected $fillable = ['event_id', 'event_year_id', 'person_id', 'church_id', 'status', 'occurred_at', 'source', 'metadata', 'external_reference_id'];
 
     protected function casts(): array
     {
         return [
             'occurred_at' => 'datetime',
+            'metadata' => 'array',
         ];
     }
 

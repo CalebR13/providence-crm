@@ -21,29 +21,23 @@ class EventAttendanceStatusRecorder
         ?User $user = null,
         array $metadata = [],
     ): EventAttendanceStatusEvent {
+        $occurredAt = $occurredAt ?: $attendance->occurred_at ?: $attendance->eventYear?->starts_at ?: $attendance->created_at;
         $key = [
             'event_attendance_id' => $attendance->id,
             'status' => $status,
+            'occurred_at' => $occurredAt,
+            'source' => $source ?: $attendance->source,
+            'external_reference_id' => $externalReference?->id ?: $attendance->external_reference_id,
         ];
 
-        if ($externalReference) {
-            $key['external_reference_id'] = $externalReference->id;
-        }
-
-        $event = EventAttendanceStatusEvent::query()->firstOrNew($key);
-        $event->fill([
+        $event = EventAttendanceStatusEvent::query()->firstOrCreate($key, [
             'event_id' => $attendance->event_id,
             'event_year_id' => $attendance->event_year_id,
             'person_id' => $attendance->person_id,
             'church_id' => $attendance->church_id,
-            'status' => $status,
-            'occurred_at' => $occurredAt ?: $attendance->occurred_at ?: $attendance->eventYear?->starts_at ?: $attendance->created_at,
-            'source' => $source ?: $attendance->source,
-            'external_reference_id' => $externalReference?->id ?: $attendance->external_reference_id,
             'created_by' => $user?->id,
             'metadata' => $metadata ?: null,
         ]);
-        $event->save();
 
         $this->projection->touchForAttendanceStatus($event);
 

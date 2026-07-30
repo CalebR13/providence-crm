@@ -3,16 +3,17 @@
 namespace App\Console\Commands;
 
 use App\Exceptions\SeniorPastorAssignmentException;
-use App\Models\Church;
 use App\Models\AppSetting;
+use App\Models\Church;
 use App\Models\Event;
 use App\Models\EventAttendance;
 use App\Models\EventYear;
 use App\Models\ExternalReference;
-use App\Models\ImportRun;
 use App\Models\ImportReviewItem;
+use App\Models\ImportRun;
 use App\Models\Person;
 use App\Services\EventAttendanceStatusRecorder;
+use App\Services\EventsBridgeSnapshotImporter;
 use App\Services\EventsNwbbcClient;
 use App\Services\SeniorPastorAssignmentService;
 use App\Services\SeniorPastorMatcher;
@@ -33,9 +34,13 @@ class EventsNwbbcImportCommand extends Command
 
     protected ?ImportRun $reviewRun = null;
 
+    protected array $reviewSnapshotHashes = [];
+
     protected bool $lastPersonRequiresReview = false;
 
     protected bool $lastPersonReviewDecisionHandled = false;
+
+    protected bool $usesV2Contract = false;
 
     protected array $summary = [
         'events_processed' => 0,
@@ -57,9 +62,18 @@ class EventsNwbbcImportCommand extends Command
 
     public function handle(EventsNwbbcClient $client): int
     {
+        $this->usesV2Contract = $client->usesV2Contract();
         $eventIds = $this->eventIds();
         $this->importRun = $this->option('import-run-id') ? ImportRun::find((int) $this->option('import-run-id')) : null;
         $this->reviewRun = $this->option('review-run-id') ? ImportRun::find((int) $this->option('review-run-id')) : null;
+
+        if ($this->usesV2Contract && ! $this->isDryRun()
+            && (! $this->reviewRun || $this->reviewRun->type !== 'events_nwbbc'
+                || $this->reviewRun->mode !== 'dry-run' || $this->reviewRun->status !== 'completed')) {
+            $this->error('A completed Events v2 dry run is required before syncing.');
+
+            return self::FAILURE;
+        }
 
         if ($eventIds === []) {
             $this->error('At least one --event-id or --event-ids value is required.');
@@ -75,6 +89,17 @@ class EventsNwbbcImportCommand extends Command
             foreach ($eventIds as $index => $eventId) {
                 $this->abortIfCanceled();
                 $snapshot = $client->eventSnapshot($eventId);
+                if ($this->usesV2Contract) {
+                    $hash = $this->reviewSnapshotHash($snapshot);
+                    if ($this->isDryRun()) {
+                        $this->reviewSnapshotHashes[(string) $eventId] = $hash;
+                    } elseif ($this->reviewRun) {
+                        $reviewHash = ($this->reviewRun->summary['review_snapshot_hashes'] ?? [])[(string) $eventId] ?? null;
+                        if (! is_string($reviewHash) || ! hash_equals($reviewHash, $hash)) {
+                            throw new \RuntimeException('The Events snapshot changed after review. Run a new dry run before syncing approved decisions.');
+                        }
+                    }
+                }
                 $this->processSnapshot($snapshot);
                 $this->reportProgress('events', $index + 1, count($eventIds), 'Synced '.($index + 1).' of '.count($eventIds).' selected events.');
             }
@@ -94,6 +119,19 @@ class EventsNwbbcImportCommand extends Command
 
     protected function processSnapshot(array $snapshot): void
     {
+        if ($this->usesV2Contract) {
+            $summary = app(EventsBridgeSnapshotImporter::class)->import($snapshot, $this->importRun, $this->isDryRun(), $this->reviewRun);
+            foreach ($summary as $key => $value) {
+                $this->summary[$key] = ($this->summary[$key] ?? 0) + $value;
+            }
+
+            return;
+        }
+
+        if (array_key_exists('contract_version', $snapshot)) {
+            throw new \RuntimeException('Configured legacy Events importer received a versioned snapshot.');
+        }
+
         $eventData = $snapshot['event'] ?? [];
         $sourceEventId = $this->intValue($eventData['id'] ?? null);
 
@@ -1040,8 +1078,8 @@ class EventsNwbbcImportCommand extends Command
             preg_split('/\s*,\s*/', (string) $this->option('event-ids')) ?: [],
             (array) $this->option('event-id'),
         ))
-            ->filter(fn (mixed $value) => is_numeric($value) && (int) $value > 0)
-            ->map(fn (mixed $value) => (int) $value)
+            ->map(fn (mixed $value) => trim((string) $value))
+            ->filter(fn (string $value) => $value !== '' && preg_match('/^[A-Za-z0-9_.:-]+$/', $value))
             ->unique()
             ->values()
             ->all();
@@ -1124,8 +1162,19 @@ class EventsNwbbcImportCommand extends Command
 
     protected function updateImportRunSummary(): void
     {
-        $this->importRun?->forceFill(['summary' => array_merge($this->importRun->summary ?? [], ['result' => $this->summary])])->save();
+        $additional = ['result' => $this->summary];
+        if ($this->reviewSnapshotHashes !== []) {
+            $additional['review_snapshot_hashes'] = $this->reviewSnapshotHashes;
+        }
+        $this->importRun?->forceFill(['summary' => array_merge($this->importRun->summary ?? [], $additional)])->save();
         $this->reportProgress('complete', 1, 1, 'events.nwbbc.com '.($this->isDryRun() ? 'dry run' : 'sync').' complete.');
+    }
+
+    protected function reviewSnapshotHash(array $snapshot): string
+    {
+        unset($snapshot['generated_at'], $snapshot['next_cursor']);
+
+        return hash('sha256', json_encode($snapshot, JSON_THROW_ON_ERROR));
     }
 
     protected function reportProgress(string $step, int $current, ?int $total, string $message): void

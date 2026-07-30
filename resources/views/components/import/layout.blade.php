@@ -40,6 +40,14 @@
                     <x-lucide-file-spreadsheet class="h-4 w-4" />
                     <span>Interest Cards</span>
                 </a>
+                <a href="{{ route('import.coda-prospects.index') }}" @class([
+                    'flex items-center gap-3 rounded-xl px-3 py-2 text-sm font-semibold transition',
+                    'bg-sky-50 text-sky-800 ring-1 ring-sky-100' => $active === 'coda-prospects',
+                    'text-slate-600 hover:bg-slate-50 hover:text-slate-950' => $active !== 'coda-prospects',
+                ])>
+                    <x-lucide-table-properties class="h-4 w-4" />
+                    <span>Coda Prospects</span>
+                </a>
             </nav>
         </aside>
 

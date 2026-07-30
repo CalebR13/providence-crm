@@ -381,7 +381,7 @@ Both repositories keep equivalent synthetic fixtures covering:
 
 ## Events Provider Implementation Evidence
 
-The Events Draft v1 provider now implements the documented v2 routes with hashed, scoped `X-API-KEY` authentication; opaque identifiers; stable cached snapshot pagination; explicit cancellation and attendance facts; and an exact lodging allow-list. Its synthetic response suite passes alongside the full Events suite. The Events fixture includes service `location` and `updated_at`; the Bridge checked-in baseline currently omits those optional example fields, so the fixtures must be reconciled before freeze rather than treated as byte-identical today.
+The Events Draft v1 provider now implements the documented v2 routes with hashed, scoped `X-API-KEY` authentication; opaque identifiers; stable cached snapshot pagination; explicit cancellation and attendance facts; and an exact lodging allow-list. Its synthetic response suite passes alongside the full Events suite. The Events fixture includes service `location` and `updated_at`; the Bridge checked-in baseline currently omits those optional example fields, so the fixtures must be reconciled before freeze rather than treated as byte-identical today. Events currently exposes only v2, so the existing Bridge v1 compatibility or coordinated transition strategy remains an explicit freeze blocker. Existing imported registrations also require complete semantic identifiers, contact-attendance state, status timestamps, demographics, and service mappings before the provider can guarantee a non-`409` snapshot.
 
 ## Freeze Checklist
 
@@ -393,6 +393,7 @@ The Events Draft v1 provider now implements the documented v2 routes with hashed
 - [ ] Registration and participation status mappings are approved.
 - [ ] Contact-attendee duplication rule is approved.
 - [ ] Campaign cancellation behavior is approved.
-- [ ] Synthetic fixtures pass in Bridge.
+- [x] Synthetic consumer fixtures pass in Bridge.
 - [x] Provider response tests pass in Events.
+- [ ] Provider and consumer fixtures are reconciled semantically and pass a live-safe exchange.
 - [ ] Contract status is changed to Frozen v1 here and in `STATUS.md`.

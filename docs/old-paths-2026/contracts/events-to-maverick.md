@@ -169,7 +169,7 @@ Maverick validates one half-open `[check_in, check_out)` interval:
 }
 ```
 
-The nights of September 21 through September 24 remain reserved and chargeable. Split stays are not supported within one request. A guest who does not want to reserve an intervening night must use separate lodging requests handled as separate visits.
+The nights of September 21 through September 24 remain reserved and chargeable. Split stays are not supported within one request, and temporary absence does not release an intervening night.
 
 ## Success Response
 
@@ -365,7 +365,7 @@ The approved policy is:
 - One lodging request has one check-in and one check-out.
 - Every intervening night remains reserved and chargeable, including nights when a guest temporarily leaves.
 - Split or discontinuous stays are not supported within one request.
-- A guest who does not want to reserve an intervening night must use separate lodging requests handled as separate visits.
+- Temporary absence does not release an intervening night or shorten the chargeable stay.
 - Room assignment, approval, check-in/out, housekeeping, cancellation, completion, and cost review remain request-level operations.
 - Date updates must use `VisitDateChangeService`; generic updates cannot bypass lifecycle safeguards.
 - Confirmed room assignment must recheck overlap while holding room locks inside the transaction.
@@ -408,7 +408,7 @@ Both repositories keep equivalent synthetic fixtures covering:
 
 Events now stores immutable revisioned payloads and stable idempotency keys, queues create/update/cancel after RSVP commit, retries only transient failures, supersedes stale local deliveries, exposes failures operationally, and passes its synthetic fixture/retry/replay/cancellation/status-boundary suite.
 
-Maverick's Draft implementation still requires two provider corrections before freeze: its integration `version` does not currently advance for staff operational changes, so `If-Match` cannot detect all newer Maverick state; and approved/placed requests can accept material Events-owned updates without complete lifecycle protection for program, room-count, and party changes. The repositories must also reconcile an equivalent checked-in fixture and verify it live in pre-production.
+Maverick's Draft implementation still requires provider corrections before freeze: its integration `version` does not currently advance for staff operational changes, so `If-Match` cannot detect all newer Maverick state; approved/placed requests can accept material Events-owned updates without complete lifecycle protection for program, room-count, and party changes; and integration cancellation does not yet write the same source/external identity audit context as create/update. Events must also validate required Maverick success/status response identity fields before persisting success. The repositories must reconcile member identifier semantics and an equivalent checked-in fixture, then verify create, exact replay, update, stale update, cancel, and protected-state conflict live in pre-production.
 
 ## Freeze Checklist
 

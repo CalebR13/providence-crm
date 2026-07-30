@@ -6,6 +6,8 @@ use App\Http\Controllers\Admin\EventController as AdminEventController;
 use App\Http\Controllers\Admin\GeneralSettingsController;
 use App\Http\Controllers\Admin\TagController as AdminTagController;
 use App\Http\Controllers\Admin\UserController as AdminUserController;
+use App\Http\Controllers\CampaignController;
+use App\Http\Controllers\CampaignMemberController;
 use App\Http\Controllers\ChurchController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DataQualityController;
@@ -49,6 +51,7 @@ Route::middleware(['auth', 'active_user'])->group(function () {
             SegmentScope::ACADEMIC => 'segments.academic.index',
             SegmentScope::MINISTRY => 'segments.ministry.index',
             SegmentScope::GUEST_SPEAKERS => 'segments.guest-speakers.index',
+            SegmentScope::CAMPAIGNS => 'campaigns.index',
             default => null,
         };
 
@@ -89,6 +92,27 @@ Route::middleware(['auth', 'active_user'])->group(function () {
         Route::get('/segments/guest-speakers/bulk/emails', [GuestSpeakerController::class, 'bulkEmails'])->name('segments.guest-speakers.bulk-emails');
         Route::post('/segments/guest-speakers/bulk/export', [GuestSpeakerController::class, 'bulkExport'])->name('segments.guest-speakers.bulk-export');
         Route::post('/segments/guest-speakers/bulk/apply-tag', [GuestSpeakerController::class, 'bulkApplyTag'])->name('segments.guest-speakers.bulk-apply-tag');
+    });
+    Route::middleware('segment:campaigns')->group(function () {
+        Route::get('/campaigns', [CampaignController::class, 'index'])->name('campaigns.index');
+        Route::post('/campaigns', [CampaignController::class, 'store'])->name('campaigns.store');
+        Route::get('/campaigns/{campaign}', [CampaignController::class, 'show'])->name('campaigns.show');
+        Route::patch('/campaigns/{campaign}', [CampaignController::class, 'update'])->name('campaigns.update');
+        Route::post('/campaigns/{campaign}/stages', [CampaignController::class, 'storeStage'])->name('campaigns.stages.store');
+        Route::patch('/campaigns/{campaign}/stages/{campaignStage}', [CampaignController::class, 'updateStage'])->name('campaigns.stages.update');
+        Route::post('/campaigns/{campaign}/members', [CampaignMemberController::class, 'store'])->name('campaigns.members.store');
+        Route::get('/campaign-members', [CampaignMemberController::class, 'index'])->name('campaign-members.index');
+        Route::get('/campaign-members/bulk/emails', [CampaignMemberController::class, 'bulkEmails'])->name('campaign-members.bulk-emails');
+        Route::post('/campaign-members/bulk/export', [CampaignMemberController::class, 'bulkExport'])->name('campaign-members.bulk-export');
+        Route::post('/campaign-members/bulk/assign', [CampaignMemberController::class, 'bulkAssign'])->name('campaign-members.bulk-assign');
+        Route::post('/campaign-members/bulk/stage', [CampaignMemberController::class, 'bulkStage'])->name('campaign-members.bulk-stage');
+        Route::get('/campaign-members/{campaignMember}/drawer', [CampaignMemberController::class, 'drawer'])->name('campaign-members.drawer');
+        Route::get('/campaign-members/{campaignMember}/calls/modal', [CampaignMemberController::class, 'callModal'])->name('campaign-members.calls.modal');
+        Route::post('/campaign-members/{campaignMember}/calls', [CampaignMemberController::class, 'storeCall'])->name('campaign-members.calls.store');
+        Route::get('/campaign-members/{campaignMember}/notes/modal', [CampaignMemberController::class, 'noteModal'])->name('campaign-members.notes.modal');
+        Route::post('/campaign-members/{campaignMember}/notes', [CampaignMemberController::class, 'storeNote'])->name('campaign-members.notes.store');
+        Route::post('/campaign-members/{campaignMember}/suppress', [CampaignMemberController::class, 'suppress'])->name('campaign-members.suppress');
+        Route::post('/campaign-members/{campaignMember}/unsuppress', [CampaignMemberController::class, 'unsuppress'])->name('campaign-members.unsuppress');
     });
     Route::middleware('role:system_admin')->group(function () {
         Route::redirect('/admin/settings', '/admin/settings/general')->name('admin.settings.index');
@@ -142,6 +166,10 @@ Route::middleware(['auth', 'active_user'])->group(function () {
         Route::get('/import/pipedrive', [ImportController::class, 'pipedriveIndex'])->name('import.pipedrive.index');
         Route::get('/import/pipedrive/event-attendance', [ImportController::class, 'pipedriveEventAttendanceIndex'])->name('import.pipedrive.event-attendance.index');
         Route::get('/import/interest-cards', [ImportController::class, 'interestCardsIndex'])->name('import.interest-cards.index');
+        Route::get('/import/coda-prospects', [ImportController::class, 'codaProspectsIndex'])->name('import.coda-prospects.index');
+        Route::post('/import/coda-prospects/dry-run', [ImportController::class, 'codaProspectsDryRun'])->name('import.coda-prospects.dry-run');
+        Route::post('/import/coda-prospects/runs/{importRun}/import-approved', [ImportController::class, 'codaProspectsImportApproved'])->name('import.coda-prospects.runs.import-approved');
+        Route::patch('/import/coda-prospects/review-items/{importReviewItem}', [ImportController::class, 'codaReviewItemUpdate'])->name('import.coda-prospects.review-items.update');
         Route::post('/import/preview', [ImportController::class, 'preview'])->name('import.preview');
         Route::post('/import/process', [ImportController::class, 'process'])->name('import.process');
         Route::post('/import/pipedrive/dry-run', [ImportController::class, 'pipedriveDryRun'])->name('import.pipedrive.dry-run');

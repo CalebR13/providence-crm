@@ -5,6 +5,7 @@
         App\Models\SegmentScope::ACADEMIC => route('segments.academic.index'),
         App\Models\SegmentScope::MINISTRY => route('segments.ministry.index'),
         App\Models\SegmentScope::GUEST_SPEAKERS => route('segments.guest-speakers.index'),
+        App\Models\SegmentScope::CAMPAIGNS => route('campaigns.index'),
         default => null,
     };
 @endphp
@@ -84,6 +85,12 @@
                     </span>
                     <span data-crm-sidebar-expanded x-show="!$store.shell.sidebarCollapsed">Events</span>
                 </a>
+                @if ($currentUser?->canAccessSegment('campaigns'))
+                    <a href="{{ route('campaigns.index') }}" data-crm-sidebar-link class="crm-sidebar-link {{ request()->routeIs('campaigns.*') || request()->routeIs('campaign-members.*') ? 'crm-sidebar-link-active' : '' }}" :class="$store.shell.sidebarCollapsed ? '!justify-center !px-0' : ''" :title="$store.shell.sidebarCollapsed ? 'Campaigns' : ''">
+                        <span class="crm-sidebar-icon"><x-lucide-megaphone class="h-4 w-4" /></span>
+                        <span data-crm-sidebar-expanded x-show="!$store.shell.sidebarCollapsed">Campaigns</span>
+                    </a>
+                @endif
             </div>
         </div>
 
@@ -138,6 +145,9 @@
                 <x-responsive-nav-link :href="route('churches.index')" :active="request()->routeIs('churches.*')">{{ __('Churches') }}</x-responsive-nav-link>
                 <x-responsive-nav-link :href="route('activities.index')" :active="request()->routeIs('activities.*')">{{ __('Activities') }}</x-responsive-nav-link>
                 <x-responsive-nav-link :href="route('events.index')" :active="request()->routeIs('events.*')">{{ __('Events') }}</x-responsive-nav-link>
+                @if ($currentUser?->canAccessSegment('campaigns'))
+                    <x-responsive-nav-link :href="route('campaigns.index')" :active="request()->routeIs('campaigns.*') || request()->routeIs('campaign-members.*')">{{ __('Campaigns') }}</x-responsive-nav-link>
+                @endif
                 @role('system_admin')
                     <x-responsive-nav-link :href="route('admin.settings.index')" :active="request()->routeIs('admin.settings.*')">{{ __('Settings') }}</x-responsive-nav-link>
                     <x-responsive-nav-link :href="route('import.index')" :active="request()->routeIs('import.*')">{{ __('Import') }}</x-responsive-nav-link>

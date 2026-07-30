@@ -2,22 +2,28 @@
 
 namespace App\Http\Controllers;
 
+use App\Jobs\RunCodaProspectImport;
 use App\Jobs\RunEventsNwbbcImport;
 use App\Jobs\RunPipedriveImport;
+use App\Models\Campaign;
 use App\Models\Church;
 use App\Models\EventYear;
 use App\Models\ExternalReference;
-use App\Models\ImportRun;
 use App\Models\ImportReviewItem;
+use App\Models\ImportRun;
 use App\Models\Person;
+use App\Models\User;
+use App\Services\CodaClient;
 use App\Services\EventsNwbbcClient;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 use ZipArchive;
 
@@ -43,6 +49,11 @@ class ImportController extends Controller
         return view('import.interest-cards', $this->importViewData());
     }
 
+    public function codaProspectsIndex(): View
+    {
+        return view('import.coda-prospects', $this->importViewData());
+    }
+
     public function eventsNwbbcRunsStatus(): View
     {
         return view('import._events-nwbbc-runs', $this->importViewData());
@@ -59,6 +70,7 @@ class ImportController extends Controller
             'majors' => Person::MAJORS_OF_INTEREST,
             'pipedriveConfigured' => filled(config('services.pipedrive.api_key')),
             'eventsNwbbcConfigured' => $eventsNwbbcClient->configured(),
+            'eventsNwbbcUsesV2' => $eventsNwbbcClient->usesV2Contract(),
             'eventsNwbbcEvents' => session('import.events_nwbbc.events', []),
             'eventsNwbbcLinkedEventIds' => $this->eventsNwbbcLinkedEventIds(),
             'eventsNwbbcLinkedEventYears' => $this->eventsNwbbcLinkedEventYears(),
@@ -82,7 +94,87 @@ class ImportController extends Controller
                 ->latest()
                 ->limit(10)
                 ->get(),
+            'codaConfigured' => app(CodaClient::class)->configured(),
+            'campaignOptions' => Campaign::query()->orderByRaw("status = 'active' desc")->orderBy('name')->get(['id', 'name', 'status']),
+            'codaRuns' => ImportRun::query()
+                ->where('type', 'coda_prospects')
+                ->withCount(['reviewItems as pending_review_items_count' => fn ($query) => $query->where('status', 'pending')])
+                ->latest()
+                ->limit(10)
+                ->get(),
         ];
+    }
+
+    public function codaProspectsDryRun(Request $request): RedirectResponse
+    {
+        return $this->queueCodaProspects($request, true);
+    }
+
+    public function codaProspectsImportApproved(ImportRun $importRun): RedirectResponse
+    {
+        abort_unless($importRun->type === 'coda_prospects' && $importRun->mode === 'dry-run' && $importRun->status === 'completed', 404);
+        if (! $importRun->archive_path || ! is_file($importRun->archive_path)) {
+            return back()->withErrors(['source_file' => 'The reviewed Coda source snapshot is unavailable. Run a new dry run before importing.']);
+        }
+        $campaignId = (int) data_get($importRun->summary, 'campaign_id');
+        $campaign = Campaign::query()->whereKey($campaignId)->whereIn('status', ['draft', 'active'])->first();
+        if (! $campaign) {
+            return back()->withErrors(['campaign_id' => 'The reviewed campaign is no longer available for import.']);
+        }
+        $alreadyQueued = ImportRun::query()
+            ->where('type', 'coda_prospects')
+            ->where('mode', 'import')
+            ->where('summary->review_run_id', $importRun->id)
+            ->whereNotIn('status', ['failed', 'canceled'])
+            ->exists();
+        if ($alreadyQueued) {
+            return back()->withErrors(['source_file' => 'This reviewed Coda snapshot has already been queued or imported.']);
+        }
+        $run = ImportRun::create([
+            'type' => 'coda_prospects',
+            'mode' => 'import',
+            'source' => $importRun->source,
+            'status' => 'queued',
+            'archive_path' => $importRun->archive_path,
+            'started_by' => auth()->id(),
+            'summary' => ['campaign_id' => $campaign->id, 'review_run_id' => $importRun->id],
+            'output' => 'Queued Coda prospect import using review run #'.$importRun->id.'.',
+        ]);
+        RunCodaProspectImport::dispatch($run->id);
+
+        return redirect()->route('import.coda-prospects.index')->with('status', 'Coda import queued.');
+    }
+
+    public function codaReviewItemUpdate(Request $request, ImportReviewItem $importReviewItem): RedirectResponse
+    {
+        abort_unless($importReviewItem->type === ImportReviewItem::TYPE_CODA_PROSPECT, 404);
+        $importReviewItem->load('importRun');
+        abort_unless($importReviewItem->importRun?->type === 'coda_prospects'
+            && $importReviewItem->importRun->mode === 'dry-run'
+            && $importReviewItem->importRun->status === 'completed'
+            && ! $importReviewItem->applied_at, 404);
+        $validated = $request->validate([
+            'decision' => ['required', Rule::in(['create_person', 'match_person', 'skip'])],
+            'selected_person_id' => ['nullable', 'required_if:decision,match_person', 'integer', 'exists:people,id'],
+            'selected_church_id' => ['nullable', 'integer', 'exists:churches,id'],
+            'selected_user_id' => ['nullable', 'integer', 'exists:users,id'],
+        ]);
+        if (filled($validated['selected_user_id'] ?? null)
+            && ! User::query()->assignableCampaignStaff()->whereKey($validated['selected_user_id'])->exists()) {
+            throw ValidationException::withMessages(['selected_user_id' => 'The selected caller is not active campaign staff.']);
+        }
+        $importReviewItem->update([
+            'status' => $validated['decision'] === 'skip' ? 'skipped' : 'approved',
+            'selected_action' => $validated['decision'],
+            'selected_person_id' => $validated['decision'] === 'match_person' ? $validated['selected_person_id'] : null,
+            'selected_church_id' => $validated['selected_church_id'] ?? null,
+            'selected_user_id' => $validated['selected_user_id'] ?? null,
+            'reviewed_by' => auth()->id(),
+            'reviewed_at' => now(),
+            'applied_at' => null,
+        ]);
+
+        return back()->with('status', 'Coda review decision saved.');
     }
 
     public function preview(Request $request): RedirectResponse
@@ -187,6 +279,10 @@ class ImportController extends Controller
 
     public function eventsNwbbcProcess(Request $request, EventsNwbbcClient $client): RedirectResponse
     {
+        if ($client->usesV2Contract()) {
+            return back()->withErrors(['event_ids' => 'Events v2 syncs must start from a completed dry run. Apply approved decisions from its run drawer.']);
+        }
+
         return $this->queueEventsNwbbcImport(false, $request, $client);
     }
 
@@ -194,10 +290,12 @@ class ImportController extends Controller
     {
         abort_unless($this->isImportRunTypeSupported($importRun->type), 404);
 
-        if ($importRun->type === 'events_nwbbc') {
+        if (in_array($importRun->type, ['events_nwbbc', 'coda_prospects'], true)) {
             $importRun->load([
                 'reviewItems' => fn ($query) => $query->orderBy('status')->orderBy('id'),
                 'reviewItems.selectedPerson.homeChurch',
+                'reviewItems.selectedChurch',
+                'reviewItems.selectedUser',
             ]);
         }
 
@@ -210,9 +308,17 @@ class ImportController extends Controller
     {
         $importReviewItem->load('importRun');
 
-        abort_unless($importReviewItem->type === ImportReviewItem::TYPE_EVENTS_NWBBC_PERSON && $importReviewItem->importRun?->type === 'events_nwbbc', 404);
+        abort_unless(in_array($importReviewItem->type, [ImportReviewItem::TYPE_EVENTS_NWBBC_PERSON, ImportReviewItem::TYPE_EVENTS_NWBBC_CHURCH], true)
+            && $importReviewItem->importRun?->type === 'events_nwbbc'
+            && $importReviewItem->importRun->mode === 'dry-run'
+            && $importReviewItem->importRun->status === 'completed'
+            && ! $importReviewItem->applied_at, 404);
 
-        $validated = $request->validate([
+        $isChurch = $importReviewItem->type === ImportReviewItem::TYPE_EVENTS_NWBBC_CHURCH;
+        $validated = $request->validate($isChurch ? [
+            'decision' => ['required', Rule::in(['create_church', 'match_church', 'skip'])],
+            'selected_church_id' => ['nullable', 'required_if:decision,match_church', 'integer', 'exists:churches,id'],
+        ] : [
             'decision' => ['required', Rule::in(['create_person', 'match_person', 'skip'])],
             'selected_person_id' => ['nullable', 'required_if:decision,match_person', 'integer', 'exists:people,id'],
         ]);
@@ -222,7 +328,8 @@ class ImportController extends Controller
         $importReviewItem->forceFill([
             'status' => $decision === 'skip' ? 'skipped' : 'approved',
             'selected_action' => $decision,
-            'selected_person_id' => $decision === 'match_person' ? (int) $validated['selected_person_id'] : null,
+            'selected_person_id' => ! $isChurch && $decision === 'match_person' ? (int) $validated['selected_person_id'] : null,
+            'selected_church_id' => $isChurch && $decision === 'match_church' ? (int) $validated['selected_church_id'] : null,
             'reviewed_by' => auth()->id(),
             'reviewed_at' => now(),
             'applied_at' => null,
@@ -233,11 +340,11 @@ class ImportController extends Controller
 
     public function eventsNwbbcSyncApproved(ImportRun $importRun, EventsNwbbcClient $client): RedirectResponse
     {
-        abort_unless($importRun->type === 'events_nwbbc', 404);
+        abort_unless($importRun->type === 'events_nwbbc' && $importRun->mode === 'dry-run' && $importRun->status === 'completed', 404);
 
         $eventIds = collect($importRun->summary['event_ids'] ?? [])
-            ->filter(fn (mixed $eventId) => is_numeric($eventId) && (int) $eventId > 0)
-            ->map(fn (mixed $eventId) => (int) $eventId)
+            ->map(fn (mixed $eventId) => (string) $eventId)
+            ->filter(fn (string $eventId) => $eventId !== '' && strlen($eventId) <= 249 && ! preg_match('/[\x00-\x1F\x7F]/', $eventId))
             ->unique()
             ->values()
             ->all();
@@ -262,6 +369,16 @@ class ImportController extends Controller
             ]]);
 
             return redirect()->route('import.index');
+        }
+
+        $alreadyQueued = ImportRun::query()
+            ->where('type', 'events_nwbbc')
+            ->where('mode', 'sync')
+            ->where('summary->review_run_id', $importRun->id)
+            ->whereNotIn('status', ['failed', 'canceled'])
+            ->exists();
+        if ($alreadyQueued) {
+            return back()->withErrors(['event_ids' => 'This reviewed Events snapshot has already been queued or synced.']);
         }
 
         $run = ImportRun::create([
@@ -309,7 +426,8 @@ class ImportController extends Controller
             ->where('payload', 'like', '%importRunId";i:'.$importRun->id.';%')
             ->where(function ($query): void {
                 $query->where('payload', 'like', '%RunPipedriveImport%')
-                    ->orWhere('payload', 'like', '%RunEventsNwbbcImport%');
+                    ->orWhere('payload', 'like', '%RunEventsNwbbcImport%')
+                    ->orWhere('payload', 'like', '%RunCodaProspectImport%');
             })
             ->delete();
 
@@ -398,9 +516,14 @@ class ImportController extends Controller
     {
         $validated = $request->validate([
             'event_ids' => ['required', 'array', 'min:1'],
-            'event_ids.*' => ['required', 'integer', 'min:1'],
+            'event_ids.*' => ['required', function (string $attribute, mixed $value, \Closure $fail): void {
+                $eventId = (string) $value;
+                if ($eventId === '' || strlen($eventId) > 249 || trim($eventId) !== $eventId || preg_match('/[\x00-\x1F\x7F]/', $eventId)) {
+                    $fail('The selected event identifier is invalid.');
+                }
+            }],
         ]);
-        $eventIds = collect($validated['event_ids'])->map(fn (mixed $eventId) => (int) $eventId)->unique()->values()->all();
+        $eventIds = collect($validated['event_ids'])->map(fn (mixed $eventId): string => (string) $eventId)->unique()->values()->all();
 
         session()->forget(['import.preview', 'import.result']);
 
@@ -446,6 +569,7 @@ class ImportController extends Controller
         return match ($type) {
             'pipedrive_event_attendance' => 'pipedrive-event-attendance',
             'events_nwbbc' => 'events-nwbbc',
+            'coda_prospects' => 'coda-prospects',
             default => 'pipedrive',
         };
     }
@@ -456,6 +580,7 @@ class ImportController extends Controller
             'pipedrive' => 'import.pipedrive.index',
             'pipedrive-event-attendance' => 'import.pipedrive.event-attendance.index',
             'interest-cards' => 'import.interest-cards.index',
+            'coda-prospects' => 'import.coda-prospects.index',
             default => 'import.index',
         };
     }
@@ -465,13 +590,43 @@ class ImportController extends Controller
         return match ($type) {
             'pipedrive_event_attendance' => 'Pipedrive event attendance',
             'events_nwbbc' => 'events.nwbbc.com',
+            'coda_prospects' => 'Coda prospects',
             default => 'Pipedrive',
         };
     }
 
     protected function isImportRunTypeSupported(string $type): bool
     {
-        return in_array($type, ['pipedrive', 'pipedrive_event_attendance', 'events_nwbbc'], true);
+        return in_array($type, ['pipedrive', 'pipedrive_event_attendance', 'events_nwbbc', 'coda_prospects'], true);
+    }
+
+    protected function queueCodaProspects(Request $request, bool $dryRun): RedirectResponse
+    {
+        $validated = $request->validate([
+            'campaign_id' => ['required', 'integer', Rule::exists('campaigns', 'id')->whereIn('status', ['draft', 'active'])],
+            'source_file' => ['nullable', 'file', 'mimes:json,csv,txt', 'max:20480'],
+        ]);
+        $filePath = null;
+        if ($request->hasFile('source_file')) {
+            $stored = $request->file('source_file')->store('coda-imports');
+            $filePath = Storage::path($stored);
+        } elseif (! app(CodaClient::class)->configured()) {
+            return back()->withErrors(['source_file' => 'Upload a JSON/CSV fixture or configure a rotated Coda credential.']);
+        }
+
+        $run = ImportRun::create([
+            'type' => 'coda_prospects',
+            'mode' => $dryRun ? 'dry-run' : 'import',
+            'source' => $filePath ? 'file' : 'api',
+            'status' => 'queued',
+            'archive_path' => $filePath,
+            'started_by' => auth()->id(),
+            'summary' => ['campaign_id' => (int) $validated['campaign_id']],
+            'output' => 'Queued Coda prospect '.($dryRun ? 'dry run' : 'import').'.',
+        ]);
+        RunCodaProspectImport::dispatch($run->id);
+
+        return redirect()->route('import.coda-prospects.index')->with('status', 'Coda prospect '.($dryRun ? 'dry run' : 'import').' queued.');
     }
 
     protected function eventsNwbbcLinkedEventIds(): array
@@ -481,7 +636,7 @@ class ImportController extends Controller
             ->where('referencable_type', EventYear::class)
             ->where('external_id', 'like', 'event:%')
             ->pluck('external_id')
-            ->map(fn (string $externalId) => (int) Str::after($externalId, 'event:'))
+            ->map(fn (string $externalId) => Str::after($externalId, 'event:'))
             ->filter()
             ->values()
             ->all();
@@ -506,7 +661,7 @@ class ImportController extends Controller
             ->map(fn (ExternalReference $reference) => [
                 'reference' => $reference,
                 'event_year' => $eventYears->get($reference->referencable_id),
-                'eventful_id' => (int) Str::after($reference->external_id, 'event:'),
+                'eventful_id' => Str::after($reference->external_id, 'event:'),
             ])
             ->filter(fn (array $row) => $row['event_year'] !== null)
             ->values();

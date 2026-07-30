@@ -277,6 +277,7 @@
                 data-people-drawer-url-template="{{ route('people.drawer', ['person' => '__ID__']) }}"
                 data-churches-drawer-url-template="{{ route('churches.drawer', ['church' => '__ID__']) }}"
                 @if (auth()->user()?->canAccessSegment('guest_speakers')) data-event-speakers-drawer-url-template="{{ route('event-speakers.drawer', ['eventSpeaker' => '__ID__']) }}" @endif
+                @if (auth()->user()?->canAccessSegment('campaigns')) data-campaign-members-drawer-url-template="{{ route('campaign-members.drawer', ['campaignMember' => '__ID__']) }}" @endif
             ></div>
 
             <div

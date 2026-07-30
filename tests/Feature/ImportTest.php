@@ -459,7 +459,7 @@ class ImportTest extends TestCase
             'status' => 'queued',
             'progress_total' => 2,
         ]);
-        $this->assertSame([501, 502], ImportRun::where('type', 'events_nwbbc')->firstOrFail()->summary['event_ids']);
+        $this->assertSame(['501', '502'], ImportRun::where('type', 'events_nwbbc')->firstOrFail()->summary['event_ids']);
     }
 
     public function test_pipedrive_import_can_queue_uploaded_archive_zip_without_api_key(): void

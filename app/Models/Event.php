@@ -53,4 +53,9 @@ class Event extends Model
     {
         return $this->morphMany(ActivityTarget::class, 'target');
     }
+
+    public function externalReferences(): MorphMany
+    {
+        return $this->morphMany(ExternalReference::class, 'referencable');
+    }
 }

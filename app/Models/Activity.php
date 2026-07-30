@@ -9,12 +9,13 @@ use Illuminate\Database\Eloquent\Relations\MorphMany;
 
 class Activity extends Model
 {
-    protected $fillable = ['type', 'category', 'title', 'body', 'occurred_at', 'created_by', 'source', 'source_reference', 'score_weight', 'score_category', 'decays', 'decay_floor'];
+    protected $fillable = ['type', 'category', 'title', 'body', 'call_outcome', 'occurred_at', 'follow_up_at', 'created_by', 'source', 'source_reference', 'score_weight', 'score_category', 'decays', 'decay_floor'];
 
     protected function casts(): array
     {
         return [
             'occurred_at' => 'datetime',
+            'follow_up_at' => 'datetime',
             'decays' => 'boolean',
         ];
     }

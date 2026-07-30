@@ -35,6 +35,14 @@ return [
     'events_nwbbc' => [
         'url' => env('EVENTS_NWBBC_URL', 'https://events.nwbbc.com'),
         'api_key' => env('EVENTS_NWBBC_API_KEY'),
+        'contract_version' => env('EVENTS_NWBBC_CONTRACT_VERSION', 'legacy'),
+    ],
+
+    'coda' => [
+        'api_url' => env('CODA_API_URL', 'https://coda.io/apis/v1'),
+        'api_token' => env('CODA_API_TOKEN'),
+        'old_paths_doc_id' => env('CODA_OLD_PATHS_DOC_ID'),
+        'old_paths_prospects_table_id' => env('CODA_OLD_PATHS_PROSPECTS_TABLE_ID'),
     ],
 
     'slack' => [

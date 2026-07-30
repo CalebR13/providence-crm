@@ -17,11 +17,14 @@ class SegmentScope extends Model
 
     public const GUEST_SPEAKERS = 'guest_speakers';
 
+    public const CAMPAIGNS = 'campaigns';
+
     public const LABELS = [
         self::RECRUITING => 'Recruiting',
         self::ACADEMIC => 'Academic',
         self::MINISTRY => 'Ministry',
         self::GUEST_SPEAKERS => 'Guest Speakers',
+        self::CAMPAIGNS => 'Campaigns',
     ];
 
     public static function keys(): array
@@ -41,6 +44,7 @@ class SegmentScope extends Model
             self::ACADEMIC => self::ACADEMIC,
             self::MINISTRY => self::MINISTRY,
             self::GUEST_SPEAKERS, 'guest-speakers', 'guest_speaker' => self::GUEST_SPEAKERS,
+            self::CAMPAIGNS, 'campaign' => self::CAMPAIGNS,
             default => null,
         };
     }
@@ -62,6 +66,7 @@ class SegmentScope extends Model
             self::ACADEMIC => self::ACADEMIC,
             self::MINISTRY => self::MINISTRY,
             'guest-speakers' => self::GUEST_SPEAKERS,
+            'campaign-members' => self::CAMPAIGNS,
             default => null,
         };
     }

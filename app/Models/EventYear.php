@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\MorphMany;
 
 class EventYear extends Model
 {
@@ -38,6 +39,11 @@ class EventYear extends Model
     public function speakers(): HasMany
     {
         return $this->hasMany(EventSpeaker::class);
+    }
+
+    public function externalReferences(): MorphMany
+    {
+        return $this->morphMany(ExternalReference::class, 'referencable');
     }
 
     public function getDisplayNameAttribute(): string

@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Activity;
 use App\Models\ActivityType;
+use App\Models\CampaignMember;
 use App\Models\Church;
 use App\Models\Person;
 use App\Models\User;
@@ -298,6 +299,11 @@ class RecruitingActivityController extends Controller
             ->where('target_type', Person::class)
             ->pluck('target_id');
 
+        if ($campaignMemberTarget = $activity->targets()->where('target_type', CampaignMember::class)->first()) {
+            $campaignMember = CampaignMember::find($campaignMemberTarget->target_id);
+            abort_unless($campaignMember && (int) $campaignMember->person_id === (int) $person->id, 422, 'A campaign call cannot be moved to another person.');
+        }
+
         $activity->update($this->activityAttributes($validated));
         $this->syncPersonTarget($activity, $person->id);
         $this->syncChurchTarget($activity, $person->home_church_id);
@@ -423,11 +429,17 @@ class RecruitingActivityController extends Controller
             return $query;
         }
 
-        return $query->whereDoesntHave('targets', function (Builder $targetQuery) use ($user): void {
+        $query->whereDoesntHave('targets', function (Builder $targetQuery) use ($user): void {
             $targetQuery
                 ->where('target_type', Person::class)
                 ->whereNotIn('target_id', Person::query()->visibleToUser($user)->select('id'));
         });
+
+        if (! $user->canAccessSegment('campaigns')) {
+            $query->whereDoesntHave('targets', fn (Builder $targetQuery) => $targetQuery->where('target_type', CampaignMember::class));
+        }
+
+        return $query;
     }
 
     protected function authorizeActivityVisible(Request $request, Activity $activity): void
@@ -443,6 +455,10 @@ class RecruitingActivityController extends Controller
 
         if ($user->isSystemAdmin()) {
             return true;
+        }
+
+        if (! $user->canAccessSegment('campaigns') && $activity->targets()->where('target_type', CampaignMember::class)->exists()) {
+            return false;
         }
 
         return ! $activity->targets()

@@ -1,0 +1,66 @@
+{
+  "contract_version": "events-bridge-v2",
+  "generated_at": "2026-08-20T16:45:00Z",
+  "event": {
+    "id": "evt_old_paths_2026",
+    "series_key": "old-paths",
+    "name": "Old Paths Conference 2026",
+    "starts_on": "2026-09-21",
+    "ends_on": "2026-09-24",
+    "status": "active",
+    "updated_at": "2026-08-20T16:44:40Z"
+  },
+  "services": [
+    {
+      "id": "svc_mon_pm",
+      "name": "Monday PM",
+      "starts_at": "2026-09-21T19:00:00-05:00",
+      "ends_at": "2026-09-21T21:00:00-05:00",
+      "active": true
+    }
+  ],
+  "registrations": [
+    {
+      "id": "reg_party",
+      "status": "active",
+      "submitted_at": "2026-08-14T20:13:18Z",
+      "cancelled_at": null,
+      "updated_at": "2026-08-14T20:13:18Z",
+      "contact": {
+        "person_id": "per_contact",
+        "first_name": "John",
+        "last_name": "Smith",
+        "email": "john@example.test",
+        "phone": "+18475550100",
+        "is_attending": true,
+        "ministry_role": "pastor"
+      },
+      "church_or_ministry": null,
+      "service_ids": ["svc_mon_pm"],
+      "party_members": [
+        {
+          "id": "mem_contact",
+          "person_id": "per_contact",
+          "first_name": "John",
+          "last_name": "Smith",
+          "email": "john@example.test",
+          "phone": "+18475550100",
+          "gender": "male",
+          "age_at_event": null,
+          "age_category": "adult",
+          "registration_status": "registered",
+          "status_changed_at": null,
+          "checked_in_at": null,
+          "updated_at": "2026-08-14T20:13:18Z"
+        }
+      ],
+      "lodging": {
+        "requested": true,
+        "program": "alumni_ministry_guaranteed",
+        "integration_status": "submitted"
+      },
+      "management_url": "https://events.example.test/manage/registrations/reg_party"
+    }
+  ],
+  "next_cursor": null
+}

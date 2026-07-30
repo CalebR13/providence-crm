@@ -6,8 +6,8 @@ use App\Models\Church;
 use App\Models\Event;
 use App\Models\EventAttendance;
 use App\Models\EventYear;
-use App\Models\ImportRun;
 use App\Models\ImportReviewItem;
+use App\Models\ImportRun;
 use App\Models\Person;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
@@ -152,6 +152,80 @@ class EventsNwbbcImportCommandTest extends TestCase
         $this->artisan('events-nwbbc:import', ['--event-ids' => '501', '--review-run-id' => $reviewRun->id])->assertSuccessful();
 
         $this->assertSame('attended', $personAttendance->refresh()->status);
+    }
+
+    public function test_configured_v2_importer_preserves_opaque_event_ids(): void
+    {
+        config([
+            'services.events_nwbbc.url' => 'https://events.test',
+            'services.events_nwbbc.api_key' => 'test-key',
+            'services.events_nwbbc.contract_version' => 'v2',
+        ]);
+        $snapshot = json_decode(file_get_contents(base_path('tests/Fixtures/events-bridge-v2/active-registration.json')), true, flags: JSON_THROW_ON_ERROR);
+        Person::create(['first_name' => 'John', 'last_name' => 'Smith', 'email' => 'john@example.test']);
+        Http::fake([
+            'https://events.test/api/nw-bridge/v2/events/opaque%3Aevent/snapshot' => Http::response($snapshot),
+        ]);
+        $reviewRun = ImportRun::create([
+            'type' => 'events_nwbbc', 'mode' => 'dry-run', 'source' => 'api', 'status' => 'running',
+            'summary' => ['event_ids' => ['opaque:event']],
+        ]);
+
+        $this->artisan('events-nwbbc:import', [
+            '--event-id' => ['opaque:event'], '--dry-run' => true, '--import-run-id' => $reviewRun->id,
+        ])->assertSuccessful();
+        $reviewRun->update(['status' => 'completed']);
+
+        $this->artisan('events-nwbbc:import', [
+            '--event-id' => ['opaque:event'], '--review-run-id' => $reviewRun->id,
+        ])->assertSuccessful();
+
+        $this->assertDatabaseHas('external_references', [
+            'source' => 'events_nwbbc',
+            'external_id' => 'event:evt_old_paths_2026',
+            'referencable_type' => EventYear::class,
+        ]);
+        Http::assertSent(fn ($request) => str_contains($request->url(), 'opaque%3Aevent'));
+    }
+
+    public function test_configured_v2_sync_rejects_snapshot_changed_after_review(): void
+    {
+        config([
+            'services.events_nwbbc.url' => 'https://events.test',
+            'services.events_nwbbc.api_key' => 'test-key',
+            'services.events_nwbbc.contract_version' => 'v2',
+        ]);
+        $snapshot = json_decode(file_get_contents(base_path('tests/Fixtures/events-bridge-v2/active-registration.json')), true, flags: JSON_THROW_ON_ERROR);
+        Http::fake(['*' => Http::response($snapshot)]);
+        $reviewRun = ImportRun::create([
+            'type' => 'events_nwbbc', 'mode' => 'dry-run', 'source' => 'api', 'status' => 'running',
+            'summary' => ['event_ids' => ['opaque:event']],
+        ]);
+        $this->artisan('events-nwbbc:import', [
+            '--event-id' => ['opaque:event'], '--dry-run' => true, '--import-run-id' => $reviewRun->id,
+        ])->assertSuccessful();
+        $summary = $reviewRun->fresh()->summary;
+        $summary['review_snapshot_hashes']['opaque:event'] = str_repeat('0', 64);
+        $reviewRun->update(['status' => 'completed', 'summary' => $summary]);
+
+        $this->expectException(\RuntimeException::class);
+        $this->artisan('events-nwbbc:import', [
+            '--event-id' => ['opaque:event'], '--review-run-id' => $reviewRun->id,
+        ])->run();
+    }
+
+    public function test_configured_legacy_importer_rejects_a_v2_snapshot(): void
+    {
+        config([
+            'services.events_nwbbc.url' => 'https://events.test',
+            'services.events_nwbbc.api_key' => 'test-key',
+            'services.events_nwbbc.contract_version' => 'legacy',
+        ]);
+        $snapshot = json_decode(file_get_contents(base_path('tests/Fixtures/events-bridge-v2/active-registration.json')), true, flags: JSON_THROW_ON_ERROR);
+        Http::fake(['https://events.test/api/nw-bridge/events/501/snapshot' => Http::response($snapshot)]);
+
+        $this->expectException(\RuntimeException::class);
+        $this->artisan('events-nwbbc:import', ['--event-id' => ['501']])->run();
     }
 
     protected function approvedCreateReviewRun(): ImportRun

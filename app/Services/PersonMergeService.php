@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\CampaignMember;
 use App\Models\Church;
 use App\Models\Person;
 use App\Models\PersonMerge;
@@ -61,6 +62,7 @@ class PersonMergeService
             $this->mergeHouseholdMemberships($survivor, $duplicate, $summary);
             $this->mergePersonRelationships($survivor, $duplicate, $summary);
             $this->mergeChurchAffiliations($survivor, $duplicate, $summary);
+            $this->mergeCampaignMembers($survivor, $duplicate, $summary);
             $this->reassignPolymorphicRows('notes', 'notable_type', 'notable_id', $survivor, $duplicate, $summary, 'notes');
             $this->reassignPolymorphicRows('external_references', 'referencable_type', 'referencable_id', $survivor, $duplicate, $summary, 'external_references');
             $this->mergeTags($survivor, $duplicate, $summary);
@@ -376,6 +378,155 @@ class PersonMergeService
             });
     }
 
+    protected function mergeCampaignMembers(Person $survivor, Person $duplicate, array &$summary): void
+    {
+        DB::table('campaign_members')->where('person_id', $duplicate->id)->orderBy('id')->get()
+            ->each(function (object $member) use ($survivor, &$summary): void {
+                $existing = DB::table('campaign_members')->where('campaign_id', $member->campaign_id)->where('person_id', $survivor->id)->first();
+                if (! $existing) {
+                    DB::table('campaign_members')->where('id', $member->id)->update(['person_id' => $survivor->id, 'updated_at' => now()]);
+                    $this->increment($summary, 'campaign_members');
+
+                    return;
+                }
+
+                $existingContext = $this->decodeJsonObject($existing->context);
+                $duplicateContext = $this->decodeJsonObject($member->context);
+                $suppressed = $existing->suppressed_at || $member->suppressed_at;
+                $latestCall = DB::table('activities')
+                    ->join('activity_targets', 'activity_targets.activity_id', '=', 'activities.id')
+                    ->where('activities.type', 'call')
+                    ->where('activity_targets.target_type', CampaignMember::class)
+                    ->whereIn('activity_targets.target_id', [$existing->id, $member->id])
+                    ->orderByDesc('activities.occurred_at')
+                    ->orderByDesc('activities.id')
+                    ->select('activities.occurred_at', 'activities.follow_up_at')
+                    ->first();
+                $updates = [
+                    'church_id' => $existing->church_id ?: $member->church_id,
+                    'context' => json_encode(array_replace($duplicateContext, $existingContext)),
+                    'last_called_at' => $latestCall?->occurred_at ?? collect([$existing->last_called_at, $member->last_called_at])->filter()->max(),
+                    'next_follow_up_at' => $latestCall ? $latestCall->follow_up_at : ($existing->last_called_at >= $member->last_called_at ? $existing->next_follow_up_at : $member->next_follow_up_at),
+                    'suppressed_at' => $existing->suppressed_at ?: $member->suppressed_at,
+                    'suppression_reason' => $existing->suppression_reason ?: $member->suppression_reason,
+                    'suppressed_by' => $existing->suppressed_by ?: $member->suppressed_by,
+                    'suppression_source' => $existing->suppression_source ?: $member->suppression_source,
+                    'updated_at' => now(),
+                ];
+                DB::table('campaign_members')->where('id', $existing->id)->update($updates);
+
+                foreach (['campaign_stage_events', 'campaign_assignment_events', 'campaign_suppression_events'] as $table) {
+                    $this->mergeCampaignEventRows($table, (int) $existing->id, (int) $member->id);
+                }
+                DB::table('campaign_assignments')->where('campaign_member_id', $member->id)->update(['campaign_member_id' => $existing->id, 'updated_at' => now()]);
+                DB::table('notes')->where('notable_type', CampaignMember::class)->where('notable_id', $member->id)->update(['notable_id' => $existing->id, 'updated_at' => now()]);
+                DB::table('external_references')->where('referencable_type', CampaignMember::class)->where('referencable_id', $member->id)->update(['referencable_id' => $existing->id, 'updated_at' => now()]);
+
+                DB::table('activity_targets')->where('target_type', CampaignMember::class)->where('target_id', $member->id)->orderBy('id')->get()
+                    ->each(function (object $target) use ($existing): void {
+                        $duplicateTarget = DB::table('activity_targets')->where('activity_id', $target->activity_id)->where('target_type', CampaignMember::class)->where('target_id', $existing->id)->where('role', $target->role)->exists();
+                        $duplicateTarget
+                            ? DB::table('activity_targets')->where('id', $target->id)->delete()
+                            : DB::table('activity_targets')->where('id', $target->id)->update(['target_id' => $existing->id, 'updated_at' => now()]);
+                    });
+
+                $latestStageId = DB::table('campaign_stage_events')
+                    ->where('campaign_member_id', $existing->id)
+                    ->orderByDesc('occurred_at')
+                    ->orderByDesc('id')
+                    ->value('to_stage_id');
+                $latestStageId ??= $existing->current_stage_id ?: $member->current_stage_id;
+                if ($suppressed) {
+                    $doNotCallStageId = DB::table('campaign_stages')->where('campaign_id', $existing->campaign_id)->where('key', 'do_not_call')->value('id');
+                    if ($doNotCallStageId && (int) $latestStageId !== (int) $doNotCallStageId) {
+                        DB::table('campaign_stage_events')->insert([
+                            'campaign_member_id' => $existing->id,
+                            'from_stage_id' => $latestStageId,
+                            'to_stage_id' => $doNotCallStageId,
+                            'occurred_at' => now(),
+                            'source' => 'merge',
+                            'metadata' => json_encode(['suppression_invariant' => true]),
+                            'created_at' => now(),
+                            'updated_at' => now(),
+                        ]);
+                    }
+                    $latestStageId = $doNotCallStageId ?: $latestStageId;
+                }
+                DB::table('campaign_members')->where('id', $existing->id)->update(['current_stage_id' => $latestStageId, 'updated_at' => now()]);
+                $this->reconcileCampaignAssignments((int) $existing->id);
+                DB::table('campaign_members')->where('id', $member->id)->delete();
+                $this->increment($summary, 'campaign_members_deduped');
+            });
+    }
+
+    protected function mergeCampaignEventRows(string $table, int $survivorMemberId, int $duplicateMemberId): void
+    {
+        DB::table($table)->where('campaign_member_id', $duplicateMemberId)->orderBy('id')->get()
+            ->each(function (object $event) use ($table, $survivorMemberId): void {
+                $collision = filled($event->source) && filled($event->source_reference)
+                    ? DB::table($table)
+                        ->where('campaign_member_id', $survivorMemberId)
+                        ->where('source', $event->source)
+                        ->where('source_reference', $event->source_reference)
+                        ->first()
+                    : null;
+
+                if ($collision && [$collision->occurred_at, $collision->id] >= [$event->occurred_at, $event->id]) {
+                    DB::table($table)->where('id', $event->id)->delete();
+
+                    return;
+                }
+                if ($collision) {
+                    DB::table($table)->where('id', $collision->id)->delete();
+                }
+                DB::table($table)->where('id', $event->id)->update(['campaign_member_id' => $survivorMemberId, 'updated_at' => now()]);
+            });
+    }
+
+    protected function reconcileCampaignAssignments(int $campaignMemberId): void
+    {
+        $roles = DB::table('campaign_assignments')->where('campaign_member_id', $campaignMemberId)->pluck('role')
+            ->merge(DB::table('campaign_assignment_events')->where('campaign_member_id', $campaignMemberId)->pluck('role'))
+            ->unique();
+
+        $roles->each(function (string $role) use ($campaignMemberId): void {
+            $latestEvent = DB::table('campaign_assignment_events')
+                ->where('campaign_member_id', $campaignMemberId)
+                ->where('role', $role)
+                ->orderByDesc('occurred_at')
+                ->orderByDesc('id')
+                ->first();
+            $active = DB::table('campaign_assignments')
+                ->where('campaign_member_id', $campaignMemberId)
+                ->where('role', $role)
+                ->whereNull('ended_at')
+                ->orderByDesc('started_at')
+                ->orderByDesc('id')
+                ->get();
+            $desiredUserId = $latestEvent?->to_user_id;
+            $keeper = $latestEvent
+                ? ($desiredUserId ? $active->first(fn (object $assignment) => (int) $assignment->user_id === (int) $desiredUserId) : null)
+                : $active->first();
+
+            $active->when($keeper, fn ($assignments) => $assignments->where('id', '!=', $keeper->id))->each(
+                fn (object $assignment) => DB::table('campaign_assignments')->where('id', $assignment->id)->update(['ended_at' => now(), 'updated_at' => now()]),
+            );
+
+            if ($latestEvent && $desiredUserId && ! $keeper) {
+                DB::table('campaign_assignments')->insert([
+                    'campaign_member_id' => $campaignMemberId,
+                    'user_id' => $desiredUserId,
+                    'role' => $role,
+                    'started_at' => $latestEvent->occurred_at,
+                    'assigned_by' => $latestEvent->created_by,
+                    'source' => 'merge',
+                    'created_at' => now(),
+                    'updated_at' => now(),
+                ]);
+            }
+        });
+    }
+
     protected function reassignPolymorphicRows(string $table, string $typeColumn, string $idColumn, Person $survivor, Person $duplicate, array &$summary, string $summaryKey): void
     {
         $updated = DB::table($table)
@@ -644,6 +795,7 @@ class PersonMergeService
                 'event_attendances' => DB::table('event_attendances')->where('person_id', $person->id)->count(),
                 'event_speakers' => DB::table('event_speakers')->where('person_id', $person->id)->count(),
                 'external_references' => DB::table('external_references')->where('referencable_type', Person::class)->where('referencable_id', $person->id)->count(),
+                'campaign_members' => DB::table('campaign_members')->where('person_id', $person->id)->count(),
             ],
         ];
     }
@@ -670,6 +822,11 @@ class PersonMergeService
         $decoded = json_decode($value, true);
 
         return is_array($decoded) ? $decoded : [];
+    }
+
+    protected function decodeJsonObject(mixed $value): array
+    {
+        return $this->decodeJsonArray($value);
     }
 
     protected function whereNullable($query, string $column, mixed $value): void

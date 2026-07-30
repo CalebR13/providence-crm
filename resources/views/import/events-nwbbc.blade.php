@@ -57,8 +57,8 @@
 
             @if (count($eventsNwbbcEvents))
                 @php
-                    $eventsNwbbcEventIds = collect($eventsNwbbcEvents)->map(fn ($event) => (int) data_get($event, 'id'))->filter()->values();
-                    $eventsNwbbcNewEventIds = $eventsNwbbcEventIds->reject(fn (int $eventfulId) => in_array($eventfulId, $eventsNwbbcLinkedEventIds, true))->values();
+                    $eventsNwbbcEventIds = collect($eventsNwbbcEvents)->map(fn ($event) => (string) data_get($event, 'id'))->filter()->values();
+                    $eventsNwbbcNewEventIds = $eventsNwbbcEventIds->reject(fn (string $eventfulId) => in_array($eventfulId, $eventsNwbbcLinkedEventIds, true))->values();
                 @endphp
                 <form
                     method="POST"
@@ -79,14 +79,16 @@
                     <div class="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
                         <div>
                             <h4 class="text-lg font-semibold text-slate-950">Production Events</h4>
-                            <p class="mt-1 text-sm text-slate-500">Select one or more events, then dry run or sync them.</p>
+                            <p class="mt-1 text-sm text-slate-500">Select one or more events, then create a dry run{{ $eventsNwbbcUsesV2 ? ' and apply approved decisions from its run drawer' : ' or sync them' }}.</p>
                         </div>
                         <div class="flex flex-wrap items-center gap-2">
                             <span class="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold uppercase tracking-[0.14em] text-slate-600" x-text="selectedLabel()">0 events selected</span>
                             <button type="button" class="crm-button-secondary" @click="selectNew()" @disabled($eventsNwbbcNewEventIds->isEmpty())>Select new</button>
                             <button type="button" class="crm-button-secondary" @click="selected = []" :disabled="selectedCount() === 0">Clear</button>
                             <button type="submit" formaction="{{ route('import.events-nwbbc.dry-run') }}" class="crm-button-secondary" :disabled="selectedCount() === 0" :class="selectedCount() === 0 ? 'cursor-not-allowed opacity-50' : ''">Dry run selected</button>
-                            <button type="submit" formaction="{{ route('import.events-nwbbc.process') }}" class="crm-button-primary" :disabled="selectedCount() === 0" :class="selectedCount() === 0 ? 'cursor-not-allowed opacity-50' : ''" onclick="return confirm('Sync selected events from events.nwbbc.com now? Run a dry run first if you need to review changes.');">Sync selected</button>
+                            @unless ($eventsNwbbcUsesV2)
+                                <button type="submit" formaction="{{ route('import.events-nwbbc.process') }}" class="crm-button-primary" :disabled="selectedCount() === 0" :class="selectedCount() === 0 ? 'cursor-not-allowed opacity-50' : ''" onclick="return confirm('Sync selected events from events.nwbbc.com now? Run a dry run first if you need to review changes.');">Sync selected</button>
+                            @endunless
                         </div>
                     </div>
                     <div class="mt-4 overflow-x-auto rounded-2xl border border-slate-200">
@@ -109,7 +111,7 @@
                             <tbody class="divide-y divide-slate-200 bg-white">
                                 @foreach ($eventsNwbbcEvents as $event)
                                     @php
-                                        $eventfulId = (int) data_get($event, 'id');
+                                        $eventfulId = (string) data_get($event, 'id');
                                         $isLinked = in_array($eventfulId, $eventsNwbbcLinkedEventIds, true);
                                     @endphp
                                     <tr class="hover:bg-sky-50/50" :class="selected.includes('{{ $eventfulId }}') ? 'bg-sky-50/70' : ''">
@@ -117,11 +119,11 @@
                                             <input id="events-nwbbc-event-{{ $eventfulId }}" type="checkbox" name="event_ids[]" value="{{ $eventfulId }}" x-model="selected" class="rounded border-slate-300 text-sky-600 focus:ring-sky-500">
                                         </td>
                                         <td class="px-4 py-4">
-                                            <label for="events-nwbbc-event-{{ $eventfulId }}" class="cursor-pointer font-semibold text-slate-950">{{ data_get($event, 'title') }}</label>
+                                            <label for="events-nwbbc-event-{{ $eventfulId }}" class="cursor-pointer font-semibold text-slate-950">{{ data_get($event, 'name', data_get($event, 'title')) }}</label>
                                             <p class="mt-1 text-xs text-slate-500">Eventful #{{ $eventfulId }}</p>
                                         </td>
                                         <td class="whitespace-nowrap px-4 py-4 text-slate-700">
-                                            {{ data_get($event, 'starts_at') ? \App\Support\LocalDateTime::format(data_get($event, 'starts_at'), 'M j, Y') : 'Unscheduled' }}
+                                            {{ data_get($event, 'starts_at', data_get($event, 'starts_on')) ? \App\Support\LocalDateTime::format(data_get($event, 'starts_at', data_get($event, 'starts_on')), 'M j, Y') : 'Unscheduled' }}
                                         </td>
                                         <td class="whitespace-nowrap px-4 py-4 font-medium text-slate-700">
                                             {{ number_format((int) data_get($event, 'registree_count', 0)) }}
@@ -171,10 +173,10 @@
                                     <td class="px-4 py-4 text-slate-700">#{{ $row['eventful_id'] }}</td>
                                     <td class="px-4 py-4 text-slate-700">{{ \App\Support\LocalDateTime::format($row['reference']->last_synced_at, 'M j, g:i A') ?? 'Not recorded' }}</td>
                                     <td class="px-4 py-4">
-                                        <form method="POST" action="{{ route('import.events-nwbbc.process') }}" onsubmit="return confirm('Sync {{ $row['event_year']->display_name }} from events.nwbbc.com now?');">
+                                        <form method="POST" action="{{ route($eventsNwbbcUsesV2 ? 'import.events-nwbbc.dry-run' : 'import.events-nwbbc.process') }}" @unless ($eventsNwbbcUsesV2) onsubmit="return confirm('Sync {{ $row['event_year']->display_name }} from events.nwbbc.com now?');" @endunless>
                                             @csrf
                                             <input type="hidden" name="event_ids[]" value="{{ $row['eventful_id'] }}">
-                                            <button type="submit" class="crm-button-secondary">Sync now</button>
+                                            <button type="submit" class="crm-button-secondary">{{ $eventsNwbbcUsesV2 ? 'Create dry run' : 'Sync now' }}</button>
                                         </form>
                                     </td>
                                 </tr>

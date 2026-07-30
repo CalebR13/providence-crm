@@ -175,7 +175,7 @@ abstract class Controller
         return 'Applied '.$tag->name.' to '.number_format($updated).' '.($updated === 1 ? 'person' : 'people').'.';
     }
 
-    protected function resolveCurrentView(Request $request, string $resource): ?SavedView
+    protected function resolveCurrentView(Request $request, string $resource, array $ignoredQueryKeys = []): ?SavedView
     {
         if ($request->filled('view')) {
             return SavedView::query()
@@ -186,7 +186,7 @@ abstract class Controller
         }
 
         $meaningfulQuery = collect($request->query())
-            ->except(['page'])
+            ->except(array_merge(['page'], $ignoredQueryKeys))
             ->filter(fn (mixed $value) => $value !== null && $value !== '' && $value !== [])
             ->isNotEmpty();
 
@@ -433,7 +433,7 @@ abstract class Controller
     {
         $perPage = $request->has('per_page')
             ? $request->integer('per_page', 50)
-            : (int) $this->tablePreferenceCookieValue($request, $this->tablePerPageCookieName($request), '50');
+            : ($view?->per_page ?? (int) $this->tablePreferenceCookieValue($request, $this->tablePerPageCookieName($request), '50'));
 
         return in_array($perPage, [50, 100, 200], true) ? $perPage : 50;
     }
