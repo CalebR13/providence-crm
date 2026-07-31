@@ -3,7 +3,7 @@
 Contract status: Draft v1  
 Provider: PBC Maverick Portal  
 Consumer: Laravel Events  
-Last updated: 2026-07-30
+Last updated: 2026-07-31
 
 ## Purpose
 
@@ -31,7 +31,7 @@ Maverick owns:
 - Eligibility review.
 - Lodging-program open/limited/closed policy.
 - Canonical continuous check-in/check-out stay after acceptance.
-- PBC room or hotel placement.
+- College room placement.
 - Room assignment and conflict prevention.
 - Request lifecycle, confirmations, check-in/out, housekeeping, and operational notes.
 
@@ -61,7 +61,7 @@ Maverick owns:
 PUT /api/v1/integrations/events/lodging-requests/{external_request_id}
 Authorization: Bearer <service-token>
 Idempotency-Key: <unique-delivery-key>
-If-Match: <optional-current-version>
+If-Match: <required-current-version-for-existing-request>
 ```
 
 `external_request_id` is the stable Events registration ID. Maverick enforces uniqueness on `(source_system, external_request_id)`.
@@ -153,7 +153,7 @@ Program-specific requirements:
 
 | Program | Additional requirement | Operational meaning |
 | --- | --- | --- |
-| `alumni_ministry_guaranteed` | Valid Providence graduation year | Staff verifies graduate/current-ministry eligibility; placement may be PBC or hotel |
+| `alumni_ministry_guaranteed` | Valid Providence graduation year | Staff verifies graduate/current-ministry eligibility; Maverick handles college placement and Events handles hotel fulfillment |
 | `full_time_ministry_waitlist` | Current ministry role and attestation | Staff verifies full-time ministry eligibility; lodging is not guaranteed |
 
 Maverick rejects `self_provided` because no external request should exist for that selection.
@@ -215,7 +215,7 @@ The response uses the same summary shape as the upsert response. It must not exp
 POST /api/v1/integrations/events/lodging-requests/{external_request_id}/cancel
 Authorization: Bearer <service-token>
 Idempotency-Key: <unique-delivery-key>
-If-Match: <optional-current-version>
+If-Match: <required-current-version>
 ```
 
 ```json
@@ -247,12 +247,12 @@ Events may not write:
 
 - Internal request lifecycle status.
 - Eligibility or hospitality review decisions.
-- Room or hotel assignments.
+- College room assignments.
 - Cost or payment fields.
 - Check-in/out state.
 - Staff notes or audit fields.
 
-Maverick rejects stale `external_revision` or `If-Match` updates with `409` rather than overwriting newer operational changes.
+Maverick requires `If-Match` for every existing-resource update or cancellation and rejects stale `external_revision` or `If-Match` values rather than overwriting newer operational changes. Initial creation and exact idempotency replay do not require it.
 
 ## Idempotency
 
@@ -408,7 +408,7 @@ Both repositories keep equivalent synthetic fixtures covering:
 
 Events now stores immutable revisioned payloads and stable idempotency keys, queues create/update/cancel after RSVP commit, retries only transient failures, supersedes stale local deliveries, exposes failures operationally, and passes its synthetic fixture/retry/replay/cancellation/status-boundary suite.
 
-Maverick's Draft implementation still requires provider corrections before freeze: its integration `version` does not currently advance for staff operational changes, so `If-Match` cannot detect all newer Maverick state; approved/placed requests can accept material Events-owned updates without complete lifecycle protection for program, room-count, and party changes; and integration cancellation does not yet write the same source/external identity audit context as create/update. Events must also validate required Maverick success/status response identity fields before persisting success. The repositories must reconcile member identifier semantics and an equivalent checked-in fixture, then verify create, exact replay, update, stale update, cancel, and protected-state conflict live in pre-production.
+Draft hardening is implemented on both sides. Maverick advances `version` for represented staff lifecycle, review, placement, date, and room-count changes; requires `If-Match` on existing writes; permits only contact and special-needs changes after approval/placement; records integration cancellation identity/outcome evidence; and covers replay notification safety and the continuous-stay lifecycle. Events strictly validates success and program-status identities before persistence and provides an audited exact retry for terminal failures. The repositories use a byte-identical lodging fixture with separate member/person identifiers. Local DDEV create, replay, update, stale update, cancel, protected conflict, and program-status exchanges pass; pre-production live-safe exchanges remain required before freeze.
 
 ## Freeze Checklist
 
@@ -419,5 +419,7 @@ Maverick's Draft implementation still requires provider corrections before freez
 - [x] Maverick completes the lodging-domain audit and rejects split stays within one request.
 - [ ] Check-in/out, housekeeping, assignment, and completion behavior is approved.
 - [x] Program-status fallback behavior is approved.
-- [ ] Synthetic fixtures pass in both repositories.
+- [x] Byte-identical synthetic fixture passes in both repositories.
+- [x] Local DDEV create, replay, update, stale update, cancel, protected conflict, and program-status exchanges pass.
+- [ ] Pre-production live-safe HTTP exchanges pass.
 - [ ] Contract status is changed to Frozen v1 here and in `STATUS.md`.

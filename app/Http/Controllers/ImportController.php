@@ -14,6 +14,7 @@ use App\Models\ImportRun;
 use App\Models\Person;
 use App\Models\User;
 use App\Services\CodaClient;
+use App\Services\EventsBridgeSnapshotImporter;
 use App\Services\EventsNwbbcClient;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -370,6 +371,12 @@ class ImportController extends Controller
 
             return redirect()->route('import.index');
         }
+        $reviewDigest = $importRun->summary['review_snapshot_digest'] ?? null;
+        if (! $client->usesV2Contract()
+            || ($importRun->summary['contract_version'] ?? null) !== EventsBridgeSnapshotImporter::CONTRACT_VERSION
+            || ! $this->validEventsReviewSummary($importRun->summary ?? [], $eventIds)) {
+            return back()->withErrors(['event_ids' => 'This reviewed run is not pinned to a valid Events v2 snapshot. Restore v2 configuration and create a new dry run.']);
+        }
 
         $alreadyQueued = ImportRun::query()
             ->where('type', 'events_nwbbc')
@@ -391,7 +398,12 @@ class ImportController extends Controller
             'progress_total' => count($eventIds),
             'progress_message' => 'Waiting for queue worker.',
             'started_by' => auth()->id(),
-            'summary' => ['event_ids' => $eventIds, 'review_run_id' => $importRun->id],
+            'summary' => [
+                'event_ids' => $eventIds,
+                'review_run_id' => $importRun->id,
+                'contract_version' => EventsBridgeSnapshotImporter::CONTRACT_VERSION,
+                'review_snapshot_digest' => $reviewDigest,
+            ],
             'output' => 'Queued events.nwbbc.com sync for '.count($eventIds).' event(s) using approved review run #'.$importRun->id.'.',
         ]);
 
@@ -548,7 +560,10 @@ class ImportController extends Controller
             'progress_total' => count($eventIds),
             'progress_message' => 'Waiting for queue worker.',
             'started_by' => auth()->id(),
-            'summary' => ['event_ids' => $eventIds],
+            'summary' => [
+                'event_ids' => $eventIds,
+                'contract_version' => $client->usesV2Contract() ? EventsBridgeSnapshotImporter::CONTRACT_VERSION : 'legacy',
+            ],
             'output' => 'Queued events.nwbbc.com '.($dryRun ? 'dry run' : 'sync').' for '.count($eventIds).' event(s).',
         ]);
 
@@ -562,6 +577,27 @@ class ImportController extends Controller
         ]]);
 
         return redirect()->route('import.index');
+    }
+
+    protected function validEventsReviewSummary(array $summary, array $eventIds): bool
+    {
+        $digest = $summary['review_snapshot_digest'] ?? null;
+        $hashes = $summary['review_snapshot_hashes'] ?? null;
+        if (! is_string($digest) || preg_match('/^[a-f0-9]{64}$/', $digest) !== 1 || ! is_array($hashes)) {
+            return false;
+        }
+        if (collect($hashes)->keys()->map(fn (mixed $id) => (string) $id)->sort()->values()->all()
+            !== collect($eventIds)->map(fn (mixed $id) => (string) $id)->sort()->values()->all()) {
+            return false;
+        }
+        foreach ($hashes as $hash) {
+            if (! is_string($hash) || preg_match('/^[a-f0-9]{64}$/', $hash) !== 1) {
+                return false;
+            }
+        }
+        ksort($hashes, SORT_STRING);
+
+        return hash_equals($digest, hash('sha256', json_encode($hashes, JSON_THROW_ON_ERROR)));
     }
 
     protected function pipedriveImportTab(string $type): string

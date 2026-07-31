@@ -3,7 +3,7 @@
 Contract status: Draft v1  
 Provider: Laravel Events  
 Consumer: Providence CRM (Bridge)  
-Last updated: 2026-07-30
+Last updated: 2026-07-31
 
 Bridge consumer review: Reviewed 2026-07-29. Events provider implementation and response fixtures passed 2026-07-30; exact shared-fixture and live pre-production verification remain pending.
 
@@ -30,14 +30,14 @@ GET /api/nw-bridge/events
 GET /api/nw-bridge/events/{event_id}/snapshot
 ```
 
-The Laravel replacement must preserve production compatibility or introduce versioned endpoints without silently changing the existing response. The target contract uses versioned routes:
+The approved deployment strategy is a coordinated v2 cutover. The Laravel replacement does not serve the legacy response shape; Bridge retains legacy mode until its reviewed configuration is switched to these versioned routes:
 
 ```text
 GET /api/nw-bridge/v2/events
 GET /api/nw-bridge/v2/events/{event_id}/snapshot
 ```
 
-Bridge must not switch to v2 until its fixture tests and a live pre-production snapshot pass.
+Bridge must not switch to v2 until its fixture tests and a live pre-production snapshot pass. Reviewed v2 imports are pinned to the v2 contract and snapshot digest so a configuration rollback cannot execute them through legacy routes.
 
 ## Authentication
 
@@ -381,12 +381,12 @@ Both repositories keep equivalent synthetic fixtures covering:
 
 ## Events Provider Implementation Evidence
 
-The Events Draft v1 provider now implements the documented v2 routes with hashed, scoped `X-API-KEY` authentication; opaque identifiers; stable cached snapshot pagination; explicit cancellation and attendance facts; and an exact lodging allow-list. Its synthetic response suite passes alongside the full Events suite. The Events fixture includes service `location` and `updated_at`; the Bridge checked-in baseline currently omits those optional example fields, so the fixtures must be reconciled before freeze rather than treated as byte-identical today. Events currently exposes only v2, so the existing Bridge v1 compatibility or coordinated transition strategy remains an explicit freeze blocker. Existing imported registrations also require complete semantic identifiers, contact-attendance state, status timestamps, demographics, and service mappings before the provider can guarantee a non-`409` snapshot.
+The Events Draft v1 provider implements the documented v2 routes with hashed, scoped `X-API-KEY` authentication; opaque identifiers; stable cached snapshot pagination; explicit cancellation and attendance facts; and an exact lodging allow-list. Events and Bridge now use the same checked-in fixture byte-for-byte, including service `location`/`updated_at`, separate registration-member/person IDs, demographics, management URL, and lodging allow-list. Bridge preserves attended history when a later cancellation becomes the current projection and never infers Verbal no. Existing imported registrations still require complete semantic identifiers, contact-attendance state, status timestamps, demographics, and service mappings before the provider can guarantee a non-`409` snapshot; Old Paths avoids that issue by using a new clean event.
 
 ## Freeze Checklist
 
 - [x] Provider and consumer agree on v2 route naming.
-- [ ] Existing v1 production compatibility strategy is approved.
+- [x] Coordinated v2 cutover strategy is approved; Bridge retains legacy mode until the switch.
 - [x] Event, registration, person, church, and service identifier semantics are implemented consistently.
 - [x] Provider confirms separate registration-member and person identifiers, nullable unresolved person IDs, and semantic status timestamps.
 - [x] Provider confirms date-only event mapping and optional authorized `management_url` behavior.
@@ -395,5 +395,7 @@ The Events Draft v1 provider now implements the documented v2 routes with hashed
 - [ ] Campaign cancellation behavior is approved.
 - [x] Synthetic consumer fixtures pass in Bridge.
 - [x] Provider response tests pass in Events.
-- [ ] Provider and consumer fixtures are reconciled semantically and pass a live-safe exchange.
+- [x] Provider and consumer checked-in fixture is byte-identical and passes both suites.
+- [x] Local DDEV list, paginated snapshot, and repeated-import exchange passes.
+- [ ] Pre-production live-safe HTTP exchange passes.
 - [ ] Contract status is changed to Frozen v1 here and in `STATUS.md`.

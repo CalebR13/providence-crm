@@ -1,7 +1,7 @@
 # Old Paths 2026 Cutover Runbook
 
 Status: Draft
-Last updated: 2026-07-30
+Last updated: 2026-07-31
 
 This runbook governs the transition from the ProcessWire email/FormBuilder and Coda workflow to Bridge campaigns, Laravel Events RSVP, and PBC Maverick lodging fulfillment.
 
@@ -50,20 +50,19 @@ Assign named owners before rehearsal:
 
 - [x] Continuous-stay policy is approved and documented.
 - [ ] Continuous-stay regression suite passes.
-- [ ] Operational version advances for every staff change represented to Events.
-- [ ] Approved and placed requests reject or safely route material Events updates.
-- [ ] Integration cancellation records source/external audit context.
+- [x] Operational version advances for every staff change represented to Events.
+- [x] Approved and placed requests allow contact/needs updates and reject material Events updates.
+- [x] Integration cancellation records source/external audit context.
 - [ ] Idempotent create/update/read/cancel API is deployed.
 - [ ] Program status API is deployed.
 - [ ] Alumni guarantee and ministry waitlist policy are configured for Old Paths 2026.
-- [ ] PBC-room versus hotel-overflow placement is implemented or has an approved manual workflow.
+- [x] Events-owned hotel fulfillment and Maverick college-only placement boundaries are implemented.
 - [ ] Integration notifications and failure alerts reach the correct staff.
 
 ### Events
 
-- [ ] Decide whether Old Paths 2026 is a new event or an imported/populated event.
-- [ ] If imported, complete an audited free-RSVP conversion and semantic backfill without inventing unknown facts.
-- [ ] Existing Bridge v1 compatibility or coordinated v2 transition is approved.
+- [x] Old Paths 2026 is a new clean event; populated-event conversion is refused.
+- [x] Coordinated Bridge v2 transition is approved; Laravel Events does not serve v1.
 - [ ] Old Paths 2026 event dates and timezone are correct.
 - [ ] All RSVP-selectable services have correct names, start/end times, locations, order, and active state.
 - [ ] RSVP mode bypasses checkout without affecting paid events.
@@ -73,10 +72,10 @@ Assign named owners before rehearsal:
 - [ ] Demographic and service reports match fixture calculations.
 - [ ] CSV exports are approved by operations.
 - [ ] Maverick delivery queues, retries, alerts, updates, and cancellations pass.
-- [ ] Maverick success and program-status responses are strictly validated before success is persisted.
-- [ ] Staff can retry a terminal Maverick delivery after correcting configuration or data.
+- [x] Maverick success and program-status responses are strictly validated before success is persisted.
+- [x] Staff can retry a terminal Maverick delivery after correcting configuration or data.
 - [ ] Bridge v2 snapshot passes consumer contract tests.
-- [ ] Additive Events migration passes against a recent safe production clone.
+- [ ] Laravel Events migrations and legacy import pass in an isolated database using a recent safe ProcessWire export; no Laravel Events production database exists.
 - [ ] Existing payment, registration, ticket, and check-in regression tests pass.
 
 ### NWBBC Website And Legacy Intake

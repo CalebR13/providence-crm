@@ -65,8 +65,8 @@
                     class="mt-8"
                     x-data='{
                         selected: [],
-                        allIds: @json($eventsNwbbcEventIds),
-                        newIds: @json($eventsNwbbcNewEventIds),
+                        allIds: {{ Js::from($eventsNwbbcEventIds->all()) }},
+                        newIds: {{ Js::from($eventsNwbbcNewEventIds->all()) }},
                         selectedCount() { return this.selected.length; },
                         selectedLabel() { return `${this.selectedCount()} ${this.selectedCount() === 1 ? "event" : "events"} selected`; },
                         allVisibleSelected() { return this.allIds.length > 0 && this.allIds.every((id) => this.selected.includes(String(id))); },
@@ -114,12 +114,12 @@
                                         $eventfulId = (string) data_get($event, 'id');
                                         $isLinked = in_array($eventfulId, $eventsNwbbcLinkedEventIds, true);
                                     @endphp
-                                    <tr class="hover:bg-sky-50/50" :class="selected.includes('{{ $eventfulId }}') ? 'bg-sky-50/70' : ''">
+                                    <tr class="hover:bg-sky-50/50" :class="selected.includes(@js($eventfulId)) ? 'bg-sky-50/70' : ''">
                                         <td class="px-4 py-4">
-                                            <input id="events-nwbbc-event-{{ $eventfulId }}" type="checkbox" name="event_ids[]" value="{{ $eventfulId }}" x-model="selected" class="rounded border-slate-300 text-sky-600 focus:ring-sky-500">
+                                            <input id="events-nwbbc-event-{{ $loop->index }}" type="checkbox" name="event_ids[]" value="{{ $eventfulId }}" x-model="selected" class="rounded border-slate-300 text-sky-600 focus:ring-sky-500">
                                         </td>
                                         <td class="px-4 py-4">
-                                            <label for="events-nwbbc-event-{{ $eventfulId }}" class="cursor-pointer font-semibold text-slate-950">{{ data_get($event, 'name', data_get($event, 'title')) }}</label>
+                                            <label for="events-nwbbc-event-{{ $loop->index }}" class="cursor-pointer font-semibold text-slate-950">{{ data_get($event, 'name', data_get($event, 'title')) }}</label>
                                             <p class="mt-1 text-xs text-slate-500">Eventful #{{ $eventfulId }}</p>
                                         </td>
                                         <td class="whitespace-nowrap px-4 py-4 text-slate-700">

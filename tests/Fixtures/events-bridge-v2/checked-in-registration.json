@@ -16,7 +16,9 @@
       "name": "Monday PM",
       "starts_at": "2026-09-21T19:00:00-05:00",
       "ends_at": "2026-09-21T21:00:00-05:00",
-      "active": true
+      "location": "Northwest Bible Baptist Church",
+      "active": true,
+      "updated_at": "2026-07-29T14:30:00Z"
     }
   ],
   "registrations": [
@@ -48,10 +50,10 @@
           "gender": "male",
           "age_at_event": null,
           "age_category": "adult",
-          "registration_status": "registered",
-          "status_changed_at": null,
-          "checked_in_at": null,
-          "updated_at": "2026-08-14T20:13:18Z"
+          "registration_status": "attended",
+          "status_changed_at": "2026-09-21T19:15:00Z",
+          "checked_in_at": "2026-09-21T19:15:00Z",
+          "updated_at": "2026-09-21T19:15:00Z"
         }
       ],
       "lodging": {
@@ -59,7 +61,7 @@
         "program": "alumni_ministry_guaranteed",
         "integration_status": "submitted"
       },
-      "management_url": "https://events.example.test/manage/registrations/reg_party"
+      "management_url": "https://events.example.test/manage/events/old-paths-conference-2026/registrations/1"
     }
   ],
   "next_cursor": null

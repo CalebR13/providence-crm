@@ -48,7 +48,8 @@ class RunEventsNwbbcImport implements ShouldQueue
 
         $arguments = [
             '--import-run-id' => $run->id,
-            '--event-ids' => implode(',', $eventIds),
+            '--event-id' => $eventIds,
+            '--contract-version' => (string) ($run->summary['contract_version'] ?? ''),
         ];
 
         if ($reviewRunId = (int) ($run->summary['review_run_id'] ?? 0)) {

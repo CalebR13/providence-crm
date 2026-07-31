@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Jobs\RunEventsNwbbcImport;
 use App\Models\Campaign;
 use App\Models\Church;
 use App\Models\Event;
@@ -42,7 +43,7 @@ class EventsBridgeV2ContractTest extends TestCase
         $this->assertSame(1, $summary['campaign_conversions']);
         $this->assertSame(0, $repeat['campaign_conversions']);
         $this->assertDatabaseCount('event_attendances', 1);
-        $this->assertDatabaseCount('event_attendance_status_events', 1);
+        $this->assertDatabaseCount('event_attendance_status_events', 2);
         $this->assertSame('registered', $member->fresh()->currentStage->key);
         $this->assertDatabaseCount('campaign_stage_events', 2);
         $metadata = EventAttendance::firstOrFail()->metadata;
@@ -60,23 +61,26 @@ class EventsBridgeV2ContractTest extends TestCase
         app(EventsBridgeSnapshotImporter::class)->import($snapshot);
     }
 
-    public function test_v2_snapshot_preserves_registration_then_cancellation_history(): void
+    public function test_v2_snapshot_preserves_attended_history_when_member_cancellation_arrives(): void
     {
         $person = Person::create(['first_name' => 'John', 'last_name' => 'Smith', 'email' => 'john@example.test']);
         $importer = app(EventsBridgeSnapshotImporter::class);
         $importer->import($this->snapshot());
         $cancelled = $this->snapshot();
-        $cancelled['registrations'][0]['status'] = 'cancelled';
-        $cancelled['registrations'][0]['cancelled_at'] = '2026-08-21T15:00:00Z';
         $cancelled['registrations'][0]['party_members'][0]['registration_status'] = 'cancelled';
-        $cancelled['registrations'][0]['party_members'][0]['status_changed_at'] = null;
+        $cancelled['registrations'][0]['party_members'][0]['status_changed_at'] = '2026-09-22T15:00:00Z';
 
         $importer->import($cancelled);
 
         $this->assertSame('cancelled', EventAttendance::firstOrFail()->status);
         $this->assertDatabaseHas('event_attendance_status_events', ['person_id' => $person->id, 'status' => 'registered']);
-        $this->assertDatabaseHas('event_attendance_status_events', ['person_id' => $person->id, 'status' => 'cancelled']);
-        $this->assertDatabaseCount('event_attendance_status_events', 2);
+        $this->assertDatabaseHas('event_attendance_status_events', ['person_id' => $person->id, 'status' => 'attended']);
+        $this->assertDatabaseHas('event_attendance_status_events', [
+            'person_id' => $person->id,
+            'status' => 'cancelled',
+            'occurred_at' => '2026-09-22 15:00:00',
+        ]);
+        $this->assertDatabaseCount('event_attendance_status_events', 3);
     }
 
     public function test_non_attending_contact_does_not_create_duplicate_participation(): void
@@ -168,13 +172,20 @@ class EventsBridgeV2ContractTest extends TestCase
 
         app(EventsBridgeSnapshotImporter::class)->import($this->snapshot(), reviewRun: $reviewRun);
 
-        $this->assertDatabaseHas('event_attendances', ['person_id' => $person->id, 'status' => 'registered']);
+        $this->assertDatabaseHas('event_attendances', ['person_id' => $person->id, 'status' => 'attended']);
         $this->assertDatabaseHas('external_references', ['external_id' => 'person:per_contact', 'referencable_id' => $person->id]);
         $this->assertNotNull($item->fresh()->applied_at);
     }
 
     public function test_v2_import_creates_a_person_only_from_an_approved_review_decision(): void
     {
+        $church = Church::create(['name' => 'Approved Church', 'address_city' => 'Elgin', 'address_state' => 'IL']);
+        ExternalReference::create([
+            'source' => 'events_nwbbc',
+            'external_id' => 'church:approved-church',
+            'referencable_type' => Church::class,
+            'referencable_id' => $church->id,
+        ]);
         $reviewRun = ImportRun::create(['type' => 'events_nwbbc', 'mode' => 'dry-run', 'source' => 'fixture', 'status' => 'completed']);
         ImportReviewItem::create([
             'import_run_id' => $reviewRun->id,
@@ -186,12 +197,22 @@ class EventsBridgeV2ContractTest extends TestCase
             'selected_action' => 'create_person',
         ]);
 
-        app(EventsBridgeSnapshotImporter::class)->import($this->snapshot(), reviewRun: $reviewRun);
-        app(EventsBridgeSnapshotImporter::class)->import($this->snapshot(), reviewRun: $reviewRun);
+        $snapshot = $this->snapshot();
+        $snapshot['registrations'][0]['church_or_ministry'] = [
+            'id' => 'approved-church', 'name' => 'Approved Church', 'city' => 'Elgin', 'state' => 'IL',
+        ];
+        app(EventsBridgeSnapshotImporter::class)->import($snapshot, reviewRun: $reviewRun);
+        app(EventsBridgeSnapshotImporter::class)->import($snapshot, reviewRun: $reviewRun);
 
         $this->assertDatabaseHas('people', ['first_name' => 'John', 'last_name' => 'Smith', 'email' => 'john@example.test']);
         $this->assertDatabaseCount('people', 1);
         $this->assertDatabaseCount('event_attendances', 1);
+        $this->assertDatabaseHas('church_affiliations', [
+            'person_id' => Person::firstOrFail()->id,
+            'church_id' => $church->id,
+            'source' => 'legacy_people',
+            'is_primary' => true,
+        ]);
     }
 
     public function test_v2_rejects_globally_duplicate_registration_and_member_ids(): void
@@ -257,8 +278,8 @@ class EventsBridgeV2ContractTest extends TestCase
     {
         $this->configureV2Client();
         Http::fakeSequence()
-            ->push(['data' => [['id' => 'evt-a']], 'next_cursor' => '0'])
-            ->push(['data' => [['id' => 'evt-a'], ['id' => 'evt-b']], 'next_cursor' => null]);
+            ->push(['contract_version' => 'events-bridge-v2', 'data' => [['id' => 'evt-a']], 'next_cursor' => '0'])
+            ->push(['contract_version' => 'events-bridge-v2', 'data' => [['id' => 'evt-a'], ['id' => 'evt-b']], 'next_cursor' => null]);
 
         $events = app(EventsNwbbcClient::class)->events();
 
@@ -270,8 +291,8 @@ class EventsBridgeV2ContractTest extends TestCase
     {
         $this->configureV2Client();
         Http::fakeSequence()
-            ->push(['data' => [], 'next_cursor' => 'again'])
-            ->push(['data' => [], 'next_cursor' => 'again']);
+            ->push(['contract_version' => 'events-bridge-v2', 'data' => [], 'next_cursor' => 'again'])
+            ->push(['contract_version' => 'events-bridge-v2', 'data' => [], 'next_cursor' => 'again']);
 
         try {
             app(EventsNwbbcClient::class)->events();
@@ -297,7 +318,7 @@ class EventsBridgeV2ContractTest extends TestCase
         Http::fakeSequence()
             ->push([], 422)
             ->push([], 503)
-            ->push(['data' => [], 'next_cursor' => null]);
+            ->push(['contract_version' => 'events-bridge-v2', 'data' => [], 'next_cursor' => null]);
 
         try {
             app(EventsNwbbcClient::class)->events();
@@ -309,6 +330,208 @@ class EventsBridgeV2ContractTest extends TestCase
 
         app(EventsNwbbcClient::class)->events();
         Http::assertSentCount(3);
+    }
+
+    public function test_snapshot_unavailable_is_reported_once_as_a_deterministic_provider_defect(): void
+    {
+        $this->configureV2Client();
+        Http::fakeSequence()
+            ->push([
+                'error' => [
+                    'code' => 'snapshot_unavailable',
+                    'message' => 'The event snapshot is temporarily unavailable.',
+                    'request_id' => 'req-fixture',
+                ],
+            ], 409)
+            ->push($this->snapshot());
+
+        try {
+            app(EventsNwbbcClient::class)->eventSnapshot('evt-defect');
+            $this->fail('snapshot_unavailable should fail without retrying.');
+        } catch (\RuntimeException $exception) {
+            $this->assertStringContainsString('snapshot_unavailable', $exception->getMessage());
+            $this->assertStringContainsString('req-fixture', $exception->getMessage());
+            $this->assertStringContainsString('not retried', $exception->getMessage());
+        }
+
+        Http::assertSentCount(1);
+    }
+
+    public function test_snapshot_unavailable_fails_the_import_run_instead_of_releasing_the_job(): void
+    {
+        $this->configureV2Client();
+        Http::fake([
+            '*' => Http::response([
+                'error' => [
+                    'code' => 'snapshot_unavailable',
+                    'message' => 'The event snapshot is temporarily unavailable.',
+                    'request_id' => 'req-job-fixture',
+                ],
+            ], 409),
+        ]);
+        $run = ImportRun::create([
+            'type' => 'events_nwbbc',
+            'mode' => 'dry-run',
+            'source' => 'api',
+            'status' => 'queued',
+            'summary' => ['event_ids' => ['evt-defect'], 'contract_version' => 'events-bridge-v2'],
+        ]);
+
+        (new RunEventsNwbbcImport($run->id))->handle();
+
+        $run->refresh();
+        $this->assertSame('failed', $run->status);
+        $this->assertSame(1, $run->exit_code);
+        $this->assertStringContainsString('snapshot_unavailable', $run->error);
+        $this->assertStringContainsString('req-job-fixture', $run->progress_message);
+        Http::assertSentCount(1);
+    }
+
+    public function test_queued_v2_write_fails_before_http_when_configuration_rolls_back_to_legacy(): void
+    {
+        config([
+            'services.events_nwbbc.url' => 'https://events.example.test',
+            'services.events_nwbbc.api_key' => 'fixture-key',
+            'services.events_nwbbc.contract_version' => 'legacy',
+        ]);
+        Http::fake();
+        $digest = hash('sha256', json_encode(['evt-reviewed' => str_repeat('a', 64)], JSON_THROW_ON_ERROR));
+        $reviewRun = ImportRun::create([
+            'type' => 'events_nwbbc',
+            'mode' => 'dry-run',
+            'source' => 'api',
+            'status' => 'completed',
+            'summary' => [
+                'event_ids' => ['evt-reviewed'],
+                'contract_version' => 'events-bridge-v2',
+                'review_snapshot_hashes' => ['evt-reviewed' => str_repeat('a', 64)],
+                'review_snapshot_digest' => $digest,
+            ],
+        ]);
+        $run = ImportRun::create([
+            'type' => 'events_nwbbc',
+            'mode' => 'sync',
+            'source' => 'api',
+            'status' => 'queued',
+            'summary' => [
+                'event_ids' => ['evt-reviewed'],
+                'review_run_id' => $reviewRun->id,
+                'contract_version' => 'events-bridge-v2',
+                'review_snapshot_digest' => $digest,
+            ],
+        ]);
+
+        (new RunEventsNwbbcImport($run->id))->handle();
+
+        $this->assertSame('failed', $run->fresh()->status);
+        $this->assertStringContainsString('requires events-bridge-v2', $run->fresh()->output);
+        Http::assertNothingSent();
+    }
+
+    public function test_legacy_endpoint_remains_the_default_until_the_coordinated_v2_switch(): void
+    {
+        config([
+            'services.events_nwbbc.url' => 'https://events.example.test',
+            'services.events_nwbbc.api_key' => 'fixture-key',
+            'services.events_nwbbc.contract_version' => 'legacy',
+        ]);
+        Http::fake([
+            'https://events.example.test/api/nw-bridge/events' => Http::response(['events' => [['id' => 501]]]),
+        ]);
+
+        $this->assertSame([['id' => 501]], app(EventsNwbbcClient::class)->events());
+        Http::assertSent(fn ($request) => $request->url() === 'https://events.example.test/api/nw-bridge/events');
+    }
+
+    public function test_invalid_cutover_configuration_has_an_actionable_diagnostic(): void
+    {
+        config(['services.events_nwbbc.contract_version' => 'events-bridge-v2']);
+
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage('Use legacy until the coordinated provider cutover, then switch it to v2.');
+        app(EventsNwbbcClient::class)->usesV2Contract();
+    }
+
+    public function test_provider_fixture_maps_distinct_ids_demographics_services_and_management_url(): void
+    {
+        $snapshot = $this->snapshot();
+        $snapshot['services'][] = [
+            'id' => 'svc_tue_am',
+            'name' => 'Tuesday AM',
+            'starts_at' => '2026-09-22T09:00:00-05:00',
+            'ends_at' => '2026-09-22T11:00:00-05:00',
+            'location' => null,
+            'active' => true,
+            'updated_at' => '2026-07-30T14:30:00Z',
+        ];
+        $snapshot['registrations'][0]['service_ids'][] = 'svc_tue_am';
+        $snapshot['registrations'][0]['party_members'][0]['age_at_event'] = 47;
+        $reviewRun = ImportRun::create(['type' => 'events_nwbbc', 'mode' => 'dry-run', 'source' => 'fixture', 'status' => 'completed']);
+        ImportReviewItem::create([
+            'import_run_id' => $reviewRun->id,
+            'type' => ImportReviewItem::TYPE_EVENTS_NWBBC_PERSON,
+            'source_key' => 'person:per_contact',
+            'source_id' => 'per_contact',
+            'status' => 'approved',
+            'proposed_action' => 'create_person',
+            'selected_action' => 'create_person',
+        ]);
+
+        app(EventsBridgeSnapshotImporter::class)->import($snapshot, reviewRun: $reviewRun);
+
+        $person = Person::firstOrFail();
+        $attendance = EventAttendance::firstOrFail();
+        $reference = $attendance->externalReference()->firstOrFail();
+        $this->assertSame('male', $person->fresh()->gender);
+        $this->assertSame('reg_party', $attendance->metadata['events_registration_id']);
+        $this->assertSame('mem_contact', $attendance->metadata['events_member_id']);
+        $this->assertSame('per_contact', $attendance->metadata['events_person_id']);
+        $this->assertSame(47, $attendance->metadata['age_at_event']);
+        $this->assertSame(['svc_mon_pm', 'svc_tue_am'], $attendance->metadata['service_ids']);
+        $this->assertSame($snapshot['registrations'][0]['management_url'], $reference->external_url);
+    }
+
+    public function test_linked_people_are_not_silently_enriched_from_snapshot_identity_data(): void
+    {
+        $person = Person::create(['first_name' => 'John', 'last_name' => 'Smith', 'email' => 'john@example.test']);
+
+        app(EventsBridgeSnapshotImporter::class)->import($this->snapshot());
+
+        $this->assertNull($person->fresh()->gender);
+        $this->assertDatabaseCount('person_change_events', 0);
+        $this->assertDatabaseCount('church_affiliations', 0);
+    }
+
+    public function test_registration_cancellation_does_not_infer_a_verbal_no_campaign_stage(): void
+    {
+        $event = Event::create(['name' => 'Old Paths Conference', 'type' => 'conference', 'active' => true]);
+        $eventYear = EventYear::create(['event_id' => $event->id, 'year' => 2026, 'name' => 'Old Paths Conference 2026', 'status' => 'open']);
+        ExternalReference::create(['referencable_type' => Event::class, 'referencable_id' => $event->id, 'source' => 'events_nwbbc', 'external_id' => 'series:old-paths']);
+        ExternalReference::create(['referencable_type' => EventYear::class, 'referencable_id' => $eventYear->id, 'source' => 'events_nwbbc', 'external_id' => 'event:evt_old_paths_2026']);
+        $campaign = $this->campaign($eventYear);
+        $person = Person::create(['first_name' => 'John', 'last_name' => 'Smith', 'email' => 'john@example.test']);
+        $member = app(CampaignMemberService::class)->addMember($campaign, $person);
+        $importer = app(EventsBridgeSnapshotImporter::class);
+        $importer->import($this->snapshot());
+        $cancelled = $this->snapshot();
+        $cancelled['registrations'][0]['status'] = 'cancelled';
+        $cancelled['registrations'][0]['cancelled_at'] = '2026-09-22T15:00:00Z';
+
+        $importer->import($cancelled);
+
+        $this->assertSame('cancelled', EventAttendance::firstOrFail()->status);
+        $this->assertSame('registered', $member->fresh()->currentStage->key);
+        $this->assertDatabaseHas('event_attendance_status_events', ['person_id' => $person->id, 'status' => 'registered']);
+        $this->assertDatabaseHas('event_attendance_status_events', ['person_id' => $person->id, 'status' => 'attended']);
+        $this->assertDatabaseHas('event_attendance_status_events', [
+            'person_id' => $person->id,
+            'status' => 'cancelled',
+            'occurred_at' => '2026-09-22 15:00:00',
+        ]);
+        $this->assertDatabaseMissing('campaign_stage_events', [
+            'campaign_member_id' => $member->id,
+            'to_stage_id' => $campaign->stages()->where('key', 'verbal_no')->value('id'),
+        ]);
     }
 
     public function test_v2_import_applies_approved_church_creation(): void
@@ -463,7 +686,17 @@ class EventsBridgeV2ContractTest extends TestCase
 
     private function snapshot(): array
     {
-        return json_decode(file_get_contents(base_path('tests/Fixtures/events-bridge-v2/active-registration.json')), true, flags: JSON_THROW_ON_ERROR);
+        return json_decode(file_get_contents(base_path('tests/Fixtures/events-bridge-v2/checked-in-registration.json')), true, flags: JSON_THROW_ON_ERROR);
+    }
+
+    private function registeredSnapshot(): array
+    {
+        $snapshot = $this->snapshot();
+        $snapshot['registrations'][0]['party_members'][0]['registration_status'] = 'registered';
+        $snapshot['registrations'][0]['party_members'][0]['status_changed_at'] = null;
+        $snapshot['registrations'][0]['party_members'][0]['checked_in_at'] = null;
+
+        return $snapshot;
     }
 
     private function configureV2Client(): void

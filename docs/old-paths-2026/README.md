@@ -1,7 +1,7 @@
 # Old Paths 2026 Integration Blueprint
 
-Status: Bridge, Maverick, and Events implementations are under review; Bridge migration rehearsal passed, while shared fixture/live verification, Events migration rehearsal, contract freeze, and rollout remain pending
-Last updated: 2026-07-30
+Status: Bridge, Maverick, and Events implementations are under review; local DDEV exchanges and shared fixtures pass, while concurrency rehearsal, legacy-export migration rehearsal, contract freeze, and rollout remain pending
+Last updated: 2026-07-31
 Coordinating repository: Providence CRM (Bridge)
 
 ## Purpose
@@ -17,6 +17,20 @@ Related documents:
 - [Events-to-Maverick contract](contracts/events-to-maverick.md)
 - [Cutover runbook](CUTOVER.md)
 - [Bridge migration and import rehearsal](BRIDGE_REHEARSAL.md)
+
+## Finding Repository Documentation
+
+From the shared `/home/graphicsman/repos` workspace, use this map when tracing an integration across repositories:
+
+- Bridge canonical docs: `providence-crm/docs/old-paths-2026/`.
+- Maverick implementation and continuous-stay policy: `pbc-maverick-portal/docs/architecture/guest-continuous-stays.md`.
+- Events model, clean-event strategy, and hotel fulfillment: `events.nwbbc.com/plans/old-paths-2026-existing-model.md`.
+- Events provider implementation: `events.nwbbc.com/app/Services/Bridge/` and `events.nwbbc.com/app/Services/Maverick/`.
+- Maverick provider implementation: `pbc-maverick-portal/app/Modules/Guest/Services/` and `pbc-maverick-portal/routes/integrations.php`.
+- Bridge consumer implementation: `providence-crm/app/Services/EventsNwbbcClient.php` and `providence-crm/app/Services/EventsBridgeSnapshotImporter.php`.
+- Shared synthetic fixtures: `events.nwbbc.com/tests/Fixtures/` and mirrored provider/consumer fixture paths in the other repositories.
+
+The legacy production/reference application is `eventful-pw` under `/home/graphicsman/repos`. There is no Laravel Events production database; Events rehearsal uses an isolated Laravel database populated from a safe legacy ProcessWire export.
 
 ## Goals
 
@@ -58,8 +72,8 @@ The current public form also has a known date-label risk: its FormBuilder attend
 | System | Canonical responsibility | Explicitly not responsible for |
 | --- | --- | --- |
 | Bridge CRM | People, churches, outreach campaigns, staff assignment, calls, follow-ups, campaign conversion, imported event participation summaries | Public RSVP editing, party operations, room assignment, conference planning |
-| Laravel Events | Events, configurable services, public RSVP, parties, attendees, service selections, demographic reports, cancellations, exports, and check-in | Calling lists, relationship history, lodging approval, room inventory |
-| PBC Maverick Portal | Lodging eligibility review, lodging program state, continuous stays, room or hotel placement, approval, confirmations, occupancy, and housekeeping | Event RSVP, campaign assignment, marketing contacts |
+| Laravel Events | Events, configurable services, public RSVP, parties, attendees, service selections, demographic reports, cancellations, exports, check-in, and private alumni hotel reservations | Calling lists, relationship history, college room inventory |
+| PBC Maverick Portal | College lodging eligibility review, lodging program state, continuous stays, PBC room placement, approval, confirmations, occupancy, and housekeeping | Event RSVP, hotel reservations, campaign assignment, marketing contacts |
 | NWBBC ProcessWire site | Public event marketing page and transition link to the registration owner | Canonical RSVP persistence after cutover |
 | Coda | Flexible conference planning that does not warrant productized workflow | Canonical 2026 prospect, RSVP, attendee, or lodging records after cutover |
 
@@ -69,7 +83,7 @@ The current public form also has a known date-label risk: its FormBuilder attend
 - Campaign state must be scoped to one campaign. It must not overwrite global recruiting state.
 - Registration and attendance remain canonical in Events and are projected into Bridge.
 - Calls remain canonical activities in Bridge. They are not copied into Events.
-- Lodging requests remain canonical in Maverick. Events stores only integration identity and a useful status summary.
+- College lodging requests remain canonical in Maverick. Events owns RSVP lodging submissions and private hotel fulfillment, while exposing only the approved coarse college-lodging synchronization state to Bridge.
 - Integrations use stable external identifiers and idempotent writes.
 - Public RSVP success must not depend on Maverick being available synchronously.
 - Sensitive lodging notes are not copied into Bridge.
@@ -270,7 +284,7 @@ The Events integration must use Maverick's lifecycle-aware date service and may 
 
 ## Future Lodging Program Availability
 
-Maverick owns room inventory and the decision to offer or close a lodging program. Events must not independently infer waitlist policy from a room count.
+Maverick owns college room inventory and the decision to offer or close a college lodging program. Events must not independently infer waitlist policy from a room count. Events owns hotel reservation operations for an eligible alumni guarantee; hotel details are never sent to Maverick or Bridge.
 
 The first implementation may expose a manual Maverick setting for each program:
 
@@ -360,3 +374,7 @@ A documentation-only status update in Bridge follows each repository milestone. 
 | 2026-07-29 | Full-time ministry lodging is a non-guaranteed waitlist, subject to staff eligibility review. |
 | 2026-07-29 | Split stays within one Maverick request are intentionally unsupported; temporary absence does not release an intervening night or reduce the chargeable stay. |
 | 2026-07-30 | Maverick status downtime does not block RSVP intent; Events accepts and visibly queues qualifying lodging delivery for retry. |
+| 2026-07-30 | Old Paths 2026 uses a new clean Laravel Events record; populated/imported events are not converted. |
+| 2026-07-30 | Events owns alumni hotel reservation status and private details; Maverick represents college lodging only. |
+| 2026-07-30 | After Maverick approval or placement, Events may update contact details and special lodging needs only. |
+| 2026-07-30 | Bridge and Laravel Events use a coordinated v2 cutover; Laravel does not add legacy v1 routes. |

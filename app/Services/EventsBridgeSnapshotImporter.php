@@ -89,7 +89,9 @@ class EventsBridgeSnapshotImporter
             'services.*.name' => ['required', 'string', 'max:255'],
             'services.*.starts_at' => ['required', 'date'],
             'services.*.ends_at' => ['required', 'date', 'after:services.*.starts_at'],
+            'services.*.location' => ['nullable', 'string', 'max:255'],
             'services.*.active' => ['required', 'boolean'],
+            'services.*.updated_at' => ['required', 'date'],
             'registrations' => ['present', 'array'],
             'registrations.*.id' => ['required', 'string', 'max:255'],
             'registrations.*.status' => ['required', Rule::in(['active', 'cancelled', 'archived', 'draft', 'pending'])],
@@ -106,6 +108,7 @@ class EventsBridgeSnapshotImporter
             'registrations.*.party_members.*.person_id' => ['nullable', 'string', 'max:248'],
             'registrations.*.party_members.*.first_name' => ['required', 'string', 'max:255'],
             'registrations.*.party_members.*.last_name' => ['required', 'string', 'max:255'],
+            'registrations.*.party_members.*.gender' => ['required', Rule::in(['male', 'female'])],
             'registrations.*.party_members.*.registration_status' => ['required', Rule::in(['registered', 'cancelled', 'attended', 'no_show'])],
             'registrations.*.party_members.*.status_changed_at' => ['nullable', 'date'],
             'registrations.*.party_members.*.checked_in_at' => ['nullable', 'date'],
@@ -141,14 +144,18 @@ class EventsBridgeSnapshotImporter
                 throw ValidationException::withMessages(["registrations.{$index}.lodging" => 'The Events snapshot contains lodging fields outside the Bridge allow-list.']);
             }
             foreach ($registration['party_members'] as $memberIndex => $member) {
-                $status = $registration['status'] === 'cancelled' ? 'cancelled' : $member['registration_status'];
-                if ($member['checked_in_at'] ?? null) {
+                $status = $registration['status'] === 'cancelled' || $member['registration_status'] === 'cancelled'
+                    ? 'cancelled'
+                    : $member['registration_status'];
+                if ($status !== 'cancelled' && ($member['checked_in_at'] ?? null)) {
                     $status = 'attended';
                 }
                 $hasSemanticTimestamp = match ($status) {
                     'registered' => filled($registration['submitted_at']),
                     'attended' => filled($member['checked_in_at'] ?? null) || filled($member['status_changed_at'] ?? null),
-                    'cancelled' => filled($member['status_changed_at'] ?? null) || filled($registration['cancelled_at'] ?? null),
+                    'cancelled' => $registration['status'] === 'cancelled'
+                        ? filled($registration['cancelled_at'] ?? null)
+                        : filled($member['status_changed_at'] ?? null),
                     'no_show' => filled($member['status_changed_at'] ?? null),
                 };
                 if (! $hasSemanticTimestamp) {
@@ -235,8 +242,10 @@ class EventsBridgeSnapshotImporter
                 continue;
             }
 
-            $status = $registration['status'] === 'cancelled' ? 'cancelled' : $memberData['registration_status'];
-            if ($memberData['checked_in_at'] ?? null) {
+            $status = $registration['status'] === 'cancelled' || $memberData['registration_status'] === 'cancelled'
+                ? 'cancelled'
+                : $memberData['registration_status'];
+            if ($status !== 'cancelled' && ($memberData['checked_in_at'] ?? null)) {
                 $status = 'attended';
             }
             $occurredAt = $this->statusOccurredAt($status, $memberData, $registration);
@@ -492,6 +501,9 @@ class EventsBridgeSnapshotImporter
         if (! $person && $item->selected_action === 'create_person' && filled($attributes['first_name']) && filled($attributes['last_name'])
             && collect([$attributes['email'], $attributes['phone'], $attributes['birthday'], $attributes['home_church_id']])->filter()->isNotEmpty()) {
             $person = Person::create($attributes);
+            if ($person->home_church_id) {
+                $person->syncChurchAffiliationFromLegacy();
+            }
             $this->summary['people_created']++;
             $item->selected_person_id = $person->id;
         }
@@ -520,6 +532,7 @@ class EventsBridgeSnapshotImporter
             'email' => filled($data['email'] ?? null) ? strtolower(trim($data['email'])) : null,
             'phone' => PhoneNumber::normalizeForStorage($data['phone'] ?? null),
             'birthday' => $data['birthdate'] ?? null,
+            'gender' => $data['gender'] ?? null,
             'home_church_id' => $church?->id,
         ];
     }
@@ -529,7 +542,9 @@ class EventsBridgeSnapshotImporter
         $timestamp = match ($status) {
             'registered' => $registration['submitted_at'],
             'attended' => $member['checked_in_at'] ?? $member['status_changed_at'] ?? null,
-            'cancelled' => $member['status_changed_at'] ?? $registration['cancelled_at'] ?? null,
+            'cancelled' => $registration['status'] === 'cancelled'
+                ? ($registration['cancelled_at'] ?? null)
+                : ($member['status_changed_at'] ?? null),
             'no_show' => $member['status_changed_at'] ?? null,
         };
         if (blank($timestamp)) {

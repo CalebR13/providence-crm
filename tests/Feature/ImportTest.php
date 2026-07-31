@@ -460,6 +460,65 @@ class ImportTest extends TestCase
             'progress_total' => 2,
         ]);
         $this->assertSame(['501', '502'], ImportRun::where('type', 'events_nwbbc')->firstOrFail()->summary['event_ids']);
+        $this->assertSame('legacy', ImportRun::where('type', 'events_nwbbc')->firstOrFail()->summary['contract_version']);
+    }
+
+    public function test_events_v2_dry_run_and_approved_sync_are_pinned_to_reviewed_contract_digest(): void
+    {
+        Queue::fake();
+        config([
+            'services.events_nwbbc.url' => 'https://events.test',
+            'services.events_nwbbc.api_key' => 'test-key',
+            'services.events_nwbbc.contract_version' => 'v2',
+        ]);
+
+        $this->actingAs($this->systemAdmin())
+            ->post(route('import.events-nwbbc.dry-run'), ['event_ids' => ['opaque/event']])
+            ->assertRedirect(route('import.index'));
+
+        $queuedDryRun = ImportRun::where('type', 'events_nwbbc')->firstOrFail();
+        $this->assertSame('events-bridge-v2', $queuedDryRun->summary['contract_version']);
+
+        $hashes = ['opaque/event' => str_repeat('a', 64)];
+        $digest = hash('sha256', json_encode($hashes, JSON_THROW_ON_ERROR));
+        $queuedDryRun->update([
+            'status' => 'completed',
+            'summary' => [
+                'event_ids' => ['opaque/event'],
+                'contract_version' => 'events-bridge-v2',
+                'review_snapshot_hashes' => $hashes,
+                'review_snapshot_digest' => $digest,
+            ],
+        ]);
+
+        $this->post(route('import.events-nwbbc.runs.sync-approved', $queuedDryRun))->assertRedirect(route('import.index'));
+
+        $sync = ImportRun::where('type', 'events_nwbbc')->where('mode', 'sync')->firstOrFail();
+        $this->assertSame('events-bridge-v2', $sync->summary['contract_version']);
+        $this->assertSame($digest, $sync->summary['review_snapshot_digest']);
+        $this->assertSame($queuedDryRun->id, $sync->summary['review_run_id']);
+    }
+
+    public function test_events_selection_safely_encodes_opaque_ids_for_alpine_and_enforces_schema_limit(): void
+    {
+        config([
+            'services.events_nwbbc.url' => 'https://events.test',
+            'services.events_nwbbc.api_key' => 'test-key',
+            'services.events_nwbbc.contract_version' => 'v2',
+        ]);
+        $opaqueId = "opaque'\"<tag>/event";
+
+        $response = $this->actingAs($this->systemAdmin())
+            ->withSession(['import.events_nwbbc.events' => [['id' => $opaqueId, 'name' => 'Opaque event']]])
+            ->get(route('import.index'));
+
+        $response->assertOk();
+        $response->assertDontSee("selected.includes('{$opaqueId}')", false);
+        $response->assertSee('\\u0027', false);
+        $response->assertSee('id="events-nwbbc-event-0"', false);
+
+        $this->post(route('import.events-nwbbc.dry-run'), ['event_ids' => [str_repeat('a', 250)]])
+            ->assertSessionHasErrors('event_ids.0');
     }
 
     public function test_pipedrive_import_can_queue_uploaded_archive_zip_without_api_key(): void

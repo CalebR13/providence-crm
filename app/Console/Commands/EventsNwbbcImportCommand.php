@@ -26,7 +26,7 @@ use Illuminate\Support\Str;
 
 class EventsNwbbcImportCommand extends Command
 {
-    protected $signature = 'events-nwbbc:import {--event-ids=} {--event-id=*} {--dry-run} {--import-run-id=} {--review-run-id=}';
+    protected $signature = 'events-nwbbc:import {--event-ids=} {--event-id=*} {--dry-run} {--import-run-id=} {--review-run-id=} {--contract-version=}';
 
     protected $description = 'Import event attendance from production events.nwbbc.com into NW Bridge';
 
@@ -62,15 +62,43 @@ class EventsNwbbcImportCommand extends Command
 
     public function handle(EventsNwbbcClient $client): int
     {
-        $this->usesV2Contract = $client->usesV2Contract();
-        $eventIds = $this->eventIds();
         $this->importRun = $this->option('import-run-id') ? ImportRun::find((int) $this->option('import-run-id')) : null;
         $this->reviewRun = $this->option('review-run-id') ? ImportRun::find((int) $this->option('review-run-id')) : null;
+        $actualContract = $client->usesV2Contract() ? EventsBridgeSnapshotImporter::CONTRACT_VERSION : 'legacy';
+        $optionContract = (string) $this->option('contract-version');
+        $pinnedContract = (string) ($this->importRun?->summary['contract_version'] ?? '');
+        if ($optionContract !== '' && $pinnedContract !== '' && $optionContract !== $pinnedContract) {
+            $this->error('The requested Events contract does not match the queued run contract. Queue a new run.');
+
+            return self::FAILURE;
+        }
+        $expectedContract = $pinnedContract ?: $optionContract;
+        if ($this->importRun && $expectedContract === '') {
+            $this->error('The queued Events import is missing its pinned contract version. Queue a new run.');
+
+            return self::FAILURE;
+        }
+        if ($expectedContract !== '' && $expectedContract !== $actualContract) {
+            $this->error("The queued Events import requires {$expectedContract}, but the current configuration selects {$actualContract}. Restore the pinned configuration or queue a new run.");
+
+            return self::FAILURE;
+        }
+
+        $this->usesV2Contract = $actualContract === EventsBridgeSnapshotImporter::CONTRACT_VERSION;
+        $eventIds = $this->eventIds();
 
         if ($this->usesV2Contract && ! $this->isDryRun()
             && (! $this->reviewRun || $this->reviewRun->type !== 'events_nwbbc'
-                || $this->reviewRun->mode !== 'dry-run' || $this->reviewRun->status !== 'completed')) {
+                || $this->reviewRun->mode !== 'dry-run' || $this->reviewRun->status !== 'completed'
+                || ($this->reviewRun->summary['contract_version'] ?? null) !== EventsBridgeSnapshotImporter::CONTRACT_VERSION
+                || ! $this->validReviewedSnapshot($this->reviewRun->summary ?? [], $eventIds))) {
             $this->error('A completed Events v2 dry run is required before syncing.');
+
+            return self::FAILURE;
+        }
+        if ($this->usesV2Contract && ! $this->isDryRun() && $this->importRun
+            && ($this->importRun->summary['review_snapshot_digest'] ?? null) !== ($this->reviewRun->summary['review_snapshot_digest'] ?? null)) {
+            $this->error('The queued Events sync does not match the reviewed snapshot digest. Queue it again from the reviewed dry run.');
 
             return self::FAILURE;
         }
@@ -1079,7 +1107,7 @@ class EventsNwbbcImportCommand extends Command
             (array) $this->option('event-id'),
         ))
             ->map(fn (mixed $value) => trim((string) $value))
-            ->filter(fn (string $value) => $value !== '' && preg_match('/^[A-Za-z0-9_.:-]+$/', $value))
+            ->filter(fn (string $value) => $value !== '' && strlen($value) <= 249 && ! preg_match('/[\x00-\x1F\x7F]/', $value))
             ->unique()
             ->values()
             ->all();
@@ -1165,6 +1193,7 @@ class EventsNwbbcImportCommand extends Command
         $additional = ['result' => $this->summary];
         if ($this->reviewSnapshotHashes !== []) {
             $additional['review_snapshot_hashes'] = $this->reviewSnapshotHashes;
+            $additional['review_snapshot_digest'] = $this->snapshotDigest($this->reviewSnapshotHashes);
         }
         $this->importRun?->forceFill(['summary' => array_merge($this->importRun->summary ?? [], $additional)])->save();
         $this->reportProgress('complete', 1, 1, 'events.nwbbc.com '.($this->isDryRun() ? 'dry run' : 'sync').' complete.');
@@ -1175,6 +1204,33 @@ class EventsNwbbcImportCommand extends Command
         unset($snapshot['generated_at'], $snapshot['next_cursor']);
 
         return hash('sha256', json_encode($snapshot, JSON_THROW_ON_ERROR));
+    }
+
+    protected function snapshotDigest(array $hashes): string
+    {
+        ksort($hashes, SORT_STRING);
+
+        return hash('sha256', json_encode($hashes, JSON_THROW_ON_ERROR));
+    }
+
+    protected function validReviewedSnapshot(array $summary, array $eventIds): bool
+    {
+        $digest = $summary['review_snapshot_digest'] ?? null;
+        $hashes = $summary['review_snapshot_hashes'] ?? null;
+        if (! is_string($digest) || preg_match('/^[a-f0-9]{64}$/', $digest) !== 1 || ! is_array($hashes)) {
+            return false;
+        }
+        if (collect($hashes)->keys()->map(fn (mixed $id) => (string) $id)->sort()->values()->all()
+            !== collect($eventIds)->map(fn (mixed $id) => (string) $id)->sort()->values()->all()) {
+            return false;
+        }
+        foreach ($hashes as $hash) {
+            if (! is_string($hash) || preg_match('/^[a-f0-9]{64}$/', $hash) !== 1) {
+                return false;
+            }
+        }
+
+        return hash_equals($digest, $this->snapshotDigest($hashes));
     }
 
     protected function reportProgress(string $step, int $current, ?int $total, string $message): void

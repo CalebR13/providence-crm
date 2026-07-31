@@ -17,6 +17,13 @@ class EventsNwbbcImportCommandTest extends TestCase
 {
     use RefreshDatabase;
 
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        config(['services.events_nwbbc.contract_version' => 'legacy']);
+    }
+
     public function test_dry_run_reports_changes_without_writing_records(): void
     {
         $this->fakeEventful();
@@ -136,6 +143,7 @@ class EventsNwbbcImportCommandTest extends TestCase
         config([
             'services.events_nwbbc.url' => 'https://events.test',
             'services.events_nwbbc.api_key' => 'test-key',
+            'services.events_nwbbc.contract_version' => 'legacy',
         ]);
         Http::fake([
             'https://events.test/api/nw-bridge/events/501/snapshot' => Http::sequence()
@@ -156,28 +164,31 @@ class EventsNwbbcImportCommandTest extends TestCase
 
     public function test_configured_v2_importer_preserves_opaque_event_ids(): void
     {
+        $opaqueEventId = 'opaque/event, 2026';
         config([
             'services.events_nwbbc.url' => 'https://events.test',
             'services.events_nwbbc.api_key' => 'test-key',
             'services.events_nwbbc.contract_version' => 'v2',
         ]);
-        $snapshot = json_decode(file_get_contents(base_path('tests/Fixtures/events-bridge-v2/active-registration.json')), true, flags: JSON_THROW_ON_ERROR);
+        $snapshot = json_decode(file_get_contents(base_path('tests/Fixtures/events-bridge-v2/checked-in-registration.json')), true, flags: JSON_THROW_ON_ERROR);
         Person::create(['first_name' => 'John', 'last_name' => 'Smith', 'email' => 'john@example.test']);
         Http::fake([
-            'https://events.test/api/nw-bridge/v2/events/opaque%3Aevent/snapshot' => Http::response($snapshot),
+            'https://events.test/api/nw-bridge/v2/events/opaque%2Fevent%2C%202026/snapshot' => Http::response($snapshot),
         ]);
         $reviewRun = ImportRun::create([
             'type' => 'events_nwbbc', 'mode' => 'dry-run', 'source' => 'api', 'status' => 'running',
-            'summary' => ['event_ids' => ['opaque:event']],
+            'summary' => ['event_ids' => [$opaqueEventId], 'contract_version' => 'events-bridge-v2'],
         ]);
 
         $this->artisan('events-nwbbc:import', [
-            '--event-id' => ['opaque:event'], '--dry-run' => true, '--import-run-id' => $reviewRun->id,
+            '--event-id' => [$opaqueEventId], '--dry-run' => true, '--import-run-id' => $reviewRun->id,
         ])->assertSuccessful();
+        $this->assertSame('events-bridge-v2', $reviewRun->fresh()->summary['contract_version']);
+        $this->assertMatchesRegularExpression('/^[a-f0-9]{64}$/', $reviewRun->fresh()->summary['review_snapshot_digest']);
         $reviewRun->update(['status' => 'completed']);
 
         $this->artisan('events-nwbbc:import', [
-            '--event-id' => ['opaque:event'], '--review-run-id' => $reviewRun->id,
+            '--event-id' => [$opaqueEventId], '--review-run-id' => $reviewRun->id,
         ])->assertSuccessful();
 
         $this->assertDatabaseHas('external_references', [
@@ -185,7 +196,7 @@ class EventsNwbbcImportCommandTest extends TestCase
             'external_id' => 'event:evt_old_paths_2026',
             'referencable_type' => EventYear::class,
         ]);
-        Http::assertSent(fn ($request) => str_contains($request->url(), 'opaque%3Aevent'));
+        Http::assertSent(fn ($request) => str_contains($request->url(), 'opaque%2Fevent%2C%202026'));
     }
 
     public function test_configured_v2_sync_rejects_snapshot_changed_after_review(): void
@@ -195,17 +206,18 @@ class EventsNwbbcImportCommandTest extends TestCase
             'services.events_nwbbc.api_key' => 'test-key',
             'services.events_nwbbc.contract_version' => 'v2',
         ]);
-        $snapshot = json_decode(file_get_contents(base_path('tests/Fixtures/events-bridge-v2/active-registration.json')), true, flags: JSON_THROW_ON_ERROR);
+        $snapshot = json_decode(file_get_contents(base_path('tests/Fixtures/events-bridge-v2/checked-in-registration.json')), true, flags: JSON_THROW_ON_ERROR);
         Http::fake(['*' => Http::response($snapshot)]);
         $reviewRun = ImportRun::create([
             'type' => 'events_nwbbc', 'mode' => 'dry-run', 'source' => 'api', 'status' => 'running',
-            'summary' => ['event_ids' => ['opaque:event']],
+            'summary' => ['event_ids' => ['opaque:event'], 'contract_version' => 'events-bridge-v2'],
         ]);
         $this->artisan('events-nwbbc:import', [
             '--event-id' => ['opaque:event'], '--dry-run' => true, '--import-run-id' => $reviewRun->id,
         ])->assertSuccessful();
         $summary = $reviewRun->fresh()->summary;
         $summary['review_snapshot_hashes']['opaque:event'] = str_repeat('0', 64);
+        $summary['review_snapshot_digest'] = hash('sha256', json_encode($summary['review_snapshot_hashes'], JSON_THROW_ON_ERROR));
         $reviewRun->update(['status' => 'completed', 'summary' => $summary]);
 
         $this->expectException(\RuntimeException::class);
@@ -221,7 +233,7 @@ class EventsNwbbcImportCommandTest extends TestCase
             'services.events_nwbbc.api_key' => 'test-key',
             'services.events_nwbbc.contract_version' => 'legacy',
         ]);
-        $snapshot = json_decode(file_get_contents(base_path('tests/Fixtures/events-bridge-v2/active-registration.json')), true, flags: JSON_THROW_ON_ERROR);
+        $snapshot = json_decode(file_get_contents(base_path('tests/Fixtures/events-bridge-v2/checked-in-registration.json')), true, flags: JSON_THROW_ON_ERROR);
         Http::fake(['https://events.test/api/nw-bridge/events/501/snapshot' => Http::response($snapshot)]);
 
         $this->expectException(\RuntimeException::class);
@@ -253,7 +265,7 @@ class EventsNwbbcImportCommandTest extends TestCase
             'mode' => 'dry-run',
             'source' => 'api',
             'status' => 'completed',
-            'summary' => ['event_ids' => [501]],
+            'summary' => ['event_ids' => [501], 'contract_version' => 'legacy'],
         ], $overrides));
     }
 

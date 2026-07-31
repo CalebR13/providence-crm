@@ -8,6 +8,14 @@ use Illuminate\Support\Facades\Http;
 
 class EventsNwbbcClient
 {
+    private const LEGACY_CONTRACT = 'legacy';
+
+    private const V2_CONTRACT = 'v2';
+
+    private const LEGACY_EVENTS_PATH = 'api/nw-bridge/events';
+
+    private const V2_EVENTS_PATH = 'api/nw-bridge/v2/events';
+
     public function configured(): bool
     {
         return filled($this->baseUrl()) && filled($this->apiKey());
@@ -26,7 +34,10 @@ class EventsNwbbcClient
                 if ($cursor !== null) {
                     $pageQuery['cursor'] = $cursor;
                 }
-                $page = $this->get('api/nw-bridge/v2/events', $pageQuery);
+                $page = $this->get(self::V2_EVENTS_PATH, $pageQuery);
+                if (($page['contract_version'] ?? null) !== EventsBridgeSnapshotImporter::CONTRACT_VERSION) {
+                    throw new \RuntimeException('Configured Events v2 client received an unexpected contract version. Verify EVENTS_NWBBC_CONTRACT_VERSION and the coordinated provider cutover.');
+                }
                 foreach ($page['data'] ?? [] as $event) {
                     $id = (string) ($event['id'] ?? '');
                     if ($id === '' || isset($seenIds[$id])) {
@@ -41,7 +52,7 @@ class EventsNwbbcClient
             return $events;
         }
 
-        return $this->get('api/nw-bridge/events', $query)['events'] ?? [];
+        return $this->get(self::LEGACY_EVENTS_PATH, $query)['events'] ?? [];
     }
 
     public function eventSnapshot(int|string $eventId): array
@@ -50,7 +61,7 @@ class EventsNwbbcClient
             return $this->v2EventSnapshot((string) $eventId);
         }
 
-        return $this->get('api/nw-bridge/events/'.$eventId.'/snapshot');
+        return $this->get(self::LEGACY_EVENTS_PATH.'/'.rawurlencode((string) $eventId).'/snapshot');
     }
 
     protected function v2EventSnapshot(string $eventId): array
@@ -62,7 +73,7 @@ class EventsNwbbcClient
 
         do {
             $query = $cursor === null ? [] : ['cursor' => $cursor];
-            $page = $this->get('api/nw-bridge/v2/events/'.rawurlencode($eventId).'/snapshot', $query);
+            $page = $this->get(self::V2_EVENTS_PATH.'/'.rawurlencode($eventId).'/snapshot', $query);
             if (($page['contract_version'] ?? null) !== 'events-bridge-v2') {
                 throw new \RuntimeException('Unexpected Events-to-Bridge contract version.');
             }
@@ -112,6 +123,16 @@ class EventsNwbbcClient
             }, throw: false)
             ->get($path, $query);
 
+        if ($response->status() === 409 && $response->json('error.code') === 'snapshot_unavailable') {
+            $requestId = $response->json('error.request_id');
+            throw new \RuntimeException(
+                'Events snapshot_unavailable (HTTP 409): '
+                .($response->json('error.message') ?: 'The provider could not produce a complete snapshot.')
+                .($requestId ? ' Request ID: '.$requestId.'.' : '')
+                .' This response is not retried because it normally indicates a deterministic provider data defect.'
+            );
+        }
+
         $response->throw();
 
         return $response->json() ?? [];
@@ -129,12 +150,17 @@ class EventsNwbbcClient
 
     public function usesV2Contract(): bool
     {
-        $version = (string) config('services.events_nwbbc.contract_version', 'legacy');
-        if (! in_array($version, ['legacy', 'v2'], true)) {
-            throw new \RuntimeException('EVENTS_NWBBC_CONTRACT_VERSION must be either legacy or v2.');
+        return $this->contractVersion() === self::V2_CONTRACT;
+    }
+
+    public function contractVersion(): string
+    {
+        $version = (string) config('services.events_nwbbc.contract_version', self::LEGACY_CONTRACT);
+        if (! in_array($version, [self::LEGACY_CONTRACT, self::V2_CONTRACT], true)) {
+            throw new \RuntimeException("Invalid EVENTS_NWBBC_CONTRACT_VERSION [{$version}]. Use legacy until the coordinated provider cutover, then switch it to v2.");
         }
 
-        return $version === 'v2';
+        return $version;
     }
 
     private function nextCursor(array $page, array &$seenCursors): ?string
