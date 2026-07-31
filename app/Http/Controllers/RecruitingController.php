@@ -6,9 +6,9 @@ use App\Models\AppSetting;
 use App\Models\Church;
 use App\Models\Person;
 use App\Models\RecruitingProfile;
-use App\Models\SegmentScope;
 use App\Models\Tag;
 use App\Models\User;
+use App\Services\CampaignEnrollmentService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -64,7 +64,7 @@ class RecruitingController extends Controller
             ->withQueryString();
         $this->loadActivitySummaryData($people->getCollection());
 
-        return view('recruiting.index', array_merge($data, $this->filterOptions(), [
+        return view('recruiting.index', array_merge($data, $this->filterOptions(), $this->campaignEnrollmentOptions($request), [
             'pipeline' => $overview['pipeline'],
             'people' => $people,
             'stats' => $overview['stats'],
@@ -162,6 +162,24 @@ class RecruitingController extends Controller
         $updated = $this->applyBulkTagToProfiles($query, $tag, RecruitingProfile::class, $request->user());
 
         return back()->with('status', $this->bulkApplyTagStatus($tag, $updated));
+    }
+
+    public function bulkCampaign(Request $request, CampaignEnrollmentService $service): RedirectResponse
+    {
+        $filters = $this->resolveRecruitingFilters($request);
+        $ids = $this->selectedIds($request, 'ids');
+        $excludedIds = $this->selectedIds($request, 'exclude_ids');
+        $query = Person::query()->activeRecruiting();
+
+        if ($request->input('selection_mode') === 'all') {
+            $query = $this->applyFilters($query, $filters)
+                ->when($excludedIds->isNotEmpty(), fn (Builder $query) => $query->whereKeyNot($excludedIds->all()));
+        } else {
+            abort_if($ids->isEmpty(), 422, 'Select at least one recruit.');
+            $query->whereKey($ids->all());
+        }
+
+        return $this->enrollPeopleInCampaign($request, $query, $service);
     }
 
     public function bulkRecruiter(Request $request): RedirectResponse

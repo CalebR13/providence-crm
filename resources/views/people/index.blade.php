@@ -103,6 +103,9 @@
             search-placeholder="Search people..."
             :filters="$filters"
             :active-filters="collect()"
+            print-title="People"
+            print-description="Dense contact directory for filtering, scanning, and follow-up."
+            :print-filters="$activeFilters"
             :available-columns="$availableColumns"
             :selected-columns="$selectedColumns"
             :export-columns="$exportColumns"
@@ -124,6 +127,9 @@
             :bulk-export-url="route('people.bulk-export')"
             :bulk-apply-tag-url="route('people.bulk-apply-tag')"
             :bulk-tag-options="$tagOptions"
+            :bulk-campaign-url="route('people.bulk-campaign')"
+            :campaign-enrollment-campaigns="$campaignEnrollmentCampaigns"
+            :campaign-enrollment-callers="$campaignEnrollmentCallers"
             filter-heading="People directory"
             selectable
         >

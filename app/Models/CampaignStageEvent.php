@@ -28,4 +28,9 @@ class CampaignStageEvent extends Model
     {
         return $this->belongsTo(CampaignStage::class, 'to_stage_id');
     }
+
+    public function creator(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'created_by');
+    }
 }

@@ -6,6 +6,7 @@ use App\Models\Church;
 use App\Models\MinistryProfile;
 use App\Models\Person;
 use App\Models\Tag;
+use App\Services\CampaignEnrollmentService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -45,7 +46,7 @@ class MinistryController extends Controller
             ->take(4)
             ->values();
 
-        return view('segments.ministry.index', array_merge($data, [
+        return view('segments.ministry.index', array_merge($data, $this->campaignEnrollmentOptions($request), [
             'people' => $people,
             'roleCounts' => $roleCounts,
             'stats' => [
@@ -158,6 +159,24 @@ class MinistryController extends Controller
         $updated = $this->applyBulkTagToProfiles($query, $tag, MinistryProfile::class, $request->user());
 
         return back()->with('status', $this->bulkApplyTagStatus($tag, $updated));
+    }
+
+    public function bulkCampaign(Request $request, CampaignEnrollmentService $service): RedirectResponse
+    {
+        $filters = $this->resolveMinistryFilters($request);
+        $ids = $this->selectedIds($request, 'ids');
+        $excludedIds = $this->selectedIds($request, 'exclude_ids');
+        $query = Person::query()->whereHas('ministryProfile');
+
+        if ($request->input('selection_mode') === 'all') {
+            $query = $this->applyFilters($query, $filters)
+                ->when($excludedIds->isNotEmpty(), fn (Builder $query) => $query->whereKeyNot($excludedIds->all()));
+        } else {
+            abort_if($ids->isEmpty(), 422, 'Select at least one ministry person.');
+            $query->whereKey($ids->all());
+        }
+
+        return $this->enrollPeopleInCampaign($request, $query, $service);
     }
 
     protected function tableState(Request $request): array

@@ -2,13 +2,16 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Campaign;
 use App\Models\Person;
 use App\Models\SavedView;
 use App\Models\SegmentScope;
 use App\Models\Tag;
 use App\Models\User;
+use App\Services\CampaignEnrollmentService;
 use App\Services\PersonHistoryRecorder;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -51,6 +54,43 @@ abstract class Controller
             'exclude_ids' => ['nullable', 'array'],
             'exclude_ids.*' => ['integer'],
         ]);
+    }
+
+    protected function campaignEnrollmentOptions(Request $request): array
+    {
+        if (! $request->user()?->canAccessSegment(SegmentScope::CAMPAIGNS)) {
+            return ['campaignEnrollmentCampaigns' => collect(), 'campaignEnrollmentCallers' => collect()];
+        }
+
+        return [
+            'campaignEnrollmentCampaigns' => Campaign::query()
+                ->where('status', 'active')
+                ->with(['stages' => fn ($query) => $query->where('is_active', true)])
+                ->orderBy('name')
+                ->get(),
+            'campaignEnrollmentCallers' => User::query()->assignableCampaignStaff()->orderBy('name')->get(['id', 'name']),
+        ];
+    }
+
+    protected function enrollPeopleInCampaign(Request $request, Builder $query, CampaignEnrollmentService $service): RedirectResponse
+    {
+        $this->authorizeSegmentAccess($request, SegmentScope::CAMPAIGNS);
+        $validated = $request->validate([
+            'selection_mode' => ['required', Rule::in(['explicit', 'all'])],
+            'campaign_id' => ['required', 'integer', Rule::exists('campaigns', 'id')->where('status', 'active')],
+            'campaign_stage_id' => ['required', 'integer', 'exists:campaign_stages,id'],
+            'campaign_caller_id' => ['nullable', 'integer', 'exists:users,id'],
+            'ids' => ['nullable', 'array'], 'ids.*' => ['integer'],
+            'exclude_ids' => ['nullable', 'array'], 'exclude_ids.*' => ['integer'],
+        ]);
+        $campaign = Campaign::findOrFail((int) $validated['campaign_id']);
+        $stage = $campaign->stages()->where('is_active', true)->findOrFail((int) $validated['campaign_stage_id']);
+        $caller = filled($validated['campaign_caller_id'] ?? null)
+            ? User::query()->assignableCampaignStaff()->findOrFail((int) $validated['campaign_caller_id'])
+            : null;
+        $result = $service->enroll($query, $campaign, $stage, $caller, $request->user());
+
+        return back()->with('status', $service->status($result));
     }
 
     protected function applyBulkTagToPeople(Builder $query, Tag $tag, ?User $user = null): int

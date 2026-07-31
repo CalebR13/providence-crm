@@ -1486,7 +1486,7 @@ Alpine.data('infiniteTable', (rowsId, initialNextUrl = '') => ({
     },
 }));
 
-Alpine.data('powerTable', ({ rowsId, initialNextUrl = '', resource = 'table', createUrl = '', createDrawerUrl = '', createDrawerKey = '', initialDensity = 'compact', densityCookieName = '', perPageCookieName = '', preferenceCookieScope = 'guest', filterDrawerUrl = '', filterDrawerTarget = '#filter-drawer', initialTotal = 0, initialFrom = 0, initialTo = 0, resultLabel = 'records', visibleColumns = [], exportColumns = {}, bulkEmailUrl = '', bulkExportUrl = '', bulkApplyTagUrl = '', bulkRecruiterUrl = '', bulkStageUrl = '', bulkDeactivateUrl = '', bulkFilters = {}, bulkRecordLabel = 'recruits' }) => ({
+Alpine.data('powerTable', ({ rowsId, initialNextUrl = '', resource = 'table', createUrl = '', createDrawerUrl = '', createDrawerKey = '', initialDensity = 'compact', densityCookieName = '', perPageCookieName = '', preferenceCookieScope = 'guest', filterDrawerUrl = '', filterDrawerTarget = '#filter-drawer', initialTotal = 0, initialFrom = 0, initialTo = 0, resultLabel = 'records', visibleColumns = [], exportColumns = {}, bulkEmailUrl = '', bulkExportUrl = '', bulkApplyTagUrl = '', bulkCampaignUrl = '', bulkRecruiterUrl = '', bulkStageUrl = '', bulkDeactivateUrl = '', bulkFilters = {}, bulkRecordLabel = 'recruits' }) => ({
     rowsId,
     resource,
     createUrl,
@@ -1506,6 +1506,7 @@ Alpine.data('powerTable', ({ rowsId, initialNextUrl = '', resource = 'table', cr
     excludedRows: [],
     bulkActionsOpen: false,
     bulkTagOpen: false,
+    bulkCampaignOpen: false,
     bulkRecruiterOpen: false,
     bulkStageOpen: false,
     bulkDeactivateOpen: false,
@@ -1528,6 +1529,7 @@ Alpine.data('powerTable', ({ rowsId, initialNextUrl = '', resource = 'table', cr
     bulkEmailUrl,
     bulkExportUrl,
     bulkApplyTagUrl,
+    bulkCampaignUrl,
     bulkRecruiterUrl,
     bulkStageUrl,
     bulkDeactivateUrl,
@@ -1661,6 +1663,12 @@ Alpine.data('powerTable', ({ rowsId, initialNextUrl = '', resource = 'table', cr
         return `${this.formatNumber(this.visibleFrom)}-${this.formatNumber(this.visibleTo)} of ${this.formatNumber(this.totalResults)} ${this.resultLabel}`;
     },
 
+    printCountText() {
+        const loadedCount = this.visibleTo > 0 ? this.visibleTo - this.visibleFrom + 1 : 0;
+
+        return `${this.formatNumber(loadedCount)} shown of ${this.formatNumber(this.totalResults)} matching ${this.resultLabel}`;
+    },
+
     closePanels() {
         this.filtersOpen = false;
         this.columnsOpen = false;
@@ -1668,6 +1676,7 @@ Alpine.data('powerTable', ({ rowsId, initialNextUrl = '', resource = 'table', cr
         this.settingsOpen = false;
         this.bulkActionsOpen = false;
         this.bulkTagOpen = false;
+        this.bulkCampaignOpen = false;
         this.bulkRecruiterOpen = false;
         this.bulkStageOpen = false;
         this.bulkDeactivateOpen = false;
@@ -1826,7 +1835,7 @@ Alpine.data('powerTable', ({ rowsId, initialNextUrl = '', resource = 'table', cr
     },
 
     hasVirtualBulkActions() {
-        return Boolean(this.bulkEmailUrl || this.bulkExportUrl || this.bulkApplyTagUrl || this.bulkRecruiterUrl || this.bulkStageUrl || this.bulkDeactivateUrl);
+        return Boolean(this.bulkEmailUrl || this.bulkExportUrl || this.bulkApplyTagUrl || this.bulkCampaignUrl || this.bulkRecruiterUrl || this.bulkStageUrl || this.bulkDeactivateUrl);
     },
 
     syncBulkCheckbox() {
@@ -1849,6 +1858,7 @@ Alpine.data('powerTable', ({ rowsId, initialNextUrl = '', resource = 'table', cr
         this.selectionMode = 'explicit';
         this.bulkActionsOpen = false;
         this.bulkTagOpen = false;
+        this.bulkCampaignOpen = false;
         this.bulkRecruiterOpen = false;
         this.bulkStageOpen = false;
         this.bulkDeactivateOpen = false;
@@ -2020,6 +2030,41 @@ Alpine.data('powerTable', ({ rowsId, initialNextUrl = '', resource = 'table', cr
         if (this.selectionMode === 'all') {
             Object.entries(this.bulkFilters ?? {}).forEach(([key, value]) => this.appendFilterInput(form, key, value));
 
+            this.excludedRows.forEach((id) => this.appendHiddenInput(form, 'exclude_ids[]', id));
+        } else {
+            this.selectedRows.forEach((id) => this.appendHiddenInput(form, 'ids[]', id));
+        }
+
+        document.body.appendChild(form);
+        form.submit();
+        form.remove();
+    },
+
+    submitBulkCampaign(campaignId, stageId, callerId = '') {
+        this.bulkActionsOpen = false;
+        this.bulkCampaignOpen = false;
+
+        if (!this.bulkCampaignUrl || this.selectionCount() === 0 || !campaignId || !stageId) {
+            return;
+        }
+
+        const form = document.createElement('form');
+        form.method = 'POST';
+        form.action = this.bulkCampaignUrl;
+        form.className = 'hidden';
+        const token = document.querySelector('meta[name="csrf-token"]')?.content;
+
+        if (token) {
+            this.appendHiddenInput(form, '_token', token);
+        }
+
+        this.appendHiddenInput(form, 'selection_mode', this.selectionMode);
+        this.appendHiddenInput(form, 'campaign_id', campaignId);
+        this.appendHiddenInput(form, 'campaign_stage_id', stageId);
+        this.appendHiddenInput(form, 'campaign_caller_id', callerId || '');
+
+        if (this.selectionMode === 'all') {
+            Object.entries(this.bulkFilters ?? {}).forEach(([key, value]) => this.appendFilterInput(form, key, value));
             this.excludedRows.forEach((id) => this.appendHiddenInput(form, 'exclude_ids[]', id));
         } else {
             this.selectedRows.forEach((id) => this.appendHiddenInput(form, 'ids[]', id));

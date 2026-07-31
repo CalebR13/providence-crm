@@ -430,15 +430,21 @@ class PersonMergeService
                             : DB::table('activity_targets')->where('id', $target->id)->update(['target_id' => $existing->id, 'updated_at' => now()]);
                     });
 
-                $latestStageId = DB::table('campaign_stage_events')
+                $latestStageEvent = DB::table('campaign_stage_events')
                     ->where('campaign_member_id', $existing->id)
                     ->orderByDesc('occurred_at')
                     ->orderByDesc('id')
-                    ->value('to_stage_id');
+                    ->first(['to_stage_id', 'occurred_at']);
+                $latestStageId = $latestStageEvent?->to_stage_id;
+                $currentStageEnteredAt = $latestStageEvent?->occurred_at;
                 $latestStageId ??= $existing->current_stage_id ?: $member->current_stage_id;
+                $currentStageEnteredAt ??= (int) $latestStageId === (int) $existing->current_stage_id
+                    ? $existing->current_stage_entered_at
+                    : $member->current_stage_entered_at;
                 if ($suppressed) {
                     $doNotCallStageId = DB::table('campaign_stages')->where('campaign_id', $existing->campaign_id)->where('key', 'do_not_call')->value('id');
                     if ($doNotCallStageId && (int) $latestStageId !== (int) $doNotCallStageId) {
+                        $currentStageEnteredAt = now();
                         DB::table('campaign_stage_events')->insert([
                             'campaign_member_id' => $existing->id,
                             'from_stage_id' => $latestStageId,
@@ -452,7 +458,11 @@ class PersonMergeService
                     }
                     $latestStageId = $doNotCallStageId ?: $latestStageId;
                 }
-                DB::table('campaign_members')->where('id', $existing->id)->update(['current_stage_id' => $latestStageId, 'updated_at' => now()]);
+                DB::table('campaign_members')->where('id', $existing->id)->update([
+                    'current_stage_id' => $latestStageId,
+                    'current_stage_entered_at' => $currentStageEnteredAt,
+                    'updated_at' => now(),
+                ]);
                 $this->reconcileCampaignAssignments((int) $existing->id);
                 DB::table('campaign_members')->where('id', $member->id)->delete();
                 $this->increment($summary, 'campaign_members_deduped');

@@ -10,7 +10,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\Relations\MorphMany;
 
-#[Fillable(['campaign_id', 'person_id', 'church_id', 'current_stage_id', 'source', 'context', 'last_called_at', 'next_follow_up_at', 'suppressed_at', 'suppression_reason', 'suppressed_by', 'suppression_source', 'inactive_at'])]
+#[Fillable(['campaign_id', 'person_id', 'church_id', 'current_stage_id', 'current_stage_entered_at', 'source', 'context', 'last_called_at', 'next_follow_up_at', 'suppressed_at', 'suppression_reason', 'suppressed_by', 'suppression_source', 'inactive_at'])]
 class CampaignMember extends Model
 {
     public const CALL_OUTCOMES = [
@@ -28,6 +28,7 @@ class CampaignMember extends Model
     {
         return [
             'context' => 'array',
+            'current_stage_entered_at' => 'datetime',
             'last_called_at' => 'datetime',
             'next_follow_up_at' => 'datetime',
             'suppressed_at' => 'datetime',
@@ -43,6 +44,17 @@ class CampaignMember extends Model
     public function scopeCallable(Builder $query): Builder
     {
         return $query->active()->whereNull('suppressed_at');
+    }
+
+    public function scopeNeedsCall(Builder $query): Builder
+    {
+        return $query->active()
+            ->whereNull('suppressed_at')
+            ->whereHas('person', fn (Builder $person) => $person->whereNotNull('phone')->where('phone', '!=', ''))
+            ->whereHas('currentStage', fn (Builder $stage) => $stage->where('is_terminal', false))
+            ->where(fn (Builder $member) => $member
+                ->whereNull('last_called_at')
+                ->orWhere(fn (Builder $due) => $due->whereNotNull('next_follow_up_at')->where('next_follow_up_at', '<=', now())));
     }
 
     public function campaign(): BelongsTo

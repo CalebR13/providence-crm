@@ -26,6 +26,9 @@
     'bulkExportUrl',
     'bulkApplyTagUrl' => null,
     'bulkTagOptions' => collect(),
+    'bulkCampaignUrl' => null,
+    'campaignEnrollmentCampaigns' => collect(),
+    'campaignEnrollmentCallers' => collect(),
     'bulkRecruiterUrl' => null,
     'bulkStageUrl' => null,
     'bulkStageOptions' => [],
@@ -39,24 +42,58 @@
     'createUrl' => null,
     'createDrawerUrl' => null,
     'createDrawerKey' => null,
+    'clearFiltersParams' => [],
     'visibleColumnCount' => count($selectedColumns) + 1,
+    'printTitle' => null,
+    'printDescription' => null,
+    'printFilters' => null,
+    'printLandscapeColumnThreshold' => 5,
 ])
 
 @php
     $createUrl ??= route('people.create');
     $createDrawerUrl ??= route('people.drawer.create');
     $createDrawerKey ??= 'people.create';
+    $clearParams = array_merge([
+        'per_page' => $perPage,
+        'columns' => $selectedColumns,
+        'sort' => $sort['column'],
+        'direction' => $sort['direction'],
+    ], $clearFiltersParams);
+    $printTitle ??= $systemViews[0]['name'] ?? 'Records';
+    $printFilters = collect($printFilters ?? $activeFilters);
 @endphp
 
+@if (count($selectedColumns) > $printLandscapeColumnThreshold)
+    <style data-crm-print-orientation="landscape">
+        @page { size: Letter landscape; }
+    </style>
+@endif
+
 <section
-    x-data='powerTable({ rowsId: @json($rowsId), initialNextUrl: @json($records->nextPageUrl()), resource: @json($resource), createUrl: @json($createUrl), createDrawerUrl: @json($createDrawerUrl), createDrawerKey: @json($createDrawerKey), initialDensity: @json($density), densityCookieName: @json($densityCookieName), perPageCookieName: @json($perPageCookieName), preferenceCookieScope: @json($preferenceCookieScope), filterDrawerUrl: @json($filterDrawerUrl), initialTotal: @json($records->total()), initialFrom: @json($records->firstItem() ?? 0), initialTo: @json($records->lastItem() ?? 0), resultLabel: @json($resultLabel), visibleColumns: @json($selectedColumns), exportColumns: @json($exportColumns), bulkEmailUrl: @json($bulkEmailUrl), bulkExportUrl: @json($bulkExportUrl), bulkApplyTagUrl: @json($bulkApplyTagUrl), bulkRecruiterUrl: @json($bulkRecruiterUrl), bulkStageUrl: @json($bulkStageUrl), bulkDeactivateUrl: @json($bulkDeactivateUrl), bulkFilters: @json($filters), bulkRecordLabel: @json($bulkRecordLabel) })'
+    x-data='powerTable({ rowsId: @json($rowsId), initialNextUrl: @json($records->nextPageUrl()), resource: @json($resource), createUrl: @json($createUrl), createDrawerUrl: @json($createDrawerUrl), createDrawerKey: @json($createDrawerKey), initialDensity: @json($density), densityCookieName: @json($densityCookieName), perPageCookieName: @json($perPageCookieName), preferenceCookieScope: @json($preferenceCookieScope), filterDrawerUrl: @json($filterDrawerUrl), initialTotal: @json($records->total()), initialFrom: @json($records->firstItem() ?? 0), initialTo: @json($records->lastItem() ?? 0), resultLabel: @json($resultLabel), visibleColumns: @json($selectedColumns), exportColumns: @json($exportColumns), bulkEmailUrl: @json($bulkEmailUrl), bulkExportUrl: @json($bulkExportUrl), bulkApplyTagUrl: @json($bulkApplyTagUrl), bulkCampaignUrl: @json($bulkCampaignUrl), bulkRecruiterUrl: @json($bulkRecruiterUrl), bulkStageUrl: @json($bulkStageUrl), bulkDeactivateUrl: @json($bulkDeactivateUrl), bulkFilters: @json($filters), bulkRecordLabel: @json($bulkRecordLabel) })'
     x-effect="syncBulkCheckbox(selectionCount())"
     @keydown.window="handleShortcut($event)"
     data-density="{{ $density }}"
     :data-density="density"
+    data-selectable="true"
     class="crm-panel-dense crm-table-panel"
 >
-    <div class="crm-toolbar">
+    <div class="crm-print-header">
+        <h1>{{ $printTitle }}</h1>
+        @if ($printDescription)
+            <p class="crm-print-description">{{ $printDescription }}</p>
+        @endif
+        @if ($printFilters->isNotEmpty())
+            <p class="crm-print-filters"><strong>Filters:</strong> {{ $printFilters->join(' | ') }}</p>
+        @endif
+        <p class="crm-print-meta">
+            <span x-text="printCountText()">{{ number_format($records->count()) }} shown of {{ number_format($records->total()) }} matching {{ $resultLabel }}</span>
+            <span>Printed {{ now()->format('Y-m-d g:i A') }}</span>
+        </p>
+    </div>
+
+    <div class="crm-toolbar crm-print-exclude">
         <div class="flex min-w-0 flex-1 flex-wrap items-center gap-2">
             <form method="GET" action="{{ route($routeName) }}" class="relative min-w-64 flex-1 lg:max-w-md">
                 @foreach ($filters as $key => $value)
@@ -151,20 +188,22 @@
     </div>
 
     @isset($filtersBar)
-        <div class="border-b border-slate-200 bg-slate-50/80 px-3 py-3">
+        <div class="crm-print-exclude border-b border-slate-200 bg-slate-50/80 px-3 py-3">
             {{ $filtersBar }}
         </div>
     @endisset
 
     @if ($activeFilters->isNotEmpty())
-        <div class="flex gap-2 overflow-x-auto border-b border-slate-200 bg-slate-50 px-3 py-2">@foreach ($activeFilters as $filter)<span class="crm-chip shrink-0">{{ $filter }}</span>@endforeach<a href="{{ route($routeName, ['per_page' => $perPage, 'columns' => $selectedColumns, 'sort' => $sort['column'], 'direction' => $sort['direction']]) }}" class="crm-chip shrink-0 hover:bg-white">Clear</a></div>
+        <div class="crm-print-exclude flex gap-2 overflow-x-auto border-b border-slate-200 bg-slate-50 px-3 py-2">@foreach ($activeFilters as $filter)<span class="crm-chip shrink-0">{{ $filter }}</span>@endforeach<a href="{{ route($routeName, $clearParams) }}" class="crm-chip shrink-0 hover:bg-white">Clear</a></div>
     @endif
 
     <div class="crm-table-region relative">
-        <x-export-columns-modal :export-columns="$exportColumns" />
+        <div class="crm-print-exclude">
+            <x-export-columns-modal :export-columns="$exportColumns" />
+        </div>
 
         @if ($bulkApplyTagUrl)
-            <div x-show="selectionCount() > 0 && bulkTagOpen" x-transition.opacity class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/30 p-4" style="display: none;" @click.self="bulkTagOpen = false">
+            <div x-show="selectionCount() > 0 && bulkTagOpen" x-transition.opacity class="crm-print-exclude fixed inset-0 z-50 flex items-center justify-center bg-slate-950/30 p-4" style="display: none;" @click.self="bulkTagOpen = false">
                 <div class="w-full max-w-sm rounded-2xl border border-sky-200 bg-white p-4 text-sm text-slate-700 shadow-2xl shadow-slate-950/20">
                     <form class="space-y-3" @submit.prevent="submitBulkApplyTag($refs.bulkApplyTagSelect.value)">
                         <div>
@@ -192,8 +231,12 @@
             </div>
         @endif
 
+        @if ($bulkCampaignUrl && $campaignEnrollmentCampaigns->isNotEmpty())
+            <x-campaign-enrollment-modal :campaigns="$campaignEnrollmentCampaigns" :callers="$campaignEnrollmentCallers" />
+        @endif
+
         @if ($bulkRecruiterUrl)
-            <div x-show="selectionCount() > 0 && bulkRecruiterOpen" x-transition.opacity.scale @click.outside="bulkRecruiterOpen = false" class="absolute inset-x-3 bottom-20 z-30 mx-auto max-w-sm rounded-2xl border border-slate-200 bg-white p-4 text-sm text-slate-700 shadow-2xl shadow-slate-950/20 sm:left-1/2 sm:right-auto sm:w-96 sm:-translate-x-1/2" style="display: none;">
+            <div x-show="selectionCount() > 0 && bulkRecruiterOpen" x-transition.opacity.scale @click.outside="bulkRecruiterOpen = false" class="crm-print-exclude absolute inset-x-3 bottom-20 z-30 mx-auto max-w-sm rounded-2xl border border-slate-200 bg-white p-4 text-sm text-slate-700 shadow-2xl shadow-slate-950/20 sm:left-1/2 sm:right-auto sm:w-96 sm:-translate-x-1/2" style="display: none;">
                 <form class="space-y-3" @submit.prevent="submitBulkRecruiter($refs.bulkRecruiterSelect.value)">
                     <div>
                         <p class="text-xs font-semibold uppercase tracking-[0.14em] text-slate-500">Assign {{ $bulkAssigneeLabel }}</p>
@@ -215,7 +258,7 @@
         @endif
 
         @if ($bulkStageUrl)
-            <div x-show="selectionCount() > 0 && bulkStageOpen" x-transition.opacity class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/30 p-4" style="display: none;" @click.self="bulkStageOpen = false">
+            <div x-show="selectionCount() > 0 && bulkStageOpen" x-transition.opacity class="crm-print-exclude fixed inset-0 z-50 flex items-center justify-center bg-slate-950/30 p-4" style="display: none;" @click.self="bulkStageOpen = false">
                 <div class="w-full max-w-sm rounded-2xl border border-sky-200 bg-white p-4 text-sm text-slate-700 shadow-2xl shadow-slate-950/20">
                     <form class="space-y-3" @submit.prevent="submitBulkStage($refs.bulkStageSelect.value)">
                         <div>
@@ -241,7 +284,7 @@
         @endif
 
         @if ($bulkDeactivateUrl)
-            <div x-show="selectionCount() > 0 && bulkDeactivateOpen" x-transition.opacity class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/30 p-4" style="display: none;" @click.self="bulkDeactivateOpen = false">
+            <div x-show="selectionCount() > 0 && bulkDeactivateOpen" x-transition.opacity class="crm-print-exclude fixed inset-0 z-50 flex items-center justify-center bg-slate-950/30 p-4" style="display: none;" @click.self="bulkDeactivateOpen = false">
                 <div class="w-full max-w-sm rounded-2xl border border-red-200 bg-white p-4 text-sm text-slate-700 shadow-2xl shadow-slate-950/20">
                     <form class="space-y-3" x-data="{ inactiveReason: '' }" @submit.prevent="submitBulkDeactivate(inactiveReason)">
                         <div>
@@ -270,7 +313,7 @@
             </div>
         @endif
 
-        <div x-show="selectionCount() > 0" x-transition.opacity.scale @click.outside="bulkActionsOpen = false" class="absolute inset-x-3 bottom-5 z-30 flex items-center justify-between gap-3 rounded-2xl border border-cyan-300/40 bg-slate-950 px-3 py-2 text-sm text-white shadow-2xl shadow-slate-950/30 ring-1 ring-cyan-300/30 sm:inset-x-auto sm:left-1/2 sm:-translate-x-1/2 sm:rounded-full" style="display: none;">
+        <div x-show="selectionCount() > 0" x-transition.opacity.scale @click.outside="bulkActionsOpen = false" class="crm-print-exclude absolute inset-x-3 bottom-5 z-30 flex items-center justify-between gap-3 rounded-2xl border border-cyan-300/40 bg-slate-950 px-3 py-2 text-sm text-white shadow-2xl shadow-slate-950/30 ring-1 ring-cyan-300/30 sm:inset-x-auto sm:left-1/2 sm:-translate-x-1/2 sm:rounded-full" style="display: none;">
             <span class="inline-flex items-center gap-2 whitespace-nowrap font-semibold"><span class="rounded-full bg-cyan-400 px-2 py-0.5 text-xs text-slate-950" x-text="selectionCountText()"></span> selected</span>
             <div class="relative flex items-center gap-3 whitespace-nowrap" aria-live="polite">
                 <button type="button" class="font-semibold text-cyan-100 hover:text-white" @click="bulkActionsOpen = !bulkActionsOpen">Actions</button>
@@ -287,6 +330,9 @@
                     @if ($bulkApplyTagUrl)
                         <button type="button" class="block w-full px-3 py-2 text-left font-semibold hover:bg-slate-50" @click="bulkTagOpen = true; bulkActionsOpen = false">Apply tag</button>
                     @endif
+                    @if ($bulkCampaignUrl && $campaignEnrollmentCampaigns->isNotEmpty())
+                        <button type="button" class="block w-full px-3 py-2 text-left font-semibold hover:bg-slate-50" @click="bulkCampaignOpen = true; bulkActionsOpen = false">Add to campaign</button>
+                    @endif
                     <button type="button" class="block w-full px-3 py-2 text-left font-semibold hover:bg-slate-50" @click="copySelectedEmails()" x-text="bulkCopyMessage || 'Copy emails'"></button>
                     <button type="button" class="block w-full px-3 py-2 text-left font-semibold hover:bg-slate-50" @click="exportSelectedCsv()">Export CSV</button>
                 </div>
@@ -294,7 +340,7 @@
             </div>
         </div>
 
-        <div x-show="columnsOpen" x-transition @click.outside="columnsOpen = false" class="crm-popover right-3 top-2 w-72" style="display: none;">
+        <div x-show="columnsOpen" x-transition @click.outside="columnsOpen = false" class="crm-print-exclude crm-popover right-3 top-2 w-72" style="display: none;">
             <form method="GET" action="{{ route($routeName) }}" class="p-3">
                 @foreach ($filters as $key => $value)
                     @foreach ((array) $value as $item)@if ($item !== '')<input type="hidden" name="{{ $key }}{{ is_array($value) ? '[]' : '' }}" value="{{ $item }}">@endif @endforeach
@@ -310,7 +356,7 @@
             <table class="crm-data-table w-full">
                 <thead>
                     <tr>
-                        <th class="w-10"><input type="checkbox" @change="toggleVisibleRows($event)" class="bulk-select-checkbox rounded border-slate-300 text-sky-600 focus:ring-sky-500"></th>
+                        <th class="crm-print-selection w-10"><input type="checkbox" @change="toggleVisibleRows($event)" class="bulk-select-checkbox rounded border-slate-300 text-sky-600 focus:ring-sky-500"></th>
                         @foreach ($selectedColumns as $key)
                             @php
                                 $label = $availableColumns[$key];
@@ -356,9 +402,9 @@
                 </tbody>
             </table>
 
-            <div id="{{ $rowsId }}-pagination" data-next-url="{{ $records->nextPageUrl() }}"></div><div x-ref="sentinel" class="h-8"></div><div x-show="loading" class="border-t border-slate-200 bg-slate-50 px-4 py-3 text-center text-sm font-medium text-slate-600" style="display: none;">Loading more {{ $loadingLabel }}...</div><div x-show="error" class="border-t border-red-200 bg-red-50 px-4 py-3 text-center text-sm font-medium text-red-700" style="display: none;">Could not load more {{ $loadingLabel }}. <button type="button" @click="loadMore()" class="font-semibold underline">Retry</button></div>
+            <div id="{{ $rowsId }}-pagination" data-next-url="{{ $records->nextPageUrl() }}"></div><div x-ref="sentinel" class="crm-print-exclude h-8"></div><div x-show="loading" class="crm-print-exclude border-t border-slate-200 bg-slate-50 px-4 py-3 text-center text-sm font-medium text-slate-600" style="display: none;">Loading more {{ $loadingLabel }}...</div><div x-show="error" class="crm-print-exclude border-t border-red-200 bg-red-50 px-4 py-3 text-center text-sm font-medium text-red-700" style="display: none;">Could not load more {{ $loadingLabel }}. <button type="button" @click="loadMore()" class="font-semibold underline">Retry</button></div>
         </div>
     </div>
 
-    <div id="filter-drawer"></div>
+    <div id="filter-drawer" class="crm-print-exclude"></div>
 </section>

@@ -67,6 +67,7 @@ Route::middleware(['auth', 'active_user'])->group(function () {
         Route::get('/segments/recruiting/bulk/emails', [RecruitingController::class, 'bulkEmails'])->name('recruiting.bulk-emails');
         Route::post('/segments/recruiting/bulk/export', [RecruitingController::class, 'bulkExport'])->name('recruiting.bulk-export');
         Route::post('/segments/recruiting/bulk/apply-tag', [RecruitingController::class, 'bulkApplyTag'])->name('recruiting.bulk-apply-tag');
+        Route::post('/segments/recruiting/bulk/campaign', [RecruitingController::class, 'bulkCampaign'])->middleware('segment:campaigns')->name('recruiting.bulk-campaign');
         Route::post('/segments/recruiting/bulk/recruiter', [RecruitingController::class, 'bulkRecruiter'])->name('recruiting.bulk-recruiter');
         Route::post('/segments/recruiting/bulk/stage', [RecruitingController::class, 'bulkStage'])->name('recruiting.bulk-stage');
         Route::post('/segments/recruiting/bulk/deactivate', [RecruitingController::class, 'bulkDeactivate'])->name('recruiting.bulk-deactivate');
@@ -77,6 +78,7 @@ Route::middleware(['auth', 'active_user'])->group(function () {
         Route::get('/segments/academic/bulk/emails', [AcademicController::class, 'bulkEmails'])->name('segments.academic.bulk-emails');
         Route::post('/segments/academic/bulk/export', [AcademicController::class, 'bulkExport'])->name('segments.academic.bulk-export');
         Route::post('/segments/academic/bulk/apply-tag', [AcademicController::class, 'bulkApplyTag'])->name('segments.academic.bulk-apply-tag');
+        Route::post('/segments/academic/bulk/campaign', [AcademicController::class, 'bulkCampaign'])->middleware('segment:campaigns')->name('segments.academic.bulk-campaign');
     });
     Route::middleware('segment:ministry')->group(function () {
         Route::get('/segments/ministry', [MinistryController::class, 'index'])->name('segments.ministry.index');
@@ -85,6 +87,7 @@ Route::middleware(['auth', 'active_user'])->group(function () {
         Route::get('/segments/ministry/bulk/emails', [MinistryController::class, 'bulkEmails'])->name('segments.ministry.bulk-emails');
         Route::post('/segments/ministry/bulk/export', [MinistryController::class, 'bulkExport'])->name('segments.ministry.bulk-export');
         Route::post('/segments/ministry/bulk/apply-tag', [MinistryController::class, 'bulkApplyTag'])->name('segments.ministry.bulk-apply-tag');
+        Route::post('/segments/ministry/bulk/campaign', [MinistryController::class, 'bulkCampaign'])->middleware('segment:campaigns')->name('segments.ministry.bulk-campaign');
     });
     Route::middleware('segment:guest_speakers')->group(function () {
         Route::get('/segments/guest-speakers', [GuestSpeakerController::class, 'index'])->name('segments.guest-speakers.index');
@@ -92,21 +95,36 @@ Route::middleware(['auth', 'active_user'])->group(function () {
         Route::get('/segments/guest-speakers/bulk/emails', [GuestSpeakerController::class, 'bulkEmails'])->name('segments.guest-speakers.bulk-emails');
         Route::post('/segments/guest-speakers/bulk/export', [GuestSpeakerController::class, 'bulkExport'])->name('segments.guest-speakers.bulk-export');
         Route::post('/segments/guest-speakers/bulk/apply-tag', [GuestSpeakerController::class, 'bulkApplyTag'])->name('segments.guest-speakers.bulk-apply-tag');
+        Route::post('/segments/guest-speakers/bulk/campaign', [GuestSpeakerController::class, 'bulkCampaign'])->middleware('segment:campaigns')->name('segments.guest-speakers.bulk-campaign');
     });
     Route::middleware('segment:campaigns')->group(function () {
         Route::get('/campaigns', [CampaignController::class, 'index'])->name('campaigns.index');
+        Route::get('/campaigns/create', [CampaignController::class, 'drawerCreate'])->name('campaigns.drawer.create');
         Route::post('/campaigns', [CampaignController::class, 'store'])->name('campaigns.store');
         Route::get('/campaigns/{campaign}', [CampaignController::class, 'show'])->name('campaigns.show');
-        Route::patch('/campaigns/{campaign}', [CampaignController::class, 'update'])->name('campaigns.update');
-        Route::post('/campaigns/{campaign}/stages', [CampaignController::class, 'storeStage'])->name('campaigns.stages.store');
-        Route::patch('/campaigns/{campaign}/stages/{campaignStage}', [CampaignController::class, 'updateStage'])->name('campaigns.stages.update');
+        Route::middleware('role:system_admin')->group(function () {
+            Route::get('/campaigns/{campaign}/settings', [CampaignController::class, 'settings'])->name('campaigns.settings');
+            Route::patch('/campaigns/{campaign}', [CampaignController::class, 'update'])->name('campaigns.update');
+            Route::get('/campaigns/{campaign}/stages/create', [CampaignController::class, 'drawerCreateStage'])->name('campaigns.stages.drawer.create');
+            Route::post('/campaigns/{campaign}/stages', [CampaignController::class, 'storeStage'])->name('campaigns.stages.store');
+            Route::get('/campaigns/{campaign}/stages/{campaignStage}/row', [CampaignController::class, 'stageRow'])->name('campaigns.stages.row');
+            Route::get('/campaigns/{campaign}/stages/{campaignStage}/drawer/edit', [CampaignController::class, 'drawerEditStage'])->name('campaigns.stages.drawer.edit');
+            Route::patch('/campaigns/{campaign}/stages/{campaignStage}', [CampaignController::class, 'updateStage'])->name('campaigns.stages.update');
+            Route::patch('/campaigns/{campaign}/stages/{campaignStage}/status', [CampaignController::class, 'updateStageStatus'])->name('campaigns.stages.status');
+            Route::patch('/campaigns/{campaign}/stages/{campaignStage}/reorder', [CampaignController::class, 'reorderStage'])->name('campaigns.stages.reorder');
+            Route::delete('/campaigns/{campaign}/stages/{campaignStage}', [CampaignController::class, 'destroyStage'])->name('campaigns.stages.destroy');
+        });
+        Route::get('/campaigns/{campaign}/members/create', [CampaignMemberController::class, 'drawerCreate'])->name('campaigns.members.drawer.create');
         Route::post('/campaigns/{campaign}/members', [CampaignMemberController::class, 'store'])->name('campaigns.members.store');
+        Route::post('/people/{person}/campaign-memberships', [CampaignMemberController::class, 'storeForPerson'])->name('people.campaign-memberships.store');
         Route::get('/campaign-members', [CampaignMemberController::class, 'index'])->name('campaign-members.index');
         Route::get('/campaign-members/bulk/emails', [CampaignMemberController::class, 'bulkEmails'])->name('campaign-members.bulk-emails');
         Route::post('/campaign-members/bulk/export', [CampaignMemberController::class, 'bulkExport'])->name('campaign-members.bulk-export');
         Route::post('/campaign-members/bulk/assign', [CampaignMemberController::class, 'bulkAssign'])->name('campaign-members.bulk-assign');
         Route::post('/campaign-members/bulk/stage', [CampaignMemberController::class, 'bulkStage'])->name('campaign-members.bulk-stage');
         Route::get('/campaign-members/{campaignMember}/drawer', [CampaignMemberController::class, 'drawer'])->name('campaign-members.drawer');
+        Route::patch('/campaign-members/{campaignMember}/stage', [CampaignMemberController::class, 'updateStage'])->name('campaign-members.stage.update');
+        Route::patch('/campaign-members/{campaignMember}/caller', [CampaignMemberController::class, 'updateCaller'])->name('campaign-members.caller.update');
         Route::get('/campaign-members/{campaignMember}/calls/modal', [CampaignMemberController::class, 'callModal'])->name('campaign-members.calls.modal');
         Route::post('/campaign-members/{campaignMember}/calls', [CampaignMemberController::class, 'storeCall'])->name('campaign-members.calls.store');
         Route::get('/campaign-members/{campaignMember}/notes/modal', [CampaignMemberController::class, 'noteModal'])->name('campaign-members.notes.modal');
@@ -195,6 +213,7 @@ Route::middleware(['auth', 'active_user'])->group(function () {
     Route::get('/people/bulk/emails', [PersonController::class, 'bulkEmails'])->name('people.bulk-emails');
     Route::post('/people/bulk/export', [PersonController::class, 'bulkExport'])->name('people.bulk-export');
     Route::post('/people/bulk/apply-tag', [PersonController::class, 'bulkApplyTag'])->name('people.bulk-apply-tag');
+    Route::post('/people/bulk/campaign', [PersonController::class, 'bulkCampaign'])->middleware('segment:campaigns')->name('people.bulk-campaign');
     Route::get('/people/{person}/profile/fields/{field}/edit', [PersonController::class, 'profileFieldEdit'])->name('people.profile.fields.edit');
     Route::patch('/people/{person}/profile/fields/{field}', [PersonController::class, 'profileFieldUpdate'])->name('people.profile.fields.update');
     Route::get('/people/{person}/profile/church/modal/edit', [PersonController::class, 'profileChurchModalEdit'])->name('people.profile.church.modal.edit');

@@ -4,6 +4,7 @@
         @switch($key)
             @case('name')<td class="crm-sticky-col font-semibold text-slate-950"><a href="{{ route('campaign-members.index', ['campaign_id' => $member->campaign_id, 'drawer' => 'campaign-members:'.$member->id]) }}" hx-get="{{ route('campaign-members.drawer', $member) }}" hx-target="#record-drawer" hx-swap="innerHTML" data-record-drawer-link data-drawer-key="campaign-members:{{ $member->id }}" class="hover:text-cyan-700">{{ $member->person->full_name }}</a>@if ($member->suppressed_at)<span class="ml-2 rounded-full bg-rose-100 px-2 py-0.5 text-[10px] font-bold uppercase text-rose-700">DNC</span>@endif</td>@break
             @case('stage')<td>{{ $member->currentStage?->name ?: 'No stage' }}</td>@break
+            @case('stage_age')<td>{{ $member->current_stage_entered_at?->diffForHumans(now(), true) ?: 'N/A' }}</td>@break
             @case('assignee')<td>{{ $member->currentAssignment?->user?->name ?: 'Unassigned' }}</td>@break
             @case('church')<td>{{ $member->church?->display_name ?: 'No church' }}</td>@break
             @case('last_call')<td>{{ App\Support\LocalDateTime::format($member->last_called_at, 'M j, Y') ?: 'Never' }}</td>@break

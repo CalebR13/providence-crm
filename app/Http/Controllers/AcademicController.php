@@ -6,6 +6,7 @@ use App\Models\AcademicProfile;
 use App\Models\Church;
 use App\Models\Person;
 use App\Models\Tag;
+use App\Services\CampaignEnrollmentService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -30,7 +31,7 @@ class AcademicController extends Controller
             ->paginate($data['perPage'])
             ->withQueryString();
 
-        return view('segments.academic.index', array_merge($data, $this->filterOptions(), [
+        return view('segments.academic.index', array_merge($data, $this->filterOptions(), $this->campaignEnrollmentOptions($request), [
             'people' => $people,
             'statusCounts' => collect(Person::STUDENT_STATUS_LABELS)
                 ->map(fn (string $label, string $status) => [
@@ -133,6 +134,24 @@ class AcademicController extends Controller
         $updated = $this->applyBulkTagToProfiles($query, $tag, AcademicProfile::class, $request->user());
 
         return back()->with('status', $this->bulkApplyTagStatus($tag, $updated));
+    }
+
+    public function bulkCampaign(Request $request, CampaignEnrollmentService $service): RedirectResponse
+    {
+        $filters = $this->resolveFilters($request, $this->filterDefaults());
+        $ids = $this->selectedIds($request, 'ids');
+        $excludedIds = $this->selectedIds($request, 'exclude_ids');
+        $query = Person::query()->whereHas('academicProfile', fn (Builder $query) => $query->active());
+
+        if ($request->input('selection_mode') === 'all') {
+            $query = $this->applyFilters($query, $filters)
+                ->when($excludedIds->isNotEmpty(), fn (Builder $query) => $query->whereKeyNot($excludedIds->all()));
+        } else {
+            abort_if($ids->isEmpty(), 422, 'Select at least one academic person.');
+            $query->whereKey($ids->all());
+        }
+
+        return $this->enrollPeopleInCampaign($request, $query, $service);
     }
 
     protected function tableState(Request $request): array

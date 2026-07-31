@@ -9,6 +9,7 @@ use App\Models\RecruitingProfile;
 use App\Models\SegmentScope;
 use App\Models\Tag;
 use App\Models\User;
+use App\Services\CampaignEnrollmentService;
 use App\Services\PersonActivityProjection;
 use App\Services\PersonHistoryRecorder;
 use App\Services\SeniorPastorAssignmentService;
@@ -65,7 +66,7 @@ class PersonController extends Controller
         ]);
         $selectedChurches = $this->selectedFilterChurches($filters);
 
-        return view('people.index', [
+        return view('people.index', array_merge([
             'people' => $this->applySort($this->applyIndexFilters($query, $filters), $sort, $sortableColumns)
                 ->paginate($perPage)
                 ->withQueryString(),
@@ -121,7 +122,7 @@ class PersonController extends Controller
                 ->distinct()
                 ->orderBy('address_state')
                 ->pluck('address_state'),
-        ]);
+        ], $this->campaignEnrollmentOptions($request)));
     }
 
     public function churchOptions(Request $request): View
@@ -225,6 +226,24 @@ class PersonController extends Controller
         $updated = $this->applyBulkTagToPeople($query, $tag, $request->user());
 
         return back()->with('status', $this->bulkApplyTagStatus($tag, $updated));
+    }
+
+    public function bulkCampaign(Request $request, CampaignEnrollmentService $service): RedirectResponse
+    {
+        $filters = $this->resolvePeopleFilters($request);
+        $ids = $this->selectedIds($request, 'ids');
+        $excludedIds = $this->selectedIds($request, 'exclude_ids');
+        $query = Person::query()->visibleToUser($request->user());
+
+        if ($request->input('selection_mode') === 'all') {
+            $query = $this->applyIndexFilters($query, $filters)
+                ->when($excludedIds->isNotEmpty(), fn (Builder $query) => $query->whereKeyNot($excludedIds->all()));
+        } else {
+            abort_if($ids->isEmpty(), 422, 'Select at least one person.');
+            $query->whereKey($ids->all());
+        }
+
+        return $this->enrollPeopleInCampaign($request, $query, $service);
     }
 
     protected function peopleFilterDefaults(): array
@@ -1762,7 +1781,7 @@ class PersonController extends Controller
     protected function loadPersonForDrawer(Person $person): Person
     {
         return $person
-            ->load(['homeChurch.seniorPastor', 'spouse', 'personRoles', 'recruitingProfile.recruiter', 'recruitingProfile.tags', 'academicProfile', 'ministryProfile', 'guestSpeakerProfile', 'churchAffiliations.church', 'notes.creator', 'tags'])
+            ->load(['homeChurch.seniorPastor', 'spouse', 'personRoles', 'recruitingProfile.recruiter', 'recruitingProfile.tags', 'academicProfile', 'ministryProfile', 'guestSpeakerProfile', 'churchAffiliations.church', 'notes.creator', 'tags', 'campaignMembers.campaign', 'campaignMembers.currentStage', 'campaignMembers.currentAssignment.user'])
             ->loadCount(['eventSpeakers as used_speaker_event_count' => fn (Builder $query) => $query->whereIn('status', ['confirmed', 'pending'])]);
     }
 
@@ -1770,11 +1789,11 @@ class PersonController extends Controller
     {
         $person = $this->loadPersonForDrawer($person);
 
-        return [
+        return array_merge([
             'person' => $person,
             'timelineItems' => $this->timelineItemsFor($person),
             'drawerSnapshot' => $drawerSnapshot,
-        ];
+        ], $this->campaignEnrollmentOptions(request()));
     }
 
     protected function drawerQuickEditFields(): array

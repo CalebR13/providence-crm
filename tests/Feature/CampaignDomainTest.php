@@ -2,8 +2,10 @@
 
 namespace Tests\Feature;
 
+use App\Models\Activity;
 use App\Models\Campaign;
 use App\Models\CampaignMember;
+use App\Models\Church;
 use App\Models\Person;
 use App\Models\RecruitingProfile;
 use App\Models\SavedView;
@@ -58,6 +60,115 @@ class CampaignDomainTest extends TestCase
         $this->assertDatabaseCount('campaign_stage_events', 3);
         $this->assertDatabaseHas('campaign_assignments', ['user_id' => $callerB->id]);
         $this->assertDatabaseHas('campaign_suppression_events', ['campaign_member_id' => $member->id, 'suppressed' => true]);
+    }
+
+    public function test_current_stage_entered_at_tracks_projection_event_time(): void
+    {
+        $campaign = $this->campaign();
+        $service = app(CampaignMemberService::class);
+        $entered = Carbon::parse('2026-04-01 09:30:00');
+        $changed = Carbon::parse('2026-04-05 14:15:00');
+        $member = $service->addMember(
+            $campaign,
+            Person::create(['first_name' => 'Projection', 'last_name' => 'Clock']),
+            occurredAt: $entered,
+        );
+
+        $this->assertSame($entered->toDateTimeString(), $member->current_stage_entered_at->toDateTimeString());
+
+        $member = $service->changeStage($member, $campaign->stages->firstWhere('key', 'maybe'), occurredAt: $changed);
+
+        $this->assertSame($changed->toDateTimeString(), $member->current_stage_entered_at->toDateTimeString());
+        $this->assertDatabaseHas('campaign_stage_events', [
+            'campaign_member_id' => $member->id,
+            'to_stage_id' => $member->current_stage_id,
+            'occurred_at' => $changed->toDateTimeString(),
+        ]);
+    }
+
+    public function test_campaign_overview_reports_call_queue_and_stage_age_metrics(): void
+    {
+        Carbon::setTestNow('2026-07-31 12:00:00');
+        $campaign = $this->campaign();
+        $user = User::factory()->create();
+        $user->syncSegmentScopes([SegmentScope::CAMPAIGNS]);
+        $service = app(CampaignMemberService::class);
+        $never = $service->addMember($campaign, Person::create(['first_name' => 'Never', 'last_name' => 'Phone', 'phone' => '8475550100']), occurredAt: now()->subDays(10));
+        $due = $service->addMember($campaign, Person::create(['first_name' => 'Due', 'last_name' => 'Phone', 'phone' => '8475550101']), occurredAt: now()->subDays(4));
+        $service->logCall($due, 'no_answer', now()->subDays(2), now()->subHour(), null, $user);
+        $service->addMember($campaign, Person::create(['first_name' => 'No', 'last_name' => 'Phone']), occurredAt: now()->subDay());
+        $terminal = $service->addMember($campaign, Person::create(['first_name' => 'Terminal', 'last_name' => 'Member', 'phone' => '8475550102']));
+        $service->changeStage($terminal, $campaign->stages->firstWhere('key', 'registered'));
+        $suppressed = $service->addMember($campaign, Person::create(['first_name' => 'Suppressed', 'last_name' => 'Member', 'phone' => '8475550103']));
+        $service->suppress($suppressed, 'Requested.');
+
+        $response = $this->actingAs($user)->get(route('campaigns.show', $campaign));
+
+        $response->assertOk()
+            ->assertViewHas('metrics', fn (array $metrics) => $metrics['total'] === 5
+                && $metrics['needs_call'] === 2
+                && $metrics['follow_up_due'] === 1
+                && $metrics['never_called'] === 3
+                && $metrics['called'] === 1
+                && $metrics['suppressed'] === 1)
+            ->assertViewHas('funnel', fn ($funnel) => $funnel->firstWhere('stage.id', $never->current_stage_id)['oldest_age'] === 10.0)
+            ->assertSee('Needs Call')
+            ->assertSee('Stage funnel');
+    }
+
+    public function test_campaign_settings_are_admin_only(): void
+    {
+        Role::findOrCreate('system_admin');
+        $campaign = $this->campaign();
+        $user = User::factory()->create();
+        $user->syncSegmentScopes([SegmentScope::CAMPAIGNS]);
+        $admin = User::factory()->create();
+        $admin->assignRole('system_admin');
+
+        $this->actingAs($user)->get(route('campaigns.settings', $campaign))->assertForbidden();
+        $this->actingAs($admin)->get(route('campaigns.settings', $campaign))->assertOk()->assertSee('Campaign details')->assertSee('Stages');
+    }
+
+    public function test_admin_can_manage_and_reorder_custom_campaign_stages_with_protections(): void
+    {
+        Role::findOrCreate('system_admin');
+        $admin = User::factory()->create();
+        $admin->assignRole('system_admin');
+        $campaign = $this->campaign();
+
+        $this->actingAs($admin)->post(route('campaigns.stages.store', $campaign), ['name' => 'Needs Prayer'])
+            ->assertRedirect();
+        $custom = $campaign->stages()->where('key', 'needs_prayer')->firstOrFail();
+        $this->actingAs($admin)->get(route('campaigns.stages.drawer.edit', [$campaign, $custom]))->assertOk()->assertSee('Edit Needs Prayer');
+        $this->actingAs($admin)->patch(route('campaigns.stages.update', [$campaign, $custom]), [
+            'name' => 'Prayer Follow-up', 'reporting_category' => 'open', 'is_terminal' => '1',
+        ])->assertRedirect();
+        $this->assertDatabaseHas('campaign_stages', ['id' => $custom->id, 'name' => 'Prayer Follow-up', 'is_terminal' => true]);
+
+        $this->actingAs($admin)->patch(route('campaigns.stages.reorder', [$campaign, $custom]), ['direction' => 'up'])->assertRedirect();
+        $positions = $campaign->stages()->orderBy('position')->pluck('position')->all();
+        $this->assertSame(range(1, count($positions)), $positions);
+        $this->assertSame(count($positions) - 1, $custom->fresh()->position);
+
+        $this->actingAs($admin)->patch(route('campaigns.stages.status', [$campaign, $custom]), ['is_active' => false])->assertRedirect();
+        $this->assertFalse($custom->fresh()->is_active);
+        $this->actingAs($admin)->delete(route('campaigns.stages.destroy', [$campaign, $custom]))->assertRedirect();
+        $this->assertModelMissing($custom);
+
+        $default = $campaign->stages()->where('key', 'not_contacted')->firstOrFail();
+        $dnc = $campaign->stages()->where('key', 'do_not_call')->firstOrFail();
+        $this->actingAs($admin)->delete(route('campaigns.stages.destroy', [$campaign, $default]))->assertSessionHasErrors('stage');
+        $this->actingAs($admin)->patch(route('campaigns.stages.status', [$campaign, $dnc]), ['is_active' => false])->assertSessionHasErrors('stage');
+        $this->assertTrue($dnc->fresh()->is_active);
+
+        $this->actingAs($admin)->post(route('campaigns.stages.store', $campaign), ['name' => 'Used Custom'])->assertRedirect();
+        $used = $campaign->stages()->where('key', 'used_custom')->firstOrFail();
+        app(CampaignMemberService::class)->addMember($campaign, Person::create(['first_name' => 'Uses', 'last_name' => 'Stage']), stage: $used);
+        $this->actingAs($admin)->delete(route('campaigns.stages.destroy', [$campaign, $used]))->assertSessionHasErrors('stage');
+        $usedMember = $used->members()->firstOrFail();
+        app(CampaignMemberService::class)->changeStage($usedMember, $default);
+        $this->actingAs($admin)->delete(route('campaigns.stages.destroy', [$campaign, $used]))->assertSessionHasErrors('stage');
+        $this->assertModelExists($used);
     }
 
     public function test_suppressed_members_cannot_change_stage_and_unsuppress_restores_prior_stage(): void
@@ -145,7 +256,7 @@ class CampaignDomainTest extends TestCase
         $this->assertSame($caller->id, $member->fresh()->currentAssignment->user_id);
 
         $this->actingAs($caller)->get(route('campaign-members.index', ['campaign_id' => $campaign->id, 'assignee_ids' => [$caller->id]]))
-            ->assertOk()->assertSee('My Call List')->assertSee('Anna Able');
+            ->assertOk()->assertSee('My Needs Call')->assertSee('Anna Able');
         $this->actingAs($outsider)->get(route('campaign-members.index', ['campaign_id' => $campaign->id]))->assertForbidden();
     }
 
@@ -223,6 +334,109 @@ class CampaignDomainTest extends TestCase
         ]));
     }
 
+    public function test_multiple_people_can_be_enrolled_with_one_stage_and_caller_while_existing_members_are_skipped(): void
+    {
+        Role::findOrCreate('system_admin');
+        $admin = User::factory()->create();
+        $admin->assignRole('system_admin');
+        $caller = User::factory()->create();
+        $caller->syncSegmentScopes([SegmentScope::CAMPAIGNS]);
+        $campaign = $this->campaign();
+        $people = collect([
+            Person::create(['first_name' => 'Existing', 'last_name' => 'Member']),
+            Person::create(['first_name' => 'New', 'last_name' => 'One']),
+            Person::create(['first_name' => 'New', 'last_name' => 'Two']),
+        ]);
+        $service = app(CampaignMemberService::class);
+        $existing = $service->addMember($campaign, $people[0], stage: $campaign->stages->firstWhere('key', 'maybe'));
+
+        $response = $this->actingAs($admin)->post(route('campaigns.members.store', $campaign), [
+            'person_ids' => $people->pluck('id')->all(),
+            'stage_id' => $campaign->stages->firstWhere('key', 'attempted')->id,
+            'assignee_id' => $caller->id,
+        ]);
+
+        $response->assertRedirect()->assertSessionHas('status', '2 added, 1 skipped, 0 failed.');
+        $this->assertSame('maybe', $existing->fresh()->currentStage->key);
+        $this->assertNull($existing->fresh()->currentAssignment);
+        $this->assertSame(3, $campaign->members()->count());
+        $this->assertSame(2, $campaign->members()->whereHas('currentAssignment', fn ($query) => $query->where('user_id', $caller->id))->count());
+    }
+
+    public function test_needs_call_queue_includes_only_never_called_or_due_callable_people(): void
+    {
+        $campaign = $this->campaign();
+        $user = User::factory()->create();
+        $user->syncSegmentScopes([SegmentScope::CAMPAIGNS]);
+        $service = app(CampaignMemberService::class);
+        $never = $service->addMember($campaign, Person::create(['first_name' => 'Needs', 'last_name' => 'First Call', 'phone' => '8475550100']));
+        $due = $service->addMember($campaign, Person::create(['first_name' => 'Needs', 'last_name' => 'Follow Up', 'phone' => '8475550101']));
+        $upcoming = $service->addMember($campaign, Person::create(['first_name' => 'Upcoming', 'last_name' => 'Later', 'phone' => '8475550102']));
+        $terminal = $service->addMember($campaign, Person::create(['first_name' => 'Terminal', 'last_name' => 'Person', 'phone' => '8475550103']));
+        $missingPhone = $service->addMember($campaign, Person::create(['first_name' => 'Missing', 'last_name' => 'Phone']));
+        $service->logCall($due, 'no_answer', now()->subDay(), now()->subHour(), null, $user);
+        $service->logCall($upcoming, 'no_answer', now(), now()->addDay(), null, $user);
+        $service->changeStage($terminal, $campaign->stages->firstWhere('key', 'verbal_no'), $user);
+
+        $response = $this->actingAs($user)->get(route('campaign-members.index', ['campaign_id' => $campaign->id, 'queue' => 'needs_call']));
+
+        $response->assertOk()->assertSee($never->person->full_name)->assertSee($due->person->full_name);
+        $response->assertDontSee($upcoming->person->full_name)->assertDontSee($terminal->person->full_name)->assertDontSee($missingPhone->person->full_name);
+    }
+
+    public function test_people_bulk_action_adds_explicit_and_filtered_selections_to_a_campaign(): void
+    {
+        Role::findOrCreate('system_admin');
+        $admin = User::factory()->create();
+        $admin->assignRole('system_admin');
+        $campaign = $this->campaign();
+        $stage = $campaign->stages->firstWhere('key', 'not_contacted');
+        $explicit = Person::create(['first_name' => 'Bulk', 'last_name' => 'Explicit']);
+        $filtered = Person::create(['first_name' => 'Filtered', 'last_name' => 'Campaign Match']);
+        Person::create(['first_name' => 'Excluded', 'last_name' => 'Person']);
+
+        $this->actingAs($admin)->post(route('people.bulk-campaign'), [
+            'selection_mode' => 'explicit',
+            'ids' => [$explicit->id],
+            'campaign_id' => $campaign->id,
+            'campaign_stage_id' => $stage->id,
+        ])->assertRedirect()->assertSessionHas('status', '1 added, 0 skipped, 0 failed.');
+
+        $this->post(route('people.bulk-campaign'), [
+            'selection_mode' => 'all',
+            'search' => 'Campaign Match',
+            'campaign_id' => $campaign->id,
+            'campaign_stage_id' => $stage->id,
+        ])->assertRedirect()->assertSessionHas('status', '1 added, 0 skipped, 0 failed.');
+
+        $this->assertDatabaseHas('campaign_members', ['campaign_id' => $campaign->id, 'person_id' => $explicit->id]);
+        $this->assertDatabaseHas('campaign_members', ['campaign_id' => $campaign->id, 'person_id' => $filtered->id]);
+        $this->assertSame(2, $campaign->members()->count());
+    }
+
+    public function test_campaign_drawer_shows_person_and_church_context_and_only_call_activities(): void
+    {
+        Role::findOrCreate('system_admin');
+        $admin = User::factory()->create();
+        $admin->assignRole('system_admin');
+        $campaign = $this->campaign();
+        $church = Church::create(['name' => 'Context Baptist Church', 'phone' => '8475550200', 'email' => 'church@example.test']);
+        $person = Person::create(['first_name' => 'Drawer', 'last_name' => 'Context', 'phone' => '8475550100', 'email' => 'drawer@example.test', 'home_church_id' => $church->id]);
+        $member = app(CampaignMemberService::class)->addMember($campaign, $person, $church);
+        app(CampaignMemberService::class)->logCall($member, 'no_answer', now(), null, 'Call details', $admin);
+        $email = Activity::create(['type' => 'email', 'category' => 'communication', 'title' => 'Unrelated email', 'occurred_at' => now(), 'created_by' => $admin->id]);
+        $email->targets()->create(['target_type' => CampaignMember::class, 'target_id' => $member->id, 'role' => 'campaign_member']);
+
+        $response = $this->actingAs($admin)->get(route('campaign-members.drawer', $member));
+
+        $response->assertOk()
+            ->assertSee('Context Baptist Church')
+            ->assertSee('drawer@example.test')
+            ->assertSee(route('people.show', $person), false)
+            ->assertSee('Call details')
+            ->assertDontSee('Unrelated email');
+    }
+
     public function test_person_merge_deduplicates_campaign_members_and_preserves_suppression(): void
     {
         $campaign = $this->campaign();
@@ -265,6 +479,7 @@ class CampaignDomainTest extends TestCase
 
         $merged = $survivorMember->fresh();
         $this->assertSame('verbal_yes', $merged->currentStage->key);
+        $this->assertSame('2026-01-06 09:00:00', $merged->current_stage_entered_at->format('Y-m-d H:i:s'));
         $this->assertSame('2026-01-06 09:00:00', $merged->last_called_at->format('Y-m-d H:i:s'));
         $this->assertSame('2026-01-12 09:00:00', $merged->next_follow_up_at->format('Y-m-d H:i:s'));
         $this->assertSame($callerB->id, $merged->currentAssignment->user_id);

@@ -38,12 +38,14 @@ class CampaignMemberService
                 throw ValidationException::withMessages(['stage_id' => 'The selected stage does not belong to this campaign.']);
             }
 
+            $when = $occurredAt ?? now();
             $member = CampaignMember::query()->firstOrCreate([
                 'campaign_id' => $campaign->id,
                 'person_id' => $person->id,
             ], [
                 'church_id' => $church?->id,
                 'current_stage_id' => $stage?->id,
+                'current_stage_entered_at' => $stage ? $when : null,
                 'source' => $source,
                 'context' => $context ?: null,
             ]);
@@ -67,7 +69,7 @@ class CampaignMemberService
                 CampaignStageEvent::create([
                     'campaign_member_id' => $member->id,
                     'to_stage_id' => $stage->id,
-                    'occurred_at' => $occurredAt ?? now(),
+                    'occurred_at' => $when,
                     'created_by' => $actor?->id,
                     'source' => $source,
                     'source_reference' => $sourceReference,
@@ -112,13 +114,14 @@ class CampaignMemberService
                 return $member;
             }
 
+            $when = $occurredAt ?? now();
             $fromStageId = $member->current_stage_id;
-            $member->update(['current_stage_id' => $stage->id]);
+            $member->update(['current_stage_id' => $stage->id, 'current_stage_entered_at' => $when]);
             CampaignStageEvent::create([
                 'campaign_member_id' => $member->id,
                 'from_stage_id' => $fromStageId,
                 'to_stage_id' => $stage->id,
-                'occurred_at' => $occurredAt ?? now(),
+                'occurred_at' => $when,
                 'created_by' => $actor?->id,
                 'source' => $source,
                 'source_reference' => $sourceReference,

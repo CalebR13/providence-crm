@@ -1,4 +1,6 @@
 @php
+    $campaignEnrollmentCampaigns ??= collect();
+    $campaignEnrollmentCallers ??= collect();
     $fullAddress = collect([
         $person->address_street,
         collect([$person->address_city, $person->address_state, $person->address_zip])->filter()->join(', '),
@@ -490,6 +492,10 @@
                     </div>
                 @endif
             </section>
+        @endif
+
+        @if ($campaignEnrollmentCampaigns->isNotEmpty() || $person->campaignMembers->whereNull('inactive_at')->isNotEmpty())
+            @include('people._drawer-campaigns-card')
         @endif
 
         @include('people._drawer-recent-activity-card', [
