@@ -10,7 +10,7 @@
     };
 @endphp
 
-<nav x-data="{ open: false }" class="relative z-50">
+<nav x-data="{ open: false }" class="crm-print-exclude relative z-50">
     <aside
         data-crm-sidebar
         class="fixed inset-y-0 left-0 hidden flex-col border-r border-white/10 bg-slate-900/95 py-4 shadow-2xl shadow-slate-950/20 backdrop-blur-xl lg:flex {{ $crmSidebarInitiallyCollapsed ? 'w-16 px-2' : 'w-56 px-3' }}"

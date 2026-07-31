@@ -318,6 +318,10 @@
     .crm-sidebar-link-active .crm-sidebar-icon {
         @apply border-cyan-300/30 bg-cyan-300/15 text-cyan-100;
     }
+
+    .crm-print-header {
+        @apply hidden;
+    }
 }
 
 @media (min-width: 1024px) {
@@ -369,5 +373,187 @@
 
     html[data-crm-sidebar-collapsed="false"] [data-crm-sidebar-collapsed] {
         display: none !important;
+    }
+}
+
+@page {
+    size: Letter portrait;
+    margin: 0.45in;
+}
+
+@media print {
+    html,
+    body {
+        min-width: 0 !important;
+        width: 100% !important;
+        background: #fff !important;
+    }
+
+    body {
+        color: #0f172a !important;
+        font-size: 9pt;
+    }
+
+    .crm-print-exclude {
+        display: none !important;
+    }
+
+    [data-crm-main] {
+        min-height: 0 !important;
+        padding: 0 !important;
+        background: #fff !important;
+    }
+
+    main {
+        padding: 0 !important;
+    }
+
+    .crm-shell {
+        width: 100% !important;
+        max-width: none !important;
+        margin: 0 !important;
+        padding: 0 !important;
+    }
+
+    .crm-table-shell {
+        display: block !important;
+        height: auto !important;
+        min-height: 0 !important;
+        overflow: visible !important;
+    }
+
+    .crm-table-panel {
+        display: block !important;
+        min-height: 0 !important;
+        overflow: visible !important;
+        border: 0 !important;
+        border-radius: 0 !important;
+        background: #fff !important;
+        box-shadow: none !important;
+    }
+
+    .crm-print-header {
+        display: block !important;
+        margin: 0 0 0.18in;
+        border-bottom: 1px solid #94a3b8;
+        padding-bottom: 0.1in;
+    }
+
+    .crm-print-header h1 {
+        margin: 0;
+        color: #0f172a;
+        font-size: 18pt;
+        font-weight: 700;
+        line-height: 1.15;
+    }
+
+    .crm-print-description,
+    .crm-print-filters,
+    .crm-print-meta {
+        margin: 0.04in 0 0;
+        color: #475569;
+        font-size: 8.5pt;
+        line-height: 1.35;
+    }
+
+    .crm-print-filters strong {
+        color: #0f172a;
+    }
+
+    .crm-print-meta {
+        display: flex;
+        justify-content: space-between;
+        gap: 1rem;
+        color: #334155;
+        font-weight: 600;
+    }
+
+    .crm-table-region,
+    .crm-table-wrap {
+        display: block !important;
+        height: auto !important;
+        max-height: none !important;
+        min-height: 0 !important;
+        overflow: visible !important;
+    }
+
+    .crm-data-table {
+        width: 100% !important;
+        min-width: 0 !important;
+        table-layout: auto !important;
+        border-collapse: collapse !important;
+        font-size: 8pt !important;
+    }
+
+    .crm-data-table thead {
+        display: table-header-group !important;
+        position: static !important;
+        background: #e2e8f0 !important;
+        color: #0f172a !important;
+    }
+
+    .crm-data-table tbody {
+        display: table-row-group !important;
+    }
+
+    .crm-data-table tr {
+        break-inside: avoid;
+        page-break-inside: avoid;
+    }
+
+    .crm-data-table th,
+    .crm-data-table td {
+        max-width: 3in;
+        white-space: normal !important;
+        overflow-wrap: anywhere;
+        border-color: #cbd5e1 !important;
+        padding: 0.06in 0.08in !important;
+        vertical-align: top !important;
+    }
+
+    .crm-data-table th {
+        color: #0f172a !important;
+        font-size: 7pt !important;
+        letter-spacing: 0.04em;
+    }
+
+    .crm-data-table td {
+        color: #1e293b !important;
+    }
+
+    .crm-data-table .crm-sticky-col,
+    .crm-data-table .crm-sticky-action {
+        position: static !important;
+        background: transparent !important;
+        box-shadow: none !important;
+    }
+
+    [data-selectable="true"] .crm-data-table .crm-print-selection,
+    [data-selectable="true"] .crm-data-table tbody tr > td:first-child {
+        display: none !important;
+    }
+
+    .crm-data-table a {
+        color: inherit !important;
+        text-decoration: none !important;
+    }
+
+    .crm-data-table .flex {
+        display: block !important;
+    }
+
+    .crm-data-table .flex > * {
+        display: inline !important;
+        margin-right: 0.06in;
+    }
+
+    .crm-data-table [class*="rounded"],
+    .crm-data-table [class*="shadow"] {
+        box-shadow: none !important;
+    }
+
+    .crm-data-table [class*="bg-"] {
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
     }
 }

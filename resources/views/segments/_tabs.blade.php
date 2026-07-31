@@ -8,7 +8,7 @@
     ])->filter(fn (array $segment) => $user?->canAccessSegment($segment['scope']));
 @endphp
 
-<div class="flex gap-1.5 overflow-x-auto rounded-xl border border-slate-200 bg-white p-1 shadow-sm shadow-slate-950/5">
+<div class="crm-print-exclude flex gap-1.5 overflow-x-auto rounded-xl border border-slate-200 bg-white p-1 shadow-sm shadow-slate-950/5">
     @foreach ($segments as $segment)
         <a
             href="{{ route($segment['route']) }}"

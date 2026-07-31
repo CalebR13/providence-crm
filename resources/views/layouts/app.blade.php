@@ -58,7 +58,7 @@
         >
             @include('layouts.navigation')
 
-            <div class="sticky top-0 z-40 hidden border-b border-white/60 bg-slate-900/90 shadow-sm shadow-slate-950/10 backdrop-blur-xl lg:block">
+            <div class="crm-print-exclude sticky top-0 z-40 hidden border-b border-white/60 bg-slate-900/90 shadow-sm shadow-slate-950/10 backdrop-blur-xl lg:block">
                 <div class="mx-auto flex max-w-[1920px] items-center justify-between gap-4 px-4 py-2 xl:px-5">
                     <div class="w-44"></div>
 
@@ -253,7 +253,7 @@
             </div>
 
             @isset($header)
-                <header class="border-b border-white/70 bg-slate-900/90 shadow-sm shadow-slate-950/10 backdrop-blur-xl">
+                <header class="crm-print-exclude border-b border-white/70 bg-slate-900/90 shadow-sm shadow-slate-950/10 backdrop-blur-xl">
                     <div class="mx-auto max-w-[1920px] px-3 py-3 sm:px-4 lg:px-5">
                         {{ $header }}
                     </div>
@@ -266,6 +266,7 @@
 
             <div
                 id="record-drawer"
+                class="crm-print-exclude"
                 @if (auth()->user()?->canAccessSegment('recruiting')) data-recruiting-intake-create-url="{{ route('recruiting.intake.drawer.create') }}" @endif
                 data-people-create-url="{{ route('people.drawer.create') }}"
                 @if (auth()->user()?->canAccessSegment('academic')) data-people-create-academic-url="{{ route('people.drawer.create', ['profile' => 'academic']) }}" @endif
@@ -282,7 +283,7 @@
 
             <div
                 x-data="mobileGlobalSearch('{{ route('search.suggestions') }}', '{{ route('search.index') }}')"
-                class="lg:hidden"
+                class="crm-print-exclude lg:hidden"
             >
                 <button
                     type="button"
