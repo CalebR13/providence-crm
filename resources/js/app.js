@@ -654,6 +654,23 @@ document.body.addEventListener('click', (event) => {
     const option = event.target.closest('[data-search-select-option]');
 
     if (option) {
+        const multipleRoot = option.closest('[data-search-select-mode="multiple"]');
+
+        if (multipleRoot) {
+            multipleRoot.dispatchEvent(new CustomEvent('search-select-multiple-selected', {
+                bubbles: true,
+                detail: {
+                    name: option.dataset.name ?? '',
+                    value: option.dataset.value ?? '',
+                    label: option.dataset.label ?? '',
+                    details: option.dataset.details ?? '',
+                    age: option.dataset.age ?? '',
+                },
+            }));
+
+            return;
+        }
+
         const root = option.closest('[x-data]');
         const field = root?.querySelector('input[type="hidden"]');
         const input = root?.querySelector('[data-search-select-input]');
@@ -1391,6 +1408,29 @@ Alpine.data('multiSelectCombobox', (options = [], initialSelected = []) => ({
         };
 
         return `${base} ${classes[tone] ?? classes.default}`;
+    },
+}));
+
+Alpine.data('campaignMemberPicker', () => ({
+    selectedPeople: [],
+
+    addPerson(person) {
+        const value = String(person?.value ?? '');
+
+        if (!value || this.selectedPeople.some((selected) => selected.value === value)) {
+            return;
+        }
+
+        this.selectedPeople = [...this.selectedPeople, {
+            value,
+            label: person.label ?? value,
+        }];
+    },
+
+    removePerson(value) {
+        const selectedValue = String(value);
+
+        this.selectedPeople = this.selectedPeople.filter((person) => person.value !== selectedValue);
     },
 }));
 

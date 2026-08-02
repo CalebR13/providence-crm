@@ -363,6 +363,41 @@ class CampaignDomainTest extends TestCase
         $this->assertSame(2, $campaign->members()->whereHas('currentAssignment', fn ($query) => $query->where('user_id', $caller->id))->count());
     }
 
+    public function test_campaign_member_drawer_uses_one_unbounded_person_picker(): void
+    {
+        Role::findOrCreate('system_admin');
+        $admin = User::factory()->create();
+        $admin->assignRole('system_admin');
+        $campaign = $this->campaign();
+
+        $this->actingAs($admin)->get(route('campaigns.members.drawer.create', $campaign))
+            ->assertOk()
+            ->assertSee('Search for people and add them to this campaign.')
+            ->assertSee('campaignMemberPicker()', false)
+            ->assertSee('name="person_ids[]"', false)
+            ->assertDontSee('Another person (optional)')
+            ->assertDontSee('Choose up to five people');
+    }
+
+    public function test_campaign_enrollment_accepts_more_than_five_people(): void
+    {
+        Role::findOrCreate('system_admin');
+        $admin = User::factory()->create();
+        $admin->assignRole('system_admin');
+        $campaign = $this->campaign();
+        $people = collect(range(1, 7))->map(fn (int $number) => Person::create([
+            'first_name' => 'Bulk '.$number,
+            'last_name' => 'Member',
+        ]));
+
+        $this->actingAs($admin)->post(route('campaigns.members.store', $campaign), [
+            'person_ids' => $people->pluck('id')->all(),
+            'stage_id' => $campaign->stages->firstWhere('key', 'not_contacted')->id,
+        ])->assertRedirect()->assertSessionHas('status', '7 added, 0 skipped, 0 failed.');
+
+        $this->assertSame(7, $campaign->members()->count());
+    }
+
     public function test_needs_call_queue_includes_only_never_called_or_due_callable_people(): void
     {
         $campaign = $this->campaign();

@@ -16,6 +16,7 @@
     'errorMessages' => null,
     'showSelectedDetails' => false,
     'required' => false,
+    'multiple' => false,
 ])
 
 @php
@@ -25,14 +26,14 @@
     $optionsId = $fieldId.'_options_'.substr(md5($searchId), 0, 8);
     $currentUser = auth()->user();
     $canViewRecruiting = (bool) $currentUser?->canAccessSegment('recruiting');
-    $selectedValue = (string) ($selected ?? '');
+    $selectedValue = $multiple ? '' : (string) ($selected ?? '');
     $contextChurch = in_array($contextChurch, ['any', 'home', 'none'], true) ? $contextChurch : 'any';
     $contextRelations = match ($contextChurch) {
         'home' => ['homeChurch' => fn ($query) => $query->select(['churches.id', 'name', 'senior_pastor_id', 'pastor', 'address_city', 'address_state']), 'homeChurch.seniorPastor:id,first_name,last_name'],
         'none' => [],
         default => ['homeChurch' => fn ($query) => $query->select(['churches.id', 'name', 'senior_pastor_id', 'pastor', 'address_city', 'address_state']), 'homeChurch.seniorPastor:id,first_name,last_name'],
     };
-    $selectedPerson = $selectedValue !== '' && $currentUser
+    $selectedPerson = ! $multiple && $selectedValue !== '' && $currentUser
         ? App\Models\Person::query()
             ->select(['id', 'first_name', 'last_name', 'maiden_name', 'birthday', 'home_church_id'])
             ->visibleToUser($currentUser)
@@ -77,10 +78,46 @@
 
 <div
     class="relative"
+    @if ($multiple) data-search-select-mode="multiple" @endif
     x-data="{
         open: false,
         minChars: {{ $minimumQueryLength }},
         query: @js($selectedPerson?->full_name ?? ''),
+        activeIndex: -1,
+        optionButtons() {
+            return Array.from(this.$refs.options?.querySelectorAll('[data-search-select-option][data-value]') ?? []);
+        },
+        moveOption(direction) {
+            const options = this.optionButtons();
+
+            if (options.length === 0) {
+                return;
+            }
+
+            this.activeIndex = this.activeIndex < 0
+                ? (direction > 0 ? 0 : options.length - 1)
+                : (this.activeIndex + direction + options.length) % options.length;
+
+            options.forEach((option, index) => {
+                const active = index === this.activeIndex;
+                option.classList.toggle('bg-sky-50', active);
+                option.setAttribute('aria-selected', active ? 'true' : 'false');
+            });
+            options[this.activeIndex]?.scrollIntoView({ block: 'nearest' });
+        },
+        selectActiveOption() {
+            const options = this.optionButtons();
+            const option = options[this.activeIndex >= 0 ? this.activeIndex : 0];
+
+            option?.click();
+        },
+        resetForNextSearch() {
+            this.query = '';
+            this.open = false;
+            this.activeIndex = -1;
+            if (this.$refs.options) this.$refs.options.innerHTML = @js($emptyOptionsHtml);
+            this.$nextTick(() => this.$refs.searchInput?.focus());
+        },
         clear() {
             const field = document.getElementById('{{ $valueId }}');
             const input = document.getElementById('{{ $searchId }}');
@@ -92,6 +129,7 @@
 
             this.query = '';
             this.open = false;
+            this.activeIndex = -1;
 
             if (field) field.value = '';
             if (selection) selection.classList.add('invisible');
@@ -123,6 +161,7 @@
         },
     }"
     @search-select-selected="query = $event.detail.label ?? query; open = false"
+    @if ($multiple) @search-select-multiple-selected="resetForNextSearch()" @endif
     @if ($onSelectedHxGet) data-search-select-hx-get="{{ $onSelectedHxGet }}" @endif
     @if ($onSelectedHxTarget) data-search-select-hx-target="{{ $onSelectedHxTarget }}" @endif
 >
@@ -132,7 +171,9 @@
             <span class="text-rose-500" aria-hidden="true">*</span>
         @endif
     </label>
-    <input id="{{ $valueId }}" type="hidden" name="{{ $name }}" value="{{ $selectedValue }}">
+    @if (! $multiple)
+        <input id="{{ $valueId }}" type="hidden" name="{{ $name }}" value="{{ $selectedValue }}">
+    @endif
     <div class="relative" @click.outside="open = false">
         <input
             id="{{ $searchId }}"
@@ -140,17 +181,30 @@
             value="{{ $selectedPerson?->full_name ?? '' }}"
             x-model="query"
             @focus="open = minChars === 0 || $event.target.value.trim().length >= minChars"
-            @input="document.getElementById('{{ $valueId }}').value = ''; const selection = $root.querySelector('[data-search-select-selection]'); const profilePills = $root.querySelector('[data-search-select-profile-pills]'); const details = $root.querySelector('[data-search-select-details]'); const age = $root.querySelector('[data-search-select-age]'); if (selection) selection.classList.add('invisible'); if (profilePills) profilePills.replaceChildren(); if (details) { details.textContent = ''; details.hidden = true; } if (age) { age.textContent = ''; age.hidden = true; } open = minChars === 0 || $event.target.value.trim().length >= minChars"
+            @if ($multiple)
+                @input="activeIndex = -1; open = minChars === 0 || $event.target.value.trim().length >= minChars"
+                @keydown.arrow-down.prevent="moveOption(1)"
+                @keydown.arrow-up.prevent="moveOption(-1)"
+                @keydown.enter.stop.prevent="selectActiveOption()"
+                @keydown.escape.stop.prevent="open = false"
+            @else
+                @input="document.getElementById('{{ $valueId }}').value = ''; const selection = $root.querySelector('[data-search-select-selection]'); const profilePills = $root.querySelector('[data-search-select-profile-pills]'); const details = $root.querySelector('[data-search-select-details]'); const age = $root.querySelector('[data-search-select-age]'); if (selection) selection.classList.add('invisible'); if (profilePills) profilePills.replaceChildren(); if (details) { details.textContent = ''; details.hidden = true; } if (age) { age.textContent = ''; age.hidden = true; } open = minChars === 0 || $event.target.value.trim().length >= minChars"
+            @endif
             hx-get="{{ $searchUrl }}"
             hx-trigger="{{ $trigger }}"
             hx-target="#{{ $optionsId }}"
             hx-swap="innerHTML"
-            hx-vals='js:{q: this.value, selected: document.getElementById("{{ $valueId }}").value, empty_label: this.dataset.emptyLabel, exclude_id: this.dataset.excludeId, allow_empty: this.dataset.allowEmpty, min_chars: this.dataset.minChars}'
+            @if ($multiple)
+                hx-vals='js:{q: this.value, selected: "", empty_label: this.dataset.emptyLabel, exclude_id: this.dataset.excludeId, allow_empty: this.dataset.allowEmpty, min_chars: this.dataset.minChars}'
+            @else
+                hx-vals='js:{q: this.value, selected: document.getElementById("{{ $valueId }}").value, empty_label: this.dataset.emptyLabel, exclude_id: this.dataset.excludeId, allow_empty: this.dataset.allowEmpty, min_chars: this.dataset.minChars}'
+            @endif
             placeholder="Search people..."
             class="{{ $inputClass }} pr-10"
             autocomplete="off"
-            @if ($required) required aria-required="true" @endif
+            @if ($required && ! $multiple) required aria-required="true" @endif
             @if ($autofocus) autofocus @endif
+            x-ref="searchInput"
             data-search-select-input
             data-empty-label="{{ $emptyOption }}"
             data-exclude-id="{{ $excludeId }}"
@@ -171,7 +225,7 @@
             </span>
         </button>
 
-        <div x-show="open" x-transition id="{{ $optionsId }}" class="absolute z-30 mt-2 max-h-72 w-full overflow-y-auto rounded-2xl border border-slate-200 bg-white shadow-xl shadow-slate-950/10" style="display: none;">
+        <div x-show="open" x-transition id="{{ $optionsId }}" x-ref="options" class="absolute z-30 mt-2 max-h-72 w-full overflow-y-auto rounded-2xl border border-slate-200 bg-white shadow-xl shadow-slate-950/10" style="display: none;">
             {!! $emptyOptionsHtml !!}
         </div>
     </div>
