@@ -9,12 +9,9 @@
     <div class="crm-shell crm-table-shell space-y-3 py-4">
         @include('campaigns._tabs', ['active' => 'members'])
         <div class="grid grid-cols-[repeat(auto-fit,minmax(8rem,1fr))] gap-2">
-            @include('segments._metric-card', ['label' => 'Members', 'value' => $stats['total'], 'href' => route('campaign-members.index', ['campaign_id' => $campaign->id])])
-            @include('segments._metric-card', ['label' => 'Needs Call', 'value' => $stats['needs_call'], 'href' => route('campaign-members.index', ['campaign_id' => $campaign->id, 'queue' => 'needs_call'])])
-            @include('segments._metric-card', ['label' => 'My Needs Call', 'value' => $stats['assigned_to_me'], 'href' => route('campaign-members.index', ['campaign_id' => $campaign->id, 'assignee_ids' => [auth()->id()], 'queue' => 'needs_call'])])
-            @include('segments._metric-card', ['label' => 'Never Called', 'value' => $stats['never_called'], 'href' => route('campaign-members.index', ['campaign_id' => $campaign->id, 'callability' => 'callable', 'call_status' => 'never'])])
-            @include('segments._metric-card', ['label' => 'Follow-up Due', 'value' => $stats['follow_up_due'], 'href' => route('campaign-members.index', ['campaign_id' => $campaign->id, 'follow_up' => 'due', 'callability' => 'callable'])])
-            @include('segments._metric-card', ['label' => 'Do Not Call', 'value' => $stats['suppressed'], 'href' => route('campaign-members.index', ['campaign_id' => $campaign->id, 'callability' => 'suppressed'])])
+            @include('segments._metric-card', ['label' => 'All People', 'value' => $stats['total'], 'href' => route('campaign-members.index', ['campaign_id' => $campaign->id])])
+            @include('segments._metric-card', ['label' => 'My People', 'value' => $stats['assigned_to_me'], 'href' => route('campaign-members.index', ['campaign_id' => $campaign->id, 'assignee_ids' => [auth()->id()]])])
+            @include('segments._metric-card', ['label' => 'My People who need a call', 'value' => $stats['assigned_needs_call'], 'href' => route('campaign-members.index', ['campaign_id' => $campaign->id, 'assignee_ids' => [auth()->id()], 'queue' => 'needs_call'])])
         </div>
         <x-flash-message />
 

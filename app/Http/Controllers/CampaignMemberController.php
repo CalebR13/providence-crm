@@ -409,16 +409,15 @@ class CampaignMemberController extends Controller
 
     private function metrics(Campaign $campaign): array
     {
-        $row = DB::table('campaign_members')->where('campaign_id', $campaign->id)->whereNull('inactive_at')
-            ->selectRaw('COUNT(*) as total')
-            ->selectRaw('SUM(CASE WHEN suppressed_at IS NOT NULL THEN 1 ELSE 0 END) as suppressed')
-            ->selectRaw('SUM(CASE WHEN last_called_at IS NULL AND suppressed_at IS NULL THEN 1 ELSE 0 END) as never_called')
-            ->selectRaw('SUM(CASE WHEN next_follow_up_at IS NOT NULL AND next_follow_up_at <= ? AND suppressed_at IS NULL THEN 1 ELSE 0 END) as follow_up_due', [now()])
-            ->first();
-        $needsCall = $campaign->members()->needsCall();
-        $assignedToMe = (clone $needsCall)->whereHas('currentAssignment', fn (Builder $query) => $query->where('user_id', auth()->id()))->count();
+        $total = $campaign->members()->active()->count();
+        $assignedToMe = $campaign->members()->active()
+            ->whereHas('currentAssignment', fn (Builder $query) => $query->where('user_id', auth()->id()))
+            ->count();
+        $assignedNeedsCall = $campaign->members()->needsCall()
+            ->whereHas('currentAssignment', fn (Builder $query) => $query->where('user_id', auth()->id()))
+            ->count();
 
-        return ['total' => (int) $row->total, 'suppressed' => (int) $row->suppressed, 'never_called' => (int) $row->never_called, 'follow_up_due' => (int) $row->follow_up_due, 'needs_call' => (clone $needsCall)->count(), 'assigned_to_me' => $assignedToMe];
+        return ['total' => $total, 'assigned_to_me' => $assignedToMe, 'assigned_needs_call' => $assignedNeedsCall];
     }
 
     private function columns(): array
