@@ -6,15 +6,18 @@ use App\Models\Activity;
 use App\Models\Campaign;
 use App\Models\CampaignMember;
 use App\Models\Church;
+use App\Models\MinistryProfile;
 use App\Models\Person;
 use App\Models\RecruitingProfile;
 use App\Models\SavedView;
 use App\Models\SegmentScope;
+use App\Models\Tag;
 use App\Models\User;
 use App\Services\CampaignMemberService;
 use App\Services\PersonMergeService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\ValidationException;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
@@ -86,14 +89,14 @@ class CampaignDomainTest extends TestCase
         ]);
     }
 
-    public function test_campaign_overview_reports_call_queue_and_stage_age_metrics(): void
+    public function test_campaign_card_shows_actionable_stats_and_opens_members(): void
     {
         Carbon::setTestNow('2026-07-31 12:00:00');
         $campaign = $this->campaign();
         $user = User::factory()->create();
         $user->syncSegmentScopes([SegmentScope::CAMPAIGNS]);
         $service = app(CampaignMemberService::class);
-        $never = $service->addMember($campaign, Person::create(['first_name' => 'Never', 'last_name' => 'Phone', 'phone' => '8475550100']), occurredAt: now()->subDays(10));
+        $service->addMember($campaign, Person::create(['first_name' => 'Never', 'last_name' => 'Phone', 'phone' => '8475550100']), occurredAt: now()->subDays(10));
         $due = $service->addMember($campaign, Person::create(['first_name' => 'Due', 'last_name' => 'Phone', 'phone' => '8475550101']), occurredAt: now()->subDays(4));
         $service->logCall($due, 'no_answer', now()->subDays(2), now()->subHour(), null, $user);
         $service->addMember($campaign, Person::create(['first_name' => 'No', 'last_name' => 'Phone']), occurredAt: now()->subDay());
@@ -102,18 +105,24 @@ class CampaignDomainTest extends TestCase
         $suppressed = $service->addMember($campaign, Person::create(['first_name' => 'Suppressed', 'last_name' => 'Member', 'phone' => '8475550103']));
         $service->suppress($suppressed, 'Requested.');
 
-        $response = $this->actingAs($user)->get(route('campaigns.show', $campaign));
+        $response = $this->actingAs($user)->get(route('campaigns.index'));
 
         $response->assertOk()
-            ->assertViewHas('metrics', fn (array $metrics) => $metrics['total'] === 5
-                && $metrics['needs_call'] === 2
-                && $metrics['follow_up_due'] === 1
-                && $metrics['never_called'] === 3
-                && $metrics['called'] === 1
-                && $metrics['suppressed'] === 1)
-            ->assertViewHas('funnel', fn ($funnel) => $funnel->firstWhere('stage.id', $never->current_stage_id)['oldest_age'] === 10.0)
-            ->assertSee('Needs Call')
-            ->assertSee('Stage funnel');
+            ->assertViewHas('campaigns', fn ($campaigns) => ($card = $campaigns->firstWhere('id', $campaign->id)) !== null
+                && $card->active_members_count === 5
+                && $card->needs_call_count === 2
+                && $card->follow_up_due_count === 1
+                && $card->unassigned_count === 5)
+            ->assertSee(route('campaign-members.index', ['campaign_id' => $campaign->id]), false)
+            ->assertSee('Members')
+            ->assertSee('Needs call')
+            ->assertSee('Follow-up due')
+            ->assertSee('Unassigned')
+            ->assertDontSee('Callable')
+            ->assertDontSee('Event link');
+
+        $this->actingAs($user)->get(route('campaigns.show', $campaign))
+            ->assertRedirect(route('campaign-members.index', ['campaign_id' => $campaign->id]));
     }
 
     public function test_campaign_settings_are_admin_only(): void
@@ -126,7 +135,15 @@ class CampaignDomainTest extends TestCase
         $admin->assignRole('system_admin');
 
         $this->actingAs($user)->get(route('campaigns.settings', $campaign))->assertForbidden();
-        $this->actingAs($admin)->get(route('campaigns.settings', $campaign))->assertOk()->assertSee('Campaign details')->assertSee('Stages');
+        $this->actingAs($admin)->get(route('campaigns.settings', $campaign))
+            ->assertOk()
+            ->assertSee('Campaign details')
+            ->assertSee('Stages')
+            ->assertSee('Add members')
+            ->assertDontSee('Campaign navigation');
+        $this->actingAs($admin)->get(route('campaigns.index'))
+            ->assertOk()
+            ->assertSee(route('campaigns.settings', $campaign), false);
     }
 
     public function test_admin_can_manage_and_reorder_custom_campaign_stages_with_protections(): void
@@ -316,6 +333,26 @@ class CampaignDomainTest extends TestCase
             ->assertViewHas('perPage', 100);
     }
 
+    public function test_campaign_saved_view_preserves_explicit_columns_without_profiles(): void
+    {
+        $campaign = $this->campaign();
+        $user = User::factory()->create();
+        $user->syncSegmentScopes([SegmentScope::CAMPAIGNS]);
+        $view = SavedView::create([
+            'user_id' => $user->id,
+            'resource' => 'campaign-members',
+            'name' => 'Compact campaign view',
+            'visibility' => 'private',
+            'filters' => [],
+            'columns' => ['name', 'stage', 'church'],
+        ]);
+
+        $this->actingAs($user)->get(route('campaign-members.index', ['campaign_id' => $campaign->id, 'view' => $view->id]))
+            ->assertOk()
+            ->assertViewHas('currentView', fn (SavedView $current) => $current->is($view))
+            ->assertViewHas('selectedColumns', ['name', 'stage', 'church']);
+    }
+
     public function test_never_called_filter_matches_the_metric_definition(): void
     {
         $campaign = $this->campaign();
@@ -462,7 +499,7 @@ class CampaignDomainTest extends TestCase
         $campaign = $this->campaign();
         $church = Church::create(['name' => 'Context Baptist Church', 'phone' => '8475550200', 'email' => 'church@example.test']);
         $person = Person::create(['first_name' => 'Drawer', 'last_name' => 'Context', 'phone' => '8475550100', 'email' => 'drawer@example.test', 'home_church_id' => $church->id]);
-        $member = app(CampaignMemberService::class)->addMember($campaign, $person, $church);
+        $member = app(CampaignMemberService::class)->addMember($campaign, $person);
         app(CampaignMemberService::class)->logCall($member, 'no_answer', now(), null, 'Call details', $admin);
         $email = Activity::create(['type' => 'email', 'category' => 'communication', 'title' => 'Unrelated email', 'occurred_at' => now(), 'created_by' => $admin->id]);
         $email->targets()->create(['target_type' => CampaignMember::class, 'target_id' => $member->id, 'role' => 'campaign_member']);
@@ -475,6 +512,178 @@ class CampaignDomainTest extends TestCase
             ->assertSee(route('people.show', $person), false)
             ->assertSee('Call details')
             ->assertDontSee('Unrelated email');
+    }
+
+    public function test_campaign_checkbox_filters_use_any_semantics_and_survive_bulk_email_selection(): void
+    {
+        $campaign = $this->campaign();
+        $user = User::factory()->create();
+        $user->syncSegmentScopes([SegmentScope::CAMPAIGNS]);
+        $illinois = Church::create(['name' => 'Illinois Church', 'address_state' => 'IL']);
+        $indiana = Church::create(['name' => 'Indiana Church', 'address_state' => 'IN']);
+        $tagA = Tag::create(['name' => 'Alumni', 'slug' => 'alumni', 'type' => Tag::SCOPE_PERSON, 'status' => Tag::STATUS_ACTIVE]);
+        $tagB = Tag::create(['name' => 'Priority', 'slug' => 'priority', 'type' => Tag::SCOPE_PERSON, 'status' => Tag::STATUS_ACTIVE]);
+        $tagC = Tag::create(['name' => 'Other', 'slug' => 'other', 'type' => Tag::SCOPE_PERSON, 'status' => Tag::STATUS_ACTIVE]);
+        $matches = collect([
+            Person::create(['first_name' => 'Illinois', 'last_name' => 'Pastor', 'email' => 'il@example.test', 'home_church_id' => $illinois->id]),
+            Person::create(['first_name' => 'Indiana', 'last_name' => 'Missionary', 'email' => 'in@example.test', 'home_church_id' => $indiana->id]),
+        ]);
+        $excluded = Person::create(['first_name' => 'Excluded', 'last_name' => 'Member', 'email' => 'excluded@example.test']);
+        $matches[0]->tags()->attach($tagA, ['source' => 'manual']);
+        $matches[1]->tags()->attach($tagB, ['source' => 'manual']);
+        $excluded->tags()->attach($tagC, ['source' => 'manual']);
+        MinistryProfile::create(['person_id' => $matches[0]->id, 'primary_role' => 'pastor']);
+        MinistryProfile::create(['person_id' => $matches[1]->id, 'primary_role' => 'missionary']);
+        MinistryProfile::create(['person_id' => $excluded->id, 'primary_role' => 'teacher']);
+        $service = app(CampaignMemberService::class);
+        $members = $matches->map(fn (Person $person) => $service->addMember($campaign, $person));
+        $service->addMember($campaign, $excluded);
+
+        $filters = [
+            'campaign_id' => $campaign->id,
+            'tag_ids' => [$tagA->id, $tagB->id],
+            'ministry_role' => ['pastor', 'missionary'],
+            'states' => ['IL', 'IN'],
+            'stage_ids' => [$campaign->stages->firstWhere('key', 'not_contacted')->id],
+            'assignee_ids' => ['__unassigned'],
+        ];
+        $response = $this->actingAs($user)->get(route('campaign-members.index', $filters));
+
+        $response->assertOk()->assertSee('Illinois Pastor')->assertSee('Indiana Missionary')->assertDontSee('Excluded Member')
+            ->assertSee('Tags: Alumni, Priority')->assertSee('Role: Pastor, Missionary')->assertSee('State: IL, IN')
+            ->assertSee('name="tag_ids[]"', false)->assertSee('name="ministry_role[]"', false)->assertSee('name="states[]"', false);
+        $this->getJson(route('campaign-members.bulk-emails', $filters))
+            ->assertOk()->assertJson(['count' => 2, 'emails' => ['il@example.test', 'in@example.test']]);
+        $this->assertCount(2, $members);
+    }
+
+    public function test_campaign_stage_and_caller_filters_match_multiple_values_and_unassigned(): void
+    {
+        $campaign = $this->campaign();
+        $viewer = User::factory()->create();
+        $viewer->syncSegmentScopes([SegmentScope::CAMPAIGNS]);
+        $callerA = User::factory()->create(['name' => 'Caller Alpha']);
+        $callerA->syncSegmentScopes([SegmentScope::CAMPAIGNS]);
+        $callerB = User::factory()->create(['name' => 'Caller Beta']);
+        $callerB->syncSegmentScopes([SegmentScope::CAMPAIGNS]);
+        $service = app(CampaignMemberService::class);
+        $attempted = $campaign->stages->firstWhere('key', 'attempted');
+        $maybe = $campaign->stages->firstWhere('key', 'maybe');
+        $verbalYes = $campaign->stages->firstWhere('key', 'verbal_yes');
+        $alpha = $service->addMember($campaign, Person::create(['first_name' => 'Alpha', 'last_name' => 'Match', 'email' => 'alpha@example.test']), stage: $attempted);
+        $unassigned = $service->addMember($campaign, Person::create(['first_name' => 'Unassigned', 'last_name' => 'Match', 'email' => 'unassigned@example.test']), stage: $maybe);
+        $wrongCaller = $service->addMember($campaign, Person::create(['first_name' => 'Wrong', 'last_name' => 'Caller', 'email' => 'wrong-caller@example.test']), stage: $attempted);
+        $wrongStage = $service->addMember($campaign, Person::create(['first_name' => 'Wrong', 'last_name' => 'Stage', 'email' => 'wrong-stage@example.test']), stage: $verbalYes);
+        $service->assign($alpha, $callerA, $viewer);
+        $service->assign($wrongCaller, $callerB, $viewer);
+        $service->assign($wrongStage, $callerA, $viewer);
+        $filters = [
+            'campaign_id' => $campaign->id,
+            'stage_ids' => [$attempted->id, $maybe->id],
+            'assignee_ids' => [$callerA->id, '__unassigned'],
+        ];
+
+        $this->actingAs($viewer)->get(route('campaign-members.index', $filters))
+            ->assertOk()
+            ->assertSee('Alpha Match')
+            ->assertSee('Unassigned Match')
+            ->assertDontSee('Wrong Caller')
+            ->assertDontSee('Wrong Stage')
+            ->assertSee('Stage: Attempted +1')
+            ->assertSee('Caller: Unassigned +1');
+        $this->getJson(route('campaign-members.bulk-emails', $filters))
+            ->assertOk()
+            ->assertJson(['count' => 2, 'emails' => ['alpha@example.test', 'unassigned@example.test']]);
+        $this->assertNotNull($unassigned);
+    }
+
+    public function test_campaign_header_hidden_operational_filters_and_profile_default_match_people_ux(): void
+    {
+        Role::findOrCreate('system_admin');
+        $admin = User::factory()->create();
+        $admin->assignRole('system_admin');
+        $campaign = $this->campaign();
+        $person = Person::create(['first_name' => 'Profile', 'last_name' => 'Default', 'phone' => '8475550100']);
+        RecruitingProfile::create(['person_id' => $person->id, 'engagement_stage' => 'prospect']);
+        $person->academicProfile()->create(['student_status' => 'current_student']);
+        $person->ministryProfile()->create(['primary_role' => 'pastor']);
+        $person->guestSpeakerProfile()->create([]);
+        $member = app(CampaignMemberService::class)->addMember($campaign, $person);
+
+        $response = $this->actingAs($admin)->get(route('campaign-members.index', [
+            'campaign_id' => $campaign->id,
+            'queue' => 'needs_call',
+            'callability' => 'callable',
+            'call_status' => 'never',
+            'follow_up' => 'none',
+            'has_phone' => 'yes',
+            'sort' => 'name',
+            'direction' => 'desc',
+            'per_page' => 100,
+        ]));
+
+        $response->assertOk()->assertSee('Add members')->assertDontSee('Add people')
+            ->assertDontSee('Campaign navigation')
+            ->assertViewHas('selectedColumns', fn (array $columns) => array_slice($columns, 0, 2) === ['name', 'profiles'])
+            ->assertSee('Profiles')->assertSee('Recruiting')->assertSee('name="queue" value="needs_call"', false)
+            ->assertSee('name="callability" value="callable"', false)->assertSee('name="call_status" value="never"', false)
+            ->assertSee('name="follow_up" value="none"', false)->assertSee('name="has_phone" value="yes"', false)
+            ->assertSee('name="sort" value="name"', false)->assertSee('name="direction" value="desc"', false)
+            ->assertSee('name="per_page" value="100"', false)->assertDontSee('<select name="queue"', false)
+            ->assertViewHas('members', fn ($members) => collect(['homeChurch', 'recruitingProfile', 'academicProfile', 'ministryProfile', 'guestSpeakerProfile'])
+                ->every(fn (string $relation) => $members->first()->person->relationLoaded($relation))
+                && array_key_exists('used_speaker_event_count', $members->first()->person->getAttributes()));
+
+        $exportRequest = [
+            'campaign_id' => $campaign->id, 'selection_mode' => 'explicit', 'ids' => [$member->id],
+            'export_columns' => ['name', 'profiles'],
+        ];
+        $this->assertStringContainsString('Recruiting', $this->post(route('campaign-members.bulk-export'), $exportRequest)->streamedContent());
+        $campaignUser = User::factory()->create();
+        $campaignUser->syncSegmentScopes([SegmentScope::CAMPAIGNS]);
+        $this->actingAs($campaignUser);
+        $this->assertStringNotContainsString('Recruiting', $this->post(route('campaign-members.bulk-export'), $exportRequest)->streamedContent());
+        $this->get(route('campaign-members.index', ['campaign_id' => $campaign->id]))
+            ->assertOk()->assertSee('Contact')->assertDontSee('Recruiting')->assertDontSee('Academic')->assertDontSee('Ministry')->assertDontSee('Guest Speaker');
+        $this->get(route('campaign-members.drawer', $member))
+            ->assertOk()->assertDontSee('Recruiting')->assertDontSee('Academic')->assertDontSee('Ministry')->assertDontSee('Guest Speaker');
+        $academicUser = User::factory()->create();
+        $academicUser->syncSegmentScopes([SegmentScope::CAMPAIGNS, SegmentScope::ACADEMIC]);
+        $this->actingAs($academicUser)->get(route('campaign-members.index', ['campaign_id' => $campaign->id]))
+            ->assertOk()->assertSee('Academic')->assertDontSee('Recruiting')->assertDontSee('Ministry')->assertDontSee('Guest Speaker');
+    }
+
+    public function test_campaign_uses_current_home_church_without_campaign_persistence_for_rows_calls_and_export(): void
+    {
+        $campaign = $this->campaign();
+        $user = User::factory()->create();
+        $user->syncSegmentScopes([SegmentScope::CAMPAIGNS]);
+        $oldChurch = Church::create(['name' => 'Old Home Church', 'address_state' => 'IL']);
+        $currentChurch = Church::create(['name' => 'Current Home Church', 'address_state' => 'IN']);
+        $person = Person::create(['first_name' => 'Current', 'last_name' => 'Church', 'home_church_id' => $oldChurch->id]);
+        $member = app(CampaignMemberService::class)->addMember($campaign, $person);
+        $oldCall = app(CampaignMemberService::class)->logCall($member, 'no_answer', now()->subDay(), null, null, $user);
+        $person->update(['home_church_id' => $currentChurch->id]);
+        $newCall = app(CampaignMemberService::class)->logCall($member, 'no_answer', now(), null, null, $user);
+
+        $this->assertFalse(Schema::hasColumn('campaign_members', 'church_id'));
+        $this->assertDatabaseHas('activity_targets', ['activity_id' => $oldCall->id, 'target_type' => Church::class, 'target_id' => $oldChurch->id]);
+        $this->assertDatabaseHas('activity_targets', ['activity_id' => $newCall->id, 'target_type' => Church::class, 'target_id' => $currentChurch->id]);
+        $this->actingAs($user)->get(route('campaign-members.index', ['campaign_id' => $campaign->id]))
+            ->assertOk()->assertSee('Current Home Church')->assertDontSee('Old Home Church');
+        $this->get(route('campaign-members.index', ['campaign_id' => $campaign->id, 'states' => ['IL']]))
+            ->assertOk()->assertDontSee('Current Church');
+        $this->get(route('campaign-members.index', ['campaign_id' => $campaign->id, 'states' => ['IN']]))
+            ->assertOk()->assertSee('Current Church')
+            ->assertViewHas('states', fn ($states) => $states->contains('IN') && ! $states->contains('IL'));
+        $this->get(route('campaign-members.drawer', $member))->assertOk()->assertSee('Current home church')->assertSee('Current Home Church');
+        $csv = $this->post(route('campaign-members.bulk-export'), [
+            'campaign_id' => $campaign->id, 'selection_mode' => 'explicit', 'ids' => [$member->id],
+            'export_columns' => ['name', 'profiles', 'church'],
+        ]);
+        $content = $csv->streamedContent();
+        $this->assertStringContainsString('Current Home Church', $content);
+        $this->assertStringNotContainsString('Old Home Church', $content);
     }
 
     public function test_person_merge_deduplicates_campaign_members_and_preserves_suppression(): void

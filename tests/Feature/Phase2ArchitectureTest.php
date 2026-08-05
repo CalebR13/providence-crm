@@ -6,6 +6,8 @@ use App\Models\Church;
 use App\Models\Event;
 use App\Models\EventYear;
 use App\Models\Person;
+use App\Models\SavedView;
+use App\Models\SegmentScope;
 use App\Models\Tag;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -757,6 +759,91 @@ class Phase2ArchitectureTest extends TestCase
             ->assertSee('Recruiting Match')
             ->assertDontSee('Speaker Match')
             ->assertDontSee('Tagged Match');
+    }
+
+    public function test_people_index_role_filter_matches_any_selected_role(): void
+    {
+        $pastor = Person::create(['first_name' => 'Role', 'last_name' => 'Pastor']);
+        $pastor->ministryProfile()->create(['primary_role' => 'pastor']);
+
+        $teacher = Person::create(['first_name' => 'Role', 'last_name' => 'Teacher']);
+        $teacher->ministryProfile()->create(['primary_role' => 'teacher']);
+
+        $director = Person::create(['first_name' => 'Role', 'last_name' => 'Director']);
+        $director->ministryProfile()->create(['primary_role' => 'director']);
+
+        $this->actingAs(User::factory()->create())
+            ->get(route('people.index', ['ministry_role' => ['pastor', 'teacher']]))
+            ->assertOk()
+            ->assertSee('Role Pastor')
+            ->assertSee('Role Teacher')
+            ->assertDontSee('Role Director')
+            ->assertSee('Role: Pastor +1')
+            ->assertSee('Role: Pastor, Teacher');
+    }
+
+    public function test_people_index_role_filter_ignores_invalid_and_member_options(): void
+    {
+        $pastor = Person::create(['first_name' => 'Allowed', 'last_name' => 'Pastor']);
+        $pastor->ministryProfile()->create(['primary_role' => 'pastor']);
+
+        $member = Person::create(['first_name' => 'Dead', 'last_name' => 'Member']);
+        $member->ministryProfile()->create(['primary_role' => 'member']);
+
+        $this->actingAs(User::factory()->create())
+            ->get(route('people.index', ['ministry_role' => ['invalid', 'member', 'pastor']]))
+            ->assertOk()
+            ->assertSee('Allowed Pastor')
+            ->assertDontSee('Dead Member')
+            ->assertSee('name="ministry_role[]" value="pastor"', false)
+            ->assertDontSee('name="ministry_role[]" value="member"', false)
+            ->assertSee('id="people-role-filter-label"', false)
+            ->assertSee('>Role: Pastor</button>', false)
+            ->assertSee('>Clear</button>', false)
+            ->assertSee('>Apply</button>', false)
+            ->assertDontSee('<select name="ministry_role"', false);
+    }
+
+    public function test_people_index_role_filter_accepts_legacy_scalar_request(): void
+    {
+        $pastor = Person::create(['first_name' => 'Legacy', 'last_name' => 'Pastor']);
+        $pastor->ministryProfile()->create(['primary_role' => 'pastor']);
+
+        $teacher = Person::create(['first_name' => 'Legacy', 'last_name' => 'Teacher']);
+        $teacher->ministryProfile()->create(['primary_role' => 'teacher']);
+
+        $this->actingAs(User::factory()->create())
+            ->get(route('people.index', ['ministry_role' => 'pastor']))
+            ->assertOk()
+            ->assertSee('Legacy Pastor')
+            ->assertDontSee('Legacy Teacher')
+            ->assertSee('name="ministry_role[]" value="pastor"', false)
+            ->assertSee('value="pastor" x-model="selectedRoles" checked', false);
+    }
+
+    public function test_people_index_role_filter_accepts_legacy_scalar_saved_view(): void
+    {
+        $pastor = Person::create(['first_name' => 'Saved', 'last_name' => 'Pastor']);
+        $pastor->ministryProfile()->create(['primary_role' => 'pastor']);
+        $teacher = Person::create(['first_name' => 'Saved', 'last_name' => 'Teacher']);
+        $teacher->ministryProfile()->create(['primary_role' => 'teacher']);
+        $user = User::factory()->create();
+        $user->syncSegmentScopes([SegmentScope::MINISTRY]);
+        $view = SavedView::create([
+            'user_id' => $user->id,
+            'resource' => 'people',
+            'name' => 'Legacy pastor view',
+            'visibility' => 'private',
+            'filters' => ['ministry_role' => 'pastor'],
+        ]);
+
+        $this->actingAs($user)->get(route('people.index', ['view' => $view->id]))
+            ->assertOk()
+            ->assertViewHas('currentView', fn (SavedView $current) => $current->is($view))
+            ->assertViewHas('filters', fn (array $filters) => $filters['ministry_role'] === ['pastor'])
+            ->assertSee('Saved Pastor')
+            ->assertDontSee('Saved Teacher')
+            ->assertSee('value="pastor" x-model="selectedRoles" checked', false);
     }
 
     public function test_people_index_sorts_by_age_gender_and_church(): void

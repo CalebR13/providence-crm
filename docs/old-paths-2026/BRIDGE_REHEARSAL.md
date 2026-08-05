@@ -37,7 +37,7 @@ The implementation currently adds a regular `(source, source_reference)` index, 
 1. Take and verify a restorable clone snapshot.
 2. Record the start time and run the normal repository migration command against the clone.
 3. Record duration, peak lock/wait behavior, disk growth, warnings, and errors for each separately recorded migration.
-4. Confirm campaign tables, foreign keys, activity fields, Events/import fields, and the Campaigns segment scope exist.
+4. Confirm campaign tables, foreign keys, activity fields, Events/import fields, and the Campaigns segment scope exist. Confirm `campaign_members.church_id` is absent; current church context is resolved through `people.home_church_id`.
 5. Confirm these indexes exist:
    - `activities_source_reference_index`
    - `campaign_members_campaign_inactive_follow_up_index`
@@ -60,7 +60,7 @@ Reject the rehearsal if these queries require avoidable full-table scans or exce
 1. Create a draft Old Paths 2026 campaign linked to the intended `EventYear`.
 2. Configure stages and campaign-scoped staff access.
 3. Add the same person to two campaigns and verify recruiting state is unchanged.
-4. Exercise assignment, call, note, follow-up, stage, suppression, unsuppression, saved-view, bulk action, and CSV workflows.
+4. Exercise assignment, call, note, follow-up, stage, suppression, unsuppression, saved-view, checkbox filters, bulk action, and CSV workflows. Change a member's person home church and verify campaign rows, drawer, state filter, export, and subsequent call targeting use the current church without rewriting historical activity targets.
 5. Confirm suppressed contacts cannot be called or moved out of Do Not Call until unsuppressed.
 6. Merge duplicate people with campaign history and verify current stage, assignment, calls, follow-up, and suppression remain consistent.
 

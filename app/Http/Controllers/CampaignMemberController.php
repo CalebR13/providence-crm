@@ -6,6 +6,7 @@ use App\Models\Activity;
 use App\Models\Campaign;
 use App\Models\CampaignMember;
 use App\Models\Person;
+use App\Models\Tag;
 use App\Models\User;
 use App\Services\CampaignEnrollmentService;
 use App\Services\CampaignMemberService;
@@ -25,20 +26,25 @@ class CampaignMemberController extends Controller
 
     public function index(Request $request): View
     {
+        $user = $request->user()->loadMissing('segmentScopes');
         $resource = 'campaign-members';
         $currentView = $this->resolveCurrentView($request, $resource, ['campaign_id']);
         $filters = $this->resolveCampaignFilters($request, $currentView);
-        $campaign = Campaign::query()->with(['stages', 'eventYear.event'])->findOrFail((int) $filters['campaign_id']);
+        $campaign = Campaign::query()->with('stages')->findOrFail((int) $filters['campaign_id']);
         $availableColumns = $this->columns();
-        $selectedColumns = $this->resolveColumns($request, $availableColumns, ['name', 'stage', 'stage_age', 'assignee', 'church', 'last_call', 'follow_up', 'phone', 'email'], $currentView);
+        $selectedColumns = $this->resolveColumns($request, $availableColumns, ['name', 'profiles', 'stage', 'stage_age', 'assignee', 'church', 'last_call', 'follow_up', 'phone', 'email'], $currentView);
         $sortableColumns = $this->sortableColumns();
         $sort = $this->resolveSort($request, $sortableColumns, 'follow_up', 'asc', $currentView);
         $perPage = $this->resolvePerPage($request, $currentView);
         $query = $this->applyFilters($this->baseQuery($campaign), $filters);
         $members = $this->applySort($query, $sort, $sortableColumns)
-            ->with(['person', 'church', 'currentStage', 'currentAssignment.user'])
+            ->with(array_merge($this->personProfileRelations(), ['currentStage', 'currentAssignment.user']))
             ->paginate($perPage)
             ->withQueryString();
+        $tagOptions = Tag::query()->active()->personScope()->orderBy('name')->get(['id', 'name']);
+        $ministryRoleOptions = collect(Person::MINISTRY_ROLE_OPTIONS)->except('member')->all();
+        $states = $this->campaignStates($campaign);
+        $assignees = User::query()->assignableCampaignStaff()->orderBy('name')->get(['id', 'name']);
 
         return view('campaign-members.index', [
             'campaign' => $campaign,
@@ -48,7 +54,7 @@ class CampaignMemberController extends Controller
             'resource' => $resource,
             'availableColumns' => $availableColumns,
             'selectedColumns' => $selectedColumns,
-            'exportColumns' => $this->exportColumnOptions($this->exportColumns()),
+            'exportColumns' => $this->exportColumnOptions($this->exportColumns($user)),
             'sortableColumns' => $sortableColumns,
             'sort' => $sort,
             'perPage' => $perPage,
@@ -60,8 +66,11 @@ class CampaignMemberController extends Controller
             'savedViews' => $this->savedViewsFor($request, $resource),
             'currentView' => $currentView,
             'systemViews' => $this->systemViews($campaign, $request->user()->id),
-            'assignees' => User::query()->assignableCampaignStaff()->orderBy('name')->get(['id', 'name']),
-            'activeFilters' => $this->activeFilterLabels($filters, $campaign),
+            'assignees' => $assignees,
+            'tagOptions' => $tagOptions,
+            'ministryRoleOptions' => $ministryRoleOptions,
+            'states' => $states,
+            'activeFilters' => $this->activeFilterLabels($filters, $campaign, $tagOptions, $assignees, $ministryRoleOptions),
         ]);
     }
 
@@ -151,10 +160,11 @@ class CampaignMemberController extends Controller
 
     private function drawerData(CampaignMember $campaignMember): array
     {
+        $viewer = auth()->user()?->loadMissing('segmentScopes');
         $campaignMember->load([
             'campaign.stages', 'person.homeChurch.seniorPastor', 'person.spouse', 'person.personRoles',
             'person.recruitingProfile.recruiter', 'person.academicProfile', 'person.ministryProfile',
-            'person.guestSpeakerProfile', 'person.tags', 'church.seniorPastor', 'currentStage',
+            'person.guestSpeakerProfile', 'person.tags', 'currentStage',
             'currentAssignment.user', 'stageEvents.fromStage', 'stageEvents.toStage',
             'stageEvents.creator', 'assignmentEvents.fromUser', 'assignmentEvents.toUser',
             'assignmentEvents.creator', 'suppressionEvents.creator', 'notes.creator',
@@ -169,6 +179,7 @@ class CampaignMemberController extends Controller
 
         return [
             'member' => $campaignMember,
+            'viewer' => $viewer,
             'activities' => $activities,
             'assignees' => User::query()->assignableCampaignStaff()->orderBy('name')->get(['id', 'name']),
         ];
@@ -176,7 +187,7 @@ class CampaignMemberController extends Controller
 
     public function callModal(CampaignMember $campaignMember): View
     {
-        $campaignMember->load(['campaign', 'person', 'church']);
+        $campaignMember->load(['campaign', 'person.homeChurch']);
 
         return view('campaign-members._call-modal', ['member' => $campaignMember]);
     }
@@ -308,6 +319,7 @@ class CampaignMemberController extends Controller
 
     public function bulkExport(Request $request)
     {
+        $user = $request->user()->loadMissing('segmentScopes');
         $filters = $this->resolveCampaignFilters($request);
         $campaign = Campaign::findOrFail((int) $filters['campaign_id']);
         $validated = $request->validate([
@@ -315,7 +327,7 @@ class CampaignMemberController extends Controller
             'ids' => ['nullable', 'array'], 'ids.*' => ['integer'],
             'exclude_ids' => ['nullable', 'array'], 'exclude_ids.*' => ['integer'],
         ]);
-        $query = $this->baseQuery($campaign)->with(['person', 'church', 'currentStage', 'currentAssignment.user', 'externalReferences']);
+        $query = $this->baseQuery($campaign)->with(array_merge($this->personProfileRelations(), ['currentStage', 'currentAssignment.user', 'externalReferences']));
         if ($validated['selection_mode'] === 'all') {
             $query = $this->applyFilters($query, $filters);
             $excluded = collect($validated['exclude_ids'] ?? [])->map(fn ($id) => (int) $id)->filter();
@@ -323,7 +335,7 @@ class CampaignMemberController extends Controller
         } else {
             $query->whereKey(collect($validated['ids'] ?? [])->map(fn ($id) => (int) $id)->filter());
         }
-        $columns = $this->resolveExportColumns($request, $this->exportColumns(), ['name', 'stage', 'assignee', 'church', 'phone', 'email', 'last_call', 'follow_up', 'suppressed']);
+        $columns = $this->resolveExportColumns($request, $this->exportColumns($user), ['name', 'profiles', 'stage', 'assignee', 'church', 'phone', 'email', 'last_call', 'follow_up', 'suppressed']);
 
         return $this->streamCsvExport($query, $columns, $campaign->slug.'-campaign-'.now()->format('Y-m-d-His').'.csv', fn (Builder $query) => $query->orderBy('id'));
     }
@@ -337,6 +349,7 @@ class CampaignMemberController extends Controller
     {
         $filters = $this->resolveFilters($request, [
             'campaign_id' => '', 'search' => '', 'stage_ids' => [], 'assignee_ids' => [],
+            'tag_ids' => [], 'ministry_role' => [], 'states' => [],
             'callability' => '', 'call_status' => '', 'follow_up' => '', 'has_phone' => '', 'queue' => '',
         ], $view);
         $filters['campaign_id'] = (string) ((int) $filters['campaign_id']);
@@ -346,6 +359,14 @@ class CampaignMemberController extends Controller
         if ($includeUnassigned) {
             $filters['assignee_ids'][] = self::UNASSIGNED;
         }
+        $filters['tag_ids'] = collect($filters['tag_ids'])->map(fn ($id) => (int) $id)->filter()->unique()->values()->all();
+        $filters['ministry_role'] = collect(is_array($filters['ministry_role']) ? $filters['ministry_role'] : [$filters['ministry_role']])
+            ->filter(fn ($role) => is_string($role) && $role !== 'member' && array_key_exists($role, Person::MINISTRY_ROLE_OPTIONS))
+            ->unique()->values()->all();
+        $filters['states'] = collect(is_array($filters['states']) ? $filters['states'] : [$filters['states']])
+            ->map(fn ($state) => strtoupper(trim((string) $state)))
+            ->filter(fn ($state) => preg_match('/^[A-Z]{2}$/', $state) === 1)
+            ->unique()->values()->all();
         $filters['callability'] = in_array($filters['callability'], ['callable', 'suppressed'], true) ? $filters['callability'] : '';
         $filters['call_status'] = in_array($filters['call_status'], ['never', 'called'], true) ? $filters['call_status'] : '';
         $filters['follow_up'] = in_array($filters['follow_up'], ['due', 'upcoming', 'none'], true) ? $filters['follow_up'] : '';
@@ -363,6 +384,9 @@ class CampaignMemberController extends Controller
         return $query
             ->when($filters['search'] !== '', fn (Builder $query) => $query->whereHas('person', fn (Builder $personQuery) => $personQuery->searchNameContact($filters['search'])))
             ->when($filters['stage_ids'] !== [], fn (Builder $query) => $query->whereIn('current_stage_id', $filters['stage_ids']))
+            ->when($filters['tag_ids'] !== [], fn (Builder $query) => $query->whereHas('person.tags', fn (Builder $tags) => $tags->active()->personScope()->whereIn('tags.id', $filters['tag_ids'])))
+            ->when($filters['ministry_role'] !== [], fn (Builder $query) => $query->whereHas('person.ministryProfile', fn (Builder $profile) => $profile->whereIn('primary_role', $filters['ministry_role'])))
+            ->when($filters['states'] !== [], fn (Builder $query) => $query->whereHas('person.homeChurch', fn (Builder $church) => $church->whereIn('address_state', $filters['states'])))
             ->when($assigneeIds !== [] || $includeUnassigned, function (Builder $query) use ($assigneeIds, $includeUnassigned) {
                 $query->where(function (Builder $query) use ($assigneeIds, $includeUnassigned) {
                     if ($assigneeIds !== []) {
@@ -422,7 +446,7 @@ class CampaignMemberController extends Controller
 
     private function columns(): array
     {
-        return ['name' => 'Name', 'stage' => 'Stage', 'stage_age' => 'Time in stage', 'assignee' => 'Caller', 'church' => 'Church', 'last_call' => 'Last call', 'follow_up' => 'Follow-up', 'phone' => 'Phone', 'email' => 'Email', 'source' => 'Source'];
+        return ['name' => 'Name', 'profiles' => 'Profiles', 'stage' => 'Stage', 'stage_age' => 'Time in stage', 'assignee' => 'Caller', 'church' => 'Church', 'last_call' => 'Last call', 'follow_up' => 'Follow-up', 'phone' => 'Phone', 'email' => 'Email', 'source' => 'Source'];
     }
 
     private function sortableColumns(): array
@@ -434,13 +458,14 @@ class CampaignMemberController extends Controller
         ];
     }
 
-    private function exportColumns(): array
+    private function exportColumns(User $user): array
     {
         return ['Campaign' => [
             'name' => ['label' => 'Name', 'value' => fn (CampaignMember $member) => $member->person->full_name],
+            'profiles' => ['label' => 'Profiles', 'value' => fn (CampaignMember $member) => collect($member->person->profileSummaries($user))->map(fn (array $summary) => trim($summary['label'].(! empty($summary['detail']) ? ': '.$summary['detail'] : '')))->join(', ')],
             'stage' => ['label' => 'Stage', 'value' => fn (CampaignMember $member) => $member->currentStage?->name],
             'assignee' => ['label' => 'Caller', 'value' => fn (CampaignMember $member) => $member->currentAssignment?->user?->name],
-            'church' => ['label' => 'Church', 'value' => fn (CampaignMember $member) => $member->church?->display_name],
+            'church' => ['label' => 'Church', 'value' => fn (CampaignMember $member) => $member->person->homeChurch?->display_name],
             'phone' => ['label' => 'Phone', 'value' => fn (CampaignMember $member) => $member->person->formatted_phone],
             'email' => ['label' => 'Email', 'value' => fn (CampaignMember $member) => $member->person->email],
             'last_call' => ['label' => 'Last Call', 'value' => fn (CampaignMember $member) => $member->last_called_at],
@@ -464,12 +489,15 @@ class CampaignMemberController extends Controller
         ];
     }
 
-    private function activeFilterLabels(array $filters, Campaign $campaign): Collection
+    private function activeFilterLabels(array $filters, Campaign $campaign, Collection $tagOptions, Collection $assignees, array $ministryRoleOptions): Collection
     {
         return collect([
             $filters['search'] ? 'Search: '.$filters['search'] : null,
             $filters['stage_ids'] ? 'Stages: '.$campaign->stages->whereIn('id', $filters['stage_ids'])->pluck('name')->join(', ') : null,
-            $filters['assignee_ids'] ? 'Caller filter active' : null,
+            $filters['assignee_ids'] ? 'Callers: '.collect($filters['assignee_ids'])->map(fn ($id) => $id === self::UNASSIGNED ? 'Unassigned' : $assignees->firstWhere('id', $id)?->name)->filter()->join(', ') : null,
+            $filters['tag_ids'] ? 'Tags: '.$tagOptions->whereIn('id', $filters['tag_ids'])->pluck('name')->join(', ') : null,
+            $filters['ministry_role'] ? 'Role: '.collect($filters['ministry_role'])->map(fn ($role) => $ministryRoleOptions[$role] ?? $role)->join(', ') : null,
+            $filters['states'] ? 'State: '.collect($filters['states'])->join(', ') : null,
             $filters['callability'] ? str($filters['callability'])->headline()->toString() : null,
             $filters['call_status'] === 'never' ? 'Never called' : null,
             $filters['call_status'] === 'called' ? 'Called' : null,
@@ -477,5 +505,28 @@ class CampaignMemberController extends Controller
             $filters['has_phone'] ? ($filters['has_phone'] === 'yes' ? 'Has phone' : 'Missing phone') : null,
             $filters['queue'] === 'needs_call' ? 'Needs call' : null,
         ])->filter()->values();
+    }
+
+    private function campaignStates(Campaign $campaign): Collection
+    {
+        return DB::table('churches')
+            ->join('people', 'people.home_church_id', '=', 'churches.id')
+            ->join('campaign_members', 'campaign_members.person_id', '=', 'people.id')
+            ->where('campaign_members.campaign_id', $campaign->id)
+            ->whereNull('campaign_members.inactive_at')
+            ->whereNotNull('churches.address_state')
+            ->where('churches.address_state', '!=', '')
+            ->distinct()->orderBy('churches.address_state')->pluck('churches.address_state');
+    }
+
+    private function personProfileRelations(): array
+    {
+        return [
+            'person' => fn ($query) => $query->with([
+                'homeChurch', 'recruitingProfile', 'academicProfile', 'ministryProfile', 'guestSpeakerProfile',
+            ])->withCount([
+                'eventSpeakers as used_speaker_event_count' => fn (Builder $query) => $query->whereIn('status', ['confirmed', 'pending']),
+            ]),
+        ];
     }
 }

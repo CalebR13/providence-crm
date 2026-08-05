@@ -87,6 +87,7 @@ Scope:
 - Campaigns, campaign stages, members, assignments, and append-only state history.
 - Campaign-aware activity logging, call outcomes, and follow-up dates.
 - My Call List, filters, metrics, saved views, bulk assignment, and export.
+- Campaign member church snapshots were removed; current campaign church UI, filters, exports, and new calls use canonical `Person.homeChurch`, while historical activity targets remain immutable.
 - Conservative Coda prospect import with dry-run and review.
 - Events synchronization against frozen mock fixtures.
 - Registered-stage conversion based on a matched Events registration.

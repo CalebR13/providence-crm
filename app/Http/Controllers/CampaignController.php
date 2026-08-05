@@ -5,7 +5,6 @@ namespace App\Http\Controllers;
 use App\Models\Campaign;
 use App\Models\CampaignStage;
 use App\Models\EventYear;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -19,10 +18,18 @@ class CampaignController extends Controller
     public function index(Request $request): View
     {
         $campaigns = Campaign::query()
-            ->with(['eventYear.event', 'stages'])
+            ->with('stages')
             ->withCount([
                 'members as active_members_count' => fn ($query) => $query->whereNull('inactive_at'),
-                'members as callable_members_count' => fn ($query) => $query->whereNull('inactive_at')->whereNull('suppressed_at'),
+                'members as needs_call_count' => fn ($query) => $query->needsCall(),
+                'members as follow_up_due_count' => fn ($query) => $query
+                    ->whereNull('inactive_at')
+                    ->whereNull('suppressed_at')
+                    ->whereNotNull('next_follow_up_at')
+                    ->where('next_follow_up_at', '<=', now()),
+                'members as unassigned_count' => fn ($query) => $query
+                    ->whereNull('inactive_at')
+                    ->whereDoesntHave('currentAssignment'),
             ])
             ->orderByRaw("status = 'active' desc")
             ->orderByDesc('starts_on')
@@ -31,7 +38,6 @@ class CampaignController extends Controller
 
         return view('campaigns.index', [
             'campaigns' => $campaigns,
-            'eventYears' => EventYear::query()->with('event')->orderByDesc('year')->get(),
         ]);
     }
 
@@ -81,51 +87,15 @@ class CampaignController extends Controller
         });
 
         if ($request->headers->get('HX-Request') === 'true') {
-            return response('', 204)->header('HX-Redirect', route('campaigns.show', $campaign));
+            return response('', 204)->header('HX-Redirect', route('campaign-members.index', ['campaign_id' => $campaign->id]));
         }
 
-        return redirect()->route('campaigns.show', $campaign)->with('status', 'Campaign created.');
+        return redirect()->route('campaign-members.index', ['campaign_id' => $campaign->id])->with('status', 'Campaign created.');
     }
 
-    public function show(Campaign $campaign): View
+    public function show(Campaign $campaign): RedirectResponse
     {
-        $campaign->load(['eventYear.event', 'stages']);
-        $active = $campaign->members()->active();
-        $callable = fn ($query) => $query
-            ->whereNull('suppressed_at');
-        $needsCall = fn ($query) => $callable($query)
-            ->whereHas('person', fn (Builder $people) => $people->whereNotNull('phone')->where('phone', '!=', ''))
-            ->whereHas('currentStage', fn (Builder $stages) => $stages->where('is_terminal', false))
-            ->where(function (Builder $query): void {
-                $query->whereNull('last_called_at')
-                    ->orWhere(fn (Builder $due) => $due->whereNotNull('next_follow_up_at')->where('next_follow_up_at', '<=', now()));
-            });
-
-        $metrics = [
-            'total' => (clone $active)->count(),
-            'needs_call' => $needsCall(clone $active)->count(),
-            'follow_up_due' => $callable(clone $active)->whereNotNull('next_follow_up_at')->where('next_follow_up_at', '<=', now())->count(),
-            'never_called' => $callable(clone $active)->whereNull('last_called_at')->count(),
-            'unassigned' => (clone $active)->whereDoesntHave('currentAssignment')->count(),
-            'suppressed' => (clone $active)->whereNotNull('suppressed_at')->count(),
-            'called' => (clone $active)->whereNotNull('last_called_at')->count(),
-        ];
-
-        $stageMembers = $campaign->members()->active()->get(['current_stage_id', 'current_stage_entered_at']);
-        $funnel = $campaign->stages->map(function (CampaignStage $stage) use ($stageMembers, $metrics): array {
-            $members = $stageMembers->where('current_stage_id', $stage->id);
-            $ages = $members->pluck('current_stage_entered_at')->filter()->map(fn ($enteredAt) => $enteredAt->diffInSeconds(now()) / 86400);
-
-            return [
-                'stage' => $stage,
-                'count' => $members->count(),
-                'percentage' => $metrics['total'] ? round($members->count() / $metrics['total'] * 100, 1) : 0,
-                'average_age' => $ages->isEmpty() ? null : $ages->average(),
-                'oldest_age' => $ages->isEmpty() ? null : $ages->max(),
-            ];
-        });
-
-        return view('campaigns.show', compact('campaign', 'metrics', 'funnel'));
+        return redirect()->route('campaign-members.index', ['campaign_id' => $campaign->id]);
     }
 
     public function settings(Campaign $campaign): View

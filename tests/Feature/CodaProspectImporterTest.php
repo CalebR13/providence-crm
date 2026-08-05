@@ -19,6 +19,7 @@ use App\Services\CodaProspectImporter;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
@@ -191,6 +192,38 @@ class CodaProspectImporterTest extends TestCase
         $this->assertSame(1, $summary['updated_members']);
         $this->assertSame(0, $summary['created_members']);
         $this->assertSame(1, CampaignStageEvent::where('campaign_member_id', $member->id)->where('to_stage_id', $member->fresh()->current_stage_id)->count());
+    }
+
+    public function test_existing_campaign_member_uses_approved_church_review_for_home_church(): void
+    {
+        $campaign = $this->campaign();
+        $person = Person::create(['first_name' => 'Existing', 'last_name' => 'Review']);
+        $member = app(CampaignMemberService::class)->addMember($campaign, $person);
+        ExternalReference::create([
+            'source' => 'coda_old_paths', 'external_id' => 'row:existing-review', 'referencable_type' => CampaignMember::class,
+            'referencable_id' => $member->id,
+        ]);
+        $firstChurch = Church::create(['name' => 'Review Church', 'address_city' => 'Town', 'address_state' => 'IL']);
+        Church::create(['name' => 'Review Church', 'address_city' => 'Town', 'address_state' => 'IL']);
+        $row = [
+            'id' => 'existing-review',
+            'values' => [
+                'First Name' => 'Existing', 'Last Name' => 'Review', 'Church' => 'Review Church',
+                'Church City' => 'Town', 'Church State' => 'IL',
+            ],
+        ];
+        $reviewRun = ImportRun::create(['type' => 'coda_prospects', 'mode' => 'dry-run', 'source' => 'fixture', 'status' => 'running']);
+        app(CodaProspectImporter::class)->import([$row], $campaign, true, $reviewRun);
+        $decision = ImportReviewItem::firstOrFail();
+        $decision->update(['status' => 'approved', 'selected_action' => 'match_church', 'selected_church_id' => $firstChurch->id]);
+        $importRun = ImportRun::create(['type' => 'coda_prospects', 'mode' => 'import', 'source' => 'fixture', 'status' => 'running']);
+
+        $summary = app(CodaProspectImporter::class)->import([$row], $campaign, false, $importRun, $reviewRun);
+
+        $this->assertSame(1, $summary['external_reference_matches']);
+        $this->assertSame(0, $summary['reviews']);
+        $this->assertSame($firstChurch->id, $person->fresh()->home_church_id);
+        $this->assertNotNull($decision->fresh()->applied_at);
     }
 
     public function test_source_ids_are_validated_before_import_writes(): void
@@ -456,7 +489,8 @@ class CodaProspectImporterTest extends TestCase
         $member = CampaignMember::firstOrFail();
         $this->assertSame(1, $summary['exact_matches']);
         $this->assertSame(1, $summary['assignment_fallbacks']);
-        $this->assertSame($church->id, $member->church_id);
+        $this->assertSame($church->id, $member->person->home_church_id);
+        $this->assertFalse(Schema::hasColumn('campaign_members', 'church_id'));
         $this->assertSame('Missing Caller', $member->context['source_assignee']);
         $this->assertNull($member->currentAssignment);
         $this->assertDatabaseCount('import_review_items', 0);
@@ -478,7 +512,8 @@ class CodaProspectImporterTest extends TestCase
         ]], $campaign, false, $run);
 
         $this->assertSame(1, $summary['exact_matches']);
-        $this->assertSame($church->id, CampaignMember::firstOrFail()->church_id);
+        $this->assertSame($church->id, CampaignMember::firstOrFail()->person->home_church_id);
+        $this->assertFalse(Schema::hasColumn('campaign_members', 'church_id'));
         $this->assertDatabaseCount('import_review_items', 0);
     }
 

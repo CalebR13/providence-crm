@@ -33,7 +33,7 @@ class CampaignEnrollmentService
                 }
 
                 try {
-                    $member = $this->members->addMember($campaign, $person, $person->homeChurch, $stage, $actor, 'manual');
+                    $member = $this->members->addMember($campaign, $person, $stage, $actor, 'manual');
                     if ($caller) {
                         $this->members->assign($member, $caller, $actor, 'manual');
                     }

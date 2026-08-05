@@ -99,7 +99,7 @@ The current public form also has a known date-label risk: its FormBuilder attend
 | Event record | The dated occurrence owned by Laravel Events |
 | Service | An event-defined, RSVP-selectable time block, such as Monday PM or Tuesday AM |
 | Campaign | One outreach effort, optionally linked to a Bridge event year |
-| Campaign member | A person being contacted in one campaign, optionally with church context |
+| Campaign member | A person being contacted in one campaign; current church context comes from the person's canonical home church |
 | Registration | One RSVP party and its primary contact in Events |
 | Party member | One expected attendee within a registration |
 | Lodging program | The eligibility and promise represented by a lodging selection |
@@ -137,7 +137,7 @@ The initial campaign domain should support:
 
 - `campaigns`: name, purpose/type, optional `event_year_id`, active dates, and status.
 - `campaign_stages`: campaign-specific stage definition, ordering, terminal state, and reporting category.
-- `campaign_members`: campaign, person, optional church context, current stage, source, and active/suppression state.
+- `campaign_members`: campaign, person, current stage, source, and active/suppression state. It does not snapshot a church; `Person.homeChurch` is canonical for current campaign display, filtering, export, and new call targeting.
 - `campaign_assignments`: assigned staff member, role, assignment period, and assigning actor.
 - Append-only campaign stage and assignment events.
 - Activity targets or equivalent links that associate calls with both the canonical person and campaign member.
@@ -378,3 +378,4 @@ A documentation-only status update in Bridge follows each repository milestone. 
 | 2026-07-30 | Events owns alumni hotel reservation status and private details; Maverick represents college lodging only. |
 | 2026-07-30 | After Maverick approval or placement, Events may update contact details and special lodging needs only. |
 | 2026-07-30 | Bridge and Laravel Events use a coordinated v2 cutover; Laravel does not add legacy v1 routes. |
+| 2026-07-31 | Campaign enrollment no longer snapshots church state; `campaign_members.church_id` is removed and the person's current `homeChurch` is canonical. Historical activity church targets remain unchanged. |

@@ -403,7 +403,6 @@ class PersonMergeService
                     ->select('activities.occurred_at', 'activities.follow_up_at')
                     ->first();
                 $updates = [
-                    'church_id' => $existing->church_id ?: $member->church_id,
                     'context' => json_encode(array_replace($duplicateContext, $existingContext)),
                     'last_called_at' => $latestCall?->occurred_at ?? collect([$existing->last_called_at, $member->last_called_at])->filter()->max(),
                     'next_follow_up_at' => $latestCall ? $latestCall->follow_up_at : ($existing->last_called_at >= $member->last_called_at ? $existing->next_follow_up_at : $member->next_follow_up_at),

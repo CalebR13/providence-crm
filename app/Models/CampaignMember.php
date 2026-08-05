@@ -10,7 +10,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\Relations\MorphMany;
 
-#[Fillable(['campaign_id', 'person_id', 'church_id', 'current_stage_id', 'current_stage_entered_at', 'source', 'context', 'last_called_at', 'next_follow_up_at', 'suppressed_at', 'suppression_reason', 'suppressed_by', 'suppression_source', 'inactive_at'])]
+#[Fillable(['campaign_id', 'person_id', 'current_stage_id', 'current_stage_entered_at', 'source', 'context', 'last_called_at', 'next_follow_up_at', 'suppressed_at', 'suppression_reason', 'suppressed_by', 'suppression_source', 'inactive_at'])]
 class CampaignMember extends Model
 {
     public const CALL_OUTCOMES = [
@@ -65,11 +65,6 @@ class CampaignMember extends Model
     public function person(): BelongsTo
     {
         return $this->belongsTo(Person::class);
-    }
-
-    public function church(): BelongsTo
-    {
-        return $this->belongsTo(Church::class);
     }
 
     public function currentStage(): BelongsTo

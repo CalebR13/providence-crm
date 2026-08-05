@@ -23,7 +23,6 @@ class CampaignMemberService
     public function addMember(
         Campaign $campaign,
         Person $person,
-        ?Church $church = null,
         ?CampaignStage $stage = null,
         ?User $actor = null,
         string $source = 'manual',
@@ -32,7 +31,7 @@ class CampaignMemberService
         array $context = [],
         ?Carbon $occurredAt = null,
     ): CampaignMember {
-        return DB::transaction(function () use ($campaign, $person, $church, $stage, $actor, $source, $sourceReference, $importRun, $context, $occurredAt) {
+        return DB::transaction(function () use ($campaign, $person, $stage, $actor, $source, $sourceReference, $importRun, $context, $occurredAt) {
             $stage ??= $campaign->stages()->where('is_active', true)->orderBy('position')->first();
             if ($stage && (int) $stage->campaign_id !== (int) $campaign->id) {
                 throw ValidationException::withMessages(['stage_id' => 'The selected stage does not belong to this campaign.']);
@@ -43,7 +42,6 @@ class CampaignMemberService
                 'campaign_id' => $campaign->id,
                 'person_id' => $person->id,
             ], [
-                'church_id' => $church?->id,
                 'current_stage_id' => $stage?->id,
                 'current_stage_entered_at' => $stage ? $when : null,
                 'source' => $source,
@@ -52,9 +50,6 @@ class CampaignMemberService
 
             if (! $member->wasRecentlyCreated) {
                 $updates = [];
-                if (! $member->church_id && $church) {
-                    $updates['church_id'] = $church->id;
-                }
                 if ($context !== []) {
                     $updates['context'] = array_replace($member->context ?? [], $context);
                 }
@@ -305,7 +300,7 @@ class CampaignMemberService
         }
 
         return DB::transaction(function () use ($member, $outcome, $occurredAt, $followUpAt, $body, $actor, $source, $sourceReference) {
-            $member = CampaignMember::query()->lockForUpdate()->with(['person', 'campaign'])->findOrFail($member->id);
+            $member = CampaignMember::query()->lockForUpdate()->with(['person.homeChurch', 'campaign'])->findOrFail($member->id);
             if ($sourceReference) {
                 $existing = Activity::query()->where('source', $source)->where('source_reference', $sourceReference)->first();
                 if ($existing) {
@@ -334,8 +329,8 @@ class CampaignMemberService
                 ['target_type' => Person::class, 'target_id' => $member->person_id, 'role' => 'person'],
                 ['target_type' => CampaignMember::class, 'target_id' => $member->id, 'role' => 'campaign_member'],
             ];
-            if ($member->church_id) {
-                $targets[] = ['target_type' => Church::class, 'target_id' => $member->church_id, 'role' => 'church'];
+            if ($member->person->home_church_id) {
+                $targets[] = ['target_type' => Church::class, 'target_id' => $member->person->home_church_id, 'role' => 'church'];
             }
             $activity->targets()->createMany($targets);
 

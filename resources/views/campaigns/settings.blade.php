@@ -1,7 +1,6 @@
 <x-app-layout>
-    <x-slot name="header"><div><a href="{{ route('campaigns.index') }}" class="text-xs font-semibold uppercase tracking-[0.16em] text-cyan-300 hover:text-white">Campaigns</a><h1 class="mt-1 text-3xl font-semibold text-white">{{ $campaign->name }}</h1><p class="mt-2 text-sm text-slate-300">Campaign settings</p></div></x-slot>
-    <div class="crm-shell space-y-5 py-5">
-        @include('campaigns._tabs', ['active' => 'settings'])
+    <x-slot name="header">@include('campaigns._header', ['campaign' => $campaign])</x-slot>
+    <div class="crm-shell space-y-3 py-4">
         <x-flash-message />
         @if ($errors->any())<div class="rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-900">{{ $errors->first() }}</div>@endif
 

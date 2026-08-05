@@ -58,15 +58,29 @@ class CodaProspectImporter
 
                     continue;
                 }
+                $churchResult = $this->matchChurch($row);
                 $statusWarning = $this->statusMapping($row['verbal_status'])['warning'];
                 if ($statusWarning) {
                     $this->summary['reviews']++;
-                    $this->recordReview($run, $row, 'match_person', [$statusWarning]);
-                } else {
-                    $this->summary['external_reference_matches']++;
-                    if (! $dryRun) {
-                        $this->apply($campaign, $existingMember->person, $existingMember->church, $this->resolveAssignee($row), $row, $run, $existingMember);
-                    }
+                    $this->recordReview($run, $row, 'match_person', [$statusWarning], [], $churchResult['candidates']);
+
+                    continue;
+                }
+                if ($decision && ($decision->selected_action === 'skip' || $decision->status === 'skipped')) {
+                    $this->summary['skipped']++;
+
+                    continue;
+                }
+                $church = $decision?->selectedChurch ?: $churchResult['model'];
+                if ($churchResult['warnings'] !== [] && ! $decision?->selectedChurch) {
+                    $this->summary['reviews']++;
+                    $this->recordReview($run, $row, 'match_person', $churchResult['warnings'], [], $churchResult['candidates']);
+
+                    continue;
+                }
+                $this->summary['external_reference_matches']++;
+                if (! $dryRun) {
+                    $this->apply($campaign, $existingMember->person, $church, $this->resolveAssignee($row), $row, $run, $existingMember, $decision);
                 }
 
                 continue;
@@ -162,9 +176,9 @@ class CodaProspectImporter
                 'source_assignee' => $row['assignee'],
             ], fn ($value) => filled($value));
             $memberWasExisting = $member !== null || CampaignMember::query()->where('campaign_id', $campaign->id)->where('person_id', $person->id)->exists();
-            $member ??= app(CampaignMemberService::class)->addMember($campaign, $person, $church, $stage, source: self::SOURCE, sourceReference: 'row:'.$row['id'].':initial', importRun: $run, context: $context);
+            $member ??= app(CampaignMemberService::class)->addMember($campaign, $person, $stage, source: self::SOURCE, sourceReference: 'row:'.$row['id'].':initial', importRun: $run, context: $context);
             if ($memberWasExisting) {
-                $member->update(['church_id' => $member->church_id ?: $church?->id, 'context' => array_replace($member->context ?? [], $context)]);
+                $member->update(['context' => array_replace($member->context ?? [], $context)]);
                 if ($stage) {
                     app(CampaignMemberService::class)->changeStage($member, $stage, source: self::SOURCE, sourceReference: 'row:'.$row['id'].':stage:'.$stage->key.':'.$sourceVersion, importRun: $run);
                 }
@@ -439,7 +453,7 @@ class CodaProspectImporter
     {
         $reference = ExternalReference::query()->where('source', self::SOURCE)->where('external_id', 'row:'.$rowId)->where('referencable_type', CampaignMember::class)->first();
 
-        return $reference ? CampaignMember::with(['person', 'church'])->find($reference->referencable_id) : null;
+        return $reference ? CampaignMember::with('person')->find($reference->referencable_id) : null;
     }
 
     private function personAttributes(array $row, ?Church $church = null): array

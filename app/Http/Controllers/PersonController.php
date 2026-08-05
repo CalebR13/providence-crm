@@ -113,7 +113,7 @@ class PersonController extends Controller
                 ->mapWithKeys(fn (int $grade) => [$this->gradYearForGrade($grade) => $this->gradeLabel($grade)])
                 ->all(),
             'majors' => Person::MAJORS_OF_INTEREST,
-            'ministryRoleOptions' => Person::MINISTRY_ROLE_OPTIONS,
+            'ministryRoleOptions' => collect(Person::MINISTRY_ROLE_OPTIONS)->except('member')->all(),
             'origins' => Person::ORIGINS,
             'states' => Church::query()
                 ->whereHas('homePeople', fn (Builder $query) => $query->visibleToUser($request->user()))
@@ -264,7 +264,7 @@ class PersonController extends Controller
             'gender' => '',
             'age_min' => '',
             'age_max' => '',
-            'ministry_role' => '',
+            'ministry_role' => [],
             'has_email' => '',
             'has_phone' => '',
         ];
@@ -303,7 +303,10 @@ class PersonController extends Controller
         $filters['gender'] = in_array($filters['gender'], Person::GENDERS, true) ? $filters['gender'] : '';
         $filters['age_min'] = $this->positiveInteger($filters['age_min']) !== null ? (string) $this->positiveInteger($filters['age_min']) : '';
         $filters['age_max'] = $this->positiveInteger($filters['age_max']) !== null ? (string) $this->positiveInteger($filters['age_max']) : '';
-        $filters['ministry_role'] = array_key_exists($filters['ministry_role'], Person::MINISTRY_ROLE_OPTIONS) ? $filters['ministry_role'] : '';
+        $filters['ministry_role'] = $this->normalizedStringSet(
+            $filters['ministry_role'],
+            array_values(array_diff(array_keys(Person::MINISTRY_ROLE_OPTIONS), ['member']))
+        );
         $filters['has_email'] = in_array($filters['has_email'], ['yes', 'no'], true) ? $filters['has_email'] : '';
         $filters['has_phone'] = in_array($filters['has_phone'], ['yes', 'no'], true) ? $filters['has_phone'] : '';
 
@@ -2389,7 +2392,7 @@ class PersonController extends Controller
             }))
             ->when($filters['gender'] !== '', fn (Builder $query) => $query->where('gender', $filters['gender']))
             ->when($this->hasAgeRange($filters), fn (Builder $query) => $this->applyAgeRangeFilter($query, $filters))
-            ->when($filters['ministry_role'] !== '', fn (Builder $query) => $query->whereHas('ministryProfile', fn (Builder $profileQuery) => $profileQuery->where('primary_role', $filters['ministry_role'])))
+            ->when($filters['ministry_role'] !== [], fn (Builder $query) => $query->whereHas('ministryProfile', fn (Builder $profileQuery) => $profileQuery->whereIn('primary_role', $filters['ministry_role'])))
             ->when($filters['has_email'] !== '', function (Builder $query) use ($filters) {
                 $filters['has_email'] === 'yes'
                     ? $query->whereNotNull('email')->where('email', '!=', '')
