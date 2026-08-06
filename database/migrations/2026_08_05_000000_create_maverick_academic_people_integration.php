@@ -10,27 +10,43 @@ return new class extends Migration
 {
     public function up(): void
     {
-        Schema::table('people', function (Blueprint $table): void {
-            $table->uuid('public_uuid')->nullable()->unique()->after('id');
-        });
+        if (! Schema::hasColumn('people', 'public_uuid')) {
+            Schema::table('people', function (Blueprint $table): void {
+                $table->uuid('public_uuid')->nullable()->unique()->after('id');
+            });
+        }
 
-        Schema::table('churches', function (Blueprint $table): void {
-            $table->uuid('public_uuid')->nullable()->unique()->after('id');
-        });
+        if (! Schema::hasColumn('churches', 'public_uuid')) {
+            Schema::table('churches', function (Blueprint $table): void {
+                $table->uuid('public_uuid')->nullable()->unique()->after('id');
+            });
+        }
 
-        DB::table('people')->whereNull('public_uuid')->orderBy('id')->each(function (object $person): void {
+        DB::table('people')->whereNull('public_uuid')->orderBy('id')->eachById(function (object $person): void {
             DB::table('people')->where('id', $person->id)->update(['public_uuid' => (string) Str::uuid()]);
         });
 
-        DB::table('churches')->whereNull('public_uuid')->orderBy('id')->each(function (object $church): void {
+        DB::table('churches')->whereNull('public_uuid')->orderBy('id')->eachById(function (object $church): void {
             DB::table('churches')->where('id', $church->id)->update(['public_uuid' => (string) Str::uuid()]);
         });
 
-        Schema::table('person_merges', function (Blueprint $table): void {
-            $table->uuid('duplicate_public_uuid')->nullable()->unique()->after('duplicate_person_id');
-            $table->uuid('survivor_public_uuid')->nullable()->index()->after('duplicate_public_uuid');
-            $table->boolean('duplicate_was_academic')->default(false)->index()->after('survivor_public_uuid');
-        });
+        if (! Schema::hasColumn('person_merges', 'duplicate_public_uuid')) {
+            Schema::table('person_merges', function (Blueprint $table): void {
+                $table->uuid('duplicate_public_uuid')->nullable()->unique()->after('duplicate_person_id');
+            });
+        }
+
+        if (! Schema::hasColumn('person_merges', 'survivor_public_uuid')) {
+            Schema::table('person_merges', function (Blueprint $table): void {
+                $table->uuid('survivor_public_uuid')->nullable()->index()->after('duplicate_public_uuid');
+            });
+        }
+
+        if (! Schema::hasColumn('person_merges', 'duplicate_was_academic')) {
+            Schema::table('person_merges', function (Blueprint $table): void {
+                $table->boolean('duplicate_was_academic')->default(false)->index()->after('survivor_public_uuid');
+            });
+        }
 
         $peoplePublicUuids = DB::table('people')->pluck('public_uuid', 'id');
         $merges = DB::table('person_merges')->orderBy('id')->get();
@@ -79,46 +95,52 @@ return new class extends Migration
             ]);
         }
 
-        Schema::create('integration_credentials', function (Blueprint $table): void {
-            $table->id();
-            $table->uuid('public_uuid')->unique();
-            $table->string('name');
-            $table->char('token_hash', 64);
-            $table->json('scopes');
-            $table->timestamp('last_used_at')->nullable();
-            $table->timestamp('expires_at')->nullable();
-            $table->timestamp('revoked_at')->nullable();
-            $table->timestamps();
-        });
+        if (! Schema::hasTable('integration_credentials')) {
+            Schema::create('integration_credentials', function (Blueprint $table): void {
+                $table->id();
+                $table->uuid('public_uuid')->unique();
+                $table->string('name');
+                $table->char('token_hash', 64);
+                $table->json('scopes');
+                $table->timestamp('last_used_at')->nullable();
+                $table->timestamp('expires_at')->nullable();
+                $table->timestamp('revoked_at')->nullable();
+                $table->timestamps();
+            });
+        }
 
-        Schema::create('integration_idempotency_keys', function (Blueprint $table): void {
-            $table->id();
-            $table->foreignId('integration_credential_id')->constrained('integration_credentials')->cascadeOnDelete();
-            $table->string('operation');
-            $table->char('key_hash', 64);
-            $table->char('request_hash', 64);
-            $table->unsignedSmallInteger('response_status');
-            $table->json('response_body');
-            $table->timestamps();
+        if (! Schema::hasTable('integration_idempotency_keys')) {
+            Schema::create('integration_idempotency_keys', function (Blueprint $table): void {
+                $table->id();
+                $table->foreignId('integration_credential_id')->constrained('integration_credentials')->cascadeOnDelete();
+                $table->string('operation');
+                $table->char('key_hash', 64);
+                $table->char('request_hash', 64);
+                $table->unsignedSmallInteger('response_status');
+                $table->json('response_body');
+                $table->timestamps();
 
-            $table->unique(
-                ['integration_credential_id', 'operation', 'key_hash'],
-                'integration_idempotency_credential_operation_key_unique'
-            );
-        });
+                $table->unique(
+                    ['integration_credential_id', 'operation', 'key_hash'],
+                    'integration_idempotency_credential_operation_key_unique'
+                );
+            });
+        }
 
-        Schema::create('integration_api_audits', function (Blueprint $table): void {
-            $table->id();
-            $table->foreignId('integration_credential_id')->nullable()->constrained('integration_credentials')->nullOnDelete();
-            $table->foreignId('person_id')->nullable()->constrained('people')->nullOnDelete();
-            $table->uuid('person_public_uuid')->nullable()->index();
-            $table->string('request_id', 128)->index();
-            $table->string('action')->index();
-            $table->string('before_revision', 80)->nullable();
-            $table->string('after_revision', 80)->nullable();
-            $table->json('changes')->nullable();
-            $table->timestamp('created_at')->useCurrent();
-        });
+        if (! Schema::hasTable('integration_api_audits')) {
+            Schema::create('integration_api_audits', function (Blueprint $table): void {
+                $table->id();
+                $table->foreignId('integration_credential_id')->nullable()->constrained('integration_credentials')->nullOnDelete();
+                $table->foreignId('person_id')->nullable()->constrained('people')->nullOnDelete();
+                $table->uuid('person_public_uuid')->nullable()->index();
+                $table->string('request_id', 128)->index();
+                $table->string('action')->index();
+                $table->string('before_revision', 80)->nullable();
+                $table->string('after_revision', 80)->nullable();
+                $table->json('changes')->nullable();
+                $table->timestamp('created_at')->useCurrent();
+            });
+        }
     }
 
     public function down(): void
@@ -127,21 +149,15 @@ return new class extends Migration
         Schema::dropIfExists('integration_idempotency_keys');
         Schema::dropIfExists('integration_credentials');
 
-        Schema::table('person_merges', function (Blueprint $table): void {
-            $table->dropUnique(['duplicate_public_uuid']);
-            $table->dropIndex(['survivor_public_uuid']);
-            $table->dropIndex(['duplicate_was_academic']);
-            $table->dropColumn(['duplicate_public_uuid', 'survivor_public_uuid', 'duplicate_was_academic']);
-        });
+        if (Schema::hasColumn('person_merges', 'duplicate_public_uuid')) {
+            Schema::table('person_merges', function (Blueprint $table): void {
+                $table->dropUnique(['duplicate_public_uuid']);
+                $table->dropIndex(['survivor_public_uuid']);
+                $table->dropIndex(['duplicate_was_academic']);
+                $table->dropColumn(['duplicate_public_uuid', 'survivor_public_uuid', 'duplicate_was_academic']);
+            });
+        }
 
-        Schema::table('churches', function (Blueprint $table): void {
-            $table->dropUnique(['public_uuid']);
-            $table->dropColumn('public_uuid');
-        });
-
-        Schema::table('people', function (Blueprint $table): void {
-            $table->dropUnique(['public_uuid']);
-            $table->dropColumn('public_uuid');
-        });
+        // Public UUIDs may predate this integration and remain stable identities after rollback.
     }
 };
