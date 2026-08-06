@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Integration\Maverick\V1\AcademicPeopleController;
+use App\Http\Controllers\Integration\Maverick\V1\ChurchController;
 use App\Http\Middleware\AuthenticateIntegrationCredential;
 use App\Http\Middleware\EnsureIntegrationRequestId;
 use Illuminate\Support\Facades\Route;
@@ -11,6 +12,8 @@ Route::prefix('integrations/maverick/v1')
         Route::middleware(AuthenticateIntegrationCredential::class.':academic_people.read')->group(function (): void {
             Route::get('/academic-people', [AcademicPeopleController::class, 'index']);
             Route::get('/academic-people/{publicUuid}', [AcademicPeopleController::class, 'show']);
+            Route::get('/churches', [ChurchController::class, 'index']);
+            Route::get('/churches/{publicUuid}', [ChurchController::class, 'show']);
         });
 
         Route::middleware(AuthenticateIntegrationCredential::class.':academic_people.write')->group(function (): void {

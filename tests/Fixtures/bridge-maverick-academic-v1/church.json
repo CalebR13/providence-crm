@@ -1,0 +1,25 @@
+{
+    "contract_version": "bridge-maverick-academic-v1",
+    "request_id": "req_fixture_church_001",
+    "data": {
+        "type": "church",
+        "id": "00000000-0000-4000-8000-000000000201",
+        "source_revision": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "name": "Example Baptist Church",
+        "phone": "+18475550100",
+        "email": "office@example.test",
+        "website": "https://example.test",
+        "address_street": "100 Main Street",
+        "address_city": "Elgin",
+        "address_state": "IL",
+        "address_zip": "60120",
+        "senior_pastor": {
+            "id": "00000000-0000-4000-8000-000000000102",
+            "first_name": "John",
+            "last_name": "Pastor",
+            "email": "john@example.test",
+            "phone": "+18475550101"
+        },
+        "updated_at": "2026-08-05T15:00:00+00:00"
+    }
+}

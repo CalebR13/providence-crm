@@ -18,7 +18,7 @@ ddev php artisan integration:issue-credential "Maverick production" \
 
 Available scopes are:
 
-- `academic_people.read`: list and show
+- `academic_people.read`: list and show academic people and churches
 - `academic_people.write`: idempotent create and shared-field patch
 - `academic_people.transition`: current-student, alumni, and former-student transitions
 
@@ -72,6 +72,8 @@ Legacy academic profiles with a null, whitespace-only, or unsupported status are
 `GET /academic-people/{person_uuid}` returns active, inactive, or merged representation. A person without an academic profile is not exposed and returns `404`.
 
 The mirrored example fixture is `tests/Fixtures/bridge-maverick-academic-v1/academic-person.json`.
+
+The read-only church resource that shares this scope and contract envelope is documented separately in `docs/contracts/bridge-to-maverick-churches-v1.md`.
 
 ## Idempotent onboarding create
 

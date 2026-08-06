@@ -1,0 +1,44 @@
+# Bridge to Maverick Churches API v1
+
+Status: implementation contract, coordinated consumer rollout still required
+Contract identifier: `bridge-maverick-academic-v1`
+
+Bridge owns church and senior-pastor person records. This API gives Maverick read-only access without changing the existing academic-person v1 resource.
+
+## Authentication and protocol
+
+The base path is `/api/integrations/maverick/v1`. Both church endpoints require the existing `academic_people.read` machine-credential scope and use the common `IntegrationApiResponse` envelope. Every response contains `contract_version` and `request_id`; clients should send a unique `X-Request-ID`.
+
+`source_revision` is an opaque SHA-256 revision of the complete exposed church resource. Church and senior-pastor `id` values are stable public UUIDs. Database integer IDs are never exposed.
+
+## Resource
+
+The church resource has exactly these fields in this order:
+
+- `type`: always `church`
+- `id`: church `public_uuid`
+- `source_revision`
+- `name`, `phone`, `email`, `website`
+- `address_street`, `address_city`, `address_state`, `address_zip`
+- `senior_pastor`: `null` or exactly `id`, `first_name`, `last_name`, `email`, and `phone`
+- `updated_at`: greatest timestamp from the church and linked senior-pastor person, in UTC ISO-8601 format
+
+The revision covers all exposed fields. Consequently, changes to either church data or linked senior-pastor person data change `source_revision` and `updated_at`.
+
+## List
+
+`GET /churches` supports only:
+
+- `updated_after=<ISO-8601 timestamp>`
+- `per_page=1..100`; default `50`
+- `cursor=<opaque cursor returned by Bridge>`
+
+`updated_after` is inclusive and normalized to UTC. Page one establishes `meta.pagination.snapshot_through`, a UTC upper bound for the effective resource timestamp. Consumers should use that value as `updated_after` for the next incremental request and deduplicate inclusive overlap by `id` plus `source_revision`.
+
+Pagination is ordered by immutable Bridge church identity. Every page is restricted to resources whose church and linked senior-pastor timestamps are at or before the first page's `snapshot_through`. Changes after that bound are deferred to the next incremental request, preventing lower-ID changes between pages from being skipped. Follow `meta.pagination.next_cursor` while `has_more` is true. Cursors are signed and bind the snapshot bound plus normalized `updated_after` and `per_page`; malformed, tampered, or filter-mismatched cursors return `422 invalid_cursor`. Unknown query parameters return `422 validation_failed`.
+
+## Show
+
+`GET /churches/{public_uuid}` returns one church and an `ETag` containing its `source_revision`. Unknown UUIDs return `404 church_not_found`.
+
+The mirrored example fixture is `tests/Fixtures/bridge-maverick-academic-v1/church.json`.
