@@ -48,6 +48,14 @@
                     <x-lucide-users class="h-4 w-4" />
                     <span>Users</span>
                 </a>
+                <a href="{{ route('admin.settings.integration-credentials.index') }}" @class([
+                    'flex items-center gap-3 rounded-xl px-3 py-2 text-sm font-semibold transition',
+                    'bg-sky-50 text-sky-800 ring-1 ring-sky-100' => $active === 'integration-credentials',
+                    'text-slate-600 hover:bg-slate-50 hover:text-slate-950' => $active !== 'integration-credentials',
+                ])>
+                    <x-lucide-key-round class="h-4 w-4" />
+                    <span>Integration Credentials</span>
+                </a>
             </nav>
         </aside>
 

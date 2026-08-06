@@ -4,6 +4,7 @@ use App\Http\Controllers\AcademicController;
 use App\Http\Controllers\Admin\ActivityTypeController as AdminActivityTypeController;
 use App\Http\Controllers\Admin\EventController as AdminEventController;
 use App\Http\Controllers\Admin\GeneralSettingsController;
+use App\Http\Controllers\Admin\IntegrationCredentialController as AdminIntegrationCredentialController;
 use App\Http\Controllers\Admin\TagController as AdminTagController;
 use App\Http\Controllers\Admin\UserController as AdminUserController;
 use App\Http\Controllers\CampaignController;
@@ -136,6 +137,8 @@ Route::middleware(['auth', 'active_user'])->group(function () {
         Route::redirect('/admin/settings', '/admin/settings/general')->name('admin.settings.index');
         Route::get('/admin/settings/general', [GeneralSettingsController::class, 'edit'])->name('admin.settings.general.edit');
         Route::patch('/admin/settings/general', [GeneralSettingsController::class, 'update'])->name('admin.settings.general.update');
+        Route::get('/admin/settings/integration-credentials', [AdminIntegrationCredentialController::class, 'index'])->name('admin.settings.integration-credentials.index');
+        Route::post('/admin/settings/integration-credentials', [AdminIntegrationCredentialController::class, 'store'])->name('admin.settings.integration-credentials.store');
         Route::get('/admin/settings/tags', [AdminTagController::class, 'index'])->name('admin.settings.tags.index');
         Route::post('/admin/settings/tags', [AdminTagController::class, 'store'])->name('admin.settings.tags.store');
         Route::get('/admin/settings/tags/create', [AdminTagController::class, 'drawerCreate'])->name('admin.settings.tags.drawer.create');
