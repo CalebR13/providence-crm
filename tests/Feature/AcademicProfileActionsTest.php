@@ -77,4 +77,52 @@ class AcademicProfileActionsTest extends TestCase
             ->assertSee('Onboarding')
             ->assertDontSee('Application Submitted');
     }
+
+    public function test_profile_sync_retains_an_active_academic_profile_as_inactive(): void
+    {
+        $person = Person::create(['first_name' => 'Historical', 'last_name' => 'Student']);
+        $profile = $person->academicProfile()->create(['student_status' => 'current_student']);
+
+        $person->syncProfileData(['profile_selection' => 'none']);
+
+        $retained = $person->academicProfile()->firstOrFail();
+        $this->assertTrue($retained->is($profile));
+        $this->assertNotNull($retained->inactive_at);
+        $this->assertSame('other', $retained->inactive_reason);
+    }
+
+    public function test_quick_selection_to_recruiting_retains_an_active_academic_profile_as_inactive(): void
+    {
+        $person = Person::create(['first_name' => 'Quick', 'last_name' => 'Recruiting']);
+        $profile = $person->academicProfile()->create(['student_status' => 'current_student']);
+
+        $this->actingAs(User::factory()->create())
+            ->patch(route('people.profile.fields.update', [$person, 'profile_selection']), [
+                'profile_selection' => 'recruiting',
+            ])
+            ->assertOk();
+
+        $retained = $person->academicProfile()->firstOrFail();
+        $this->assertTrue($retained->is($profile));
+        $this->assertNotNull($retained->inactive_at);
+        $this->assertSame('other', $retained->inactive_reason);
+        $this->assertTrue($person->recruitingProfile()->whereNull('inactive_at')->exists());
+    }
+
+    public function test_quick_selection_to_none_retains_an_active_academic_profile_as_inactive(): void
+    {
+        $person = Person::create(['first_name' => 'Quick', 'last_name' => 'None']);
+        $profile = $person->academicProfile()->create(['student_status' => 'current_student']);
+
+        $this->actingAs(User::factory()->create())
+            ->patch(route('people.profile.fields.update', [$person, 'profile_selection']), [
+                'profile_selection' => 'none',
+            ])
+            ->assertOk();
+
+        $retained = $person->academicProfile()->firstOrFail();
+        $this->assertTrue($retained->is($profile));
+        $this->assertNotNull($retained->inactive_at);
+        $this->assertSame('other', $retained->inactive_reason);
+    }
 }

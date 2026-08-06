@@ -15,10 +15,24 @@ use Illuminate\Database\Eloquent\Relations\HasOneThrough;
 use Illuminate\Database\Eloquent\Relations\MorphMany;
 use Illuminate\Database\Eloquent\Relations\MorphToMany;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Str;
 
 class Person extends Model
 {
     use HasFactory;
+
+    protected static function booted(): void
+    {
+        static::creating(function (Person $person): void {
+            $person->public_uuid ??= (string) Str::uuid();
+        });
+
+        static::updating(function (Person $person): void {
+            if ($person->getOriginal('public_uuid')) {
+                $person->public_uuid = $person->getOriginal('public_uuid');
+            }
+        });
+    }
 
     public const ROLES = [
         'Pastor',
@@ -495,7 +509,10 @@ class Person extends Model
                     'inactive_reason' => 'converted_to_academic',
                 ]);
         } elseif (! $existingAcademicProfile?->inactive_at) {
-            $this->academicProfile()->delete();
+            $this->academicProfile()->update([
+                'inactive_at' => now(),
+                'inactive_reason' => 'other',
+            ]);
         }
 
         $ministryRole = $data['ministry_role'] ?? null;

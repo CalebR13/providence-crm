@@ -12,6 +12,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasManyThrough;
 use Illuminate\Database\Eloquent\Relations\MorphMany;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 class Church extends Model
 {
@@ -34,6 +35,16 @@ class Church extends Model
 
     protected static function booted(): void
     {
+        static::creating(function (Church $church): void {
+            $church->public_uuid ??= (string) Str::uuid();
+        });
+
+        static::updating(function (Church $church): void {
+            if ($church->getOriginal('public_uuid')) {
+                $church->public_uuid = $church->getOriginal('public_uuid');
+            }
+        });
+
         static::saving(function (Church $church): void {
             $church->search_text = static::makeSearchText($church);
         });

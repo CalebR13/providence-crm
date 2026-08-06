@@ -2253,7 +2253,10 @@ class PersonController extends Controller
     protected function applyProfileSelection(Person $person, string $profileSelection): void
     {
         if ($profileSelection === 'recruiting') {
-            $person->academicProfile()->whereNull('inactive_at')->delete();
+            $person->academicProfile()->whereNull('inactive_at')->update([
+                'inactive_at' => now(),
+                'inactive_reason' => 'other',
+            ]);
             $person->recruitingProfile()->updateOrCreate([], [
                 'engagement_stage' => $person->recruitingProfile?->engagement_stage ?: Person::DEFAULT_RECRUITING_ENGAGEMENT_STAGE,
             ]);
@@ -2275,7 +2278,10 @@ class PersonController extends Controller
             return;
         }
 
-        $person->academicProfile()->whereNull('inactive_at')->delete();
+        $person->academicProfile()->whereNull('inactive_at')->update([
+            'inactive_at' => now(),
+            'inactive_reason' => 'other',
+        ]);
         $person->recruitingProfile()->whereNull('inactive_at')->delete();
     }
 

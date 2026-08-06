@@ -1,0 +1,42 @@
+{
+    "contract_version": "bridge-maverick-academic-v1",
+    "request_id": "req_fixture_001",
+    "data": {
+        "type": "academic_person",
+        "id": "00000000-0000-4000-8000-000000000101",
+        "source_revision": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "maverick_origin_ids": [
+            "00000000-0000-4000-8000-000000000301"
+        ],
+        "record_state": "active",
+        "merged_into": null,
+        "person": {
+            "first_name": "Jane",
+            "last_name": "Student",
+            "email": "jane@example.test",
+            "phone": "+18475550100",
+            "gender": "female",
+            "birthday": "2007-04-12",
+            "address_street": "100 College Drive",
+            "address_city": "Elgin",
+            "address_state": "IL",
+            "address_zip": "60120",
+            "home_church": {
+                "id": "00000000-0000-4000-8000-000000000201",
+                "name": "Example Baptist Church",
+                "city": "Elgin",
+                "state": "IL"
+            }
+        },
+        "academic_profile": {
+            "student_status": "application_submitted",
+            "student_status_issue": null,
+            "pbc_grad_year": 2030,
+            "major_studied": "Missions",
+            "completion_status": null,
+            "inactive_at": null,
+            "inactive_reason": null
+        },
+        "updated_at": "2026-08-05T15:00:00+00:00"
+    }
+}
