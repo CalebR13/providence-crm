@@ -12,6 +12,21 @@ use UnexpectedValueException;
 
 class ChurchIntegrationService
 {
+    public const STUDENT_STATUSES = [
+        'application_submitted',
+        'current_student',
+        'alumni',
+        'former_student',
+        'unknown',
+    ];
+
+    private const KNOWN_STUDENT_STATUSES = [
+        'application_submitted',
+        'current_student',
+        'alumni',
+        'former_student',
+    ];
+
     public function paginate(array $filters): array
     {
         $filters = $this->normalizedFilters($filters);
@@ -19,6 +34,26 @@ class ChurchIntegrationService
         $cursorId = $cursor['id'] ?? 0;
         $snapshotThrough = $cursor['snapshot_through'] ?? Carbon::now()->utc()->format('Y-m-d H:i:s');
         $churches = Church::query()
+            ->when($filters['student_statuses'] !== [], function (Builder $query) use ($filters): void {
+                $query->whereHas('homePeople.academicProfile', function (Builder $profile) use ($filters): void {
+                    $statuses = $filters['student_statuses'];
+                    $knownStatuses = array_values(array_intersect(self::KNOWN_STUDENT_STATUSES, $statuses));
+
+                    $profile->where(function (Builder $statusQuery) use ($knownStatuses, $statuses): void {
+                        if ($knownStatuses !== []) {
+                            $statusQuery->whereIn('student_status', $knownStatuses);
+                        }
+                        if (in_array('unknown', $statuses, true)) {
+                            $unknown = fn (Builder $query) => $query
+                                ->whereNull('student_status')
+                                ->orWhereNotIn('student_status', self::KNOWN_STUDENT_STATUSES);
+                            $knownStatuses === []
+                                ? $statusQuery->where($unknown)
+                                : $statusQuery->orWhere($unknown);
+                        }
+                    });
+                });
+            })
             ->when($filters['updated_after'], function (Builder $query, string $updatedAfter): void {
                 $query->where(function (Builder $updated) use ($updatedAfter): void {
                     $updated->where('churches.updated_at', '>=', $updatedAfter)
@@ -113,6 +148,10 @@ class ChurchIntegrationService
                 : null,
             'per_page' => (int) ($filters['per_page'] ?? config('integrations.maverick_academic_people.default_page_size')),
             'cursor' => $filters['cursor'] ?? null,
+            'student_statuses' => array_values(array_filter(
+                self::STUDENT_STATUSES,
+                fn (string $status): bool => in_array($status, $filters['student_statuses'] ?? [], true),
+            )),
         ];
     }
 

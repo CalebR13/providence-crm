@@ -9,6 +9,7 @@ use App\Support\IntegrationApiResponse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\Rule;
 use UnexpectedValueException;
 
 class ChurchController extends Controller
@@ -19,8 +20,10 @@ class ChurchController extends Controller
             'updated_after' => ['sometimes', 'date'],
             'per_page' => ['sometimes', 'integer', 'min:1', 'max:'.config('integrations.maverick_academic_people.maximum_page_size')],
             'cursor' => ['sometimes', 'string', 'max:2048'],
+            'student_statuses' => ['sometimes', 'array', 'min:1', 'max:5'],
+            'student_statuses.*' => ['required', 'string', 'distinct', Rule::in(ChurchIntegrationService::STUDENT_STATUSES)],
         ]);
-        $unexpected = array_values(array_diff(array_keys($request->query()), ['updated_after', 'per_page', 'cursor']));
+        $unexpected = array_values(array_diff(array_keys($request->query()), ['updated_after', 'per_page', 'cursor', 'student_statuses']));
         $validationFailed = $validator->fails();
         foreach ($unexpected as $key) {
             $validator->errors()->add($key, 'This field is not permitted by the contract.');

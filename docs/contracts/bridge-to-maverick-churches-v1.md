@@ -32,10 +32,13 @@ The revision covers all exposed fields. Consequently, changes to either church d
 - `updated_after=<ISO-8601 timestamp>`
 - `per_page=1..100`; default `50`
 - `cursor=<opaque cursor returned by Bridge>`
+- `student_statuses[]=<status>`; optional, non-empty, distinct, and limited to `application_submitted`, `current_student`, `alumni`, `former_student`, or `unknown`
+
+When `student_statuses` is present, a church is returned only when at least one person currently names it as their home church and has an academic profile with one of the selected statuses. Profile active/inactive state does not affect this filter. `unknown` includes null and unsupported source statuses, matching the academic-person endpoint. Multiple statuses use OR semantics.
 
 `updated_after` is inclusive and normalized to UTC. Page one establishes `meta.pagination.snapshot_through`, a UTC upper bound for the effective resource timestamp. Consumers should use that value as `updated_after` for the next incremental request and deduplicate inclusive overlap by `id` plus `source_revision`.
 
-Pagination is ordered by immutable Bridge church identity. Every page is restricted to resources whose church and linked senior-pastor timestamps are at or before the first page's `snapshot_through`. Changes after that bound are deferred to the next incremental request, preventing lower-ID changes between pages from being skipped. Follow `meta.pagination.next_cursor` while `has_more` is true. Cursors are signed and bind the snapshot bound plus normalized `updated_after` and `per_page`; malformed, tampered, or filter-mismatched cursors return `422 invalid_cursor`. Unknown query parameters return `422 validation_failed`.
+Pagination is ordered by immutable Bridge church identity. Every page is restricted to resources whose church and linked senior-pastor timestamps are at or before the first page's `snapshot_through`. Changes after that bound are deferred to the next incremental request, preventing lower-ID changes between pages from being skipped. Follow `meta.pagination.next_cursor` while `has_more` is true. Cursors are signed and bind the snapshot bound plus normalized `updated_after`, `per_page`, and `student_statuses`; malformed, tampered, or filter-mismatched cursors return `422 invalid_cursor`. Unknown query parameters return `422 validation_failed`.
 
 ## Show
 

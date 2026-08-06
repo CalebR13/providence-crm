@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\AcademicProfile;
 use App\Models\Church;
 use App\Models\Person;
 use App\Services\IntegrationCredentialIssuer;
@@ -201,6 +202,73 @@ class MaverickChurchIntegrationTest extends TestCase
         );
     }
 
+    public function test_list_filters_churches_by_selected_academic_status_regardless_of_profile_activity(): void
+    {
+        $currentChurch = Church::query()->create(['name' => 'Current Student Church']);
+        $inactiveAlumniChurch = Church::query()->create(['name' => 'Inactive Alumni Church']);
+        $unknownChurch = Church::query()->create(['name' => 'Unknown Status Church']);
+        $excludedChurch = Church::query()->create(['name' => 'Former Student Church']);
+        Church::query()->create(['name' => 'No Academic People Church']);
+
+        $this->attachAcademicPerson($currentChurch, 'current_student');
+        $this->attachAcademicPerson($inactiveAlumniChurch, 'alumni', inactive: true);
+        $this->attachAcademicPerson($unknownChurch, 'unsupported_status');
+        $this->attachAcademicPerson($excludedChurch, 'former_student');
+
+        $response = $this->withHeaders($this->headers())
+            ->getJson($this->basePath().'?'.http_build_query([
+                'student_statuses' => ['current_student', 'alumni', 'unknown'],
+                'per_page' => 100,
+            ]))
+            ->assertOk()
+            ->assertJsonCount(3, 'data');
+
+        $this->assertEqualsCanonicalizing([
+            $currentChurch->public_uuid,
+            $inactiveAlumniChurch->public_uuid,
+            $unknownChurch->public_uuid,
+        ], collect($response->json('data'))->pluck('id')->all());
+    }
+
+    public function test_status_filter_is_validated_normalized_and_bound_to_the_cursor(): void
+    {
+        $firstChurch = Church::query()->create(['name' => 'First Current Church']);
+        $secondChurch = Church::query()->create(['name' => 'Second Current Church']);
+        $this->attachAcademicPerson($firstChurch, 'current_student');
+        $this->attachAcademicPerson($secondChurch, 'current_student');
+
+        $first = $this->withHeaders($this->headers())
+            ->getJson($this->basePath().'?'.http_build_query([
+                'student_statuses' => ['current_student'],
+                'per_page' => 1,
+            ]))
+            ->assertOk()
+            ->assertJsonPath('meta.pagination.has_more', true);
+
+        $this->withHeaders($this->headers())
+            ->getJson($this->basePath().'?'.http_build_query([
+                'student_statuses' => ['alumni'],
+                'per_page' => 1,
+                'cursor' => $first->json('meta.pagination.next_cursor'),
+            ]))
+            ->assertUnprocessable()
+            ->assertJsonPath('error.code', 'invalid_cursor');
+
+        $this->withHeaders($this->headers())
+            ->getJson($this->basePath().'?'.http_build_query([
+                'student_statuses' => ['current_student', 'current_student'],
+            ]))
+            ->assertUnprocessable()
+            ->assertJsonPath('error.code', 'validation_failed');
+
+        $this->withHeaders($this->headers())
+            ->getJson($this->basePath().'?'.http_build_query([
+                'student_statuses' => ['not_a_status'],
+            ]))
+            ->assertUnprocessable()
+            ->assertJsonPath('error.code', 'validation_failed');
+    }
+
     public function test_pagination_snapshot_defers_lower_id_changes_until_the_next_incremental_request(): void
     {
         Carbon::setTestNow('2026-08-05 10:00:00 UTC');
@@ -284,6 +352,22 @@ class MaverickChurchIntegrationTest extends TestCase
             'Authorization' => 'Bearer '.($token ?? $this->token),
             'Accept' => 'application/json',
         ];
+    }
+
+    private function attachAcademicPerson(Church $church, ?string $status, bool $inactive = false): Person
+    {
+        $person = Person::query()->create([
+            'first_name' => 'Academic',
+            'last_name' => 'Person '.Str::random(6),
+            'home_church_id' => $church->id,
+        ]);
+        AcademicProfile::query()->create([
+            'person_id' => $person->id,
+            'student_status' => $status,
+            'inactive_at' => $inactive ? now() : null,
+        ]);
+
+        return $person;
     }
 
     private function basePath(): string
