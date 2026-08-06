@@ -29,6 +29,16 @@ ddev deploy minor
 ddev deploy major
 ```
 
+To prepare a local release tag without pushing or deploying, run:
+
+```bash
+ddev bump patch
+ddev bump minor
+ddev bump major
+```
+
+The command requires a clean `main` branch and calculates from release tags on `origin`. A later `ddev deploy` with the same release level reuses the prepared local tag. Use `--dry-run` to print the next version without creating a tag.
+
 Use `ddev deploy --skip-build` only when the local production build check is intentionally being skipped. The command still creates and pushes the release tag, so do not use it as a dry run.
 
 After completion, verify the pushed branch and tag, then confirm the deployment in Ploi.

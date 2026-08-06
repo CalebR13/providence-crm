@@ -1,0 +1,112 @@
+#!/usr/bin/env bash
+
+## Description: Create the next local release tag without pushing or deploying
+## Usage: bump [major|minor|patch] [--dry-run]
+## Example: "ddev bump minor", "ddev bump major --dry-run"
+
+set -euo pipefail
+
+BUMP_TYPE="patch"
+DRY_RUN=false
+
+usage() {
+    cat >&2 <<'EOF'
+Usage: ddev bump [major|minor|patch] [--dry-run]
+
+Creates an annotated local vX.Y.Z tag from the latest release tag on origin.
+It does not push the tag or deploy the application.
+
+Options:
+  major                 Prepare the next major release
+  minor                 Prepare the next minor release
+  patch                 Prepare the next patch release (default)
+  --dry-run             Print the next version without creating a tag
+EOF
+}
+
+for arg in "$@"; do
+    case "$arg" in
+        major|minor|patch)
+            BUMP_TYPE="$arg"
+            ;;
+        --dry-run)
+            DRY_RUN=true
+            ;;
+        -h|--help)
+            usage
+            exit 0
+            ;;
+        *)
+            printf "Unknown option: %s\n" "$arg" >&2
+            usage
+            exit 1
+            ;;
+    esac
+done
+
+APP_ROOT="${DDEV_APPROOT:-$(pwd)}"
+cd "$APP_ROOT"
+
+CURRENT_BRANCH="$(git branch --show-current)"
+if [[ "$DRY_RUN" == "false" && "$CURRENT_BRANCH" != "main" ]]; then
+    printf "ERROR: current branch is '%s'; expected 'main'.\n" "$CURRENT_BRANCH" >&2
+    exit 1
+fi
+
+if [[ "$DRY_RUN" == "false" && -n "$(git status --porcelain)" ]]; then
+    printf "ERROR: you have uncommitted changes.\n" >&2
+    exit 1
+fi
+
+git fetch --tags origin
+
+CURRENT_TAG="v0.0.0"
+MAJOR=0
+MINOR=0
+PATCH=0
+
+while read -r _ REF; do
+    TAG="${REF#refs/tags/}"
+    TAG_VERSION="${TAG#v}"
+
+    if [[ "$TAG_VERSION" =~ ^([0-9]+)\.([0-9]+)\.([0-9]+)$ ]]; then
+        TAG_MAJOR="${BASH_REMATCH[1]}"
+        TAG_MINOR="${BASH_REMATCH[2]}"
+        TAG_PATCH="${BASH_REMATCH[3]}"
+
+        if (( TAG_MAJOR > MAJOR || (TAG_MAJOR == MAJOR && TAG_MINOR > MINOR) || (TAG_MAJOR == MAJOR && TAG_MINOR == MINOR && TAG_PATCH > PATCH) )); then
+            CURRENT_TAG="$TAG"
+            MAJOR="$TAG_MAJOR"
+            MINOR="$TAG_MINOR"
+            PATCH="$TAG_PATCH"
+        fi
+    fi
+done < <(git ls-remote --tags --refs origin 'v*')
+
+case "$BUMP_TYPE" in
+    major) NEW_VERSION="$((MAJOR + 1)).0.0" ;;
+    minor) NEW_VERSION="$MAJOR.$((MINOR + 1)).0" ;;
+    patch) NEW_VERSION="$MAJOR.$MINOR.$((PATCH + 1))" ;;
+esac
+
+RELEASE_TAG="v$NEW_VERSION"
+printf "Current remote release: %s\n" "$CURRENT_TAG"
+printf "Prepared release: %s\n" "$RELEASE_TAG"
+
+if [[ "$DRY_RUN" == "true" ]]; then
+    exit 0
+fi
+
+if git rev-parse "$RELEASE_TAG" >/dev/null 2>&1; then
+    if [[ "$(git rev-list -n 1 "$RELEASE_TAG")" == "$(git rev-parse HEAD)" ]]; then
+        printf "Local release tag already exists on this commit: %s\n" "$RELEASE_TAG"
+        exit 0
+    fi
+
+    printf "ERROR: local tag already exists on another commit: %s\n" "$RELEASE_TAG" >&2
+    exit 1
+fi
+
+git tag -a "$RELEASE_TAG" -m "Release $RELEASE_TAG"
+printf "Created local release tag %s. Nothing was pushed or deployed.\n" "$RELEASE_TAG"
+printf "Deploy it later with: ddev deploy %s\n" "$BUMP_TYPE"
