@@ -128,6 +128,45 @@ class CampaignMemberService
         });
     }
 
+    public function recordOutcome(
+        CampaignMember $member,
+        CampaignStage $stage,
+        ?string $body,
+        ?User $actor = null,
+    ): CampaignMember {
+        return DB::transaction(function () use ($member, $stage, $body, $actor) {
+            $member = CampaignMember::query()->lockForUpdate()->findOrFail($member->id);
+            $body = filled($body) ? trim($body) : null;
+
+            if ((int) $stage->campaign_id !== (int) $member->campaign_id || ! $stage->is_active) {
+                throw ValidationException::withMessages(['stage_id' => 'Select an active stage from this campaign.']);
+            }
+
+            if ($stage->key === 'do_not_call' && ! $body) {
+                throw ValidationException::withMessages(['body' => 'Enter why this person should not be called.']);
+            }
+
+            if ($stage->key === 'do_not_call') {
+                $member = $this->suppress($member, $body, $actor);
+            } elseif ($member->suppressed_at) {
+                $member = $this->unsuppress($member, $body, $actor, $stage);
+            } else {
+                $member = $this->changeStage($member, $stage, $actor);
+            }
+
+            if ($body) {
+                $member->notes()->create([
+                    'body' => $body,
+                    'format' => 'markdown',
+                    'created_by' => $actor?->id,
+                    'updated_by' => $actor?->id,
+                ]);
+            }
+
+            return $member->refresh();
+        });
+    }
+
     public function assign(
         CampaignMember $member,
         ?User $assignee,
@@ -240,9 +279,13 @@ class CampaignMemberService
         });
     }
 
-    public function unsuppress(CampaignMember $member, ?string $reason, ?User $actor = null): CampaignMember
-    {
-        return DB::transaction(function () use ($member, $reason, $actor) {
+    public function unsuppress(
+        CampaignMember $member,
+        ?string $reason,
+        ?User $actor = null,
+        ?CampaignStage $restoreStage = null,
+    ): CampaignMember {
+        return DB::transaction(function () use ($member, $reason, $actor, $restoreStage) {
             $member = CampaignMember::query()->lockForUpdate()->findOrFail($member->id);
             if (! $member->suppressed_at) {
                 return $member;
@@ -263,14 +306,14 @@ class CampaignMemberService
                 'source' => 'manual',
             ]);
 
-            $restoreStageId = $member->stageEvents()
+            $restoreStageId = $restoreStage ? null : $member->stageEvents()
                 ->join('campaign_stages', 'campaign_stages.id', '=', 'campaign_stage_events.to_stage_id')
                 ->where('campaign_stages.campaign_id', $member->campaign_id)
                 ->where('campaign_stages.key', '!=', 'do_not_call')
                 ->orderByDesc('campaign_stage_events.occurred_at')
                 ->orderByDesc('campaign_stage_events.id')
                 ->value('campaign_stage_events.to_stage_id');
-            $restoreStage = $restoreStageId ? CampaignStage::find($restoreStageId) : null;
+            $restoreStage ??= $restoreStageId ? CampaignStage::find($restoreStageId) : null;
             $restoreStage ??= $member->campaign->stages()
                 ->where('is_active', true)
                 ->where('key', '!=', 'do_not_call')

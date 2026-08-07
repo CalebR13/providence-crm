@@ -18,7 +18,9 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\ViewErrorBag;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 class CampaignMemberController extends Controller
@@ -134,6 +136,47 @@ class CampaignMemberController extends Controller
         return view('campaign-members._drawer', $this->drawerData($campaignMember));
     }
 
+    public function outcomeModal(CampaignMember $campaignMember): View
+    {
+        $campaignMember->load(['campaign.stages', 'person.homeChurch', 'currentStage']);
+
+        return view('campaign-members._outcome-modal', ['member' => $campaignMember]);
+    }
+
+    public function storeOutcome(Request $request, CampaignMember $campaignMember, CampaignMemberService $service): RedirectResponse|Response
+    {
+        try {
+            $validated = $request->validate([
+                'stage_id' => ['required', 'integer', 'exists:campaign_stages,id'],
+                'body' => ['nullable', 'string'],
+            ]);
+            $stage = $campaignMember->campaign->stages()
+                ->where('is_active', true)
+                ->findOrFail((int) $validated['stage_id']);
+            $service->recordOutcome($campaignMember, $stage, $validated['body'] ?? null, $request->user());
+        } catch (ValidationException $exception) {
+            if ($request->headers->get('HX-Request') === 'true') {
+                $request->flash();
+                $campaignMember->load(['campaign.stages', 'person.homeChurch', 'currentStage']);
+
+                return response(view('campaign-members._outcome-modal', [
+                    'member' => $campaignMember,
+                    'errors' => (new ViewErrorBag)->put('default', $exception->validator->errors()),
+                ]), 422);
+            }
+
+            throw $exception;
+        }
+
+        if ($request->headers->get('HX-Request') === 'true') {
+            return response(view('campaign-members._drawer', $this->drawerData($campaignMember)))
+                ->header('HX-Retarget', '#record-drawer')
+                ->header('HX-Reswap', 'innerHTML');
+        }
+
+        return back()->with('status', 'Campaign outcome recorded.');
+    }
+
     public function updateStage(Request $request, CampaignMember $campaignMember, CampaignMemberService $service): RedirectResponse|View
     {
         $stage = $campaignMember->campaign->stages()->where('is_active', true)->findOrFail($request->validate([
@@ -183,7 +226,11 @@ class CampaignMemberController extends Controller
             'member' => $campaignMember,
             'viewer' => $viewer,
             'activities' => $activities,
-            'recentActivityItems' => $timelineItems->whereIn('type', ['activity', 'event_status', 'speaker'])->take(6)->values(),
+            'recentActivityItems' => $timelineItems
+                ->whereIn('type', ['activity', 'event_status', 'speaker'])
+                ->reject(fn (array $item) => $item['type'] === 'activity' && $activities->contains('id', $item['id']))
+                ->take(6)
+                ->values(),
             'noteItems' => $timelineItems->where('type', 'note')->take(4)->values(),
             'assignees' => User::query()->assignableCampaignStaff()->orderBy('name')->get(['id', 'name']),
         ];

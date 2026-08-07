@@ -775,7 +775,7 @@ document.body.addEventListener('htmx:afterSwap', (event) => {
         window.crmDrawers?.clearDrawerParam();
     }
 
-    if (recordDrawerLayer || event.detail.target?.id === 'filter-drawer' || event.detail.target?.id === 'person-drawer-modal') {
+    if (recordDrawerLayer || event.detail.target?.id === 'filter-drawer' || event.detail.target?.id === 'person-drawer-modal' || event.detail.target?.id === 'campaign-member-modal') {
         Alpine.initTree(event.detail.target);
     }
 
@@ -803,6 +803,17 @@ document.body.addEventListener('submit', (event) => {
 
 window.addEventListener('keydown', (event) => {
     if (event.key === 'Escape') {
+        const openModal = ['campaign-member-modal', 'person-drawer-modal']
+            .map((id) => document.getElementById(id))
+            .find((modal) => modal?.childElementCount);
+
+        if (openModal) {
+            openModal.replaceChildren();
+            event.preventDefault();
+
+            return;
+        }
+
         window.crmDrawers?.closeRecordDrawer();
     }
 });
