@@ -327,6 +327,61 @@ class EventManagementTest extends TestCase
         $this->assertSame(2, EventAttendance::query()->where('event_year_id', $eventYear->id)->count());
     }
 
+    public function test_multiple_people_can_be_added_to_event_attendance_while_existing_people_are_skipped(): void
+    {
+        $user = User::factory()->create();
+        $people = collect(range(1, 7))->map(fn ($number) => Person::create([
+            'first_name' => 'Person',
+            'last_name' => 'Number '.$number,
+        ]));
+        $event = Event::create(['name' => 'Youth Conference', 'type' => 'conference']);
+        $eventYear = EventYear::create(['event_id' => $event->id, 'year' => 2026, 'status' => 'planned']);
+        $existingAttendance = EventAttendance::create([
+            'event_id' => $event->id,
+            'event_year_id' => $eventYear->id,
+            'person_id' => $people->first()->id,
+            'status' => 'registered',
+            'occurred_at' => '2026-09-21',
+            'source' => 'manual',
+        ]);
+
+        $this->actingAs($user)
+            ->withHeader('HX-Request', 'true')
+            ->post(route('events.attendances.store', $eventYear), [
+                'person_ids' => [...$people->pluck('id')->all(), $people->get(1)->id],
+                'status' => 'attended',
+                'occurred_at' => '2026-09-22',
+            ])
+            ->assertOk()
+            ->assertSee('id="event-metrics"', false)
+            ->assertSee('id="event-attendance-section"', false)
+            ->assertSee('id="record-drawer" hx-swap-oob="innerHTML"', false);
+
+        $this->assertSame(7, EventAttendance::query()->where('event_year_id', $eventYear->id)->count());
+        $this->assertSame('registered', $existingAttendance->fresh()->status);
+        $this->assertSame('2026-09-21', $existingAttendance->fresh()->occurred_at->toDateString());
+
+        foreach ($people->skip(1) as $person) {
+            $attendance = EventAttendance::query()
+                ->where('event_year_id', $eventYear->id)
+                ->where('person_id', $person->id)
+                ->sole();
+
+            $this->assertSame('attended', $attendance->status);
+            $this->assertSame('2026-09-22', $attendance->occurred_at->toDateString());
+            $this->assertNull($attendance->church_id);
+            $this->assertSame('manual', $attendance->source);
+            $this->assertDatabaseHas('event_attendance_status_events', [
+                'event_attendance_id' => $attendance->id,
+                'person_id' => $person->id,
+                'status' => 'attended',
+                'created_by' => $user->id,
+            ]);
+        }
+
+        $this->assertSame(6, $eventYear->attendanceStatusEvents()->count());
+    }
+
     public function test_church_group_attendance_bulk_adds_selected_people_and_official_church_row(): void
     {
         Carbon::setTestNow('2026-08-01 12:00:00');
@@ -454,6 +509,11 @@ class EventManagementTest extends TestCase
             ->assertOk()
             ->assertSee('Add Person')
             ->assertSee('Search people...')
+            ->assertSee('campaignMemberPicker()', false)
+            ->assertSee('name="person_ids[]"', false)
+            ->assertSee('data-search-select-mode="multiple"', false)
+            ->assertSee('Selected people')
+            ->assertSee('selectedPeople.length === 0', false)
             ->assertDontSee('Search churches...')
             ->assertSee('hx-post="'.route('events.attendances.store', $eventYear).'"', false);
 

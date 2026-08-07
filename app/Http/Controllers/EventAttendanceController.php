@@ -25,17 +25,46 @@ class EventAttendanceController extends Controller
     public function store(Request $request, EventYear $event): RedirectResponse|Response|View
     {
         $validated = $request->validate([
-            'person_id' => ['nullable', 'exists:people,id', 'required_without:church_id'],
-            'church_id' => ['nullable', 'exists:churches,id', 'required_without:person_id'],
+            'person_id' => ['nullable', 'exists:people,id', 'required_without_all:church_id,person_ids'],
+            'person_ids' => ['nullable', 'array', 'min:1', 'required_without_all:person_id,church_id'],
+            'person_ids.*' => ['integer', 'exists:people,id'],
+            'church_id' => ['nullable', 'exists:churches,id', 'required_without_all:person_id,person_ids'],
             'status' => ['required', Rule::in(EventAttendance::STATUSES)],
             'occurred_at' => ['nullable', 'date'],
         ]);
 
-        $validated['event_id'] = $event->event_id;
-        $validated['event_year_id'] = $event->id;
-        $validated['occurred_at'] = filled($validated['occurred_at'] ?? null)
+        $occurredAt = filled($validated['occurred_at'] ?? null)
             ? LocalDateTime::fromDateInput($validated['occurred_at'])
             : $event->starts_at;
+
+        if ($request->has('person_ids')) {
+            $personIds = collect($validated['person_ids'])->map(fn ($id) => (int) $id)->unique()->values();
+            $existingPersonIds = $event->attendances()->whereIn('person_id', $personIds)->pluck('person_id');
+            $statusRecorder = app(EventAttendanceStatusRecorder::class);
+
+            foreach ($personIds->diff($existingPersonIds) as $personId) {
+                $attendance = $event->attendances()->create([
+                    'event_id' => $event->event_id,
+                    'event_year_id' => $event->id,
+                    'person_id' => $personId,
+                    'status' => $validated['status'],
+                    'occurred_at' => $occurredAt,
+                    'source' => 'manual',
+                ]);
+                $statusRecorder->recordCurrent($attendance->load('eventYear', 'externalReference'), $request->user());
+            }
+
+            if ($this->isHtmx($request)) {
+                return $this->attendanceUpdateResponse($event);
+            }
+
+            return redirect()->route('events.show', $event)
+                ->with('status', 'Attendance added successfully.');
+        }
+
+        $validated['event_id'] = $event->event_id;
+        $validated['event_year_id'] = $event->id;
+        $validated['occurred_at'] = $occurredAt;
 
         $this->ensureNotDuplicate($event, $validated);
 
