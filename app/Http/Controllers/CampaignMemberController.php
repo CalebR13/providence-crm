@@ -11,6 +11,7 @@ use App\Models\User;
 use App\Services\CampaignEnrollmentService;
 use App\Services\CampaignMemberService;
 use App\Support\LocalDateTime;
+use App\Support\PersonTimeline;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -176,11 +177,14 @@ class CampaignMemberController extends Controller
             ->latest('occurred_at')
             ->limit(20)
             ->get();
+        $timelineItems = app(PersonTimeline::class)->itemsFor($campaignMember->person, $viewer);
 
         return [
             'member' => $campaignMember,
             'viewer' => $viewer,
             'activities' => $activities,
+            'recentActivityItems' => $timelineItems->whereIn('type', ['activity', 'event_status', 'speaker'])->take(6)->values(),
+            'noteItems' => $timelineItems->where('type', 'note')->take(4)->values(),
             'assignees' => User::query()->assignableCampaignStaff()->orderBy('name')->get(['id', 'name']),
         ];
     }

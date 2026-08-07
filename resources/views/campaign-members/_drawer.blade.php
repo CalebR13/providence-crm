@@ -33,7 +33,7 @@
             @unless ($member->isSuppressed())
                 <button hx-get="{{ route('campaign-members.calls.modal', $member) }}" hx-target="#campaign-member-modal" hx-swap="innerHTML" class="crm-button-primary"><x-lucide-phone class="h-4 w-4" /> Log call</button>
             @endunless
-            <button hx-get="{{ route('campaign-members.notes.modal', $member) }}" hx-target="#campaign-member-modal" hx-swap="innerHTML" class="crm-button-secondary"><x-lucide-notebook-pen class="h-4 w-4" /> Add note</button>
+            <button hx-get="{{ route('campaign-members.notes.modal', $member) }}" hx-target="#campaign-member-modal" hx-swap="innerHTML" class="crm-button-secondary"><x-lucide-notebook-pen class="h-4 w-4" /> Add campaign note</button>
             @if ($person->phone)<a href="tel:{{ $person->phone }}" class="crm-button-secondary"><x-lucide-phone-call class="h-4 w-4" /> {{ $person->formatted_phone }}</a>@endif
             @if ($person->email)<a href="mailto:{{ $person->email }}" class="crm-button-secondary"><x-lucide-mail class="h-4 w-4" /> Email</a>@endif
         </div>
@@ -56,6 +56,16 @@
             </div>
         </section>
 
+        @include('people._drawer-recent-activity-card', [
+            'person' => $person,
+            'recentActivityItems' => $recentActivityItems,
+        ])
+
+        @include('people._drawer-notes-card', [
+            'person' => $person,
+            'noteItems' => $noteItems,
+        ])
+
         <section class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
             <p class="text-xs font-semibold uppercase tracking-[0.16em] text-sky-600">Person context</p>
             <div class="mt-3 grid gap-3 sm:grid-cols-2">
@@ -64,16 +74,19 @@
                 <div class="sm:col-span-2"><p class="text-xs text-slate-400">Address</p><p class="font-semibold text-slate-900">{{ collect([$person->address_street, $person->address_city, $person->address_state, $person->address_zip])->filter()->join(', ') ?: 'Not recorded' }}</p></div>
                 @if ($person->spouse)<div><p class="text-xs text-slate-400">Spouse</p><p class="font-semibold text-slate-900">{{ $person->spouse->full_name }}</p></div>@endif
             </div>
-            @if ($profileSummaries->isNotEmpty() || $person->tags->isNotEmpty())<div class="mt-3 flex flex-wrap gap-1.5">@foreach ($profileSummaries as $summary)<span class="crm-chip">{{ collect([$summary['label'], $summary['detail']])->filter()->join(': ') }}</span>@endforeach @foreach ($person->tags as $tag)<span class="crm-chip">{{ $tag->name }}</span>@endforeach</div>@endif
+            @if ($profileSummaries->isNotEmpty())<div class="mt-3 flex flex-wrap gap-1.5">@foreach ($profileSummaries as $summary)<span class="crm-chip">{{ collect([$summary['label'], $summary['detail']])->filter()->join(': ') }}</span>@endforeach</div>@endif
         </section>
 
         @if ($church)
             <section class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"><p class="text-xs font-semibold uppercase tracking-[0.16em] text-emerald-600">Current home church</p><h3 class="mt-1 font-semibold text-slate-950">{{ $church->display_name }}</h3><div class="mt-3 grid gap-3 sm:grid-cols-2"><div><p class="text-xs text-slate-400">Pastor</p><p class="font-semibold">{{ $church->seniorPastor?->full_name ?: $church->pastor ?: 'Not linked' }}</p></div><div><p class="text-xs text-slate-400">Phone</p><p class="font-semibold">{{ $church->phone ?: 'Not recorded' }}</p></div><div><p class="text-xs text-slate-400">Email</p><p class="font-semibold">{{ $church->email ?: 'Not recorded' }}</p></div><div><p class="text-xs text-slate-400">Website</p><p class="break-all font-semibold">{{ $church->website ?: 'Not recorded' }}</p></div><div class="sm:col-span-2"><p class="text-xs text-slate-400">Address</p><p class="font-semibold">{{ collect([$church->address_street, $church->address_city, $church->address_state, $church->address_zip])->filter()->join(', ') ?: 'Not recorded' }}</p></div></div></section>
         @endif
 
-        <section class="rounded-2xl border border-slate-200 bg-white p-4"><h3 class="font-semibold text-slate-950">Calls</h3><div class="mt-3 space-y-3">@forelse ($activities as $activity)<article class="border-l-2 border-cyan-300 pl-3"><div class="flex justify-between gap-3"><p class="font-semibold text-slate-800">{{ $activity->title }}</p><time class="text-xs text-slate-500">{{ App\Support\LocalDateTime::format($activity->occurred_at, 'M j, Y') }}</time></div>@if ($activity->body)<p class="mt-1 whitespace-pre-line text-slate-600">{{ $activity->body }}</p>@endif @if ($activity->follow_up_at)<p class="mt-1 text-xs font-semibold text-amber-700">Follow-up {{ App\Support\LocalDateTime::format($activity->follow_up_at, 'M j, g:i A') }}</p>@endif</article>@empty<p class="text-slate-500">No calls recorded.</p>@endforelse</div></section>
-        <section class="rounded-2xl border border-slate-200 bg-white p-4"><h3 class="font-semibold text-slate-950">Internal notes</h3><div class="mt-3 space-y-3">@forelse ($member->notes->sortByDesc('created_at') as $note)<article class="rounded-xl bg-slate-50 p-3"><p class="whitespace-pre-line text-slate-700">{{ $note->body }}</p><p class="mt-2 text-xs text-slate-400">{{ $note->creator?->name }} · {{ App\Support\LocalDateTime::format($note->created_at, 'M j, Y') }}</p></article>@empty<p class="text-slate-500">No notes recorded.</p>@endforelse</div></section>
+        @include('people._drawer-tags-card', ['person' => $person])
+
+        <section class="rounded-2xl border border-slate-200 bg-white p-4"><h3 class="font-semibold text-slate-950">Campaign calls</h3><div class="mt-3 space-y-3">@forelse ($activities as $activity)<article class="border-l-2 border-cyan-300 pl-3"><div class="flex justify-between gap-3"><p class="font-semibold text-slate-800">{{ $activity->title }}</p><time class="text-xs text-slate-500">{{ App\Support\LocalDateTime::format($activity->occurred_at, 'M j, Y') }}</time></div>@if ($activity->body)<p class="mt-1 whitespace-pre-line text-slate-600">{{ $activity->body }}</p>@endif @if ($activity->follow_up_at)<p class="mt-1 text-xs font-semibold text-amber-700">Follow-up {{ App\Support\LocalDateTime::format($activity->follow_up_at, 'M j, g:i A') }}</p>@endif</article>@empty<p class="text-slate-500">No calls recorded.</p>@endforelse</div></section>
+        <section class="rounded-2xl border border-slate-200 bg-white p-4"><h3 class="font-semibold text-slate-950">Campaign notes</h3><div class="mt-3 space-y-3">@forelse ($member->notes->sortByDesc('created_at') as $note)<article class="rounded-xl bg-slate-50 p-3"><p class="whitespace-pre-line text-slate-700">{{ $note->body }}</p><p class="mt-2 text-xs text-slate-400">{{ $note->creator?->name }} · {{ App\Support\LocalDateTime::format($note->created_at, 'M j, Y') }}</p></article>@empty<p class="text-slate-500">No campaign notes recorded.</p>@endforelse</div></section>
         <section class="rounded-2xl border border-slate-200 bg-white p-4"><h3 class="font-semibold text-slate-950">Campaign history</h3><div class="mt-3 space-y-3">@forelse ($history as $event)<article class="border-l-2 border-slate-200 pl-3"><p><span class="font-semibold">{{ $event['kind'] }}:</span> {{ $event['text'] ?: 'No reason recorded' }}</p><p class="mt-1 text-xs text-slate-400">{{ App\Support\LocalDateTime::format($event['at'], 'M j, Y g:i A') }}@if ($event['actor']) · {{ $event['actor'] }}@endif @if ($event['source']) · {{ str($event['source'])->headline() }}@endif</p></article>@empty<p class="text-slate-500">No history recorded.</p>@endforelse</div></section>
     </div>
     <div id="campaign-member-modal"></div>
 </aside>
+<div id="person-drawer-modal"></div>

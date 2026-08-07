@@ -491,7 +491,7 @@ class CampaignDomainTest extends TestCase
         $this->assertSame(2, $campaign->members()->count());
     }
 
-    public function test_campaign_drawer_shows_person_and_church_context_and_only_call_activities(): void
+    public function test_campaign_drawer_reuses_person_activity_notes_and_tags_while_preserving_campaign_context(): void
     {
         Role::findOrCreate('system_admin');
         $admin = User::factory()->create();
@@ -503,15 +503,39 @@ class CampaignDomainTest extends TestCase
         app(CampaignMemberService::class)->logCall($member, 'no_answer', now(), null, 'Call details', $admin);
         $email = Activity::create(['type' => 'email', 'category' => 'communication', 'title' => 'Unrelated email', 'occurred_at' => now(), 'created_by' => $admin->id]);
         $email->targets()->create(['target_type' => CampaignMember::class, 'target_id' => $member->id, 'role' => 'campaign_member']);
+        $personActivity = Activity::create(['type' => 'meeting', 'category' => 'communication', 'title' => 'Person meeting', 'body' => 'Shared activity details', 'occurred_at' => now()->subMinute(), 'created_by' => $admin->id]);
+        $personActivity->targets()->create(['target_type' => Person::class, 'target_id' => $person->id, 'role' => 'person']);
+        $person->notes()->create(['body' => 'Person-wide context', 'format' => 'markdown', 'created_by' => $admin->id, 'updated_by' => $admin->id]);
+        $member->notes()->create(['body' => 'Campaign-only context', 'format' => 'markdown', 'created_by' => $admin->id, 'updated_by' => $admin->id]);
+        $tag = Tag::create(['name' => 'Priority', 'slug' => 'priority', 'type' => Tag::SCOPE_PERSON, 'status' => Tag::STATUS_ACTIVE]);
+        $person->tags()->attach($tag, ['source' => 'manual']);
+        $campaignUser = User::factory()->create();
+        $campaignUser->syncSegmentScopes([SegmentScope::CAMPAIGNS]);
 
-        $response = $this->actingAs($admin)->get(route('campaign-members.drawer', $member));
+        $response = $this->actingAs($campaignUser)->get(route('campaign-members.drawer', $member));
 
         $response->assertOk()
             ->assertSee('Context Baptist Church')
             ->assertSee('drawer@example.test')
             ->assertSee(route('people.show', $person), false)
             ->assertSee('Call details')
+            ->assertSee('Campaign calls')
+            ->assertSee('Person meeting')
+            ->assertSee('Shared activity details')
+            ->assertSee('Person-wide context')
+            ->assertSee('Campaign notes')
+            ->assertSee('Campaign-only context')
+            ->assertSee('Add campaign note')
+            ->assertSee('person-drawer-recent-activity-card')
+            ->assertSee('person-drawer-notes-card')
+            ->assertSee('person-field-tags')
+            ->assertSee('person-drawer-modal')
+            ->assertSee(route('people.activities.modal.create', $person), false)
+            ->assertSee(route('people.notes.modal.create', $person), false)
+            ->assertSee('Priority')
             ->assertDontSee('Unrelated email');
+        $this->get(route('people.activities.modal.create', $person))->assertOk()->assertSee('Add Activity');
+        $this->get(route('people.notes.modal.create', $person))->assertOk()->assertSee('Add Note');
     }
 
     public function test_campaign_checkbox_filters_use_any_semantics_and_survive_bulk_email_selection(): void
