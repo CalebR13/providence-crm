@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Campaign;
 use App\Models\Church;
 use App\Models\Event;
 use App\Models\EventYear;
@@ -844,6 +845,93 @@ class Phase2ArchitectureTest extends TestCase
             ->assertSee('Saved Pastor')
             ->assertDontSee('Saved Teacher')
             ->assertSee('value="pastor" x-model="selectedRoles" checked', false);
+    }
+
+    public function test_people_index_event_filter_matches_attendees_for_any_selected_event(): void
+    {
+        $olderEvent = Event::create(['name' => 'Older Conference', 'type' => 'conference']);
+        $olderYear = EventYear::create([
+            'event_id' => $olderEvent->id,
+            'year' => 2025,
+            'name' => 'Older Conference 2025',
+            'starts_at' => '2025-09-01',
+            'status' => 'completed',
+        ]);
+        $newerEvent = Event::create(['name' => 'Newer Conference', 'type' => 'conference']);
+        $newerYear = EventYear::create([
+            'event_id' => $newerEvent->id,
+            'year' => 2026,
+            'name' => 'Newer Conference 2026',
+            'starts_at' => '2026-09-01',
+            'status' => 'completed',
+        ]);
+
+        $olderAttendee = Person::create(['first_name' => 'Older', 'last_name' => 'Attendee']);
+        $olderAttendee->eventAttendances()->create(['event_id' => $olderEvent->id, 'event_year_id' => $olderYear->id, 'status' => 'attended']);
+        $newerAttendee = Person::create(['first_name' => 'Newer', 'last_name' => 'Attendee']);
+        $newerAttendee->eventAttendances()->create(['event_id' => $newerEvent->id, 'event_year_id' => $newerYear->id, 'status' => 'attended']);
+        $registered = Person::create(['first_name' => 'Only', 'last_name' => 'Registered']);
+        $registered->eventAttendances()->create(['event_id' => $newerEvent->id, 'event_year_id' => $newerYear->id, 'status' => 'registered']);
+        $cancelled = Person::create(['first_name' => 'Later', 'last_name' => 'Cancelled']);
+        $cancelled->eventAttendances()->create(['event_id' => $olderEvent->id, 'event_year_id' => $olderYear->id, 'status' => 'cancelled']);
+
+        $this->actingAs(User::factory()->create())
+            ->get(route('people.index', ['event_year_ids' => [$olderYear->id, $newerYear->id]]))
+            ->assertOk()
+            ->assertSee('Older Attendee')
+            ->assertSee('Newer Attendee')
+            ->assertDontSee('Only Registered')
+            ->assertDontSee('Later Cancelled')
+            ->assertSee('Event: Newer Conference 2026 +1')
+            ->assertSee('Event: Newer Conference 2026, Older Conference 2025')
+            ->assertSeeInOrder(['Newer Conference 2026', 'Older Conference 2025'])
+            ->assertSee('name="event_year_ids[]" value="'.$newerYear->id.'"', false)
+            ->assertDontSee('<select name="event_year_ids', false);
+    }
+
+    public function test_people_index_campaign_filter_matches_active_members_of_any_selected_campaign(): void
+    {
+        $firstCampaign = Campaign::create(['name' => 'First Campaign', 'slug' => 'first-campaign', 'type' => 'outreach', 'status' => 'active']);
+        $secondCampaign = Campaign::create(['name' => 'Second Campaign', 'slug' => 'second-campaign', 'type' => 'outreach', 'status' => 'active']);
+        $firstMember = Person::create(['first_name' => 'First', 'last_name' => 'Member']);
+        $firstCampaign->members()->create(['person_id' => $firstMember->id]);
+        $secondMember = Person::create(['first_name' => 'Second', 'last_name' => 'Member']);
+        $secondCampaign->members()->create(['person_id' => $secondMember->id]);
+        $inactiveMember = Person::create(['first_name' => 'Inactive', 'last_name' => 'Member']);
+        $firstCampaign->members()->create(['person_id' => $inactiveMember->id, 'inactive_at' => now()]);
+
+        $this->actingAs(User::factory()->create())
+            ->get(route('people.index', ['campaign_ids' => [$firstCampaign->id, $secondCampaign->id]]))
+            ->assertOk()
+            ->assertSee('First Member')
+            ->assertSee('Second Member')
+            ->assertDontSee('Inactive Member')
+            ->assertSee('Campaign: First Campaign +1')
+            ->assertSee('Campaign: First Campaign, Second Campaign')
+            ->assertSee('name="campaign_ids[]" value="'.$firstCampaign->id.'"', false)
+            ->assertDontSee('<select name="campaign_ids', false);
+    }
+
+    public function test_people_index_combines_event_and_campaign_filters(): void
+    {
+        $event = Event::create(['name' => 'Combined Event', 'type' => 'conference']);
+        $eventYear = EventYear::create(['event_id' => $event->id, 'year' => 2026, 'name' => 'Combined Event 2026', 'status' => 'completed']);
+        $campaign = Campaign::create(['name' => 'Combined Campaign', 'slug' => 'combined-campaign', 'type' => 'outreach', 'status' => 'active']);
+
+        $both = Person::create(['first_name' => 'Matches', 'last_name' => 'Both']);
+        $both->eventAttendances()->create(['event_id' => $event->id, 'event_year_id' => $eventYear->id, 'status' => 'attended']);
+        $campaign->members()->create(['person_id' => $both->id]);
+        $eventOnly = Person::create(['first_name' => 'Matches', 'last_name' => 'Event Only']);
+        $eventOnly->eventAttendances()->create(['event_id' => $event->id, 'event_year_id' => $eventYear->id, 'status' => 'attended']);
+        $campaignOnly = Person::create(['first_name' => 'Matches', 'last_name' => 'Campaign Only']);
+        $campaign->members()->create(['person_id' => $campaignOnly->id]);
+
+        $this->actingAs(User::factory()->create())
+            ->get(route('people.index', ['event_year_ids' => [$eventYear->id], 'campaign_ids' => [$campaign->id]]))
+            ->assertOk()
+            ->assertSee('Matches Both')
+            ->assertDontSee('Matches Event Only')
+            ->assertDontSee('Matches Campaign Only');
     }
 
     public function test_people_index_sorts_by_age_gender_and_church(): void

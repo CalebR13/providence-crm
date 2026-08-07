@@ -45,7 +45,13 @@
             ->map(fn ($role) => $ministryRoleOptions[$role] ?? null)
             ->filter()
             ->values();
+        $selectedEvents = $eventOptions->whereIn('id', collect($filters['event_year_ids'])->map(fn ($id) => (int) $id));
+        $selectedEventLabels = $selectedEvents->map(fn ($eventYear) => $eventYear->display_name)->values();
+        $selectedCampaigns = $campaignOptions->whereIn('id', collect($filters['campaign_ids'])->map(fn ($id) => (int) $id));
+        $selectedCampaignLabels = $selectedCampaigns->pluck('name')->values();
         $roleLabel = $selectedRoleLabels->isNotEmpty() ? $selectedRoleLabels->first().($selectedRoleLabels->count() > 1 ? ' +'.($selectedRoleLabels->count() - 1) : '') : null;
+        $eventLabel = $selectedEventLabels->isNotEmpty() ? str($selectedEventLabels->first())->limit(24).($selectedEventLabels->count() > 1 ? ' +'.($selectedEventLabels->count() - 1) : '') : null;
+        $campaignLabel = $selectedCampaignLabels->isNotEmpty() ? str($selectedCampaignLabels->first())->limit(24).($selectedCampaignLabels->count() > 1 ? ' +'.($selectedCampaignLabels->count() - 1) : '') : null;
         $profileLabel = $selectedProfiles->isNotEmpty() ? $selectedProfiles->take(1)->join(', ').($selectedProfiles->count() > 1 ? ' +'.($selectedProfiles->count() - 1) : '') : null;
         $tagLabel = $selectedTags->isNotEmpty() ? $selectedTags->pluck('name')->take(1)->join(', ').($selectedTags->count() > 1 ? ' +'.($selectedTags->count() - 1) : '') : null;
         $churchLabel = $selectedHomeChurches->isNotEmpty()
@@ -85,6 +91,8 @@
             $filters['gender'] !== '' ? 'Gender: '.str($filters['gender'])->title() : null,
             $filters['age_min'] !== '' || $filters['age_max'] !== '' ? 'Age: '.($filters['age_min'] ?: '0').' - '.($filters['age_max'] ?: 'any') : null,
             $selectedRoleLabels->isNotEmpty() ? 'Role: '.$selectedRoleLabels->join(', ') : null,
+            $selectedEventLabels->isNotEmpty() ? 'Event: '.$selectedEventLabels->join(', ') : null,
+            $selectedCampaignLabels->isNotEmpty() ? 'Campaign: '.$selectedCampaignLabels->join(', ') : null,
             $contactFilter === 'complete_contact' ? 'Has email and phone' : null,
             $contactFilter === 'missing_both' ? 'Missing contact' : null,
             $contactFilter === 'has_email' ? 'Has email' : null,
@@ -290,6 +298,38 @@
                     <div class="relative" @click.outside="open === 'role' && (open = null)">
                         <button type="button" @click="toggle('role')" :aria-expanded="(open === 'role').toString()" aria-controls="people-role-filter-popover" aria-haspopup="true" @class(['crm-chip h-9 border transition hover:border-sky-300 hover:bg-white', 'border-sky-300 bg-sky-50 text-sky-800' => $selectedRoleLabels->isNotEmpty()])>Role{{ $roleLabel ? ': '.$roleLabel : '' }}</button>
                         <div id="people-role-filter-popover" x-show="open === 'role'" x-transition x-data='{ selectedRoles: @json(collect($filters['ministry_role'])->values()) }' class="crm-popover w-72 max-w-[calc(100vw-2rem)] p-0" style="display: none;"><div class="max-h-[26rem] overflow-y-auto p-3"><div class="flex items-center justify-between gap-3"><span id="people-role-filter-label" class="text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">Role</span><span class="flex items-center gap-2"><button type="button" class="text-xs font-semibold text-slate-500 transition hover:text-sky-700 disabled:text-slate-300" :disabled="selectedRoles.length === 0" @click="selectedRoles = []">Clear</button><button type="submit" class="crm-button-primary px-3 py-1.5 text-xs">Apply</button></span></div><div role="group" aria-labelledby="people-role-filter-label" class="mt-3 max-h-72 overflow-y-auto rounded-xl border border-slate-200 bg-white">@foreach ($ministryRoleOptions as $value => $label)<label data-value="{{ $value }}" class="flex cursor-pointer items-center gap-2 px-3 py-2.5 text-sm font-medium transition hover:bg-sky-50" :class="selectedRoles.includes($el.dataset.value) ? 'bg-sky-50 text-sky-900' : 'text-slate-700'"><input type="checkbox" name="ministry_role[]" value="{{ $value }}" x-model="selectedRoles" @checked(collect($filters['ministry_role'])->contains($value)) class="rounded border-slate-300 text-sky-600 focus:ring-sky-500"><span>{{ $label }}</span></label>@endforeach</div></div></div>
+                    </div>
+
+                    <div class="relative" @click.outside="open === 'event' && (open = null)">
+                        <button type="button" @click="toggle('event')" :aria-expanded="(open === 'event').toString()" aria-controls="people-event-filter-popover" aria-haspopup="true" @class(['crm-chip h-9 border transition hover:border-sky-300 hover:bg-white', 'border-sky-300 bg-sky-50 text-sky-800' => $selectedEventLabels->isNotEmpty()])>Event{{ $eventLabel ? ': '.$eventLabel : '' }}</button>
+                        <div id="people-event-filter-popover" x-show="open === 'event'" x-transition x-data='{ selectedEvents: @json(collect($filters['event_year_ids'])->map(fn ($id) => (string) $id)->values()) }' class="crm-popover w-[28rem] max-w-[calc(100vw-2rem)] p-0" style="display: none;">
+                            <div class="max-h-[26rem] overflow-y-auto p-3">
+                                <div class="flex items-center justify-between gap-3"><span id="people-event-filter-label" class="text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">Attended event</span><span class="flex items-center gap-2"><button type="button" class="text-xs font-semibold text-slate-500 transition hover:text-sky-700 disabled:text-slate-300" :disabled="selectedEvents.length === 0" @click="selectedEvents = []">Clear</button><button type="submit" class="crm-button-primary px-3 py-1.5 text-xs">Apply</button></span></div>
+                                <div role="group" aria-labelledby="people-event-filter-label" class="mt-3 max-h-72 overflow-y-auto rounded-xl border border-slate-200 bg-white">
+                                    @forelse ($eventOptions as $eventYear)
+                                        <label data-value="{{ $eventYear->id }}" class="flex cursor-pointer items-center gap-2 px-3 py-2.5 text-sm font-medium transition hover:bg-sky-50" :class="selectedEvents.includes($el.dataset.value) ? 'bg-sky-50 text-sky-900' : 'text-slate-700'"><input type="checkbox" name="event_year_ids[]" value="{{ $eventYear->id }}" x-model="selectedEvents" @checked(collect($filters['event_year_ids'])->map(fn ($id) => (string) $id)->contains((string) $eventYear->id)) class="rounded border-slate-300 text-sky-600 focus:ring-sky-500"><span>{{ $eventYear->display_name }}</span></label>
+                                    @empty
+                                        <p class="px-3 py-2.5 text-sm text-slate-500">No events available.</p>
+                                    @endforelse
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="relative" @click.outside="open === 'campaign' && (open = null)">
+                        <button type="button" @click="toggle('campaign')" :aria-expanded="(open === 'campaign').toString()" aria-controls="people-campaign-filter-popover" aria-haspopup="true" @class(['crm-chip h-9 border transition hover:border-sky-300 hover:bg-white', 'border-sky-300 bg-sky-50 text-sky-800' => $selectedCampaignLabels->isNotEmpty()])>Campaign{{ $campaignLabel ? ': '.$campaignLabel : '' }}</button>
+                        <div id="people-campaign-filter-popover" x-show="open === 'campaign'" x-transition x-data='{ selectedCampaigns: @json(collect($filters['campaign_ids'])->map(fn ($id) => (string) $id)->values()) }' class="crm-popover w-[28rem] max-w-[calc(100vw-2rem)] p-0" style="display: none;">
+                            <div class="max-h-[26rem] overflow-y-auto p-3">
+                                <div class="flex items-center justify-between gap-3"><span id="people-campaign-filter-label" class="text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">Campaign member</span><span class="flex items-center gap-2"><button type="button" class="text-xs font-semibold text-slate-500 transition hover:text-sky-700 disabled:text-slate-300" :disabled="selectedCampaigns.length === 0" @click="selectedCampaigns = []">Clear</button><button type="submit" class="crm-button-primary px-3 py-1.5 text-xs">Apply</button></span></div>
+                                <div role="group" aria-labelledby="people-campaign-filter-label" class="mt-3 max-h-72 overflow-y-auto rounded-xl border border-slate-200 bg-white">
+                                    @forelse ($campaignOptions as $campaign)
+                                        <label data-value="{{ $campaign->id }}" class="flex cursor-pointer items-center gap-2 px-3 py-2.5 text-sm font-medium transition hover:bg-sky-50" :class="selectedCampaigns.includes($el.dataset.value) ? 'bg-sky-50 text-sky-900' : 'text-slate-700'"><input type="checkbox" name="campaign_ids[]" value="{{ $campaign->id }}" x-model="selectedCampaigns" @checked(collect($filters['campaign_ids'])->map(fn ($id) => (string) $id)->contains((string) $campaign->id)) class="rounded border-slate-300 text-sky-600 focus:ring-sky-500"><span>{{ $campaign->name }}</span></label>
+                                    @empty
+                                        <p class="px-3 py-2.5 text-sm text-slate-500">No campaigns available.</p>
+                                    @endforelse
+                                </div>
+                            </div>
+                        </div>
                     </div>
 
                     <div class="relative" @click.outside="open === 'tags' && (open = null)">

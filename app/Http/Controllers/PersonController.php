@@ -3,7 +3,9 @@
 namespace App\Http\Controllers;
 
 use App\Models\AcademicProfile;
+use App\Models\Campaign;
 use App\Models\Church;
+use App\Models\EventYear;
 use App\Models\Person;
 use App\Models\RecruitingProfile;
 use App\Models\SegmentScope;
@@ -114,6 +116,17 @@ class PersonController extends Controller
                 ->all(),
             'majors' => Person::MAJORS_OF_INTEREST,
             'ministryRoleOptions' => collect(Person::MINISTRY_ROLE_OPTIONS)->except('member')->all(),
+            'eventOptions' => EventYear::query()
+                ->with('event:id,name')
+                ->orderByDesc('starts_at')
+                ->orderByDesc('year')
+                ->orderBy('name')
+                ->get(['id', 'event_id', 'year', 'name', 'starts_at']),
+            'campaignOptions' => Campaign::query()
+                ->orderByRaw("status = 'active' desc")
+                ->orderByDesc('starts_on')
+                ->orderBy('name')
+                ->get(['id', 'name', 'status', 'starts_on']),
             'origins' => Person::ORIGINS,
             'states' => Church::query()
                 ->whereHas('homePeople', fn (Builder $query) => $query->visibleToUser($request->user()))
@@ -265,6 +278,8 @@ class PersonController extends Controller
             'age_min' => '',
             'age_max' => '',
             'ministry_role' => [],
+            'event_year_ids' => [],
+            'campaign_ids' => [],
             'has_email' => '',
             'has_phone' => '',
         ];
@@ -307,6 +322,8 @@ class PersonController extends Controller
             $filters['ministry_role'],
             array_values(array_diff(array_keys(Person::MINISTRY_ROLE_OPTIONS), ['member']))
         );
+        $filters['event_year_ids'] = $this->normalizedIntegerSet($filters['event_year_ids']);
+        $filters['campaign_ids'] = $this->normalizedIntegerSet($filters['campaign_ids']);
         $filters['has_email'] = in_array($filters['has_email'], ['yes', 'no'], true) ? $filters['has_email'] : '';
         $filters['has_phone'] = in_array($filters['has_phone'], ['yes', 'no'], true) ? $filters['has_phone'] : '';
 
@@ -2399,6 +2416,12 @@ class PersonController extends Controller
             ->when($filters['gender'] !== '', fn (Builder $query) => $query->where('gender', $filters['gender']))
             ->when($this->hasAgeRange($filters), fn (Builder $query) => $this->applyAgeRangeFilter($query, $filters))
             ->when($filters['ministry_role'] !== [], fn (Builder $query) => $query->whereHas('ministryProfile', fn (Builder $profileQuery) => $profileQuery->whereIn('primary_role', $filters['ministry_role'])))
+            ->when($filters['event_year_ids'] !== [], fn (Builder $query) => $query->whereHas('eventAttendances', fn (Builder $attendanceQuery) => $attendanceQuery
+                ->whereIn('event_year_id', $filters['event_year_ids'])
+                ->where('status', 'attended')))
+            ->when($filters['campaign_ids'] !== [], fn (Builder $query) => $query->whereHas('campaignMembers', fn (Builder $memberQuery) => $memberQuery
+                ->whereIn('campaign_id', $filters['campaign_ids'])
+                ->whereNull('inactive_at')))
             ->when($filters['has_email'] !== '', function (Builder $query) use ($filters) {
                 $filters['has_email'] === 'yes'
                     ? $query->whereNotNull('email')->where('email', '!=', '')
