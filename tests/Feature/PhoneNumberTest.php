@@ -423,7 +423,7 @@ class PhoneNumberTest extends TestCase
         $this->assertSame('3605551212', $person->phone);
     }
 
-    public function test_person_profile_labels_related_church_phone_separately(): void
+    public function test_person_profile_places_phone_type_after_number_and_labels_related_church_phone_separately(): void
     {
         $church = Church::create(['name' => 'Profile Church', 'phone' => '3605551212']);
         $person = Person::create([
@@ -436,7 +436,8 @@ class PhoneNumberTest extends TestCase
         $this->actingAs(User::factory()->create())
             ->get(route('people.show', $person))
             ->assertOk()
-            ->assertSee('Cell:')
+            ->assertSeeInOrder(['503-555-1212', 'Cell'])
+            ->assertDontSee('Cell:')
             ->assertSee('Church phone: 360-555-1212');
     }
 

@@ -314,14 +314,14 @@
                             @if ($person->hasTypedPhones())
                                 <div class="space-y-1">
                                     @if ($person->mobile_phone)
-                                        <p>Cell: <a href="tel:{{ $person->mobile_phone }}" class="text-sky-700 hover:text-sky-900">{{ $person->formatted_mobile_phone }}</a>@if ($person->home_phone && $person->preferred_phone_type === 'mobile') <span class="ml-1 text-[10px] font-semibold uppercase tracking-wide text-emerald-700">Preferred</span>@endif</p>
+                                        <p><a href="tel:{{ $person->mobile_phone }}" class="text-sky-700 hover:text-sky-900">{{ $person->formatted_mobile_phone }}</a> <span class="ml-1 text-[10px] font-semibold uppercase tracking-wide text-slate-500">Cell</span>@if ($person->home_phone && $person->preferred_phone_type === 'mobile') <span class="ml-1 text-[10px] font-semibold uppercase tracking-wide text-emerald-700">Preferred</span>@endif</p>
                                     @endif
                                     @if ($person->home_phone)
-                                        <p>Home: <a href="tel:{{ $person->home_phone }}" class="text-sky-700 hover:text-sky-900">{{ $person->formatted_home_phone }}</a>@if ($person->mobile_phone && $person->preferred_phone_type === 'home') <span class="ml-1 text-[10px] font-semibold uppercase tracking-wide text-emerald-700">Preferred</span>@endif</p>
+                                        <p><a href="tel:{{ $person->home_phone }}" class="text-sky-700 hover:text-sky-900">{{ $person->formatted_home_phone }}</a> <span class="ml-1 text-[10px] font-semibold uppercase tracking-wide text-slate-500">Home</span>@if ($person->mobile_phone && $person->preferred_phone_type === 'home') <span class="ml-1 text-[10px] font-semibold uppercase tracking-wide text-emerald-700">Preferred</span>@endif</p>
                                     @endif
                                 </div>
                             @elseif ($person->isPhoneUnclassified())
-                                <p><a href="tel:{{ $person->phone }}" class="text-sky-700 hover:text-sky-900">{{ $person->formatted_phone }}</a> <span class="ml-1 text-[10px] font-semibold uppercase tracking-wide text-slate-500">Unclassified</span></p>
+                                <p><a href="tel:{{ $person->phone }}" class="text-sky-700 hover:text-sky-900">{{ $person->formatted_phone }}</a></p>
                             @else
                                 <span class="text-slate-500">No phone</span>
                             @endif

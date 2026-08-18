@@ -87,8 +87,12 @@
                 </div>
                 @if ($field === 'phone' && $person->hasTypedPhones())
                     <div class="mt-0.5 space-y-0.5 font-semibold text-slate-950">
-                        @if ($person->mobile_phone)<p>Cell: {{ $person->formatted_mobile_phone }}{{ $person->home_phone && $person->preferred_phone_type === 'mobile' ? ' (preferred)' : '' }}</p>@endif
-                        @if ($person->home_phone)<p>Home: {{ $person->formatted_home_phone }}{{ $person->mobile_phone && $person->preferred_phone_type === 'home' ? ' (preferred)' : '' }}</p>@endif
+                        @if ($person->mobile_phone)
+                            <p>{{ $person->formatted_mobile_phone }} <span class="ml-1 text-[10px] font-semibold uppercase tracking-wide text-slate-500">Cell</span>@if ($person->home_phone && $person->preferred_phone_type === 'mobile') <span class="ml-1 text-[10px] font-semibold uppercase tracking-wide text-emerald-700">Preferred</span>@endif</p>
+                        @endif
+                        @if ($person->home_phone)
+                            <p>{{ $person->formatted_home_phone }} <span class="ml-1 text-[10px] font-semibold uppercase tracking-wide text-slate-500">Home</span>@if ($person->mobile_phone && $person->preferred_phone_type === 'home') <span class="ml-1 text-[10px] font-semibold uppercase tracking-wide text-emerald-700">Preferred</span>@endif</p>
+                        @endif
                     </div>
                 @else
                     <p @class([
@@ -96,7 +100,7 @@
                         'break-words' => $field === 'email',
                         'whitespace-pre-line' => $field === 'address',
                         'text-slate-500' => $fieldMeta['value'] === $fieldMeta['empty'],
-                    ])>{{ $fieldMeta['value'] }}@if ($field === 'phone' && $person->isPhoneUnclassified()) <span class="text-[10px] uppercase tracking-wide text-amber-700">Unclassified</span>@endif</p>
+                    ])>{{ $fieldMeta['value'] }}</p>
                 @endif
             </div>
         </div>

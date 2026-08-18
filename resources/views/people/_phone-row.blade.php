@@ -32,7 +32,6 @@
             <span x-text="preferredPhone === {{ $index }} ? 'Preferred' : 'Make preferred'"></span>
         </button>
     </div>
-    <p class="mt-1.5 text-[11px] text-slate-500" x-show="phoneType === ''">No type selected; this number will remain unclassified.</p>
     <x-input-error :messages="$errors->get('phones.'.$index.'.number')" class="mt-1" />
     <x-input-error :messages="$errors->get('phones.'.$index.'.type')" class="mt-1" />
 </div>

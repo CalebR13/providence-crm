@@ -33,6 +33,33 @@ class PersonDrawerQuickEditTest extends TestCase
             ->assertDontSee(route('people.drawer.edit', $person), false);
     }
 
+    public function test_person_drawer_places_phone_type_after_number_and_omits_unclassified_label(): void
+    {
+        $user = User::factory()->create();
+        $typedPerson = Person::create([
+            'first_name' => 'Typed',
+            'last_name' => 'Phone',
+            'mobile_phone' => '5035551212',
+        ]);
+        $untypedPerson = Person::create([
+            'first_name' => 'Untyped',
+            'last_name' => 'Phone',
+            'phone' => '3605551212',
+        ]);
+
+        $this->actingAs($user)
+            ->get(route('people.drawer', $typedPerson))
+            ->assertOk()
+            ->assertSeeInOrder(['503-555-1212', 'Cell'])
+            ->assertDontSee('Cell:');
+
+        $this->actingAs($user)
+            ->get(route('people.drawer', $untypedPerson))
+            ->assertOk()
+            ->assertSee('360-555-1212')
+            ->assertDontSee('Unclassified');
+    }
+
     public function test_person_drawer_surfaces_active_tags_in_header(): void
     {
         $user = User::factory()->create();
