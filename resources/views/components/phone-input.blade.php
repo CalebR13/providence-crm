@@ -33,5 +33,5 @@
         :inputmode="international ? 'tel' : 'numeric'"
         class="crm-input"
     >
-    <p class="mt-1 text-xs text-slate-500" x-show="international" x-cloak>Include the country code. International numbers are saved with a leading + when entered.</p>
+    <p class="mt-1 text-xs text-slate-500" x-show="international" x-cloak>Include the country code.</p>
 </div>
