@@ -88,10 +88,10 @@
                 @if ($field === 'phone' && $person->hasTypedPhones())
                     <div class="mt-0.5 space-y-0.5 font-semibold text-slate-950">
                         @if ($person->mobile_phone)
-                            <p>{{ $person->formatted_mobile_phone }} <span class="ml-1 text-[10px] font-semibold uppercase tracking-wide text-slate-500">Cell</span>@if ($person->home_phone && $person->preferred_phone_type === 'mobile') <span class="ml-1 text-[10px] font-semibold uppercase tracking-wide text-emerald-700">Preferred</span>@endif</p>
+                            <p>{{ $person->formatted_mobile_phone }} <span class="ml-1 text-[10px] font-semibold uppercase tracking-wide text-slate-500">Cell</span>@if ($person->home_phone && $person->preferred_phone_type === 'mobile') <span role="img" aria-label="Preferred" title="Preferred" class="ml-1 inline-flex align-middle text-emerald-700"><x-lucide-star class="h-3 w-3 fill-current" /></span>@endif</p>
                         @endif
                         @if ($person->home_phone)
-                            <p>{{ $person->formatted_home_phone }} <span class="ml-1 text-[10px] font-semibold uppercase tracking-wide text-slate-500">Home</span>@if ($person->mobile_phone && $person->preferred_phone_type === 'home') <span class="ml-1 text-[10px] font-semibold uppercase tracking-wide text-emerald-700">Preferred</span>@endif</p>
+                            <p>{{ $person->formatted_home_phone }} <span class="ml-1 text-[10px] font-semibold uppercase tracking-wide text-slate-500">Home</span>@if ($person->mobile_phone && $person->preferred_phone_type === 'home') <span role="img" aria-label="Preferred" title="Preferred" class="ml-1 inline-flex align-middle text-emerald-700"><x-lucide-star class="h-3 w-3 fill-current" /></span>@endif</p>
                         @endif
                     </div>
                 @else

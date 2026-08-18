@@ -27,9 +27,8 @@
             <button type="button" @click="phoneType = phoneType === 'home' ? '' : 'home'" :aria-pressed="phoneType === 'home'" :class="phoneType === 'home' ? 'bg-slate-900 text-white shadow-sm' : 'text-slate-600 hover:text-slate-950'" class="rounded-md px-2.5 py-1 text-xs font-semibold transition">Home</button>
         </div>
 
-        <button type="button" x-show="phoneCount === 2" @click="preferredPhone = {{ $index }}" :class="preferredPhone === {{ $index }} ? 'text-emerald-700' : 'text-slate-400 hover:text-slate-700'" class="inline-flex items-center gap-1 text-xs font-semibold transition">
+        <button type="button" x-show="phoneCount === 2" @click="preferredPhone = {{ $index }}" :aria-label="preferredPhone === {{ $index }} ? 'Preferred' : 'Make preferred'" :title="preferredPhone === {{ $index }} ? 'Preferred' : 'Make preferred'" :class="preferredPhone === {{ $index }} ? 'text-emerald-700' : 'text-slate-400 hover:text-slate-700'" class="inline-flex items-center gap-1 text-xs font-semibold transition">
             <x-lucide-star class="h-3.5 w-3.5" x-bind:class="preferredPhone === {{ $index }} ? 'fill-current' : ''" />
-            <span x-text="preferredPhone === {{ $index }} ? 'Preferred' : 'Make preferred'"></span>
         </button>
     </div>
     <x-input-error :messages="$errors->get('phones.'.$index.'.number')" class="mt-1" />

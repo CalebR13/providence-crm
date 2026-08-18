@@ -441,6 +441,39 @@ class PhoneNumberTest extends TestCase
             ->assertSee('Church phone: 360-555-1212');
     }
 
+    public function test_preferred_phone_uses_a_star_tooltip_in_profile_drawer_and_editor(): void
+    {
+        $person = Person::create([
+            'first_name' => 'Preferred',
+            'last_name' => 'Star',
+            'mobile_phone' => '5035551212',
+            'home_phone' => '3605551212',
+            'preferred_phone_type' => 'mobile',
+        ]);
+        $user = User::factory()->create();
+
+        $this->actingAs($user)
+            ->get(route('people.show', $person))
+            ->assertOk()
+            ->assertSee('title="Preferred"', false)
+            ->assertSee('aria-label="Preferred"', false)
+            ->assertDontSee('>Preferred</span>', false);
+
+        $this->actingAs($user)
+            ->get(route('people.drawer', $person))
+            ->assertOk()
+            ->assertSee('title="Preferred"', false)
+            ->assertSee('aria-label="Preferred"', false)
+            ->assertDontSee('>Preferred</span>', false);
+
+        $this->actingAs($user)
+            ->get(route('people.profile.fields.edit', [$person, 'phone']))
+            ->assertOk()
+            ->assertSee("'Preferred' : 'Make preferred'", false)
+            ->assertSee(':title="preferredPhone === 0 ? \'Preferred\' : \'Make preferred\'"', false)
+            ->assertDontSee('x-text="preferredPhone === 0', false);
+    }
+
     public function test_church_form_allows_international_phone_when_flagged(): void
     {
         $response = $this->actingAs(User::factory()->create())
