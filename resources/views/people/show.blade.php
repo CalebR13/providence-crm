@@ -71,7 +71,7 @@
             <div class="grid gap-0 xl:grid-cols-[minmax(0,1.35fr)_minmax(22rem,0.65fr)]">
                 <div class="p-4 sm:p-5">
                     <div class="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
-                        <div class="min-w-0">
+                        <div class="min-w-0 w-full">
                             <div class="flex flex-wrap items-center gap-2">
                                 @forelse ($profileSummaries as $summary)
                                     <span @class([

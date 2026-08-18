@@ -2,6 +2,10 @@
 @tailwind components;
 @tailwind utilities;
 
+[x-cloak] {
+    display: none !important;
+}
+
 @layer components {
     .crm-shell {
         @apply mx-auto max-w-[1920px] px-3 py-4 sm:px-4 lg:px-5;
