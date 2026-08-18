@@ -76,6 +76,30 @@ class PhoneNumber
         return $value;
     }
 
+    public static function comparisonKey(?string $value): ?string
+    {
+        if (blank($value) || self::hasExtension($value)) {
+            return null;
+        }
+
+        $value = trim($value);
+        $digits = preg_replace('/\D/', '', $value);
+
+        if (strlen($digits) === 10) {
+            return $digits;
+        }
+
+        if (strlen($digits) === 11 && str_starts_with($digits, '1')) {
+            return substr($digits, 1);
+        }
+
+        if (str_starts_with($value, '+') && strlen($digits) >= 7 && strlen($digits) <= 15) {
+            return '+'.$digits;
+        }
+
+        return null;
+    }
+
     public static function format(?string $value): ?string
     {
         if (blank($value)) {

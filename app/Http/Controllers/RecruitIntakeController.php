@@ -11,6 +11,7 @@ use App\Models\Tag;
 use App\Models\User;
 use App\Services\PersonHistoryRecorder;
 use App\Services\SeniorPastorAssignmentService;
+use App\Support\PersonPhone;
 use App\Support\PersonTimeline;
 use App\Support\PhoneNumber;
 use Illuminate\Database\Eloquent\Builder;
@@ -521,7 +522,7 @@ class RecruitIntakeController extends Controller
     {
         $candidates = Person::query()
             ->visibleToUser($request->user())
-            ->select(['id', 'first_name', 'last_name', 'email', 'phone', 'birthday', 'home_church_id', 'gender', 'address_street', 'address_city', 'address_state', 'address_zip', 'updated_at'])
+            ->select(['id', 'first_name', 'last_name', 'email', 'phone', 'mobile_phone', 'home_phone', 'preferred_phone_type', 'birthday', 'home_church_id', 'gender', 'address_street', 'address_city', 'address_state', 'address_zip', 'updated_at'])
             ->with([
                 'homeChurch:id,name,senior_pastor_id,pastor,address_city,address_state',
                 'homeChurch.seniorPastor:id,first_name,last_name',
@@ -558,7 +559,10 @@ class RecruitIntakeController extends Controller
         }
 
         if (filled($payload['phone'])) {
-            $or(fn (Builder $query) => $query->where('phone', 'like', '%'.$payload['phone'].'%'));
+            $or(fn (Builder $query) => $query
+                ->where('phone', 'like', '%'.$payload['phone'].'%')
+                ->orWhere('mobile_phone', 'like', '%'.$payload['phone'].'%')
+                ->orWhere('home_phone', 'like', '%'.$payload['phone'].'%'));
         }
 
         if (filled($payload['first_name']) || filled($payload['last_name'])) {
@@ -607,7 +611,7 @@ class RecruitIntakeController extends Controller
         $sameChurch = filled($payload['home_church_id']) && (int) $person->home_church_id === (int) $payload['home_church_id'];
         $sameGradYear = filled($payload['hs_grad_year']) && (int) $person->effectiveHsGradYear() === (int) $payload['hs_grad_year'];
         $sameEmail = filled($payload['email']) && Str::lower((string) $person->email) === Str::lower($payload['email']);
-        $samePhone = filled($payload['phone']) && PhoneNumber::normalize($person->phone, PhoneNumber::isInternational($person->phone)) === $payload['phone'];
+        $samePhone = filled($payload['phone']) && PersonPhone::has($person, $payload['phone']);
         $sameAddress = $this->sameAddress($person, $payload);
         $sameLastChurch = filled($payload['last_name']) && $this->normalizedNamePart($person->last_name) === $this->normalizedNamePart($payload['last_name']) && $sameChurch;
 

@@ -181,6 +181,9 @@ Route::middleware(['auth', 'active_user'])->group(function () {
         Route::post('/admin/data-quality/duplicates/{groupKey}/merge', [DataQualityController::class, 'merge'])->name('admin.data-quality.duplicates.merge');
         Route::post('/admin/data-quality/duplicates/{groupKey}/dismiss', [DataQualityController::class, 'dismiss'])->name('admin.data-quality.duplicates.dismiss');
         Route::get('/admin/data-quality/no-church', [DataQualityController::class, 'noChurch'])->name('admin.data-quality.no-church');
+        Route::get('/admin/data-quality/phone-reviews', [DataQualityController::class, 'phoneReviews'])->name('admin.data-quality.phone-reviews.index');
+        Route::post('/admin/data-quality/phone-reviews/refresh', [DataQualityController::class, 'refreshPhoneReviews'])->name('admin.data-quality.phone-reviews.refresh');
+        Route::post('/admin/data-quality/phone-reviews/{phoneReview}', [DataQualityController::class, 'reviewPhone'])->name('admin.data-quality.phone-reviews.review');
         Route::post('/admin/data-quality/churches-without-pastor/{church}/link', [DataQualityController::class, 'linkSeniorPastor'])->name('admin.data-quality.churches.link');
         Route::post('/admin/data-quality/churches-without-pastor/{church}/review', [DataQualityController::class, 'reviewMissingSeniorPastor'])->name('admin.data-quality.churches.review');
         Route::delete('/admin/data-quality/churches-without-pastor/{church}/review', [DataQualityController::class, 'reopenMissingSeniorPastorReview'])->name('admin.data-quality.churches.review.reopen');

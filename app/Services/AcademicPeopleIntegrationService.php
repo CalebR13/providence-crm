@@ -9,6 +9,7 @@ use App\Models\IntegrationApiAudit;
 use App\Models\IntegrationCredential;
 use App\Models\Person;
 use App\Models\PersonMerge;
+use App\Support\PersonPhone;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -229,6 +230,9 @@ class AcademicPeopleIntegrationService
 
             if (isset($data['person'])) {
                 $personData = $data['person'];
+                if (array_key_exists('phone', $personData)) {
+                    $personData = array_merge($personData, PersonPhone::compatibilityAttributes($person, $personData['phone']));
+                }
                 if (array_key_exists('home_church_public_uuid', $personData)) {
                     $churchUuid = $personData['home_church_public_uuid'];
                     $personData['home_church_id'] = $churchUuid

@@ -75,6 +75,8 @@ The mirrored example fixture is `tests/Fixtures/bridge-maverick-academic-v1/acad
 
 The read-only church resource that shares this scope and contract envelope is documented separately in `docs/contracts/bridge-to-maverick-churches-v1.md`.
 
+`person.phone` remains a singular compatibility field in v1. It is the person's preferred contact number when Bridge has typed Mobile/Home numbers, or the preserved unclassified number for a legacy record. The v1 shape does not expose phone type and must not be interpreted as guaranteeing a mobile number.
+
 ## Idempotent onboarding create
 
 `POST /academic-people` requires `Idempotency-Key` of 8-200 safe characters and a stable `maverick_origin_id` UUID generated once by Maverick for that person creation. Repeating the exact body with the same credential and key returns the stored response with `Idempotency-Replayed: true`. Reusing the key with another body returns `409 idempotency_conflict`.
@@ -110,6 +112,8 @@ Create always produces `student_status=application_submitted`. Status and comple
 ## Shared-field patch
 
 `PATCH /academic-people/{person_uuid}` accepts any non-empty subset of the create `person` fields and `academic_profile.pbc_grad_year` or `academic_profile.major_studied`. The request must change at least one field; empty `person` and `academic_profile` objects are rejected. Send the current `source_revision` in `If-Match`. Status, completion, inactivity, internal IDs, roles, notes, and all unlisted fields are rejected.
+
+When a typed Bridge record receives a v1 `person.phone` patch, Bridge applies it to the currently preferred phone slot. Typed Mobile/Home fields require a separately versioned contract and are not added to v1 responses.
 
 ## Explicit transitions
 

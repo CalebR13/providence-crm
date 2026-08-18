@@ -81,9 +81,8 @@
                 <x-input-error :messages="$errors->get('email')" class="mt-2" />
             </div>
 
-            <div>
-                <x-phone-input name="phone" id="phone" :value="$person->phone" />
-                <x-input-error :messages="$errors->get('phone')" class="mt-2" />
+            <div class="md:col-span-2 xl:col-span-2">
+                @include('people._phone-fields', ['person' => $person, 'idPrefix' => 'person-form'])
             </div>
 
             <div class="xl:col-span-2">

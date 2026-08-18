@@ -15,6 +15,7 @@ use App\Services\CampaignEnrollmentService;
 use App\Services\PersonActivityProjection;
 use App\Services\PersonHistoryRecorder;
 use App\Services\SeniorPastorAssignmentService;
+use App\Support\PersonPhone;
 use App\Support\PersonTimeline;
 use App\Support\PhoneNumber;
 use Illuminate\Database\Eloquent\Builder;
@@ -508,6 +509,8 @@ class PersonController extends Controller
             'Contact' => [
                 'email' => ['label' => 'Email', 'value' => fn (Person $person) => $person->email],
                 'phone' => ['label' => 'Personal Phone', 'value' => fn (Person $person) => $person->formatted_phone],
+                'mobile_phone' => ['label' => 'Mobile Phone', 'value' => fn (Person $person) => PersonPhone::format($person->getAttribute('mobile_phone'))],
+                'home_phone' => ['label' => 'Home Phone', 'value' => fn (Person $person) => PersonPhone::format($person->getAttribute('home_phone'))],
                 'mailing_list' => ['label' => 'Mailing List', 'value' => fn (Person $person) => $this->csvYesNo($person->mailing_list)],
                 'unsubscribe_flags' => ['label' => 'Unsubscribe Flags', 'value' => fn (Person $person) => collect($person->unsubscribe ?? [])->map(fn (mixed $value, mixed $key) => is_string($key) ? ($value ? $this->csvTitle($key) : null) : $this->csvTitle((string) $value))->filter()->join(', ')],
             ],
@@ -1035,7 +1038,7 @@ class PersonController extends Controller
         }
 
         try {
-            $attributes = $this->validatedDrawerFieldData($request, $field);
+            $attributes = $this->validatedDrawerFieldData($request, $person, $field);
         } catch (ValidationException $exception) {
             $request->flash();
             $errors = (new ViewErrorBag)->put('default', $exception->validator->errors());
@@ -1456,6 +1459,19 @@ class PersonController extends Controller
                 },
             ],
             'phone_international' => ['nullable', 'boolean'],
+            'mobile_phone' => $this->phoneValidationRules($request, 'mobile_phone'),
+            'mobile_phone_international' => ['nullable', 'boolean'],
+            'home_phone' => $this->phoneValidationRules($request, 'home_phone'),
+            'home_phone_international' => ['nullable', 'boolean'],
+            'preferred_phone_type' => ['nullable', Rule::in(Person::PHONE_TYPES)],
+            'clear_unclassified_phone' => ['nullable', 'boolean'],
+            'phones' => ['nullable', 'array', 'max:2'],
+            'phones.*' => ['array'],
+            'phones.*.number' => $this->phoneEditorNumberValidationRules($request),
+            'phones.*.type' => ['nullable', Rule::in(Person::PHONE_TYPES)],
+            'phones.*.international' => ['nullable', 'boolean'],
+            'preferred_phone_index' => ['nullable', 'integer', Rule::in([0, 1])],
+            'phone_editor_submitted' => ['nullable', 'boolean'],
             'home_church_id' => ['nullable', 'exists:churches,id'],
             'gender' => ['nullable', Rule::in(Person::GENDERS)],
             'birthday' => ['nullable', 'date'],
@@ -1522,6 +1538,9 @@ class PersonController extends Controller
         }
 
         unset($validated['phone_international']);
+        $validated = $request->boolean('phone_editor_submitted')
+            ? $this->normalizePhoneEditorData($validated)
+            : $this->normalizeTypedPhoneData($request, $person, $validated);
 
         $validated['profile_context'] = $this->resolveCreateProfileContext($validated['profile_context'] ?? null, $request->user());
 
@@ -1547,28 +1566,24 @@ class PersonController extends Controller
         return $validated;
     }
 
-    protected function validatedDrawerFieldData(Request $request, string $field): array
+    protected function validatedDrawerFieldData(Request $request, Person $person, string $field): array
     {
         $rules = match ($field) {
             'email' => ['email' => ['nullable', 'email', 'max:255']],
             'phone' => [
-                'phone' => [
-                    'nullable',
-                    'string',
-                    'max:50',
-                    function (string $attribute, mixed $value, \Closure $fail) use ($request) {
-                        $isInternational = $request->boolean('phone_international');
-
-                        if ($isInternational && ! PhoneNumber::isValidInternationalNumber($value)) {
-                            $fail('The phone number must include a valid country code and no more than 15 digits.');
-                        }
-
-                        if (! $isInternational && ! PhoneNumber::isValidUsNumber($value)) {
-                            $fail('The phone number must be a 10-digit US number.');
-                        }
-                    },
-                ],
-                'phone_international' => ['nullable', 'boolean'],
+                'mobile_phone' => $this->phoneValidationRules($request, 'mobile_phone'),
+                'mobile_phone_international' => ['nullable', 'boolean'],
+                'home_phone' => $this->phoneValidationRules($request, 'home_phone'),
+                'home_phone_international' => ['nullable', 'boolean'],
+                'preferred_phone_type' => ['nullable', Rule::in(Person::PHONE_TYPES)],
+                'clear_unclassified_phone' => ['nullable', 'boolean'],
+                'phones' => ['nullable', 'array', 'max:2'],
+                'phones.*' => ['array'],
+                'phones.*.number' => $this->phoneEditorNumberValidationRules($request),
+                'phones.*.type' => ['nullable', Rule::in(Person::PHONE_TYPES)],
+                'phones.*.international' => ['nullable', 'boolean'],
+                'preferred_phone_index' => ['nullable', 'integer', Rule::in([0, 1])],
+                'phone_editor_submitted' => ['nullable', 'boolean'],
             ],
             'birthday' => ['birthday' => ['nullable', 'date']],
             'church' => [
@@ -1638,8 +1653,9 @@ class PersonController extends Controller
         $validated = $request->validate($rules);
 
         if ($field === 'phone') {
-            $validated['phone'] = PhoneNumber::normalize($validated['phone'] ?? null, (bool) ($validated['phone_international'] ?? false));
-            unset($validated['phone_international']);
+            $validated = $request->boolean('phone_editor_submitted')
+                ? $this->normalizePhoneEditorData($validated)
+                : $this->normalizeTypedPhoneData($request, $person, $validated);
         }
 
         if ($field === 'address' && array_key_exists('address_state', $validated) && filled($validated['address_state'])) {
@@ -1956,23 +1972,19 @@ class PersonController extends Controller
             'birthday' => ['birthday' => ['nullable', 'date']],
             'email' => ['email' => ['nullable', 'email', 'max:255']],
             'phone' => [
-                'phone' => [
-                    'nullable',
-                    'string',
-                    'max:50',
-                    function (string $attribute, mixed $value, \Closure $fail) use ($request) {
-                        $isInternational = $request->boolean('phone_international');
-
-                        if ($isInternational && ! PhoneNumber::isValidInternationalNumber($value)) {
-                            $fail('The phone number must include a valid country code and no more than 15 digits.');
-                        }
-
-                        if (! $isInternational && ! PhoneNumber::isValidUsNumber($value)) {
-                            $fail('The phone number must be a 10-digit US number.');
-                        }
-                    },
-                ],
-                'phone_international' => ['nullable', 'boolean'],
+                'mobile_phone' => $this->phoneValidationRules($request, 'mobile_phone'),
+                'mobile_phone_international' => ['nullable', 'boolean'],
+                'home_phone' => $this->phoneValidationRules($request, 'home_phone'),
+                'home_phone_international' => ['nullable', 'boolean'],
+                'preferred_phone_type' => ['nullable', Rule::in(Person::PHONE_TYPES)],
+                'clear_unclassified_phone' => ['nullable', 'boolean'],
+                'phones' => ['nullable', 'array', 'max:2'],
+                'phones.*' => ['array'],
+                'phones.*.number' => $this->phoneEditorNumberValidationRules($request),
+                'phones.*.type' => ['nullable', Rule::in(Person::PHONE_TYPES)],
+                'phones.*.international' => ['nullable', 'boolean'],
+                'preferred_phone_index' => ['nullable', 'integer', Rule::in([0, 1])],
+                'phone_editor_submitted' => ['nullable', 'boolean'],
             ],
             'address' => [
                 'address_street' => ['nullable', 'string', 'max:255'],
@@ -2032,8 +2044,9 @@ class PersonController extends Controller
         $validated = $request->validate($rules);
 
         if ($field === 'phone') {
-            $validated['phone'] = PhoneNumber::normalize($validated['phone'] ?? null, (bool) ($validated['phone_international'] ?? false));
-            unset($validated['phone_international']);
+            $validated = $request->boolean('phone_editor_submitted')
+                ? $this->normalizePhoneEditorData($validated)
+                : $this->normalizeTypedPhoneData($request, $person, $validated);
         }
 
         if ($field === 'address' && array_key_exists('address_state', $validated) && filled($validated['address_state'])) {
@@ -2069,6 +2082,143 @@ class PersonController extends Controller
                 ->all() ?: null;
             unset($validated['unsubscribe_flags']);
         }
+
+        return $validated;
+    }
+
+    protected function phoneValidationRules(Request $request, string $field): array
+    {
+        return [
+            'nullable',
+            'string',
+            'max:50',
+            function (string $attribute, mixed $value, \Closure $fail) use ($request, $field): void {
+                if (blank($value)) {
+                    return;
+                }
+
+                $isInternational = $request->boolean($field.'_international');
+
+                if ($isInternational && ! PhoneNumber::isValidInternationalNumber($value)) {
+                    $fail('The phone number must include a valid country code and no more than 15 digits.');
+                }
+
+                if (! $isInternational && ! PhoneNumber::isValidUsNumber($value)) {
+                    $fail('The phone number must be a 10-digit US number.');
+                }
+            },
+        ];
+    }
+
+    protected function phoneEditorNumberValidationRules(Request $request): array
+    {
+        return [
+            'nullable',
+            'string',
+            'max:50',
+            function (string $attribute, mixed $value, \Closure $fail) use ($request): void {
+                if (blank($value)) {
+                    return;
+                }
+
+                preg_match('/^phones\.(\d+)\.number$/', $attribute, $matches);
+                $isInternational = $request->boolean('phones.'.($matches[1] ?? 0).'.international');
+
+                if ($isInternational && ! PhoneNumber::isValidInternationalNumber($value)) {
+                    $fail('The phone number must include a valid country code and no more than 15 digits.');
+                }
+
+                if (! $isInternational && ! PhoneNumber::isValidUsNumber($value)) {
+                    $fail('The phone number must be a 10-digit US number.');
+                }
+            },
+        ];
+    }
+
+    protected function normalizePhoneEditorData(array $validated): array
+    {
+        $rows = collect($validated['phones'] ?? [])
+            ->map(function (array $row, int $index): array {
+                $type = in_array($row['type'] ?? null, Person::PHONE_TYPES, true) ? $row['type'] : null;
+
+                return [
+                    'index' => $index,
+                    'number' => PhoneNumber::normalize($row['number'] ?? null, (bool) ($row['international'] ?? false)),
+                    'type' => $type,
+                ];
+            })
+            ->filter(fn (array $row) => filled($row['number']))
+            ->values();
+
+        if ($rows->count() === 2) {
+            $rows->each(function (array $row): void {
+                if ($row['type'] === null) {
+                    throw ValidationException::withMessages([
+                        'phones.'.$row['index'].'.type' => 'Choose Cell or Home when storing two numbers.',
+                    ]);
+                }
+            });
+
+            if ($rows->pluck('type')->unique()->count() !== 2) {
+                throw ValidationException::withMessages([
+                    'phones' => 'Two phone numbers must be one Cell and one Home.',
+                ]);
+            }
+        }
+
+        $phoneAttributes = [
+            'phone' => null,
+            'mobile_phone' => null,
+            'home_phone' => null,
+            'preferred_phone_type' => null,
+        ];
+
+        if ($rows->count() === 1) {
+            $row = $rows->first();
+
+            if ($row['type'] === null) {
+                $phoneAttributes['phone'] = $row['number'];
+            } else {
+                $phoneAttributes[$row['type'].'_phone'] = $row['number'];
+                $phoneAttributes['preferred_phone_type'] = $row['type'];
+            }
+        } elseif ($rows->count() === 2) {
+            foreach ($rows as $row) {
+                $phoneAttributes[$row['type'].'_phone'] = $row['number'];
+            }
+
+            $preferredIndex = (int) ($validated['preferred_phone_index'] ?? $rows->first()['index']);
+            $preferredRow = $rows->firstWhere('index', $preferredIndex) ?? $rows->first();
+            $phoneAttributes['preferred_phone_type'] = $preferredRow['type'];
+        }
+
+        unset($validated['phones'], $validated['preferred_phone_index'], $validated['phone_editor_submitted']);
+
+        return array_merge($validated, $phoneAttributes);
+    }
+
+    protected function normalizeTypedPhoneData(Request $request, ?Person $person, array $validated): array
+    {
+        foreach (Person::PHONE_TYPES as $type) {
+            $field = $type.'_phone';
+            $validated[$field] = PhoneNumber::normalize($validated[$field] ?? null, (bool) ($validated[$field.'_international'] ?? false));
+            unset($validated[$field.'_international']);
+        }
+
+        $hasMobile = filled($validated['mobile_phone']);
+        $hasHome = filled($validated['home_phone']);
+
+        if ($hasMobile && $hasHome && ! in_array($validated['preferred_phone_type'] ?? null, Person::PHONE_TYPES, true)) {
+            throw ValidationException::withMessages([
+                'preferred_phone_type' => 'Choose which phone number is preferred.',
+            ]);
+        }
+
+        if ($hasMobile || $hasHome || $person?->hasTypedPhones() || $request->boolean('clear_unclassified_phone')) {
+            $validated['phone'] = null;
+        }
+
+        unset($validated['clear_unclassified_phone']);
 
         return $validated;
     }

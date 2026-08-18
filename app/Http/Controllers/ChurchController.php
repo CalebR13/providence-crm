@@ -36,7 +36,7 @@ class ChurchController extends Controller
         $sort = $this->resolveSort($request, $sortableColumns, 'created_at', 'desc', $currentView);
 
         $query = Church::query()
-            ->with('seniorPastor:id,first_name,last_name,email,phone')
+            ->with('seniorPastor:id,first_name,last_name,email,phone,mobile_phone,home_phone,preferred_phone_type')
             ->withCount('homePeople');
 
         return view('churches.index', [
@@ -102,7 +102,7 @@ class ChurchController extends Controller
         $excludedIds = $this->selectedIds($request, 'exclude_ids');
         $exportColumns = $this->resolveExportColumns($request, $this->churchExportColumns(), ['name', 'pastor', 'location', 'email', 'phone', 'christian_school', 'home_people_count']);
         $query = Church::query()
-            ->with(['externalReferences', 'seniorPastor:id,first_name,last_name,email,phone'])
+            ->with(['externalReferences', 'seniorPastor:id,first_name,last_name,email,phone,mobile_phone,home_phone,preferred_phone_type'])
             ->withCount('homePeople');
 
         if ($request->input('selection_mode') === 'all') {
@@ -277,7 +277,7 @@ class ChurchController extends Controller
     {
         return view('churches.show', [
             'church' => $church->load([
-                'seniorPastor:id,first_name,last_name,email,phone',
+                'seniorPastor:id,first_name,last_name,email,phone,mobile_phone,home_phone,preferred_phone_type',
                 'homePeople' => fn ($query) => $query->with('personRoles')->orderBy('last_name')->orderBy('first_name'),
             ]),
             'timelineItems' => app(ChurchTimeline::class)->itemsFor($church),
@@ -461,7 +461,7 @@ class ChurchController extends Controller
 
     protected function loadChurchForDrawer(Church $church): Church
     {
-        $church->load('seniorPastor:id,first_name,last_name,email,phone');
+        $church->load('seniorPastor:id,first_name,last_name,email,phone,mobile_phone,home_phone,preferred_phone_type');
         $church->loadCount('homePeople');
 
         $church->setRelation('homePeople', $church->homePeople()

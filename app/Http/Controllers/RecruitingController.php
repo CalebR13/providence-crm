@@ -9,6 +9,7 @@ use App\Models\RecruitingProfile;
 use App\Models\Tag;
 use App\Models\User;
 use App\Services\CampaignEnrollmentService;
+use App\Support\PersonPhone;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -55,7 +56,7 @@ class RecruitingController extends Controller
         }
 
         if (in_array('senior_pastor', $data['selectedColumns'], true)) {
-            $relations[] = 'homeChurch.seniorPastor:id,first_name,last_name,email,phone';
+            $relations[] = 'homeChurch.seniorPastor:id,first_name,last_name,email,phone,mobile_phone,home_phone,preferred_phone_type';
         }
 
         $people = $this->applySort($this->applyFilters((clone $baseQuery), $data['filters']), $data['sort'], $data['sortableColumns'])
@@ -117,7 +118,7 @@ class RecruitingController extends Controller
         $homeChurchRelations = ['homeChurch'];
 
         if (array_key_exists('senior_pastor', $exportColumns)) {
-            $homeChurchRelations[] = 'homeChurch.seniorPastor:id,first_name,last_name,email,phone';
+            $homeChurchRelations[] = 'homeChurch.seniorPastor:id,first_name,last_name,email,phone,mobile_phone,home_phone,preferred_phone_type';
         }
 
         $query = $this->withActivitySummaryData(Person::query())
@@ -635,6 +636,8 @@ class RecruitingController extends Controller
             'Contact' => [
                 'email' => ['label' => 'Email', 'value' => fn (Person $person) => $person->email],
                 'phone' => ['label' => 'Personal Phone', 'value' => fn (Person $person) => $person->formatted_phone],
+                'mobile_phone' => ['label' => 'Mobile Phone', 'value' => fn (Person $person) => PersonPhone::format($person->getAttribute('mobile_phone'))],
+                'home_phone' => ['label' => 'Home Phone', 'value' => fn (Person $person) => PersonPhone::format($person->getAttribute('home_phone'))],
                 'mailing_list' => ['label' => 'Mailing List', 'value' => fn (Person $person) => $this->csvYesNo($person->mailing_list)],
             ],
             'Church' => [

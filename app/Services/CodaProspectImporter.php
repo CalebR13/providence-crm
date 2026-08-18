@@ -12,6 +12,7 @@ use App\Models\ImportRun;
 use App\Models\Note;
 use App\Models\Person;
 use App\Models\User;
+use App\Support\PersonPhone;
 use App\Support\PhoneNumber;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -333,7 +334,7 @@ class CodaProspectImporter
             $candidateIds = $candidateIds->merge($signalIds['email']);
         }
         if ($row['phone']) {
-            $signalIds['phone'] = Person::query()->where('phone', $row['phone'])->pluck('id');
+            $signalIds['phone'] = PersonPhone::whereMatches(Person::query(), $row['phone'])->pluck('id');
             $candidateIds = $candidateIds->merge($signalIds['phone']);
         }
         if ($church) {
@@ -351,7 +352,7 @@ class CodaProspectImporter
             if ($row['email'] && $candidate->email && strcasecmp($candidate->email, $row['email']) !== 0) {
                 $warnings[] = 'Exact phone identity conflicts with the source email.';
             }
-            if ($row['phone'] && $candidate->phone && $candidate->phone !== $row['phone']) {
+            if ($row['phone'] && ! PersonPhone::has($candidate, $row['phone'])) {
                 $warnings[] = 'Exact email identity conflicts with the source phone.';
             }
             if ($church && $candidate->home_church_id && (int) $candidate->home_church_id !== (int) $church->id) {
@@ -464,6 +465,12 @@ class CodaProspectImporter
     private function fillPersonBlanks(Person $person, array $row, ?Church $church): void
     {
         foreach ($this->personAttributes($row, $church) as $key => $value) {
+            if ($key === 'phone') {
+                PersonPhone::fillBlank($person, $value);
+
+                continue;
+            }
+
             if (blank($person->{$key}) && filled($value)) {
                 $person->{$key} = $value;
             }

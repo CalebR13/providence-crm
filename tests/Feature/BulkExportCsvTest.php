@@ -64,7 +64,9 @@ class BulkExportCsvTest extends TestCase
         $person = Person::create([
             'first_name' => 'Custom',
             'last_name' => 'Export',
-            'phone' => '5559876543',
+            'mobile_phone' => '5559876543',
+            'home_phone' => '5552223333',
+            'preferred_phone_type' => 'mobile',
             'home_church_id' => $church->id,
             'last_engagement_at' => '2026-07-08 12:00:00',
         ]);
@@ -74,19 +76,22 @@ class BulkExportCsvTest extends TestCase
             ->post(route('segments.ministry.bulk-export'), [
                 'selection_mode' => 'explicit',
                 'ids' => [$person->id],
-                'export_columns' => ['id', 'name', 'full_name_reversed', 'church_name', 'phone', 'church_phone', 'last_engagement_at', 'pipedrive_url', 'not_real'],
+                'export_columns' => ['id', 'name', 'full_name_reversed', 'church_name', 'phone', 'mobile_phone', 'home_phone', 'church_phone', 'last_engagement_at', 'pipedrive_url', 'not_real'],
             ])
             ->assertOk()
             ->streamedContent();
 
         $rows = $this->csvRows($csv);
 
-        $this->assertSame(['ID', 'Full Name', 'Full Name Reversed', 'Church Name', 'Personal Phone', 'Church Phone', 'Last Engagement'], $rows[0]);
+        $this->assertSame(['ID', 'Full Name', 'Full Name Reversed', 'Church Name', 'Personal Phone', 'Mobile Phone', 'Home Phone', 'Church Phone', 'Last Engagement'], $rows[0]);
         $this->assertSame((string) $person->id, $rows[1][0]);
         $this->assertSame('Custom Export', $rows[1][1]);
         $this->assertSame('Export, Custom', $rows[1][2]);
         $this->assertSame('Export Baptist Church', $rows[1][3]);
-        $this->assertSame('2026-07-08', $rows[1][6]);
+        $this->assertSame('555-987-6543', $rows[1][4]);
+        $this->assertSame('555-987-6543', $rows[1][5]);
+        $this->assertSame('555-222-3333', $rows[1][6]);
+        $this->assertSame('2026-07-08', $rows[1][8]);
         $this->assertStringNotContainsString('Pipedrive URL', $csv);
         $this->assertStringNotContainsString('not_real', $csv);
     }

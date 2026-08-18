@@ -39,8 +39,7 @@
                 <input id="quick-email" name="email" type="email" value="{{ old('email', $person->email) }}" class="crm-input-dense" placeholder="name@example.com" autofocus>
                 <x-input-error :messages="$errors->get('email')" />
             @elseif ($field === 'phone')
-                <x-phone-input name="phone" id="quick-phone" :value="$person->phone" />
-                <x-input-error :messages="$errors->get('phone')" />
+                @include('people._phone-fields', ['person' => $person, 'idPrefix' => 'drawer-'.$person->id])
             @elseif ($field === 'birthday')
                 <input id="quick-birthday" name="birthday" type="date" value="{{ old('birthday', optional($person->birthday)->format('Y-m-d')) }}" class="crm-input-dense" autofocus>
                 <x-input-error :messages="$errors->get('birthday')" />
@@ -86,12 +85,19 @@
                     <p class="text-xs font-medium text-slate-500">{{ $fieldMeta['label'] }}</p>
                     <button type="button" hx-get="{{ route('people.drawer.fields.edit', [$person, $field]) }}" hx-target="#{{ $fieldId }}" hx-swap="outerHTML" class="rounded-md px-1.5 py-0.5 text-[11px] font-semibold text-slate-400 opacity-100 transition hover:bg-white hover:text-sky-700 focus:bg-white focus:text-sky-700 focus:outline-none sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100" aria-label="Edit {{ strtolower($fieldMeta['label']) }}">Edit</button>
                 </div>
-                <p @class([
-                    'mt-0.5 font-semibold text-slate-950',
-                    'break-words' => $field === 'email',
-                    'whitespace-pre-line' => $field === 'address',
-                    'text-slate-500' => $fieldMeta['value'] === $fieldMeta['empty'],
-                ])>{{ $fieldMeta['value'] }}</p>
+                @if ($field === 'phone' && $person->hasTypedPhones())
+                    <div class="mt-0.5 space-y-0.5 font-semibold text-slate-950">
+                        @if ($person->mobile_phone)<p>Cell: {{ $person->formatted_mobile_phone }}{{ $person->home_phone && $person->preferred_phone_type === 'mobile' ? ' (preferred)' : '' }}</p>@endif
+                        @if ($person->home_phone)<p>Home: {{ $person->formatted_home_phone }}{{ $person->mobile_phone && $person->preferred_phone_type === 'home' ? ' (preferred)' : '' }}</p>@endif
+                    </div>
+                @else
+                    <p @class([
+                        'mt-0.5 font-semibold text-slate-950',
+                        'break-words' => $field === 'email',
+                        'whitespace-pre-line' => $field === 'address',
+                        'text-slate-500' => $fieldMeta['value'] === $fieldMeta['empty'],
+                    ])>{{ $fieldMeta['value'] }}@if ($field === 'phone' && $person->isPhoneUnclassified()) <span class="text-[10px] uppercase tracking-wide text-amber-700">Unclassified</span>@endif</p>
+                @endif
             </div>
         </div>
     @endif

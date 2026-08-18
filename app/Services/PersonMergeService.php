@@ -24,7 +24,10 @@ class PersonMergeService
             ['key' => 'visibility', 'label' => 'Visibility', 'section' => 'Identity'],
             ['key' => 'searchable', 'label' => 'Searchable', 'section' => 'Identity'],
             ['key' => 'email', 'label' => 'Email', 'section' => 'Contact'],
-            ['key' => 'phone', 'label' => 'Phone', 'section' => 'Contact'],
+            ['key' => 'phone', 'label' => 'Preferred / personal phone', 'section' => 'Contact'],
+            ['key' => 'mobile_phone', 'label' => 'Mobile phone', 'section' => 'Contact'],
+            ['key' => 'home_phone', 'label' => 'Home phone', 'section' => 'Contact'],
+            ['key' => 'preferred_phone_type', 'label' => 'Preferred phone type', 'section' => 'Contact'],
             ['key' => 'mailing_list', 'label' => 'Mailing list', 'section' => 'Contact'],
             ['key' => 'unsubscribe', 'label' => 'Unsubscribe flags', 'section' => 'Contact'],
             ['key' => 'home_church_id', 'label' => 'Home church', 'section' => 'Church and address'],
@@ -127,8 +130,28 @@ class PersonMergeService
             }
         }
 
+        $resultingMobile = $updates['mobile_phone'] ?? $survivor->mobile_phone;
+        $resultingHome = $updates['home_phone'] ?? $survivor->home_phone;
+
+        if (filled($resultingMobile) || filled($resultingHome)) {
+            $resultingPreference = $updates['preferred_phone_type'] ?? $survivor->preferred_phone_type;
+
+            if (! in_array($resultingPreference, Person::PHONE_TYPES, true)
+                || blank($resultingPreference === Person::PHONE_TYPE_MOBILE ? $resultingMobile : $resultingHome)) {
+                $resultingPreference = filled($resultingMobile) ? Person::PHONE_TYPE_MOBILE : Person::PHONE_TYPE_HOME;
+            }
+
+            $updates['preferred_phone_type'] = $resultingPreference;
+            $updates['phone'] = null;
+        } elseif (array_key_exists('mobile_phone', $updates) || array_key_exists('home_phone', $updates)) {
+            $updates['preferred_phone_type'] = null;
+        }
+
         if ($updates !== []) {
-            $survivor->fill($updates)->save();
+            foreach ($updates as $key => $value) {
+                $survivor->setAttribute($key, $value);
+            }
+            $survivor->save();
             $this->increment($summary, 'person_fields', count($updates));
         }
     }

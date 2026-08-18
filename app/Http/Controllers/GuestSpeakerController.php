@@ -10,6 +10,7 @@ use App\Models\GuestSpeakerProfile;
 use App\Models\Person;
 use App\Models\Tag;
 use App\Services\CampaignEnrollmentService;
+use App\Support\PersonPhone;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -278,6 +279,8 @@ class GuestSpeakerController extends Controller
             'Contact' => [
                 'email' => ['label' => 'Email', 'value' => fn (Person $person) => $person->email],
                 'phone' => ['label' => 'Personal Phone', 'value' => fn (Person $person) => $person->formatted_phone],
+                'mobile_phone' => ['label' => 'Mobile Phone', 'value' => fn (Person $person) => PersonPhone::format($person->getAttribute('mobile_phone'))],
+                'home_phone' => ['label' => 'Home Phone', 'value' => fn (Person $person) => PersonPhone::format($person->getAttribute('home_phone'))],
             ],
             'Church' => [
                 'home_church' => ['label' => 'Church (City, State)', 'value' => fn (Person $person) => $person->homeChurch?->display_name],

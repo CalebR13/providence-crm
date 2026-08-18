@@ -195,6 +195,8 @@ Example response:
 
 Production fixtures must use synthetic identities and reserved domains such as `example.test`.
 
+Registration contact and party-member `phone` values are singular, untyped source contact numbers. Bridge may use them for identity matching against any personal phone slot, but it preserves newly imported values as unclassified rather than assuming they are mobile. Church numbers remain owned by Bridge church records and are not inferred from this field.
+
 ## Required Event Fields
 
 | Field | Required | Notes |

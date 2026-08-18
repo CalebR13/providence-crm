@@ -96,7 +96,7 @@
                                 @include('people.profile._field', ['person' => $person, 'field' => 'gender'])
                                 @include('people.profile._field', ['person' => $person, 'field' => 'birthday'])
                                 @include('people.profile._field', ['person' => $person, 'field' => 'email'])
-                                @include('people.profile._field', ['person' => $person, 'field' => 'phone'])
+                                <div class="sm:col-span-2">@include('people.profile._field', ['person' => $person, 'field' => 'phone'])</div>
                                 <div class="sm:col-span-2">@include('people.profile._field', ['person' => $person, 'field' => 'address'])</div>
                             </div>
                         </div>

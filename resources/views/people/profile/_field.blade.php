@@ -111,8 +111,7 @@
                     @break
 
                 @case('phone')
-                    <x-phone-input name="phone" id="profile-phone-{{ $person->id }}" :value="$person->phone" />
-                    <x-input-error :messages="$errors->get('phone')" />
+                    @include('people._phone-fields', ['person' => $person, 'idPrefix' => 'profile-'.$person->id])
                     @break
 
                 @case('address')
@@ -311,11 +310,29 @@
                         @case('gender') <span @class(['text-slate-500' => ! $person->gender])>{{ $person->gender ? str($person->gender)->title() : 'N/A' }}</span> @break
                         @case('birthday') <span @class(['text-slate-500' => ! $person->birthday])>{{ optional($person->birthday)->format('M j, Y') ?: 'N/A' }}{{ $person->age ? ' · age '.$person->age : '' }}</span> @break
                         @case('email') <span @class(['break-words', 'text-slate-500' => ! $person->email])>{{ $person->email ?: 'No email' }}</span> @break
-                        @case('phone') <span @class(['text-slate-500' => ! $person->formatted_phone])>{{ $person->formatted_phone ?: 'No phone' }}</span> @break
+                        @case('phone')
+                            @if ($person->hasTypedPhones())
+                                <div class="space-y-1">
+                                    @if ($person->mobile_phone)
+                                        <p>Cell: <a href="tel:{{ $person->mobile_phone }}" class="text-sky-700 hover:text-sky-900">{{ $person->formatted_mobile_phone }}</a>@if ($person->home_phone && $person->preferred_phone_type === 'mobile') <span class="ml-1 text-[10px] font-semibold uppercase tracking-wide text-emerald-700">Preferred</span>@endif</p>
+                                    @endif
+                                    @if ($person->home_phone)
+                                        <p>Home: <a href="tel:{{ $person->home_phone }}" class="text-sky-700 hover:text-sky-900">{{ $person->formatted_home_phone }}</a>@if ($person->mobile_phone && $person->preferred_phone_type === 'home') <span class="ml-1 text-[10px] font-semibold uppercase tracking-wide text-emerald-700">Preferred</span>@endif</p>
+                                    @endif
+                                </div>
+                            @elseif ($person->isPhoneUnclassified())
+                                <p><a href="tel:{{ $person->phone }}" class="text-sky-700 hover:text-sky-900">{{ $person->formatted_phone }}</a> <span class="ml-1 text-[10px] font-semibold uppercase tracking-wide text-slate-500">Unclassified</span></p>
+                            @else
+                                <span class="text-slate-500">No phone</span>
+                            @endif
+                            @break
                         @case('address') <span @class(['whitespace-pre-line', 'text-slate-500' => ! $fullAddress])>{{ $fullAddress ?: 'No address' }}</span> @break
                         @case('church')
                             @if ($person->homeChurch)
                                 <a href="{{ route('churches.show', $person->homeChurch) }}" hx-get="{{ route('churches.drawer', $person->homeChurch) }}" hx-target="#record-drawer" hx-swap="innerHTML" data-record-drawer-link data-drawer-key="churches:{{ $person->homeChurch->id }}" class="text-sky-700 hover:text-sky-800">{{ $person->homeChurch->display_name }}</a>
+                                @if ($person->homeChurch->formatted_phone)
+                                    <a href="tel:{{ $person->homeChurch->phone }}" class="mt-1 block text-xs font-medium text-slate-600 hover:text-sky-700">Church phone: {{ $person->homeChurch->formatted_phone }}</a>
+                                @endif
                                 @if ($currentAffiliation?->started_at)
                                     <span class="block text-xs font-medium text-emerald-700">Since {{ $currentAffiliation->started_at_label }}{{ $currentAffiliation->tenureLabel() ? ' · '.$currentAffiliation->tenureLabel() : '' }}</span>
                                 @endif

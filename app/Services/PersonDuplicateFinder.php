@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Person;
 use App\Models\PersonDuplicateDecision;
+use App\Support\PersonPhone;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Pagination\LengthAwarePaginator as Paginator;
@@ -22,7 +23,10 @@ class PersonDuplicateFinder
 
     protected const KEY_WEIGHTS = [
         'email' => 55,
-        'phone' => 45,
+        'mobile_phone' => 45,
+        'phone' => 40,
+        'home_phone' => 10,
+        'cross_phone' => 20,
         'name_birthday' => 60,
         'similar_name_birthday' => 60,
         'similar_name' => 30,
@@ -32,7 +36,10 @@ class PersonDuplicateFinder
 
     protected const KEY_LABELS = [
         'email' => 'same email',
+        'mobile_phone' => 'same mobile phone',
         'phone' => 'same phone',
+        'home_phone' => 'same home phone',
+        'cross_phone' => 'same number with different phone types',
         'name_birthday' => 'same name and birthday',
         'similar_name_birthday' => 'similar name and birthday',
         'similar_name' => 'similar normalized name',
@@ -155,7 +162,7 @@ class PersonDuplicateFinder
         }
 
         $query = Person::query()
-            ->select(['id', 'first_name', 'last_name', 'email', 'phone', 'birthday', 'home_church_id', 'updated_at'])
+            ->select(['id', 'first_name', 'last_name', 'email', 'phone', 'mobile_phone', 'home_phone', 'preferred_phone_type', 'birthday', 'home_church_id', 'updated_at'])
             ->orderBy('last_name')
             ->orderBy('first_name');
 
@@ -307,7 +314,7 @@ class PersonDuplicateFinder
             'birthday' => $person->birthday?->toDateString(),
             'church_id' => $person->home_church_id ? (int) $person->home_church_id : null,
             'email' => $this->normalizedEmail($person->email),
-            'phone' => $this->normalizedPhone($person->phone),
+            'phones' => $this->classifiedPhones($person),
         ];
     }
 
@@ -323,8 +330,8 @@ class PersonDuplicateFinder
             $keys[] = 'email:'.$person['email'];
         }
 
-        if ($person['phone'] !== null) {
-            $keys[] = 'phone:'.$person['phone'];
+        foreach (array_keys($person['phones']) as $phone) {
+            $keys[] = 'phone:'.$phone;
         }
 
         if ($person['birthday'] !== null) {
@@ -360,7 +367,7 @@ class PersonDuplicateFinder
 
         $sameBirthday = $left['birthday'] !== null && $left['birthday'] === $right['birthday'];
         $sameEmail = $left['email'] !== null && $left['email'] === $right['email'];
-        $samePhone = $left['phone'] !== null && $left['phone'] === $right['phone'];
+        $phoneMatch = $this->matchingPhone($left['phones'], $right['phones']);
 
         if ($sameBirthday) {
             $signals[] = $sameName
@@ -376,8 +383,8 @@ class PersonDuplicateFinder
             $signals[] = $this->signal('email', $left['email']);
         }
 
-        if ($samePhone && ($sameName || $sameBirthday || $sameEmail)) {
-            $signals[] = $this->signal('phone', $left['phone']);
+        if ($phoneMatch && ($sameName || $sameBirthday || $sameEmail)) {
+            $signals[] = $this->signal($phoneMatch['type'], $phoneMatch['value']);
         }
 
         $score = collect($signals)->sum(fn (array $signal) => $signal['weight']);
@@ -512,6 +519,57 @@ class PersonDuplicateFinder
         }
 
         return $digits;
+    }
+
+    protected function classifiedPhones(Person $person): array
+    {
+        $phones = [];
+        $preferredType = $person->getAttribute('preferred_phone_type');
+
+        foreach (PersonPhone::numbers($person) as $field => $rawValue) {
+            $value = $this->normalizedPhone($rawValue);
+            if ($value === null) {
+                continue;
+            }
+
+            $type = match ($field) {
+                'mobile_phone' => 'mobile_phone',
+                'home_phone' => 'home_phone',
+                default => in_array($preferredType, ['mobile', 'home'], true) ? $preferredType.'_phone' : 'phone',
+            };
+            $phones[$value] = $this->strongerPhoneType($phones[$value] ?? null, $type);
+        }
+
+        return $phones;
+    }
+
+    protected function matchingPhone(array $left, array $right): ?array
+    {
+        $matches = array_intersect_key($left, $right);
+
+        if ($matches === []) {
+            return null;
+        }
+
+        $rank = ['mobile_phone' => 4, 'phone' => 3, 'cross_phone' => 2, 'home_phone' => 1];
+        $candidates = [];
+        foreach (array_keys($matches) as $value) {
+            $leftType = $left[$value];
+            $rightType = $right[$value];
+            $type = $leftType === $rightType
+                ? $leftType
+                : (in_array($leftType, ['mobile_phone', 'home_phone'], true) && in_array($rightType, ['mobile_phone', 'home_phone'], true) ? 'cross_phone' : 'phone');
+            $candidates[] = ['type' => $type, 'value' => $value, 'rank' => $rank[$type]];
+        }
+
+        return collect($candidates)->sortByDesc('rank')->first();
+    }
+
+    protected function strongerPhoneType(?string $left, string $right): string
+    {
+        $rank = ['mobile_phone' => 4, 'phone' => 3, 'cross_phone' => 2, 'home_phone' => 1];
+
+        return ($rank[$right] ?? 0) > ($rank[$left] ?? 0) ? $right : ($left ?? $right);
     }
 
     protected function normalizedContactValue(?string $value): string

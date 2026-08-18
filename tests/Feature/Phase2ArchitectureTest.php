@@ -1069,9 +1069,17 @@ class Phase2ArchitectureTest extends TestCase
 
     public function test_interest_card_import_dual_writes_recruiting_profile(): void
     {
+        Person::create([
+            'first_name' => 'Jane',
+            'last_name' => 'Prospect',
+            'email' => 'jane@example.com',
+            'mobile_phone' => '555-111-2222',
+            'home_phone' => '555-333-4444',
+            'preferred_phone_type' => 'mobile',
+        ]);
         $csv = UploadedFile::fake()->createWithContent('interest-cards.csv', implode("\n", [
             'First Name,Last Name,Email,Phone,Gender,Date of Birth,HS Grad Year,City,State,Zip,Church Name / City / State,Pastor Name,Tour Group,Majors of Interest,Interest Form Photo Link,Submitted By',
-            'Jane,Prospect,jane@example.com,555-0100,female,2008-01-01,2027,Knoxville,TN,37920,Test Baptist / Knoxville / TN,Pastor Smith,Mens,Missions,,Worker',
+            'Jane,Prospect,jane@example.com,555-111-0000,female,2008-01-01,2027,Knoxville,TN,37920,Test Baptist / Knoxville / TN,Pastor Smith,Mens,Missions,,Worker',
         ]));
 
         $admin = $this->systemAdmin();
@@ -1086,6 +1094,9 @@ class Phase2ArchitectureTest extends TestCase
 
         $person = Person::where('email', 'jane@example.com')->firstOrFail();
 
+        $this->assertSame('5551110000', $person->mobile_phone);
+        $this->assertSame('5553334444', $person->home_phone);
+        $this->assertSame('5551110000', $person->phone);
         $this->assertDatabaseHas('recruiting_profiles', [
             'person_id' => $person->id,
             'engagement_stage' => 'aware',

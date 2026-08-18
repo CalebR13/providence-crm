@@ -227,6 +227,9 @@ class PipedriveMigrateCommandTest extends TestCase
         $person = Person::create([
             'first_name' => 'Existing',
             'last_name' => 'Reference',
+            'mobile_phone' => '503-555-0100',
+            'home_phone' => '360-555-0199',
+            'preferred_phone_type' => 'mobile',
         ]);
         $person->externalReferences()->create([
             'source' => 'pipedrive',
@@ -238,7 +241,7 @@ class PipedriveMigrateCommandTest extends TestCase
                 ['id' => 301, 'name' => 'Reference Baptist Church (Knoxville, TN)'],
             ],
             'persons' => [
-                ['id' => 401, 'first_name' => 'Updated', 'last_name' => 'Reference', 'org_id' => 301, 'PBC: Lead Type' => 'A'],
+                ['id' => 401, 'first_name' => 'Updated', 'last_name' => 'Reference', 'org_id' => 301, 'phone' => [['value' => '503-555-0111']], 'PBC: Lead Type' => 'A'],
             ],
         ]);
 
@@ -254,6 +257,9 @@ class PipedriveMigrateCommandTest extends TestCase
         $this->assertDatabaseHas('people', [
             'id' => $person->id,
             'first_name' => 'Updated',
+            'phone' => '5035550111',
+            'mobile_phone' => '5035550111',
+            'home_phone' => '3605550199',
         ]);
     }
 

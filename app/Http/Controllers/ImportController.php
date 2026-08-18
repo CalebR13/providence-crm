@@ -16,6 +16,7 @@ use App\Models\User;
 use App\Services\CodaClient;
 use App\Services\EventsBridgeSnapshotImporter;
 use App\Services\EventsNwbbcClient;
+use App\Support\PersonPhone;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
@@ -818,6 +819,7 @@ class ImportController extends Controller
             $birthday = $this->normalizeDate(Arr::get($row, 'Date of Birth'));
             $existingPerson = $this->findExistingPerson(
                 Arr::get($row, 'Email'),
+                Arr::get($row, 'Phone'),
                 Arr::get($row, 'First Name'),
                 Arr::get($row, 'Last Name'),
                 $birthday,
@@ -865,13 +867,13 @@ class ImportController extends Controller
                 continue;
             }
 
+            $phone = trim((string) Arr::get($row, 'Phone')) ?: null;
             $person->fill([
                 'first_name' => trim((string) Arr::get($row, 'First Name')),
                 'last_name' => trim((string) Arr::get($row, 'Last Name')),
                 'gender' => trim((string) Arr::get($row, 'Gender')) ?: null,
                 'birthday' => $previewRow['birthday'],
                 'email' => trim((string) Arr::get($row, 'Email')) ?: null,
-                'phone' => trim((string) Arr::get($row, 'Phone')) ?: null,
                 'address_city' => trim((string) Arr::get($row, 'City')) ?: null,
                 'address_state' => trim((string) Arr::get($row, 'State')) ?: null,
                 'address_zip' => trim((string) Arr::get($row, 'Zip')) ?: null,
@@ -879,6 +881,9 @@ class ImportController extends Controller
                 'card_photo_url' => trim((string) Arr::get($row, 'Interest Form Photo Link')) ?: null,
                 'submitted_by' => trim((string) Arr::get($row, 'Submitted By')) ?: null,
             ]);
+            foreach (PersonPhone::compatibilityAttributes($person->exists ? $person : null, $phone) as $key => $value) {
+                $person->setAttribute($key, $value);
+            }
 
             $wasExisting = $person->exists;
             $person->save();
@@ -917,13 +922,24 @@ class ImportController extends Controller
         return $rows;
     }
 
-    protected function findExistingPerson(?string $email, ?string $firstName, ?string $lastName, ?string $birthday): ?Person
+    protected function findExistingPerson(?string $email, ?string $phone, ?string $firstName, ?string $lastName, ?string $birthday): ?Person
     {
+        $exactMatches = collect();
+
         if ($email) {
-            $person = Person::where('email', trim($email))->first();
-            if ($person) {
-                return $person;
-            }
+            $exactMatches = $exactMatches->concat(Person::where('email', trim($email))->limit(2)->get());
+        }
+
+        if (PersonPhone::normalize($phone)) {
+            $exactMatches = $exactMatches->concat(PersonPhone::whereMatches(Person::query(), $phone)->limit(2)->get());
+        }
+
+        $exactMatches = $exactMatches->unique('id');
+        if ($exactMatches->count() === 1) {
+            return $exactMatches->first();
+        }
+        if ($exactMatches->count() > 1) {
+            return null;
         }
 
         if ($firstName && $lastName && $birthday) {

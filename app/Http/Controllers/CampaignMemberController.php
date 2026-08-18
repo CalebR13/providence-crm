@@ -11,6 +11,7 @@ use App\Models\User;
 use App\Services\CampaignEnrollmentService;
 use App\Services\CampaignMemberService;
 use App\Support\LocalDateTime;
+use App\Support\PersonPhone;
 use App\Support\PersonTimeline;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
@@ -518,6 +519,8 @@ class CampaignMemberController extends Controller
             'assignee' => ['label' => 'Caller', 'value' => fn (CampaignMember $member) => $member->currentAssignment?->user?->name],
             'church' => ['label' => 'Church', 'value' => fn (CampaignMember $member) => $member->person->homeChurch?->display_name],
             'phone' => ['label' => 'Phone', 'value' => fn (CampaignMember $member) => $member->person->formatted_phone],
+            'mobile_phone' => ['label' => 'Mobile Phone', 'value' => fn (CampaignMember $member) => PersonPhone::format($member->person->getAttribute('mobile_phone'))],
+            'home_phone' => ['label' => 'Home Phone', 'value' => fn (CampaignMember $member) => PersonPhone::format($member->person->getAttribute('home_phone'))],
             'email' => ['label' => 'Email', 'value' => fn (CampaignMember $member) => $member->person->email],
             'last_call' => ['label' => 'Last Call', 'value' => fn (CampaignMember $member) => $member->last_called_at],
             'follow_up' => ['label' => 'Follow-up', 'value' => fn (CampaignMember $member) => $member->next_follow_up_at],

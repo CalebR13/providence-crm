@@ -114,6 +114,30 @@ class CodaProspectImporterTest extends TestCase
         $this->assertSame(0, $repeat['suppressed']);
     }
 
+    public function test_exact_phone_match_checks_nonpreferred_typed_number_without_overwriting_numbers(): void
+    {
+        $campaign = $this->campaign();
+        $person = Person::create([
+            'first_name' => 'Typed',
+            'last_name' => 'Contact',
+            'mobile_phone' => '847-555-0100',
+            'home_phone' => '847-555-0199',
+            'preferred_phone_type' => 'mobile',
+        ]);
+        $run = ImportRun::create(['type' => 'coda_prospects', 'mode' => 'import', 'source' => 'fixture', 'status' => 'running']);
+
+        $summary = app(CodaProspectImporter::class)->import([[
+            'id' => 'typed-phone',
+            'values' => ['First Name' => 'Typed', 'Last Name' => 'Contact', 'Phone' => '847-555-0199'],
+        ]], $campaign, false, $run);
+
+        $this->assertSame(1, $summary['exact_matches']);
+        $this->assertSame($person->id, CampaignMember::firstOrFail()->person_id);
+        $this->assertSame('8475550100', $person->refresh()->mobile_phone);
+        $this->assertSame('8475550199', $person->home_phone);
+        $this->assertSame('8475550100', $person->phone);
+    }
+
     public function test_status_mapping_is_explicit_and_unknown_statuses_require_review(): void
     {
         $campaign = $this->campaign();

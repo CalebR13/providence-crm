@@ -25,6 +25,8 @@ The church resource has exactly these fields in this order:
 
 The revision covers all exposed fields. Consequently, changes to either church data or linked senior-pastor person data change `source_revision` and `updated_at`.
 
+Church `phone` is the church's main organizational number. `senior_pastor.phone` is the pastor's preferred personal contact number, or a preserved unclassified legacy number; it is not a copy of the church number and does not guarantee a mobile type.
+
 ## List
 
 `GET /churches` supports only:

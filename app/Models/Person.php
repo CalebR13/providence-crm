@@ -16,6 +16,7 @@ use Illuminate\Database\Eloquent\Relations\MorphMany;
 use Illuminate\Database\Eloquent\Relations\MorphToMany;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
+use LogicException;
 
 class Person extends Model
 {
@@ -32,7 +33,20 @@ class Person extends Model
                 $person->public_uuid = $person->getOriginal('public_uuid');
             }
         });
+
+        static::saving(function (Person $person): void {
+            $person->materializePreferredPhone();
+        });
     }
+
+    public const PHONE_TYPE_MOBILE = 'mobile';
+
+    public const PHONE_TYPE_HOME = 'home';
+
+    public const PHONE_TYPES = [
+        self::PHONE_TYPE_MOBILE,
+        self::PHONE_TYPE_HOME,
+    ];
 
     public const ROLES = [
         'Pastor',
@@ -159,6 +173,9 @@ class Person extends Model
         'last_name',
         'email',
         'phone',
+        'mobile_phone',
+        'home_phone',
+        'preferred_phone_type',
         'home_church_id',
         'gender',
         'birthday',
@@ -202,9 +219,73 @@ class Person extends Model
         $this->attributes['phone'] = PhoneNumber::normalize($value, PhoneNumber::isInternational($value));
     }
 
+    public function setMobilePhoneAttribute(?string $value): void
+    {
+        $this->attributes['mobile_phone'] = PhoneNumber::normalize($value, PhoneNumber::isInternational($value));
+    }
+
+    public function setHomePhoneAttribute(?string $value): void
+    {
+        $this->attributes['home_phone'] = PhoneNumber::normalize($value, PhoneNumber::isInternational($value));
+    }
+
     public function getFormattedPhoneAttribute(): ?string
     {
         return PhoneNumber::format($this->phone);
+    }
+
+    public function getFormattedMobilePhoneAttribute(): ?string
+    {
+        return PhoneNumber::format($this->mobile_phone);
+    }
+
+    public function getFormattedHomePhoneAttribute(): ?string
+    {
+        return PhoneNumber::format($this->home_phone);
+    }
+
+    public function hasTypedPhones(): bool
+    {
+        return filled($this->mobile_phone) || filled($this->home_phone);
+    }
+
+    public function isPhoneUnclassified(): bool
+    {
+        return filled($this->phone) && ! $this->hasTypedPhones();
+    }
+
+    protected function materializePreferredPhone(): void
+    {
+        $hasMobile = filled($this->mobile_phone);
+        $hasHome = filled($this->home_phone);
+
+        if (! $hasMobile && ! $hasHome) {
+            $this->attributes['preferred_phone_type'] = null;
+
+            return;
+        }
+
+        if ($hasMobile xor $hasHome) {
+            $this->attributes['preferred_phone_type'] = $hasMobile
+                ? self::PHONE_TYPE_MOBILE
+                : self::PHONE_TYPE_HOME;
+        } elseif (! in_array($this->preferred_phone_type, self::PHONE_TYPES, true)) {
+            $originalPreferredType = $this->getOriginal('preferred_phone_type');
+
+            if (! in_array($originalPreferredType, self::PHONE_TYPES, true)) {
+                throw new LogicException('People with both typed phone numbers require a valid preferred phone type.');
+            }
+
+            $this->attributes['preferred_phone_type'] = $originalPreferredType;
+        }
+
+        $preferredAttribute = $this->preferred_phone_type.'_phone';
+
+        if ($this->isDirty('phone') && filled($this->phone)) {
+            $this->{$preferredAttribute} = $this->phone;
+        }
+
+        $this->attributes['phone'] = $this->attributes[$preferredAttribute];
     }
 
     public function scopeSearchNameContact(Builder $query, string $search): Builder
@@ -216,14 +297,16 @@ class Person extends Model
         }
 
         $term = '%'.$search.'%';
-        $phoneTerm = PhoneNumber::normalizeUs($search);
+        $phoneTerm = PhoneNumber::comparisonKey($search) ?? PhoneNumber::normalizeUs($search);
         $firstName = $this->qualifyColumn('first_name');
         $lastName = $this->qualifyColumn('last_name');
         $maidenName = $this->qualifyColumn('maiden_name');
         $email = $this->qualifyColumn('email');
         $phone = $this->qualifyColumn('phone');
+        $mobilePhone = $this->qualifyColumn('mobile_phone');
+        $homePhone = $this->qualifyColumn('home_phone');
 
-        return $query->where(function (Builder $searchQuery) use ($query, $term, $phoneTerm, $firstName, $lastName, $maidenName, $email, $phone) {
+        return $query->where(function (Builder $searchQuery) use ($query, $term, $phoneTerm, $firstName, $lastName, $maidenName, $email, $phone, $mobilePhone, $homePhone) {
             $searchQuery
                 ->where($firstName, 'like', $term)
                 ->orWhere($lastName, 'like', $term)
@@ -232,10 +315,16 @@ class Person extends Model
                 ->orWhereRaw($this->concatForSearch($query, $firstName, ' ', $maidenName).' LIKE ?', [$term])
                 ->orWhereRaw($this->concatForSearch($query, $maidenName, ', ', $firstName).' LIKE ?', [$term])
                 ->orWhere($email, 'like', $term)
-                ->orWhere($phone, 'like', $term);
+                ->orWhere($phone, 'like', $term)
+                ->orWhere($mobilePhone, 'like', $term)
+                ->orWhere($homePhone, 'like', $term);
 
             if ($phoneTerm) {
-                $searchQuery->orWhere($phone, 'like', '%'.$phoneTerm.'%');
+                $normalizedPhoneTerm = '%'.$phoneTerm.'%';
+                $searchQuery
+                    ->orWhere($phone, 'like', $normalizedPhoneTerm)
+                    ->orWhere($mobilePhone, 'like', $normalizedPhoneTerm)
+                    ->orWhere($homePhone, 'like', $normalizedPhoneTerm);
             }
         });
     }
@@ -428,6 +517,11 @@ class Person extends Model
     public function changeEvents(): HasMany
     {
         return $this->hasMany(PersonChangeEvent::class);
+    }
+
+    public function phoneReviews(): HasMany
+    {
+        return $this->hasMany(PersonPhoneReview::class);
     }
 
     public function notes(): MorphMany

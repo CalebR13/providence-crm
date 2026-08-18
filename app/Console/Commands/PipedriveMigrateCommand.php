@@ -14,6 +14,7 @@ use App\Services\PersonActivityProjection;
 use App\Services\SeniorPastorAssignmentService;
 use App\Services\SeniorPastorMatcher;
 use App\Support\LocalDateTime;
+use App\Support\PersonPhone;
 use App\Support\PhoneNumber;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
@@ -367,7 +368,13 @@ class PipedriveMigrateCommand extends Command
                                 app(SeniorPastorAssignmentService::class)->clearForPerson($existing);
                             }
 
+                            $phone = $personAttributes['phone'] ?? null;
+                            unset($personAttributes['phone']);
                             $existing->update($personAttributes);
+                            foreach (PersonPhone::compatibilityAttributes($existing, $phone) as $key => $value) {
+                                $existing->setAttribute($key, $value);
+                            }
+                            $existing->save();
                         });
                         $personModel = $existing->refresh();
                     } else {

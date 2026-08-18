@@ -10,6 +10,7 @@ use App\Models\ExternalReference;
 use App\Models\ImportReviewItem;
 use App\Models\ImportRun;
 use App\Models\Person;
+use App\Support\PersonPhone;
 use App\Support\PhoneNumber;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
@@ -322,7 +323,7 @@ class EventsBridgeSnapshotImporter
             $queries->push(Person::query()->whereRaw('lower(email) = ?', [strtolower($data['email'])]));
         }
         if ($phone = PhoneNumber::normalizeForStorage($data['phone'] ?? null)) {
-            $queries->push(Person::query()->where('phone', $phone));
+            $queries->push(PersonPhone::whereMatches(Person::query(), $phone));
         }
         $matches = $queries->flatMap(fn ($query) => $query->limit(2)->get())->unique('id');
         $nameAgrees = $matches->count() === 1

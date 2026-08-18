@@ -17,6 +17,7 @@ use App\Services\EventsBridgeSnapshotImporter;
 use App\Services\EventsNwbbcClient;
 use App\Services\SeniorPastorAssignmentService;
 use App\Services\SeniorPastorMatcher;
+use App\Support\PersonPhone;
 use App\Support\PhoneNumber;
 use Illuminate\Console\Command;
 use Illuminate\Database\Eloquent\Builder;
@@ -910,7 +911,7 @@ class EventsNwbbcImportCommand extends Command
                     ->where('first_name', $firstName)
                     ->where('last_name', $lastName)
                     ->where('home_church_id', $church->id)
-                    ->where('phone', $phone)
+                    ->where(fn (Builder $query) => PersonPhone::whereMatches($query, $phone))
                     ->with('homeChurch')
                     ->limit(10)
                     ->get());
@@ -1015,6 +1016,12 @@ class EventsNwbbcImportCommand extends Command
         $changed = false;
 
         foreach ($attributes as $key => $value) {
+            if ($model instanceof Person && $key === 'phone') {
+                $changed = PersonPhone::fillBlank($model, $value) || $changed;
+
+                continue;
+            }
+
             if (blank($value) || filled($model->getAttribute($key))) {
                 continue;
             }

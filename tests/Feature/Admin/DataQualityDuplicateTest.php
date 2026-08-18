@@ -15,6 +15,7 @@ use App\Models\PersonMerge;
 use App\Models\Tag;
 use App\Models\User;
 use App\Services\PersonDuplicateFinder;
+use App\Services\PersonMergeService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Spatie\Permission\Models\Role;
@@ -416,6 +417,81 @@ class DataQualityDuplicateTest extends TestCase
         $this->assertEqualsCanonicalizing([$person->id, $typo->id], $group['person_ids']);
         $this->assertSame('High', $group['confidence']);
         $this->assertContains('similar normalized name', collect($group['signals'])->pluck('label')->all());
+    }
+
+    public function test_typed_phone_matches_are_classified_and_available_to_comparison(): void
+    {
+        $admin = $this->systemAdmin();
+        $person = Person::create([
+            'first_name' => 'Typed',
+            'last_name' => 'Duplicate',
+            'mobile_phone' => '503-555-1212',
+            'home_phone' => '360-555-1212',
+            'preferred_phone_type' => 'mobile',
+        ]);
+        $duplicate = Person::create([
+            'first_name' => 'Typed',
+            'last_name' => 'Duplicate',
+            'mobile_phone' => '503-555-1212',
+            'home_phone' => '360-555-9999',
+            'preferred_phone_type' => 'home',
+        ]);
+
+        $group = app(PersonDuplicateFinder::class)->groups()->first();
+
+        $this->assertEqualsCanonicalizing([$person->id, $duplicate->id], $group['person_ids']);
+        $this->assertContains('same mobile phone', collect($group['signals'])->pluck('label')->all());
+
+        $this->actingAs($admin)
+            ->get(route('admin.data-quality.duplicates.compare', $group['key']))
+            ->assertOk()
+            ->assertSee('Home phone')
+            ->assertSee('Preferred phone type');
+    }
+
+    public function test_shared_typed_home_phone_does_not_bypass_name_compatibility(): void
+    {
+        Person::create(['first_name' => 'Alice', 'last_name' => 'Household', 'home_phone' => '360-555-1212']);
+        Person::create(['first_name' => 'Robert', 'last_name' => 'Household', 'home_phone' => '360-555-1212']);
+
+        $this->assertCount(0, app(PersonDuplicateFinder::class)->groups());
+    }
+
+    public function test_cross_type_phone_match_is_not_labeled_as_mobile(): void
+    {
+        Person::create(['first_name' => 'Cross', 'last_name' => 'Type', 'mobile_phone' => '360-555-1212']);
+        Person::create(['first_name' => 'Cross', 'last_name' => 'Type', 'home_phone' => '360-555-1212']);
+
+        $group = app(PersonDuplicateFinder::class)->groups()->first();
+
+        $this->assertNotNull($group);
+        $labels = collect($group['signals'])->pluck('label')->all();
+        $this->assertContains('same number with different phone types', $labels);
+        $this->assertNotContains('same mobile phone', $labels);
+    }
+
+    public function test_merge_derives_preferred_phone_without_overwriting_selected_typed_number(): void
+    {
+        $survivor = Person::create([
+            'first_name' => 'Phone',
+            'last_name' => 'Merge',
+            'mobile_phone' => '5035551212',
+        ]);
+        $duplicate = Person::create([
+            'first_name' => 'Phone',
+            'last_name' => 'Merge',
+            'phone' => '3605551212',
+        ]);
+
+        app(PersonMergeService::class)->merge($survivor, $duplicate, [
+            'phone' => 'duplicate',
+            'mobile_phone' => 'survivor',
+        ]);
+
+        $survivor->refresh();
+        $this->assertSame('5035551212', $survivor->mobile_phone);
+        $this->assertSame('5035551212', $survivor->phone);
+        $this->assertSame('mobile', $survivor->preferred_phone_type);
     }
 
     public function test_merge_moves_related_data_dedupes_collisions_and_records_audit_snapshot(): void
