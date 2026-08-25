@@ -315,6 +315,7 @@ class CampaignMemberController extends Controller
     public function bulkAssign(Request $request, CampaignMemberService $service): RedirectResponse
     {
         $validated = $request->validate([
+            'campaign_id' => ['required', 'integer', 'exists:campaigns,id'],
             'selection_mode' => ['required', Rule::in(['explicit', 'all'])],
             'bulk_recruiter_id' => ['nullable', 'integer'],
             'ids' => ['nullable', 'array'],
@@ -336,6 +337,7 @@ class CampaignMemberController extends Controller
     public function bulkStage(Request $request, CampaignMemberService $service): RedirectResponse
     {
         $validated = $request->validate([
+            'campaign_id' => ['required', 'integer', 'exists:campaigns,id'],
             'selection_mode' => ['required', Rule::in(['explicit', 'all'])],
             'bulk_stage' => ['required', 'integer', 'exists:campaign_stages,id'],
             'ids' => ['nullable', 'array'],

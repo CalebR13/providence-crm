@@ -369,13 +369,17 @@ class CampaignDomainTest extends TestCase
         ])->assertRedirect();
         $this->assertSame($caller->id, $member->fresh()->currentAssignment->user_id);
 
-        $this->actingAs($caller)->get(route('campaign-members.index', ['campaign_id' => $campaign->id, 'assignee_ids' => [$caller->id]]))
+        $response = $this->actingAs($caller)->get(route('campaign-members.index', ['campaign_id' => $campaign->id, 'assignee_ids' => [$caller->id]]));
+        $response
             ->assertOk()
             ->assertViewHas('stats', ['total' => 1, 'assigned_to_me' => 1, 'assigned_needs_call' => 1])
             ->assertSee('All People')
             ->assertSee('My People')
             ->assertSee('My People who need a call')
             ->assertSee('Anna Able');
+        $content = str_replace('\/', '/', $response->getContent());
+        $this->assertStringContainsString(route('campaign-members.bulk-assign', ['campaign_id' => $campaign->id], false), $content);
+        $this->assertStringContainsString(route('campaign-members.bulk-stage', ['campaign_id' => $campaign->id], false), $content);
         $this->actingAs($outsider)->get(route('campaign-members.index', ['campaign_id' => $campaign->id]))->assertForbidden();
     }
 
