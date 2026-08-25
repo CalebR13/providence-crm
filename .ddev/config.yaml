@@ -1,4 +1,4 @@
-name: providence-crm
+name: bridge-nwbbc-com
 type: laravel
 docroot: public
 php_version: "8.4"

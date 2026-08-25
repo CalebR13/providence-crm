@@ -2,7 +2,7 @@
 
 Status: Bridge, Maverick, and Events implementations are under review; local DDEV exchanges and shared fixtures pass, while concurrency rehearsal, legacy-export migration rehearsal, contract freeze, and rollout remain pending
 Last updated: 2026-07-31
-Coordinating repository: Providence CRM (Bridge)
+Coordinating repository: NW Bridge
 
 ## Purpose
 
@@ -22,12 +22,12 @@ Related documents:
 
 From the shared `/home/graphicsman/repos` workspace, use this map when tracing an integration across repositories:
 
-- Bridge canonical docs: `providence-crm/docs/old-paths-2026/`.
+- Bridge canonical docs: `bridge.nwbbc.com/docs/old-paths-2026/`.
 - Maverick implementation and continuous-stay policy: `pbc-maverick-portal/docs/architecture/guest-continuous-stays.md`.
 - Events model, clean-event strategy, and hotel fulfillment: `events.nwbbc.com/plans/old-paths-2026-existing-model.md`.
 - Events provider implementation: `events.nwbbc.com/app/Services/Bridge/` and `events.nwbbc.com/app/Services/Maverick/`.
 - Maverick provider implementation: `pbc-maverick-portal/app/Modules/Guest/Services/` and `pbc-maverick-portal/routes/integrations.php`.
-- Bridge consumer implementation: `providence-crm/app/Services/EventsNwbbcClient.php` and `providence-crm/app/Services/EventsBridgeSnapshotImporter.php`.
+- Bridge consumer implementation: `bridge.nwbbc.com/app/Services/EventsNwbbcClient.php` and `bridge.nwbbc.com/app/Services/EventsBridgeSnapshotImporter.php`.
 - Shared synthetic fixtures: `events.nwbbc.com/tests/Fixtures/` and mirrored provider/consumer fixture paths in the other repositories.
 
 The legacy production/reference application is `eventful-pw` under `/home/graphicsman/repos`. There is no Laravel Events production database; Events rehearsal uses an isolated Laravel database populated from a safe legacy ProcessWire export.

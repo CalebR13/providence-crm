@@ -2,7 +2,7 @@
 
 Contract status: Draft v1  
 Provider: Laravel Events  
-Consumer: Providence CRM (Bridge)  
+Consumer: NW Bridge  
 Last updated: 2026-07-31
 
 Bridge consumer review: Reviewed 2026-07-29. Events provider implementation and response fixtures passed 2026-07-30; exact shared-fixture and live pre-production verification remain pending.

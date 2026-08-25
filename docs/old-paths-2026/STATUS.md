@@ -19,10 +19,10 @@ This is the only cross-repository implementation tracker for the Old Paths 2026 
 
 | Workstream | Owner repository | Status | Contract | Blocker or next checkpoint |
 | --- | --- | --- | --- | --- |
-| Cross-system blueprint | `providence-crm` | Complete | Draft v1 | Provider contract reviews remain pending |
-| Campaign domain | `providence-crm` | Review | Events-to-Bridge Draft v1 | Clone migration/query rehearsal passed; operational acceptance remains |
-| Coda prospect importer | `providence-crm` | Review | Coda mapping implemented | Resolve run 11 review items and approve the pinned import |
-| Events synchronization | `providence-crm` | Review | Events-to-Bridge Draft v1 | Local v2 exchange and shared fixture verification pass; production v2 activation and contract freeze remain pending |
+| Cross-system blueprint | `bridge.nwbbc.com` | Complete | Draft v1 | Provider contract reviews remain pending |
+| Campaign domain | `bridge.nwbbc.com` | Review | Events-to-Bridge Draft v1 | Clone migration/query rehearsal passed; operational acceptance remains |
+| Coda prospect importer | `bridge.nwbbc.com` | Review | Coda mapping implemented | Resolve run 11 review items and approve the pinned import |
+| Events synchronization | `bridge.nwbbc.com` | Review | Events-to-Bridge Draft v1 | Local v2 exchange and shared fixture verification pass; production v2 activation and contract freeze remain pending |
 | Continuous stay policy | `pbc-maverick-portal` | Complete | Events-to-Maverick Draft v1 | Split stays rejected; all intervening nights remain reserved and chargeable |
 | Lodging request API | `pbc-maverick-portal` | Review | Events-to-Maverick Draft v1 | Local DDEV exchange and shared fixture pass; pre-production configuration and staff acceptance remain |
 | Lodging program status API | `pbc-maverick-portal` | Review | Events-to-Maverick Draft v1 | Settings UI is available; staff must approve Old Paths statuses/messages |

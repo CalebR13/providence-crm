@@ -1,7 +1,7 @@
 import { defineConfig } from 'vite';
 import laravel from 'laravel-vite-plugin';
 
-const ddevPrimaryUrl = process.env.DDEV_PRIMARY_URL ?? 'https://providence-crm.ddev.site';
+const ddevPrimaryUrl = process.env.DDEV_PRIMARY_URL ?? 'https://bridge-nwbbc-com.ddev.site';
 
 export default defineConfig({
     server: {

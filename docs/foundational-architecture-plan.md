@@ -1,6 +1,6 @@
 # Foundational Architecture Plan
 
-This plan covers the foundational modeling work that should be implemented early for the Providence CRM. The goal is to preserve core facts in durable models before the app accumulates data and workflows that would be hard to migrate later.
+This plan covers the foundational modeling work that should be implemented early for NW Bridge. The goal is to preserve core facts in durable models before the app accumulates data and workflows that would be hard to migrate later.
 
 The current app centers on `people`, `churches`, `people_roles`, and `recruiting_activities`. Providence/prospect fields currently live directly on `people`, spouse is a one-way `spouse_id`, church pastor is a string, and activities are recruiting records tied mainly to churches. The vision requires richer optional profiles, households, relationship graphs, event attendance, mailouts, notes, timelines, external syncs, and scoring. Those should not all continue to be modeled as nullable columns on `people`.
 
