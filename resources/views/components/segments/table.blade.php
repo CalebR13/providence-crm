@@ -33,6 +33,7 @@
     'bulkStageUrl' => null,
     'bulkStageOptions' => [],
     'bulkDeactivateUrl' => null,
+    'bulkRemoveUrl' => null,
     'bulkInactiveReasons' => [],
     'bulkRecruiterOptions' => collect(),
     'bulkAssigneeLabel' => 'Recruiter',
@@ -71,7 +72,7 @@
 @endif
 
 <section
-    x-data='powerTable({ rowsId: @json($rowsId), initialNextUrl: @json($records->nextPageUrl()), resource: @json($resource), createUrl: @json($createUrl), createDrawerUrl: @json($createDrawerUrl), createDrawerKey: @json($createDrawerKey), initialDensity: @json($density), densityCookieName: @json($densityCookieName), perPageCookieName: @json($perPageCookieName), preferenceCookieScope: @json($preferenceCookieScope), filterDrawerUrl: @json($filterDrawerUrl), initialTotal: @json($records->total()), initialFrom: @json($records->firstItem() ?? 0), initialTo: @json($records->lastItem() ?? 0), resultLabel: @json($resultLabel), visibleColumns: @json($selectedColumns), exportColumns: @json($exportColumns), bulkEmailUrl: @json($bulkEmailUrl), bulkExportUrl: @json($bulkExportUrl), bulkApplyTagUrl: @json($bulkApplyTagUrl), bulkCampaignUrl: @json($bulkCampaignUrl), bulkRecruiterUrl: @json($bulkRecruiterUrl), bulkStageUrl: @json($bulkStageUrl), bulkDeactivateUrl: @json($bulkDeactivateUrl), bulkFilters: @json($filters), bulkRecordLabel: @json($bulkRecordLabel) })'
+    x-data='powerTable({ rowsId: @json($rowsId), initialNextUrl: @json($records->nextPageUrl()), resource: @json($resource), createUrl: @json($createUrl), createDrawerUrl: @json($createDrawerUrl), createDrawerKey: @json($createDrawerKey), initialDensity: @json($density), densityCookieName: @json($densityCookieName), perPageCookieName: @json($perPageCookieName), preferenceCookieScope: @json($preferenceCookieScope), filterDrawerUrl: @json($filterDrawerUrl), initialTotal: @json($records->total()), initialFrom: @json($records->firstItem() ?? 0), initialTo: @json($records->lastItem() ?? 0), resultLabel: @json($resultLabel), visibleColumns: @json($selectedColumns), exportColumns: @json($exportColumns), bulkEmailUrl: @json($bulkEmailUrl), bulkExportUrl: @json($bulkExportUrl), bulkApplyTagUrl: @json($bulkApplyTagUrl), bulkCampaignUrl: @json($bulkCampaignUrl), bulkRecruiterUrl: @json($bulkRecruiterUrl), bulkStageUrl: @json($bulkStageUrl), bulkDeactivateUrl: @json($bulkDeactivateUrl), bulkRemoveUrl: @json($bulkRemoveUrl), bulkFilters: @json($filters), bulkRecordLabel: @json($bulkRecordLabel) })'
     x-effect="syncBulkCheckbox(selectionCount())"
     @keydown.window="handleShortcut($event)"
     data-density="{{ $density }}"
@@ -326,6 +327,9 @@
                     @endif
                     @if ($bulkDeactivateUrl)
                         <button type="button" class="block w-full px-3 py-2 text-left font-semibold text-red-700 hover:bg-red-50" @click="bulkDeactivateOpen = true; bulkActionsOpen = false">Deactivate recruits</button>
+                    @endif
+                    @if ($bulkRemoveUrl)
+                        <button type="button" class="block w-full px-3 py-2 text-left font-semibold text-red-700 hover:bg-red-50" @click="submitBulkRemove()">Remove from campaign</button>
                     @endif
                     @if ($bulkApplyTagUrl)
                         <button type="button" class="block w-full px-3 py-2 text-left font-semibold hover:bg-slate-50" @click="bulkTagOpen = true; bulkActionsOpen = false">Apply tag</button>

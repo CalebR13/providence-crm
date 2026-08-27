@@ -1,6 +1,11 @@
 @php
     $person = $member->person;
     $church = $person->homeChurch;
+    $tableContext = $tableContext ?? [];
+    if (! filled($tableContext['campaign_id'] ?? null)) {
+        $tableContext['campaign_id'] = $member->campaign_id;
+    }
+    $removeUrl = route('campaign-members.destroy', array_merge(['campaignMember' => $member->id], $tableContext));
     $profileSummaries = collect($person->profileSummaries($viewer));
     $history = collect()
         ->concat($member->stageEvents->map(fn ($event) => ['at' => $event->occurred_at, 'kind' => 'Stage', 'text' => ($event->fromStage?->name ?: 'Added').' to '.($event->toStage?->name ?: 'None'), 'actor' => $event->creator?->name, 'source' => $event->source]))
@@ -36,6 +41,11 @@
             @if ($person->email)
                 <a href="mailto:{{ $person->email }}" class="crm-button-secondary gap-2"><x-lucide-mail class="h-4 w-4" /> Email</a>
             @endif
+            <form method="POST" action="{{ $removeUrl }}" hx-delete="{{ $removeUrl }}" hx-confirm="Permanently remove {{ $person->full_name }} from this campaign? This cannot be undone.">
+                @csrf
+                @method('DELETE')
+                <button type="submit" class="crm-button-secondary gap-2 text-red-600 hover:text-red-700"><x-lucide-user-x class="h-4 w-4" /> Remove from campaign</button>
+            </form>
         </div>
     </header>
 
@@ -71,7 +81,7 @@
                             {{ $member->current_stage_entered_at ? $member->current_stage_entered_at->diffForHumans(now(), true).' in this stage' : 'Stage timing unavailable' }}
                         </p>
                     </div>
-                    <button type="button" hx-get="{{ route('campaign-members.activities.modal', array_merge(['campaignMember' => $member->id], $tableContext ?? ['campaign_id' => $member->campaign_id])) }}" hx-target="#campaign-member-modal" hx-swap="outerHTML" class="crm-button-primary shrink-0 gap-2 px-4 py-2.5">
+                    <button type="button" hx-get="{{ route('campaign-members.activities.modal', array_merge(['campaignMember' => $member->id], $tableContext)) }}" hx-target="#campaign-member-modal" hx-swap="outerHTML" class="crm-button-primary shrink-0 gap-2 px-4 py-2.5">
                         <x-lucide-plus class="h-4 w-4" /> Add activity
                     </button>
                 </div>

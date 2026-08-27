@@ -144,6 +144,26 @@ class CampaignMemberController extends Controller
         ));
     }
 
+    public function destroy(Request $request, CampaignMember $campaignMember, CampaignMemberService $service): RedirectResponse|Response
+    {
+        $campaignId = $campaignMember->campaign_id;
+        $tableContext = $this->tableContextFromRequest($request);
+        if (! filled($tableContext['campaign_id'] ?? null)) {
+            $tableContext['campaign_id'] = $campaignId;
+        }
+        $redirectUrl = route('campaign-members.index', $tableContext);
+        $status = 'Campaign member removed.';
+        $service->deleteMember($campaignMember);
+
+        if ($request->headers->get('HX-Request') === 'true') {
+            $request->session()->flash('status', $status);
+
+            return response('', 204)->header('HX-Redirect', $redirectUrl);
+        }
+
+        return redirect()->to($redirectUrl)->with('status', $status);
+    }
+
     public function activityModal(Request $request, CampaignMember $campaignMember): View
     {
         $campaignMember->load(['campaign.stages', 'person.homeChurch', 'currentStage']);
@@ -373,6 +393,25 @@ class CampaignMemberController extends Controller
         $members->each(fn (CampaignMember $member) => $service->changeStage($member, $stage, $request->user(), 'bulk'));
 
         return back()->with('status', 'Changed stage for '.number_format($members->count()).' campaign members.');
+    }
+
+    public function bulkRemove(Request $request, CampaignMemberService $service): RedirectResponse
+    {
+        $validated = $request->validate([
+            'campaign_id' => ['required', 'integer', 'exists:campaigns,id'],
+            'selection_mode' => ['required', Rule::in(['explicit', 'all'])],
+            'ids' => ['nullable', 'array'],
+            'ids.*' => ['integer'],
+            'exclude_ids' => ['nullable', 'array'],
+            'exclude_ids.*' => ['integer'],
+        ]);
+        $filters = $this->resolveCampaignFilters($request);
+        $campaign = Campaign::findOrFail((int) $validated['campaign_id']);
+        $filters['campaign_id'] = (string) $campaign->id;
+        $members = $this->selectedMembers($request, $campaign, $filters, $validated['selection_mode']);
+        $removed = $service->deleteMembers($members);
+
+        return back()->with('status', 'Removed '.number_format($removed).' campaign members.');
     }
 
     public function bulkEmails(Request $request)

@@ -13,6 +13,7 @@ use App\Models\CampaignStageEvent;
 use App\Models\CampaignSuppressionEvent;
 use App\Models\Church;
 use App\Models\ImportRun;
+use App\Models\Note;
 use App\Models\Person;
 use App\Models\User;
 use Illuminate\Support\Carbon;
@@ -75,6 +76,95 @@ class CampaignMemberService
             }
 
             return $member->refresh();
+        });
+    }
+
+    public function deleteMember(CampaignMember $member): void
+    {
+        $this->deleteMembers([$member]);
+    }
+
+    public function deleteMembers(iterable $members): int
+    {
+        return DB::transaction(function () use ($members): int {
+            $memberIds = collect($members)
+                ->map(fn ($member) => $member instanceof CampaignMember ? $member->id : (int) $member)
+                ->filter()
+                ->unique()
+                ->values();
+
+            if ($memberIds->isEmpty()) {
+                return 0;
+            }
+
+            $existingMembers = CampaignMember::query()
+                ->lockForUpdate()
+                ->whereIn('id', $memberIds)
+                ->get(['id', 'person_id']);
+
+            if ($existingMembers->isEmpty()) {
+                return 0;
+            }
+
+            $memberIds = $existingMembers->pluck('id');
+            $activityIds = DB::table('activity_targets')
+                ->where('target_type', CampaignMember::class)
+                ->whereIn('target_id', $memberIds)
+                ->pluck('activity_id');
+            $noteIds = DB::table('notes')
+                ->where('notable_type', CampaignMember::class)
+                ->whereIn('notable_id', $memberIds)
+                ->pluck('id');
+
+            if ($noteIds->isNotEmpty()) {
+                DB::table('external_references')
+                    ->where('referencable_type', Note::class)
+                    ->whereIn('referencable_id', $noteIds)
+                    ->delete();
+                DB::table('notes')->whereIn('id', $noteIds)->delete();
+            }
+
+            DB::table('external_references')
+                ->where('referencable_type', CampaignMember::class)
+                ->whereIn('referencable_id', $memberIds)
+                ->delete();
+            DB::table('activity_targets')
+                ->where('target_type', CampaignMember::class)
+                ->whereIn('target_id', $memberIds)
+                ->delete();
+
+            if ($activityIds->isNotEmpty()) {
+                $orphanedActivityIds = Activity::query()
+                    ->whereIn('id', $activityIds)
+                    ->whereDoesntHave('targets')
+                    ->pluck('id');
+
+                if ($orphanedActivityIds->isNotEmpty()) {
+                    $orphanedNoteIds = DB::table('notes')
+                        ->where('notable_type', Activity::class)
+                        ->whereIn('notable_id', $orphanedActivityIds)
+                        ->pluck('id');
+
+                    if ($orphanedNoteIds->isNotEmpty()) {
+                        DB::table('external_references')
+                            ->where('referencable_type', Note::class)
+                            ->whereIn('referencable_id', $orphanedNoteIds)
+                            ->delete();
+                        DB::table('notes')->whereIn('id', $orphanedNoteIds)->delete();
+                    }
+
+                    DB::table('external_references')
+                        ->where('referencable_type', Activity::class)
+                        ->whereIn('referencable_id', $orphanedActivityIds)
+                        ->delete();
+                    Activity::query()->whereKey($orphanedActivityIds)->delete();
+                }
+            }
+
+            CampaignMember::query()->whereIn('id', $memberIds)->delete();
+            app(PersonActivityProjection::class)->recalculateMany($existingMembers->pluck('person_id'));
+
+            return $memberIds->count();
         });
     }
 

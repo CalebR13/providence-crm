@@ -17,7 +17,7 @@
             :per-page="$perPage" :per-page-options="$perPageOptions" per-page-cookie-name="{{ $perPageCookieName }}" preference-cookie-scope="{{ $preferenceCookieScope }}"
             density="{{ $density }}" density-cookie-name="{{ $densityCookieName }}" :saved-views="$savedViews" :current-view="$currentView" :system-views="$systemViews"
             bulk-email-url="{{ route('campaign-members.bulk-emails', ['campaign_id' => $campaign->id]) }}" bulk-export-url="{{ route('campaign-members.bulk-export', ['campaign_id' => $campaign->id]) }}"
-            bulk-recruiter-url="{{ route('campaign-members.bulk-assign', ['campaign_id' => $campaign->id]) }}" bulk-stage-url="{{ route('campaign-members.bulk-stage', ['campaign_id' => $campaign->id]) }}" :bulk-stage-options="$campaign->stages->where('is_active', true)"
+             bulk-recruiter-url="{{ route('campaign-members.bulk-assign', ['campaign_id' => $campaign->id]) }}" bulk-stage-url="{{ route('campaign-members.bulk-stage', ['campaign_id' => $campaign->id]) }}" bulk-remove-url="{{ route('campaign-members.bulk-remove', ['campaign_id' => $campaign->id]) }}" :bulk-stage-options="$campaign->stages->where('is_active', true)"
             :bulk-recruiter-options="$assignees" bulk-assignee-label="Caller" bulk-record-label="campaign members"
             filter-drawer-url="{{ route('campaign-members.index', request()->query()) }}" create-url="{{ route('campaign-members.index', ['campaign_id' => $campaign->id]) }}" create-drawer-url="{{ route('campaigns.members.drawer.create', $campaign) }}" create-drawer-key="campaigns:{{ $campaign->id }}:members.create" loading-label="campaign members"
             :clear-filters-params="['campaign_id' => $campaign->id]"

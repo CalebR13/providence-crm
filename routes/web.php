@@ -123,6 +123,8 @@ Route::middleware(['auth', 'active_user'])->group(function () {
         Route::post('/campaign-members/bulk/export', [CampaignMemberController::class, 'bulkExport'])->name('campaign-members.bulk-export');
         Route::post('/campaign-members/bulk/assign', [CampaignMemberController::class, 'bulkAssign'])->name('campaign-members.bulk-assign');
         Route::post('/campaign-members/bulk/stage', [CampaignMemberController::class, 'bulkStage'])->name('campaign-members.bulk-stage');
+        Route::post('/campaign-members/bulk/remove', [CampaignMemberController::class, 'bulkRemove'])->name('campaign-members.bulk-remove');
+        Route::delete('/campaign-members/{campaignMember}', [CampaignMemberController::class, 'destroy'])->name('campaign-members.destroy');
         Route::get('/campaign-members/{campaignMember}/drawer', [CampaignMemberController::class, 'drawer'])->name('campaign-members.drawer');
         Route::get('/campaign-members/{campaignMember}/activities/modal', [CampaignMemberController::class, 'activityModal'])->name('campaign-members.activities.modal');
         Route::post('/campaign-members/{campaignMember}/activities', [CampaignMemberController::class, 'storeActivity'])->name('campaign-members.activities.store');

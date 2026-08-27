@@ -6,7 +6,9 @@ use App\Models\Activity;
 use App\Models\Campaign;
 use App\Models\CampaignMember;
 use App\Models\Church;
+use App\Models\ExternalReference;
 use App\Models\MinistryProfile;
+use App\Models\Note;
 use App\Models\Person;
 use App\Models\RecruitingProfile;
 use App\Models\SavedView;
@@ -481,6 +483,179 @@ class CampaignDomainTest extends TestCase
         $this->assertStringContainsString(route('campaign-members.bulk-assign', ['campaign_id' => $campaign->id], false), $content);
         $this->assertStringContainsString(route('campaign-members.bulk-stage', ['campaign_id' => $campaign->id], false), $content);
         $this->actingAs($outsider)->get(route('campaign-members.index', ['campaign_id' => $campaign->id]))->assertForbidden();
+    }
+
+    public function test_campaign_member_can_be_hard_removed_without_deleting_person_activities(): void
+    {
+        $campaign = $this->campaign();
+        $otherCampaign = $this->campaign('Other Campaign');
+        $user = User::factory()->create();
+        $user->syncSegmentScopes([SegmentScope::CAMPAIGNS]);
+        $person = Person::create(['first_name' => 'Remove', 'last_name' => 'Member', 'phone' => '8475550102']);
+        $service = app(CampaignMemberService::class);
+        $member = $service->addMember($campaign, $person);
+        $otherMember = $service->addMember($otherCampaign, $person);
+        $service->assign($member, User::factory()->create(), $user);
+        $preservedActivity = $service->logCall($member, 'no_answer', now(), null, 'Person activity to keep.', $user);
+        $service->changeStage($member, $campaign->stages->firstWhere('key', 'maybe'), $user);
+        $service->suppress($member, 'Campaign-specific suppression.', $user);
+        $note = $member->notes()->create([
+            'body' => 'Campaign-only note.',
+            'format' => 'markdown',
+            'created_by' => $user->id,
+            'updated_by' => $user->id,
+        ]);
+        $memberReference = ExternalReference::create([
+            'referencable_type' => CampaignMember::class,
+            'referencable_id' => $member->id,
+            'source' => 'test',
+            'external_id' => 'member:'.$member->id,
+        ]);
+        $noteReference = ExternalReference::create([
+            'referencable_type' => Note::class,
+            'referencable_id' => $note->id,
+            'source' => 'test',
+            'external_id' => 'note:'.$note->id,
+        ]);
+        $orphanedActivity = Activity::create([
+            'type' => 'note',
+            'category' => 'communication',
+            'title' => 'Campaign-only activity',
+            'occurred_at' => now(),
+            'created_by' => $user->id,
+        ]);
+        $orphanedActivity->targets()->create([
+            'target_type' => CampaignMember::class,
+            'target_id' => $member->id,
+            'role' => 'campaign_member',
+        ]);
+        $orphanedActivityReference = ExternalReference::create([
+            'referencable_type' => Activity::class,
+            'referencable_id' => $orphanedActivity->id,
+            'source' => 'test',
+            'external_id' => 'activity:'.$orphanedActivity->id,
+        ]);
+        $orphanedActivityNote = Note::create([
+            'notable_type' => Activity::class,
+            'notable_id' => $orphanedActivity->id,
+            'body' => 'Activity-only note.',
+            'format' => 'plain',
+            'created_by' => $user->id,
+            'updated_by' => $user->id,
+        ]);
+        $orphanedActivityNoteReference = ExternalReference::create([
+            'referencable_type' => Note::class,
+            'referencable_id' => $orphanedActivityNote->id,
+            'source' => 'test',
+            'external_id' => 'activity-note:'.$orphanedActivityNote->id,
+        ]);
+
+        $this->actingAs($user)
+            ->withHeaders(['HX-Request' => 'true'])
+            ->delete(route('campaign-members.destroy', [
+                'campaignMember' => $member->id,
+                'campaign_id' => $campaign->id,
+                'search' => 'Remove',
+                'sort' => 'name',
+                'direction' => 'desc',
+            ]))
+            ->assertNoContent()
+            ->assertHeader('HX-Redirect', route('campaign-members.index', [
+                'campaign_id' => $campaign->id,
+                'search' => 'Remove',
+                'sort' => 'name',
+                'direction' => 'desc',
+            ]));
+
+        $this->assertDatabaseMissing('campaign_members', ['id' => $member->id]);
+        $this->assertDatabaseHas('campaign_members', ['id' => $otherMember->id]);
+        $this->assertDatabaseHas('people', ['id' => $person->id]);
+        $this->assertDatabaseMissing('campaign_assignments', ['campaign_member_id' => $member->id]);
+        $this->assertDatabaseMissing('campaign_stage_events', ['campaign_member_id' => $member->id]);
+        $this->assertDatabaseMissing('campaign_assignment_events', ['campaign_member_id' => $member->id]);
+        $this->assertDatabaseMissing('campaign_suppression_events', ['campaign_member_id' => $member->id]);
+        $this->assertDatabaseMissing('notes', ['id' => $note->id]);
+        $this->assertDatabaseMissing('external_references', ['id' => $memberReference->id]);
+        $this->assertDatabaseMissing('external_references', ['id' => $noteReference->id]);
+        $this->assertDatabaseMissing('external_references', ['id' => $orphanedActivityReference->id]);
+        $this->assertDatabaseMissing('external_references', ['id' => $orphanedActivityNoteReference->id]);
+        $this->assertDatabaseMissing('activity_targets', ['target_type' => CampaignMember::class, 'target_id' => $member->id]);
+        $this->assertDatabaseHas('activities', ['id' => $preservedActivity->id]);
+        $this->assertDatabaseHas('activity_targets', [
+            'activity_id' => $preservedActivity->id,
+            'target_type' => Person::class,
+            'target_id' => $person->id,
+        ]);
+        $this->assertDatabaseMissing('notes', ['id' => $orphanedActivityNote->id]);
+        $this->assertDatabaseMissing('activities', ['id' => $orphanedActivity->id]);
+    }
+
+    public function test_campaign_member_bulk_removal_handles_explicit_selection_and_campaign_scope(): void
+    {
+        $campaign = $this->campaign();
+        $otherCampaign = $this->campaign('Other Campaign');
+        $user = User::factory()->create();
+        $user->syncSegmentScopes([SegmentScope::CAMPAIGNS]);
+        $service = app(CampaignMemberService::class);
+        $selected = $service->addMember($campaign, Person::create(['first_name' => 'Selected', 'last_name' => 'Member']));
+        $unselected = $service->addMember($campaign, Person::create(['first_name' => 'Unselected', 'last_name' => 'Member']));
+        $otherCampaignMember = $service->addMember($otherCampaign, Person::create(['first_name' => 'Other', 'last_name' => 'Campaign']));
+
+        $this->actingAs($user)->post(route('campaign-members.bulk-remove'), [
+            'campaign_id' => $campaign->id,
+            'selection_mode' => 'explicit',
+            'ids' => [$selected->id, $otherCampaignMember->id],
+        ])->assertRedirect()->assertSessionHas('status', 'Removed 1 campaign members.');
+
+        $this->assertDatabaseMissing('campaign_members', ['id' => $selected->id]);
+        $this->assertDatabaseHas('campaign_members', ['id' => $unselected->id]);
+        $this->assertDatabaseHas('campaign_members', ['id' => $otherCampaignMember->id]);
+    }
+
+    public function test_campaign_member_bulk_removal_honors_filtered_selection_and_exclusions(): void
+    {
+        $campaign = $this->campaign();
+        $user = User::factory()->create();
+        $user->syncSegmentScopes([SegmentScope::CAMPAIGNS]);
+        $service = app(CampaignMemberService::class);
+        $matching = $service->addMember($campaign, Person::create(['first_name' => 'Filtered', 'last_name' => 'Match']));
+        $excluded = $service->addMember($campaign, Person::create(['first_name' => 'Filtered', 'last_name' => 'Excluded']));
+        $nonMatching = $service->addMember($campaign, Person::create(['first_name' => 'Other', 'last_name' => 'Member']));
+
+        $this->actingAs($user)->post(route('campaign-members.bulk-remove'), [
+            'campaign_id' => $campaign->id,
+            'selection_mode' => 'all',
+            'search' => 'Filtered',
+            'exclude_ids' => [$excluded->id],
+        ])->assertRedirect()->assertSessionHas('status', 'Removed 1 campaign members.');
+
+        $this->assertDatabaseMissing('campaign_members', ['id' => $matching->id]);
+        $this->assertDatabaseHas('campaign_members', ['id' => $excluded->id]);
+        $this->assertDatabaseHas('campaign_members', ['id' => $nonMatching->id]);
+    }
+
+    public function test_campaign_member_removal_requires_campaign_access_and_is_available_in_the_ui(): void
+    {
+        $campaign = $this->campaign();
+        $member = app(CampaignMemberService::class)->addMember($campaign, Person::create(['first_name' => 'Drawer', 'last_name' => 'Removal']));
+        $campaignUser = User::factory()->create();
+        $campaignUser->syncSegmentScopes([SegmentScope::CAMPAIGNS]);
+        $outsider = User::factory()->create();
+        $outsider->syncSegmentScopes([SegmentScope::RECRUITING]);
+
+        $this->actingAs($outsider)->delete(route('campaign-members.destroy', $member))->assertForbidden();
+        $this->assertDatabaseHas('campaign_members', ['id' => $member->id]);
+
+        $response = $this->actingAs($campaignUser)->get(route('campaign-members.index', ['campaign_id' => $campaign->id]));
+        $response->assertOk()->assertSee('Remove from campaign');
+        $this->assertStringContainsString(
+            route('campaign-members.bulk-remove', ['campaign_id' => $campaign->id], false),
+            str_replace('\/', '/', $response->getContent()),
+        );
+        $this->actingAs($campaignUser)->get(route('campaign-members.drawer', $member))
+            ->assertOk()
+            ->assertSee('campaign-members/'.$member->id.'?campaign_id='.$campaign->id, false)
+            ->assertSee('Remove from campaign');
     }
 
     public function test_campaign_members_can_be_sorted_by_stage_position(): void
