@@ -402,6 +402,46 @@ class CampaignDomainTest extends TestCase
             ->assertViewHas('members', fn ($members) => $members->pluck('id')->all() === [$early->id, $middle->id, $late->id]);
     }
 
+    public function test_campaign_members_can_be_sorted_by_caller_and_church(): void
+    {
+        $campaign = $this->campaign();
+        $user = User::factory()->create();
+        $user->syncSegmentScopes([SegmentScope::CAMPAIGNS]);
+        $alphaCaller = User::factory()->create(['name' => 'Alpha Caller']);
+        $zetaCaller = User::factory()->create(['name' => 'Zeta Caller']);
+        $alphaChurch = Church::create(['name' => 'Alpha Baptist Church']);
+        $zetaChurch = Church::create(['name' => 'Zeta Baptist Church']);
+        $service = app(CampaignMemberService::class);
+        $zeta = $service->addMember($campaign, Person::create([
+            'first_name' => 'Zeta',
+            'last_name' => 'Church',
+            'home_church_id' => $zetaChurch->id,
+        ]));
+        $alpha = $service->addMember($campaign, Person::create([
+            'first_name' => 'Alpha',
+            'last_name' => 'Church',
+            'home_church_id' => $alphaChurch->id,
+        ]));
+        $service->assign($zeta, $zetaCaller, $user);
+        $service->assign($alpha, $alphaCaller, $user);
+
+        $this->actingAs($user)->get(route('campaign-members.index', [
+            'campaign_id' => $campaign->id,
+            'sort' => 'assignee',
+            'direction' => 'asc',
+        ]))
+            ->assertOk()
+            ->assertViewHas('members', fn ($members) => $members->pluck('id')->all() === [$alpha->id, $zeta->id]);
+
+        $this->actingAs($user)->get(route('campaign-members.index', [
+            'campaign_id' => $campaign->id,
+            'sort' => 'church',
+            'direction' => 'asc',
+        ]))
+            ->assertOk()
+            ->assertViewHas('members', fn ($members) => $members->pluck('id')->all() === [$alpha->id, $zeta->id]);
+    }
+
     public function test_campaign_enrollment_only_accepts_people_visible_to_the_actor(): void
     {
         $campaign = $this->campaign();

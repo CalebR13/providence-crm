@@ -510,6 +510,20 @@ class CampaignMemberController extends Controller
         return [
             'name' => fn (Builder $query, string $direction) => $query->join('people as sort_people', 'sort_people.id', '=', 'campaign_members.person_id')->select('campaign_members.*')->orderBy('sort_people.last_name', $direction)->orderBy('sort_people.first_name', $direction),
             'stage' => fn (Builder $query, string $direction) => $query->leftJoin('campaign_stages as sort_stages', 'sort_stages.id', '=', 'campaign_members.current_stage_id')->select('campaign_members.*')->orderBy('sort_stages.position', $direction),
+            'assignee' => fn (Builder $query, string $direction) => $query
+                ->leftJoin('campaign_assignments as sort_assignments', function ($join) {
+                    $join->on('sort_assignments.campaign_member_id', '=', 'campaign_members.id')
+                        ->whereNull('sort_assignments.ended_at')
+                        ->where('sort_assignments.role', 'caller');
+                })
+                ->leftJoin('users as sort_callers', 'sort_callers.id', '=', 'sort_assignments.user_id')
+                ->select('campaign_members.*')
+                ->orderBy('sort_callers.name', $direction),
+            'church' => fn (Builder $query, string $direction) => $query
+                ->leftJoin('people as sort_people', 'sort_people.id', '=', 'campaign_members.person_id')
+                ->leftJoin('churches as sort_churches', 'sort_churches.id', '=', 'sort_people.home_church_id')
+                ->select('campaign_members.*')
+                ->orderBy('sort_churches.name', $direction),
             'stage_age' => 'current_stage_entered_at', 'last_call' => 'last_called_at', 'follow_up' => 'next_follow_up_at', 'source' => 'source', 'created_at' => 'created_at',
         ];
     }
