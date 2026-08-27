@@ -531,25 +531,7 @@ class RecruitingActivityController extends Controller
 
     protected function groupedTypeOptions(?string $currentType = null): array
     {
-        $activityTypes = ActivityType::query()
-            ->active()
-            ->orderBy('category')
-            ->orderBy('name')
-            ->get(['slug', 'name', 'category']);
-
-        if ($currentType && ! $activityTypes->contains('slug', $currentType)) {
-            if ($currentActivityType = ActivityType::query()->where('slug', $currentType)->first(['slug', 'name', 'category'])) {
-                $activityTypes->push($currentActivityType);
-            }
-        }
-
-        return $activityTypes
-            ->groupBy('category')
-            ->map(fn ($types) => $types->map(fn (ActivityType $type) => [
-                'slug' => $type->slug,
-                'name' => $type->name,
-            ])->values()->all())
-            ->all();
+        return ActivityType::groupedOptions($currentType);
     }
 
     protected function isHtmx(Request $request): bool

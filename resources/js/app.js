@@ -1057,6 +1057,7 @@ Alpine.data('activityDateTime', (initialValue = '') => ({
     timeOptions: [],
     datePopoverStyle: '',
     timePopoverStyle: '',
+    hasValue: Boolean(initialValue),
 
     init() {
         this.timeOptions = this.buildTimeOptions();
@@ -1064,6 +1065,10 @@ Alpine.data('activityDateTime', (initialValue = '') => ({
     },
 
     get value() {
+        if (!this.hasValue) {
+            return '';
+        }
+
         return `${this.year}-${this.pad(this.month)}-${this.pad(this.day)} ${this.pad(this.hour24)}:${this.pad(this.minute)}:${this.pad(this.second)}`;
     },
 
@@ -1104,6 +1109,13 @@ Alpine.data('activityDateTime', (initialValue = '') => ({
 
     setNow() {
         this.setFromDate(new Date());
+        this.hasValue = true;
+        this.dateOpen = false;
+        this.timeOpen = false;
+    },
+
+    clear() {
+        this.hasValue = false;
         this.dateOpen = false;
         this.timeOpen = false;
     },
@@ -1233,6 +1245,7 @@ Alpine.data('activityDateTime', (initialValue = '') => ({
         this.day = calendarDay.day;
         this.visibleYear = calendarDay.year;
         this.visibleMonth = calendarDay.month;
+        this.hasValue = true;
         this.dateOpen = false;
     },
 
@@ -1243,11 +1256,12 @@ Alpine.data('activityDateTime', (initialValue = '') => ({
         this.day = today.getDate();
         this.visibleYear = this.year;
         this.visibleMonth = this.month;
+        this.hasValue = true;
         this.dateOpen = false;
     },
 
     isSelectedDate(calendarDay) {
-        return this.year === calendarDay.year && this.month === calendarDay.month && this.day === calendarDay.day;
+        return this.hasValue && this.year === calendarDay.year && this.month === calendarDay.month && this.day === calendarDay.day;
     },
 
     isToday(calendarDay) {
@@ -1261,6 +1275,10 @@ Alpine.data('activityDateTime', (initialValue = '') => ({
     },
 
     dateLabel() {
+        if (!this.hasValue) {
+            return 'Choose date';
+        }
+
         const date = this.selectedDate();
         const today = new Date();
         const selectedDay = new Date(date.getFullYear(), date.getMonth(), date.getDate());
@@ -1300,16 +1318,21 @@ Alpine.data('activityDateTime', (initialValue = '') => ({
         this.hour24 = hour;
         this.minute = minute;
         this.second = 0;
+        this.hasValue = true;
         this.timeOpen = false;
     },
 
     isSelectedTimeOption(value) {
         const [hour, minute] = value.split(':').map(Number);
 
-        return this.second === 0 && this.hour24 === hour && this.minute === minute;
+        return this.hasValue && this.second === 0 && this.hour24 === hour && this.minute === minute;
     },
 
     timeLabel() {
+        if (!this.hasValue) {
+            return 'Choose time';
+        }
+
         return this.formatTime(this.hour24, this.minute);
     },
 

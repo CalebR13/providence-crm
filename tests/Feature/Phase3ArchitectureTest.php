@@ -372,6 +372,8 @@ class Phase3ArchitectureTest extends TestCase
             ->assertSee('name="type" value=""', false)
             ->assertSee('Call')
             ->assertSee('Text Message')
+            ->assertSee('Email')
+            ->assertSee('data-activity-date-time="occurred_at"', false)
             ->assertSee('data-markdown-editor', false);
 
         $this->actingAs($user)
@@ -461,6 +463,8 @@ class Phase3ArchitectureTest extends TestCase
             ->assertSee('name="person_id"', false)
             ->assertSee('Type at least 2 letters to search people.')
             ->assertSee('name="activity_form_context" value="record_drawer"', false)
+            ->assertSee('Email')
+            ->assertSee('data-activity-date-time="occurred_at"', false)
             ->assertDontSee('name="church_id"', false)
             ->assertDontSee('Church connection');
 

@@ -26,18 +26,7 @@
             <form method="POST" action="{{ $activityUrl }}" hx-post="{{ $activityUrl }}" hx-target="#campaign-member-modal" hx-swap="outerHTML" x-data="{ selectedStage: @js($selectedStageId), doNotCallStage: @js($doNotCallStage?->id) }" class="max-h-[calc(92vh-5rem)] overflow-y-auto">
                 @csrf
                 <div class="space-y-5 px-5 pb-5 pt-4">
-                    <div>
-                        <label for="campaign-activity-type" class="flex items-center gap-1 text-sm font-semibold text-slate-700">
-                            Activity type
-                            <span class="text-rose-500" aria-hidden="true">*</span>
-                        </label>
-                        <select id="campaign-activity-type" name="type" class="crm-select mt-2" required autofocus>
-                            @foreach ($types as $value => $label)
-                                <option value="{{ $value }}" @selected($selectedType === $value)>{{ $label }}</option>
-                            @endforeach
-                        </select>
-                        <x-input-error :messages="$errors->get('type')" class="mt-2" />
-                    </div>
+                    <x-activity-type-picker label="Activity type" :types="$types" :grouped-types="$groupedTypes" :selected="$selectedType" required autofocus />
 
                     <div>
                         <label for="campaign-activity-title" class="text-sm font-semibold text-slate-700">Activity title <span class="font-normal text-slate-400">(optional)</span></label>
@@ -46,16 +35,8 @@
                     </div>
 
                     <div class="grid gap-4 sm:grid-cols-2">
-                        <label class="block">
-                            <span class="text-sm font-semibold text-slate-700">Activity date and time</span>
-                            <input type="datetime-local" name="occurred_at" value="{{ $initialOccurredAt }}" class="crm-input mt-2" required>
-                            <x-input-error :messages="$errors->get('occurred_at')" class="mt-2" />
-                        </label>
-                        <label class="block">
-                            <span class="text-sm font-semibold text-slate-700">Follow-up date and time <span class="font-normal text-slate-400">(optional)</span></span>
-                            <input type="datetime-local" name="follow_up_at" value="{{ $initialFollowUpAt }}" class="crm-input mt-2">
-                            <x-input-error :messages="$errors->get('follow_up_at')" class="mt-2" />
-                        </label>
+                        <x-activity-date-time name="occurred_at" label="Activity date and time" :value="$initialOccurredAt" required />
+                        <x-activity-date-time name="follow_up_at" label="Follow-up date and time" :value="$initialFollowUpAt" />
                     </div>
 
                     <div>

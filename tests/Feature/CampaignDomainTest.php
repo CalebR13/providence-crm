@@ -811,8 +811,23 @@ class CampaignDomainTest extends TestCase
             ->assertSee('Follow-up date and time')
             ->assertSee('Email')
             ->assertSee('Text Message')
+            ->assertSee('data-activity-date-time="occurred_at"', false)
+            ->assertSee('data-activity-date-time="follow_up_at"', false)
+            ->assertSee('name="follow_up_at" value=""', false)
+            ->assertDontSee('type="datetime-local"', false)
             ->assertSee('Do not call')
             ->assertSee('different from recording a negative response', false);
+
+        $this->actingAs($campaignUser)
+            ->withHeader('HX-Request', 'true')
+            ->post(route('campaign-members.activities.store', $member), [
+                'type' => '',
+                'occurred_at' => '2026-08-27 11:46:00',
+                'follow_up_at' => '2026-08-28 11:45:00',
+            ])
+            ->assertUnprocessable()
+            ->assertSee('name="occurred_at" value="2026-08-27 11:46:00"', false)
+            ->assertSee('name="follow_up_at" value="2026-08-28 11:45:00"', false);
         $this->get(route('people.activities.modal.create', $person))->assertOk()->assertSee('Add Activity');
         $this->get(route('people.notes.modal.create', $person))->assertOk()->assertSee('Add Note');
     }

@@ -30,6 +30,29 @@ class ActivityType extends Model
             ->all();
     }
 
+    public static function groupedOptions(?string $currentType = null): array
+    {
+        $activityTypes = self::query()
+            ->active()
+            ->orderBy('category')
+            ->orderBy('name')
+            ->get(['slug', 'name', 'category']);
+
+        if ($currentType && ! $activityTypes->contains('slug', $currentType)) {
+            if ($currentActivityType = self::query()->where('slug', $currentType)->first(['slug', 'name', 'category'])) {
+                $activityTypes->push($currentActivityType);
+            }
+        }
+
+        return $activityTypes
+            ->groupBy('category')
+            ->map(fn ($types) => $types->map(fn (ActivityType $type) => [
+                'slug' => $type->slug,
+                'name' => $type->name,
+            ])->values()->all())
+            ->all();
+    }
+
     public static function categories(): array
     {
         return self::CATEGORIES;

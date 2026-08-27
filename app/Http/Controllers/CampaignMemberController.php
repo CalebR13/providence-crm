@@ -281,6 +281,7 @@ class CampaignMemberController extends Controller
         return [
             'member' => $campaignMember,
             'types' => ActivityType::options(),
+            'groupedTypes' => ActivityType::groupedOptions(),
             'tableContext' => $tableContext,
         ];
     }
