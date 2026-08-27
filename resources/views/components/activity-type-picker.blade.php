@@ -53,7 +53,7 @@
                     <x-lucide-chevron-down class="h-4 w-4" />
                 </button>
 
-                <div x-show="moreOpen" x-transition class="absolute left-0 z-40 mt-2 w-80 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xl shadow-slate-950/15" style="display: none;">
+                <div x-show="moreOpen" x-transition class="absolute right-0 z-40 mt-2 w-80 max-w-[calc(100vw-4rem)] overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xl shadow-slate-950/15" style="display: none;">
                     <div class="max-h-80 overflow-y-auto p-2">
                         @foreach ($remainingGroupedTypes as $category => $items)
                             <div class="px-2 pb-1 pt-2 text-[11px] font-bold uppercase tracking-[0.16em] text-slate-400">{{ str($category)->headline() }}</div>

@@ -23,7 +23,7 @@
                 </button>
             </div>
 
-            <form method="POST" action="{{ $activityUrl }}" hx-post="{{ $activityUrl }}" hx-target="#campaign-member-modal" hx-swap="outerHTML" x-data="{ selectedStage: @js($selectedStageId), doNotCallStage: @js($doNotCallStage?->id) }" class="max-h-[calc(92vh-5rem)] overflow-y-auto">
+            <form method="POST" action="{{ $activityUrl }}" hx-post="{{ $activityUrl }}" hx-target="#campaign-member-modal" hx-swap="outerHTML" x-data="{ selectedStage: @js($selectedStageId), doNotCallStage: @js($doNotCallStage?->id) }" class="max-h-[calc(92vh-5rem)] overflow-x-hidden overflow-y-auto">
                 @csrf
                 <div class="space-y-5 px-5 pb-5 pt-4">
                     <x-activity-type-picker label="Activity type" :types="$types" :grouped-types="$groupedTypes" :selected="$selectedType" required autofocus />
