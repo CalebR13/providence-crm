@@ -292,6 +292,75 @@ class CampaignDomainTest extends TestCase
         $this->assertDatabaseHas('activities', ['type' => 'email', 'title' => 'Email', 'body' => null]);
     }
 
+    public function test_htmx_campaign_activity_refreshes_drawer_metrics_and_visible_member_row(): void
+    {
+        $campaign = $this->campaign();
+        $user = User::factory()->create();
+        $user->syncSegmentScopes([SegmentScope::CAMPAIGNS]);
+        $member = app(CampaignMemberService::class)->addMember($campaign, Person::create([
+            'first_name' => 'HTMX',
+            'last_name' => 'Refresh',
+            'phone' => '8475550100',
+        ]));
+        $attempted = $campaign->stages->firstWhere('key', 'attempted');
+        $url = route('campaign-members.activities.store', array_merge(['campaignMember' => $member->id], [
+            'campaign_id' => $campaign->id,
+            'columns' => ['name', 'stage', 'last_call', 'follow_up'],
+            'sort' => 'name',
+            'direction' => 'asc',
+            'per_page' => 50,
+        ]));
+
+        $response = $this->actingAs($user)
+            ->withHeader('HX-Request', 'true')
+            ->post($url, [
+                'type' => 'call',
+                'occurred_at' => '2026-08-01 10:00:00',
+                'follow_up_at' => '2026-08-05 09:00:00',
+                'stage_id' => $attempted->id,
+            ]);
+
+        $response->assertOk()
+            ->assertHeader('HX-Retarget', '#record-drawer')
+            ->assertSee('Attempted')
+            ->assertSee('Follow-up')
+            ->assertSee('campaign-member-metrics')
+            ->assertSee('id="campaign-member-row-'.$member->id.'"', false)
+            ->assertSee('hx-swap-oob="outerHTML"', false);
+    }
+
+    public function test_htmx_campaign_activity_removes_member_row_that_no_longer_matches_table_filter(): void
+    {
+        $campaign = $this->campaign();
+        $user = User::factory()->create();
+        $user->syncSegmentScopes([SegmentScope::CAMPAIGNS]);
+        $member = app(CampaignMemberService::class)->addMember($campaign, Person::create([
+            'first_name' => 'Filtered',
+            'last_name' => 'Refresh',
+            'phone' => '8475550101',
+        ]));
+        $notContacted = $campaign->stages->firstWhere('key', 'not_contacted');
+        $attempted = $campaign->stages->firstWhere('key', 'attempted');
+        $url = route('campaign-members.activities.store', array_merge(['campaignMember' => $member->id], [
+            'campaign_id' => $campaign->id,
+            'stage_ids' => [$notContacted->id],
+            'columns' => ['name', 'stage'],
+            'sort' => 'name',
+            'direction' => 'asc',
+            'per_page' => 50,
+        ]));
+
+        $this->actingAs($user)
+            ->withHeader('HX-Request', 'true')
+            ->post($url, [
+                'type' => 'call',
+                'occurred_at' => '2026-08-01 10:00:00',
+                'stage_id' => $attempted->id,
+            ])
+            ->assertOk()
+            ->assertSee('id="campaign-member-row-'.$member->id.'" hx-swap-oob="delete"', false);
+    }
+
     public function test_campaign_negative_stage_and_do_not_call_have_distinct_activity_behavior(): void
     {
         $campaign = $this->campaign();

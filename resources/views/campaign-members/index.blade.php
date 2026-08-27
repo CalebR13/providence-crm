@@ -4,11 +4,7 @@
     </x-slot>
 
     <div class="crm-shell crm-table-shell space-y-3 py-4">
-        <div class="grid grid-cols-[repeat(auto-fit,minmax(8rem,1fr))] gap-2">
-            @include('segments._metric-card', ['label' => 'All People', 'value' => $stats['total'], 'href' => route('campaign-members.index', ['campaign_id' => $campaign->id])])
-            @include('segments._metric-card', ['label' => 'My People', 'value' => $stats['assigned_to_me'], 'href' => route('campaign-members.index', ['campaign_id' => $campaign->id, 'assignee_ids' => [auth()->id()]])])
-            @include('segments._metric-card', ['label' => 'My People who need a call', 'value' => $stats['assigned_needs_call'], 'href' => route('campaign-members.index', ['campaign_id' => $campaign->id, 'assignee_ids' => [auth()->id()], 'queue' => 'needs_call'])])
-        </div>
+        @include('campaign-members._metrics')
         <x-flash-message />
 
         <x-segments.table
@@ -39,7 +35,7 @@
                     <x-checkbox-filter-popover panel="state" name="states" label="State" :options="$states->map(fn ($state) => ['value' => $state, 'label' => $state])" :selected="$filters['states']" empty-text="No home-church states available." />
                 </form>
             </x-slot>
-            @foreach ($members as $member) @include('campaign-members._row', ['member' => $member]) @endforeach
+            @foreach ($members as $member) @include('campaign-members._row', ['member' => $member, 'tableContext' => $tableContext]) @endforeach
         </x-segments.table>
     </div>
 </x-app-layout>

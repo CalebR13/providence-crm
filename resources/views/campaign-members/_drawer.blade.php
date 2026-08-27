@@ -71,7 +71,7 @@
                             {{ $member->current_stage_entered_at ? $member->current_stage_entered_at->diffForHumans(now(), true).' in this stage' : 'Stage timing unavailable' }}
                         </p>
                     </div>
-                    <button type="button" hx-get="{{ route('campaign-members.activities.modal', $member) }}" hx-target="#campaign-member-modal" hx-swap="outerHTML" class="crm-button-primary shrink-0 gap-2 px-4 py-2.5">
+                    <button type="button" hx-get="{{ route('campaign-members.activities.modal', array_merge(['campaignMember' => $member->id], $tableContext ?? ['campaign_id' => $member->campaign_id])) }}" hx-target="#campaign-member-modal" hx-swap="outerHTML" class="crm-button-primary shrink-0 gap-2 px-4 py-2.5">
                         <x-lucide-plus class="h-4 w-4" /> Add activity
                     </button>
                 </div>

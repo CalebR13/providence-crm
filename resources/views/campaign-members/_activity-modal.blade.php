@@ -5,6 +5,8 @@
     $selectedStageId = (int) old('stage_id', 0);
     $initialOccurredAt = old('occurred_at', App\Support\LocalDateTime::local(now())?->format('Y-m-d\TH:i'));
     $initialFollowUpAt = old('follow_up_at');
+    $tableContext = $tableContext ?? ['campaign_id' => $member->campaign_id];
+    $activityUrl = route('campaign-members.activities.store', array_merge(['campaignMember' => $member->id], $tableContext));
 @endphp
 
 <div id="campaign-member-modal">
@@ -21,7 +23,7 @@
                 </button>
             </div>
 
-            <form method="POST" action="{{ route('campaign-members.activities.store', $member) }}" hx-post="{{ route('campaign-members.activities.store', $member) }}" hx-target="#campaign-member-modal" hx-swap="outerHTML" x-data="{ selectedStage: @js($selectedStageId), doNotCallStage: @js($doNotCallStage?->id) }" class="max-h-[calc(92vh-5rem)] overflow-y-auto">
+            <form method="POST" action="{{ $activityUrl }}" hx-post="{{ $activityUrl }}" hx-target="#campaign-member-modal" hx-swap="outerHTML" x-data="{ selectedStage: @js($selectedStageId), doNotCallStage: @js($doNotCallStage?->id) }" class="max-h-[calc(92vh-5rem)] overflow-y-auto">
                 @csrf
                 <div class="space-y-5 px-5 pb-5 pt-4">
                     <div>

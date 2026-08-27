@@ -50,12 +50,14 @@ class CampaignMemberController extends Controller
         $ministryRoleOptions = collect(Person::MINISTRY_ROLE_OPTIONS)->except('member')->all();
         $states = $this->campaignStates($campaign);
         $assignees = User::query()->assignableCampaignStaff()->orderBy('name')->get(['id', 'name']);
+        $stats = $this->metrics($campaign);
+        $tableContext = $this->tableContext($campaign, $filters, $selectedColumns, $sort, $perPage);
 
         return view('campaign-members.index', [
             'campaign' => $campaign,
             'members' => $members,
             'filters' => $filters,
-            'stats' => $this->metrics($campaign),
+            'stats' => $stats,
             'resource' => $resource,
             'availableColumns' => $availableColumns,
             'selectedColumns' => $selectedColumns,
@@ -76,6 +78,7 @@ class CampaignMemberController extends Controller
             'ministryRoleOptions' => $ministryRoleOptions,
             'states' => $states,
             'activeFilters' => $this->activeFilterLabels($filters, $campaign, $tagOptions, $assignees, $ministryRoleOptions),
+            'tableContext' => $tableContext,
         ]);
     }
 
@@ -135,14 +138,20 @@ class CampaignMemberController extends Controller
 
     public function drawer(Request $request, CampaignMember $campaignMember): View
     {
-        return view('campaign-members._drawer', $this->drawerData($campaignMember));
+        return view('campaign-members._drawer', array_merge(
+            $this->drawerData($campaignMember),
+            ['tableContext' => $this->tableContextFromRequest($request)],
+        ));
     }
 
-    public function activityModal(CampaignMember $campaignMember): View
+    public function activityModal(Request $request, CampaignMember $campaignMember): View
     {
         $campaignMember->load(['campaign.stages', 'person.homeChurch', 'currentStage']);
 
-        return view('campaign-members._activity-modal', $this->activityModalData($campaignMember));
+        return view('campaign-members._activity-modal', $this->activityModalData(
+            $campaignMember,
+            $this->tableContextFromRequest($request),
+        ));
     }
 
     public function storeActivity(Request $request, CampaignMember $campaignMember, CampaignMemberService $service): RedirectResponse|Response
@@ -175,7 +184,7 @@ class CampaignMemberController extends Controller
                 $campaignMember->load(['campaign.stages', 'person.homeChurch', 'currentStage']);
 
                 return response(view('campaign-members._activity-modal', array_merge(
-                    $this->activityModalData($campaignMember),
+                    $this->activityModalData($campaignMember, $this->tableContextFromRequest($request)),
                     ['errors' => (new ViewErrorBag)->put('default', $exception->validator->errors())],
                 )), 422);
             }
@@ -184,7 +193,24 @@ class CampaignMemberController extends Controller
         }
 
         if ($request->headers->get('HX-Request') === 'true') {
-            return response(view('campaign-members._drawer', $this->drawerData($campaignMember)))
+            $campaignMember->refresh();
+            $tableContext = $this->tableContextFromRequest($request);
+            if (! filled($tableContext['campaign_id'] ?? null)) {
+                $tableContext['campaign_id'] = $campaignMember->campaign_id;
+            }
+            $tableContextRequest = Request::create('/campaign-members', 'GET', $tableContext);
+            $filters = $this->resolveCampaignFilters($tableContextRequest);
+            $drawerData = $this->drawerData($campaignMember);
+            $member = $drawerData['member'];
+
+            return response(view('campaign-members._activity-store-response', [
+                'drawerData' => $drawerData,
+                'member' => $member,
+                'stats' => $this->metrics($member->campaign),
+                'selectedColumns' => $this->resolveColumns($tableContextRequest, $this->columns(), ['name', 'profiles', 'stage', 'stage_age', 'assignee', 'church', 'last_call', 'follow_up', 'phone', 'email']),
+                'tableContext' => $tableContext,
+                'rowVisible' => $this->applyFilters($this->baseQuery($member->campaign), $filters)->whereKey($member->id)->exists(),
+            ]))
                 ->header('HX-Retarget', '#record-drawer')
                 ->header('HX-Reswap', 'innerHTML');
         }
@@ -250,11 +276,12 @@ class CampaignMemberController extends Controller
         ];
     }
 
-    private function activityModalData(CampaignMember $campaignMember): array
+    private function activityModalData(CampaignMember $campaignMember, array $tableContext = []): array
     {
         return [
             'member' => $campaignMember,
             'types' => ActivityType::options(),
+            'tableContext' => $tableContext,
         ];
     }
 
@@ -475,6 +502,36 @@ class CampaignMemberController extends Controller
         }
 
         return $query->get();
+    }
+
+    private function tableContext(Campaign $campaign, array $filters, array $selectedColumns, array $sort, int $perPage): array
+    {
+        return [
+            'campaign_id' => $campaign->id,
+            'search' => $filters['search'],
+            'stage_ids' => $filters['stage_ids'],
+            'assignee_ids' => $filters['assignee_ids'],
+            'tag_ids' => $filters['tag_ids'],
+            'ministry_role' => $filters['ministry_role'],
+            'states' => $filters['states'],
+            'callability' => $filters['callability'],
+            'call_status' => $filters['call_status'],
+            'follow_up' => $filters['follow_up'],
+            'has_phone' => $filters['has_phone'],
+            'queue' => $filters['queue'],
+            'columns' => $selectedColumns,
+            'sort' => $sort['column'],
+            'direction' => $sort['direction'],
+            'per_page' => $perPage,
+        ];
+    }
+
+    private function tableContextFromRequest(Request $request): array
+    {
+        return collect($request->query())->only([
+            'campaign_id', 'search', 'stage_ids', 'assignee_ids', 'tag_ids', 'ministry_role', 'states',
+            'callability', 'call_status', 'follow_up', 'has_phone', 'queue', 'columns', 'sort', 'direction', 'per_page',
+        ])->all();
     }
 
     private function metrics(Campaign $campaign): array
