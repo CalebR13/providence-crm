@@ -383,6 +383,25 @@ class CampaignDomainTest extends TestCase
         $this->actingAs($outsider)->get(route('campaign-members.index', ['campaign_id' => $campaign->id]))->assertForbidden();
     }
 
+    public function test_campaign_members_can_be_sorted_by_stage_position(): void
+    {
+        $campaign = $this->campaign();
+        $user = User::factory()->create();
+        $user->syncSegmentScopes([SegmentScope::CAMPAIGNS]);
+        $service = app(CampaignMemberService::class);
+        $early = $service->addMember($campaign, Person::create(['first_name' => 'Early', 'last_name' => 'Stage']), stage: $campaign->stages->firstWhere('key', 'not_contacted'));
+        $late = $service->addMember($campaign, Person::create(['first_name' => 'Late', 'last_name' => 'Stage']), stage: $campaign->stages->firstWhere('key', 'registered'));
+        $middle = $service->addMember($campaign, Person::create(['first_name' => 'Middle', 'last_name' => 'Stage']), stage: $campaign->stages->firstWhere('key', 'maybe'));
+
+        $this->actingAs($user)->get(route('campaign-members.index', [
+            'campaign_id' => $campaign->id,
+            'sort' => 'stage',
+            'direction' => 'asc',
+        ]))
+            ->assertOk()
+            ->assertViewHas('members', fn ($members) => $members->pluck('id')->all() === [$early->id, $middle->id, $late->id]);
+    }
+
     public function test_campaign_enrollment_only_accepts_people_visible_to_the_actor(): void
     {
         $campaign = $this->campaign();

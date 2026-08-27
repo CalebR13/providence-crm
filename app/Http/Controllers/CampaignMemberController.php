@@ -396,7 +396,9 @@ class CampaignMemberController extends Controller
 
     private function baseQuery(Campaign $campaign): Builder
     {
-        return CampaignMember::query()->where('campaign_id', $campaign->id)->whereNull('inactive_at');
+        return CampaignMember::query()
+            ->where('campaign_members.campaign_id', $campaign->id)
+            ->whereNull('campaign_members.inactive_at');
     }
 
     private function resolveCampaignFilters(Request $request, mixed $view = null): array
