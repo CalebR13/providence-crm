@@ -124,12 +124,10 @@ Route::middleware(['auth', 'active_user'])->group(function () {
         Route::post('/campaign-members/bulk/assign', [CampaignMemberController::class, 'bulkAssign'])->name('campaign-members.bulk-assign');
         Route::post('/campaign-members/bulk/stage', [CampaignMemberController::class, 'bulkStage'])->name('campaign-members.bulk-stage');
         Route::get('/campaign-members/{campaignMember}/drawer', [CampaignMemberController::class, 'drawer'])->name('campaign-members.drawer');
-        Route::get('/campaign-members/{campaignMember}/outcome/modal', [CampaignMemberController::class, 'outcomeModal'])->name('campaign-members.outcome.modal');
-        Route::patch('/campaign-members/{campaignMember}/outcome', [CampaignMemberController::class, 'storeOutcome'])->name('campaign-members.outcome.store');
+        Route::get('/campaign-members/{campaignMember}/activities/modal', [CampaignMemberController::class, 'activityModal'])->name('campaign-members.activities.modal');
+        Route::post('/campaign-members/{campaignMember}/activities', [CampaignMemberController::class, 'storeActivity'])->name('campaign-members.activities.store');
         Route::patch('/campaign-members/{campaignMember}/stage', [CampaignMemberController::class, 'updateStage'])->name('campaign-members.stage.update');
         Route::patch('/campaign-members/{campaignMember}/caller', [CampaignMemberController::class, 'updateCaller'])->name('campaign-members.caller.update');
-        Route::get('/campaign-members/{campaignMember}/calls/modal', [CampaignMemberController::class, 'callModal'])->name('campaign-members.calls.modal');
-        Route::post('/campaign-members/{campaignMember}/calls', [CampaignMemberController::class, 'storeCall'])->name('campaign-members.calls.store');
         Route::get('/campaign-members/{campaignMember}/notes/modal', [CampaignMemberController::class, 'noteModal'])->name('campaign-members.notes.modal');
         Route::post('/campaign-members/{campaignMember}/notes', [CampaignMemberController::class, 'storeNote'])->name('campaign-members.notes.store');
         Route::post('/campaign-members/{campaignMember}/suppress', [CampaignMemberController::class, 'suppress'])->name('campaign-members.suppress');

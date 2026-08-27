@@ -71,8 +71,8 @@
                             {{ $member->current_stage_entered_at ? $member->current_stage_entered_at->diffForHumans(now(), true).' in this stage' : 'Stage timing unavailable' }}
                         </p>
                     </div>
-                    <button type="button" hx-get="{{ route('campaign-members.outcome.modal', $member) }}" hx-target="#campaign-member-modal" hx-swap="outerHTML" class="crm-button-primary shrink-0 gap-2 px-4 py-2.5">
-                        <x-lucide-clipboard-check class="h-4 w-4" /> Record campaign outcome
+                    <button type="button" hx-get="{{ route('campaign-members.activities.modal', $member) }}" hx-target="#campaign-member-modal" hx-swap="outerHTML" class="crm-button-primary shrink-0 gap-2 px-4 py-2.5">
+                        <x-lucide-plus class="h-4 w-4" /> Add activity
                     </button>
                 </div>
 
@@ -140,7 +140,7 @@
                     <span class="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-cyan-50 text-cyan-700 ring-1 ring-cyan-100"><x-lucide-history class="h-4 w-4" /></span>
                     <div>
                         <h3 class="text-xs font-semibold uppercase tracking-[0.16em] text-cyan-700">Campaign history</h3>
-                        <p class="text-xs text-slate-500">Calls, stage changes, assignments, and calling preferences.</p>
+                        <p class="text-xs text-slate-500">Activities, stage changes, assignments, and calling preferences.</p>
                     </div>
                 </div>
                 <div class="flex items-center gap-2">
@@ -150,12 +150,13 @@
             </summary>
             <div class="space-y-5 border-t border-slate-100 px-4 pb-4 pt-3">
                 <div>
-                    <h4 class="text-xs font-bold uppercase tracking-wide text-slate-400">Logged calls</h4>
+                    <h4 class="text-xs font-bold uppercase tracking-wide text-slate-400">Campaign activities</h4>
                     <div class="mt-2 space-y-2">
                         @forelse ($activities as $activity)
                             <article class="border-l-2 border-cyan-300 py-0.5 pl-3">
                                 <div class="flex justify-between gap-3">
                                     <p class="font-semibold text-slate-800">{{ $activity->title }}</p>
+                                    <span class="shrink-0 text-xs font-medium text-slate-400">{{ str($activity->type)->replace('_', ' ')->headline() }}</span>
                                     <time class="shrink-0 text-xs text-slate-500">{{ App\Support\LocalDateTime::format($activity->occurred_at, 'M j, Y') }}</time>
                                 </div>
                                 @if ($activity->body)
@@ -166,7 +167,7 @@
                                 @endif
                             </article>
                         @empty
-                            <p class="text-slate-500">No calls recorded.</p>
+                            <p class="text-slate-500">No campaign activities recorded.</p>
                         @endforelse
                     </div>
                 </div>

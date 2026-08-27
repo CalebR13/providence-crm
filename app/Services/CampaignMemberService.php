@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Activity;
+use App\Models\ActivityType;
 use App\Models\Campaign;
 use App\Models\CampaignAssignment;
 use App\Models\CampaignAssignmentEvent;
@@ -128,42 +129,83 @@ class CampaignMemberService
         });
     }
 
-    public function recordOutcome(
+    public function recordActivity(
         CampaignMember $member,
-        CampaignStage $stage,
+        string $type,
+        ?string $title,
+        Carbon $occurredAt,
+        ?Carbon $followUpAt,
         ?string $body,
+        ?CampaignStage $stage = null,
         ?User $actor = null,
-    ): CampaignMember {
-        return DB::transaction(function () use ($member, $stage, $body, $actor) {
-            $member = CampaignMember::query()->lockForUpdate()->findOrFail($member->id);
-            $body = filled($body) ? trim($body) : null;
+    ): Activity {
+        return DB::transaction(function () use ($member, $type, $title, $occurredAt, $followUpAt, $body, $stage, $actor) {
+            $member = CampaignMember::query()->lockForUpdate()->with(['person.homeChurch', 'campaign'])->findOrFail($member->id);
+            $activityType = ActivityType::query()->active()->where('slug', $type)->first();
+            $title = trim((string) $title);
+            $body = trim((string) $body);
+            $body = $body !== '' ? $body : null;
 
-            if ((int) $stage->campaign_id !== (int) $member->campaign_id || ! $stage->is_active) {
+            if (! $activityType) {
+                throw ValidationException::withMessages(['type' => 'Select an active activity type.']);
+            }
+
+            if ($stage && ((int) $stage->campaign_id !== (int) $member->campaign_id || ! $stage->is_active)) {
                 throw ValidationException::withMessages(['stage_id' => 'Select an active stage from this campaign.']);
             }
 
-            if ($stage->key === 'do_not_call' && ! $body) {
+            if ($type === 'call' && $member->suppressed_at) {
+                throw ValidationException::withMessages(['type' => 'This campaign member is suppressed and cannot be called.']);
+            }
+
+            if ($stage?->key === 'do_not_call' && ! $body) {
                 throw ValidationException::withMessages(['body' => 'Enter why this person should not be called.']);
             }
 
-            if ($stage->key === 'do_not_call') {
-                $member = $this->suppress($member, $body, $actor);
-            } elseif ($member->suppressed_at) {
-                $member = $this->unsuppress($member, $body, $actor, $stage);
-            } else {
-                $member = $this->changeStage($member, $stage, $actor);
+            $activity = Activity::create([
+                'type' => $type,
+                'category' => $activityType->category,
+                'title' => $title !== '' ? $title : $activityType->name,
+                'body' => $body,
+                'occurred_at' => $occurredAt,
+                'follow_up_at' => $followUpAt,
+                'created_by' => $actor?->id,
+                'source' => 'manual',
+                'decays' => false,
+            ]);
+            $targets = [
+                ['target_type' => Person::class, 'target_id' => $member->person_id, 'role' => 'person'],
+                ['target_type' => CampaignMember::class, 'target_id' => $member->id, 'role' => 'campaign_member'],
+            ];
+            if ($member->person->home_church_id) {
+                $targets[] = ['target_type' => Church::class, 'target_id' => $member->person->home_church_id, 'role' => 'church'];
+            }
+            $activity->targets()->createMany($targets);
+
+            if ($stage) {
+                if ($stage->key === 'do_not_call') {
+                    $member = $this->suppress($member, $body, $actor, occurredAt: $occurredAt);
+                } elseif ($member->suppressed_at) {
+                    $member = $this->unsuppress($member, $body, $actor, $stage);
+                } else {
+                    $member = $this->changeStage($member, $stage, $actor, occurredAt: $occurredAt);
+                }
             }
 
-            if ($body) {
-                $member->notes()->create([
-                    'body' => $body,
-                    'format' => 'markdown',
-                    'created_by' => $actor?->id,
-                    'updated_by' => $actor?->id,
-                ]);
+            $shouldProjectFollowUp = ! $member->last_called_at || $occurredAt->greaterThanOrEqualTo($member->last_called_at);
+            $memberUpdates = [];
+            if ($type === 'call' && $shouldProjectFollowUp) {
+                $memberUpdates['last_called_at'] = $occurredAt;
             }
+            if ($shouldProjectFollowUp) {
+                $memberUpdates['next_follow_up_at'] = $followUpAt;
+            }
+            if ($memberUpdates !== []) {
+                $member->update($memberUpdates);
+            }
+            app(PersonActivityProjection::class)->touchForActivity($activity);
 
-            return $member->refresh();
+            return $activity->refresh();
         });
     }
 

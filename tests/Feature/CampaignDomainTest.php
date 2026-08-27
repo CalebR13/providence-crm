@@ -234,43 +234,65 @@ class CampaignDomainTest extends TestCase
         $this->assertSame($before + 1, $member->stageEvents()->count());
     }
 
-    public function test_campaign_outcome_updates_stage_and_optional_note_without_logging_a_call(): void
+    public function test_campaign_activity_records_activity_stage_and_follow_up_together(): void
     {
         $campaign = $this->campaign();
         $user = User::factory()->create();
         $user->syncSegmentScopes([SegmentScope::CAMPAIGNS]);
+        $church = Church::create(['name' => 'Activity Church']);
         $member = app(CampaignMemberService::class)->addMember(
             $campaign,
-            Person::create(['first_name' => 'Outcome', 'last_name' => 'Only']),
+            Person::create(['first_name' => 'Outcome', 'last_name' => 'Only', 'home_church_id' => $church->id]),
         );
         $maybe = $campaign->stages->firstWhere('key', 'maybe');
 
-        $this->actingAs($user)->patch(route('campaign-members.outcome.store', $member), [
+        $this->actingAs($user)->post(route('campaign-members.activities.store', $member), [
+            'type' => 'call',
+            'title' => 'Conversation',
+            'occurred_at' => '2026-08-01 10:00:00',
+            'follow_up_at' => '2026-08-05 09:00:00',
             'stage_id' => $maybe->id,
             'body' => 'Interested, but needs to confirm the dates.',
-        ])->assertRedirect()->assertSessionHas('status', 'Campaign outcome recorded.');
+        ])->assertRedirect()->assertSessionHas('status', 'Campaign activity recorded.');
 
         $member->refresh();
         $this->assertSame('maybe', $member->currentStage->key);
-        $this->assertNull($member->last_called_at);
-        $this->assertDatabaseCount('activities', 0);
-        $this->assertDatabaseHas('notes', [
-            'notable_type' => CampaignMember::class,
-            'notable_id' => $member->id,
-            'body' => 'Interested, but needs to confirm the dates.',
+        $this->assertSame('2026-08-01 15:00:00', $member->last_called_at->toDateTimeString());
+        $this->assertSame('2026-08-05 14:00:00', $member->next_follow_up_at->toDateTimeString());
+        $activity = Activity::where('title', 'Conversation')->firstOrFail();
+        $this->assertSame('call', $activity->type);
+        $this->assertSame('Interested, but needs to confirm the dates.', $activity->body);
+        $this->assertSame('2026-08-05 14:00:00', $activity->follow_up_at->toDateTimeString());
+        $this->assertDatabaseHas('activity_targets', [
+            'activity_id' => $activity->id,
+            'target_type' => CampaignMember::class,
+            'target_id' => $member->id,
         ]);
+        $this->assertDatabaseHas('activity_targets', [
+            'activity_id' => $activity->id,
+            'target_type' => Person::class,
+            'target_id' => $member->person_id,
+        ]);
+        $this->assertDatabaseHas('activity_targets', [
+            'activity_id' => $activity->id,
+            'target_type' => Church::class,
+            'target_id' => $church->id,
+        ]);
+        $this->assertDatabaseCount('notes', 0);
 
-        $this->actingAs($user)->patch(route('campaign-members.outcome.store', $member), [
-            'stage_id' => $campaign->stages->firstWhere('key', 'verbal_yes')->id,
-            'body' => '',
+        $this->actingAs($user)->post(route('campaign-members.activities.store', $member), [
+            'type' => 'email',
+            'occurred_at' => '2026-08-02 11:00:00',
+            'stage_id' => '',
         ])->assertRedirect();
 
-        $this->assertSame('verbal_yes', $member->fresh()->currentStage->key);
-        $this->assertDatabaseCount('notes', 1);
-        $this->assertDatabaseCount('activities', 0);
+        $member->refresh();
+        $this->assertSame('maybe', $member->currentStage->key);
+        $this->assertNull($member->next_follow_up_at);
+        $this->assertDatabaseHas('activities', ['type' => 'email', 'title' => 'Email', 'body' => null]);
     }
 
-    public function test_campaign_no_and_do_not_call_have_distinct_outcome_behavior(): void
+    public function test_campaign_negative_stage_and_do_not_call_have_distinct_activity_behavior(): void
     {
         $campaign = $this->campaign();
         $user = User::factory()->create();
@@ -280,21 +302,27 @@ class CampaignDomainTest extends TestCase
         $verbalNo = $campaign->stages->firstWhere('key', 'verbal_no');
         $doNotCall = $campaign->stages->firstWhere('key', 'do_not_call');
 
-        $this->actingAs($user)->patch(route('campaign-members.outcome.store', $member), [
+        $this->actingAs($user)->post(route('campaign-members.activities.store', $member), [
+            'type' => 'call',
+            'occurred_at' => '2026-08-01 10:00:00',
             'stage_id' => $verbalNo->id,
         ])->assertRedirect();
 
         $this->assertSame('verbal_no', $member->fresh()->currentStage->key);
         $this->assertFalse($member->fresh()->isSuppressed());
 
-        $this->actingAs($user)->patch(route('campaign-members.outcome.store', $member), [
+        $this->actingAs($user)->post(route('campaign-members.activities.store', $member), [
+            'type' => 'call',
+            'occurred_at' => '2026-08-01 11:00:00',
             'stage_id' => $doNotCall->id,
         ])->assertSessionHasErrors('body');
 
         $this->assertSame('verbal_no', $member->fresh()->currentStage->key);
         $this->assertFalse($member->fresh()->isSuppressed());
 
-        $this->actingAs($user)->patch(route('campaign-members.outcome.store', $member), [
+        $this->actingAs($user)->post(route('campaign-members.activities.store', $member), [
+            'type' => 'call',
+            'occurred_at' => '2026-08-01 12:00:00',
             'stage_id' => $doNotCall->id,
             'body' => 'Asked to be removed from this campaign call list.',
         ])->assertRedirect();
@@ -305,7 +333,7 @@ class CampaignDomainTest extends TestCase
         $this->assertSame('Asked to be removed from this campaign call list.', $member->suppression_reason);
     }
 
-    public function test_campaign_outcome_restores_calling_directly_to_the_selected_stage(): void
+    public function test_campaign_activity_restores_calling_directly_to_the_selected_stage(): void
     {
         $campaign = $this->campaign();
         $user = User::factory()->create();
@@ -315,7 +343,10 @@ class CampaignDomainTest extends TestCase
         $service->suppress($member, 'Previously requested.', $user);
         $stageEventsBefore = $member->stageEvents()->count();
 
-        $this->actingAs($user)->patch(route('campaign-members.outcome.store', $member), [
+        $this->actingAs($user)->post(route('campaign-members.activities.store', $member), [
+            'type' => 'text_sms',
+            'title' => 'Permission conversation',
+            'occurred_at' => '2026-08-01 10:00:00',
             'stage_id' => $campaign->stages->firstWhere('key', 'maybe')->id,
             'body' => 'Permission to call was restored.',
         ])->assertRedirect();
@@ -679,14 +710,14 @@ class CampaignDomainTest extends TestCase
             ->assertSee('drawer@example.test')
             ->assertSee(route('people.show', $person), false)
             ->assertSee('Call details')
-            ->assertSee('Logged calls')
+            ->assertSee('Campaign activities')
             ->assertSee('Person meeting')
             ->assertSee('Shared activity details')
             ->assertSee('Person-wide context')
             ->assertSee('Campaign notes')
             ->assertSee('Campaign-only context')
             ->assertSee('Add campaign note')
-            ->assertSee('Record campaign outcome')
+            ->assertSee('Add activity')
             ->assertSee('Current stage')
             ->assertSee('Person activity')
             ->assertSee('Person notes')
@@ -701,13 +732,18 @@ class CampaignDomainTest extends TestCase
             ->assertDontSee('Log call')
             ->assertDontSee('max-h-72')
             ->assertDontSee('max-h-64')
-            ->assertDontSee('Unrelated email');
+            ->assertSee('Unrelated email');
         $this->assertSame(1, substr_count($response->getContent(), 'Call details'));
-        $this->get(route('campaign-members.outcome.modal', $member))
+        $this->get(route('campaign-members.activities.modal', $member))
             ->assertOk()
-            ->assertSee('Record Campaign Outcome')
+            ->assertSee('Add campaign activity')
+            ->assertSee('Keep current stage')
+            ->assertSee('value=""', false)
+            ->assertSee('Follow-up date and time')
+            ->assertSee('Email')
+            ->assertSee('Text Message')
             ->assertSee('Do not call')
-            ->assertSee('different from recording a "No" response', false);
+            ->assertSee('different from recording a negative response', false);
         $this->get(route('people.activities.modal.create', $person))->assertOk()->assertSee('Add Activity');
         $this->get(route('people.notes.modal.create', $person))->assertOk()->assertSee('Add Note');
     }

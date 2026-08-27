@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Activity;
+use App\Models\ActivityType;
 use App\Models\Campaign;
 use App\Models\CampaignMember;
 use App\Models\Person;
@@ -137,33 +138,46 @@ class CampaignMemberController extends Controller
         return view('campaign-members._drawer', $this->drawerData($campaignMember));
     }
 
-    public function outcomeModal(CampaignMember $campaignMember): View
+    public function activityModal(CampaignMember $campaignMember): View
     {
         $campaignMember->load(['campaign.stages', 'person.homeChurch', 'currentStage']);
 
-        return view('campaign-members._outcome-modal', ['member' => $campaignMember]);
+        return view('campaign-members._activity-modal', $this->activityModalData($campaignMember));
     }
 
-    public function storeOutcome(Request $request, CampaignMember $campaignMember, CampaignMemberService $service): RedirectResponse|Response
+    public function storeActivity(Request $request, CampaignMember $campaignMember, CampaignMemberService $service): RedirectResponse|Response
     {
         try {
             $validated = $request->validate([
-                'stage_id' => ['required', 'integer', 'exists:campaign_stages,id'],
+                'type' => ['required', 'string', Rule::exists('activity_types', 'slug')->where('status', ActivityType::STATUS_ACTIVE)],
+                'title' => ['nullable', 'string', 'max:255'],
+                'occurred_at' => ['required', 'date'],
+                'follow_up_at' => ['nullable', 'date'],
+                'stage_id' => ['nullable', 'integer', 'exists:campaign_stages,id'],
                 'body' => ['nullable', 'string'],
             ]);
-            $stage = $campaignMember->campaign->stages()
-                ->where('is_active', true)
-                ->findOrFail((int) $validated['stage_id']);
-            $service->recordOutcome($campaignMember, $stage, $validated['body'] ?? null, $request->user());
+            $stage = filled($validated['stage_id'] ?? null)
+                ? $campaignMember->campaign->stages()->where('is_active', true)->findOrFail((int) $validated['stage_id'])
+                : null;
+            $service->recordActivity(
+                $campaignMember,
+                $validated['type'],
+                $validated['title'] ?? null,
+                LocalDateTime::fromInput($validated['occurred_at']),
+                filled($validated['follow_up_at'] ?? null) ? LocalDateTime::fromInput($validated['follow_up_at']) : null,
+                $validated['body'] ?? null,
+                $stage,
+                $request->user(),
+            );
         } catch (ValidationException $exception) {
             if ($request->headers->get('HX-Request') === 'true') {
                 $request->flash();
                 $campaignMember->load(['campaign.stages', 'person.homeChurch', 'currentStage']);
 
-                return response(view('campaign-members._outcome-modal', [
-                    'member' => $campaignMember,
-                    'errors' => (new ViewErrorBag)->put('default', $exception->validator->errors()),
-                ]), 422);
+                return response(view('campaign-members._activity-modal', array_merge(
+                    $this->activityModalData($campaignMember),
+                    ['errors' => (new ViewErrorBag)->put('default', $exception->validator->errors())],
+                )), 422);
             }
 
             throw $exception;
@@ -175,7 +189,7 @@ class CampaignMemberController extends Controller
                 ->header('HX-Reswap', 'innerHTML');
         }
 
-        return back()->with('status', 'Campaign outcome recorded.');
+        return back()->with('status', 'Campaign activity recorded.');
     }
 
     public function updateStage(Request $request, CampaignMember $campaignMember, CampaignMemberService $service): RedirectResponse|View
@@ -215,7 +229,6 @@ class CampaignMemberController extends Controller
             'assignmentEvents.creator', 'suppressionEvents.creator', 'notes.creator',
         ]);
         $activities = Activity::query()
-            ->where('type', 'call')
             ->whereHas('targets', fn (Builder $query) => $query->where('target_type', CampaignMember::class)->where('target_id', $campaignMember->id))
             ->with('creator')
             ->latest('occurred_at')
@@ -237,35 +250,12 @@ class CampaignMemberController extends Controller
         ];
     }
 
-    public function callModal(CampaignMember $campaignMember): View
+    private function activityModalData(CampaignMember $campaignMember): array
     {
-        $campaignMember->load(['campaign', 'person.homeChurch']);
-
-        return view('campaign-members._call-modal', ['member' => $campaignMember]);
-    }
-
-    public function storeCall(Request $request, CampaignMember $campaignMember, CampaignMemberService $service): RedirectResponse|View
-    {
-        $validated = $request->validate([
-            'outcome' => ['required', Rule::in(array_keys(CampaignMember::CALL_OUTCOMES))],
-            'occurred_at' => ['required', 'date'],
-            'follow_up_at' => ['nullable', 'date'],
-            'body' => ['nullable', 'string'],
-        ]);
-        $service->logCall(
-            $campaignMember,
-            $validated['outcome'],
-            LocalDateTime::fromInput($validated['occurred_at']),
-            filled($validated['follow_up_at'] ?? null) ? LocalDateTime::fromInput($validated['follow_up_at']) : null,
-            $validated['body'] ?? null,
-            $request->user(),
-        );
-
-        if ($request->headers->get('HX-Request') === 'true') {
-            return view('campaign-members._drawer', $this->drawerData($campaignMember));
-        }
-
-        return back()->with('status', 'Call recorded.');
+        return [
+            'member' => $campaignMember,
+            'types' => ActivityType::options(),
+        ];
     }
 
     public function noteModal(CampaignMember $campaignMember): View
