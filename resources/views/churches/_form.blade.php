@@ -123,6 +123,24 @@
                             @endforeach
                         </select>
                         <x-input-error :messages="$errors->get('previous_senior_pastor_ministry_role')" class="mt-2" />
+
+                        <input type="hidden" name="previous_senior_pastor_changes_church" value="0">
+                        <label class="mt-3 flex items-center gap-2 text-sm font-medium text-slate-700">
+                            <input type="checkbox" name="previous_senior_pastor_changes_church" value="1" x-model="previousPastorChangesChurch" @change="previousPastorChurchError = false" class="rounded border-slate-300 text-sky-600 focus:ring-sky-500">
+                            Also change {{ $church->seniorPastor->first_name }}'s home church
+                        </label>
+
+                        <div x-show="previousPastorChangesChurch" x-transition class="mt-3">
+                            <x-church-search-select
+                                name="previous_senior_pastor_home_church_id"
+                                label="New home church"
+                                :selected="old('previous_senior_pastor_home_church_id')"
+                                empty-option="No church selected"
+                                :search-on-focus="false"
+                            />
+                            <p x-show="previousPastorChurchError" class="mt-2 text-sm text-red-600">Select the previous pastor's new home church.</p>
+                            <x-input-error :messages="$errors->get('previous_senior_pastor_home_church_id')" class="mt-2" />
+                        </div>
                     </div>
                 @endif
 

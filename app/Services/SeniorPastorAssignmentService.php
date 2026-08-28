@@ -65,9 +65,9 @@ class SeniorPastorAssignmentService
         });
     }
 
-    public function transition(Church $church, Person $person, string $ministryRole, ?string $previousPastorMinistryRole, array $dates, string $source = 'manual'): Church
+    public function transition(Church $church, Person $person, string $ministryRole, ?string $previousPastorMinistryRole, ?int $previousPastorHomeChurchId, array $dates, string $source = 'manual'): Church
     {
-        return DB::transaction(function () use ($church, $person, $ministryRole, $previousPastorMinistryRole, $dates, $source): Church {
+        return DB::transaction(function () use ($church, $person, $ministryRole, $previousPastorMinistryRole, $previousPastorHomeChurchId, $dates, $source): Church {
             $church = Church::query()->lockForUpdate()->findOrFail($church->id);
             $person = Person::query()->lockForUpdate()->findOrFail($person->id);
             $previousChurchId = $person->home_church_id ? (int) $person->home_church_id : null;
@@ -115,19 +115,20 @@ class SeniorPastorAssignmentService
                     ]);
             }
 
+            $church->forceFill([
+                'senior_pastor_id' => $person->id,
+                'pastor' => null,
+            ])->save();
+
             if ($previousPastorId && $previousPastorId !== (int) $person->id) {
                 $this->transitionPreviousPastor(
                     Person::query()->lockForUpdate()->findOrFail($previousPastorId),
                     $church,
                     $previousPastorMinistryRole ?: 'member',
+                    $previousPastorHomeChurchId,
                     $dates,
                 );
             }
-
-            $church->forceFill([
-                'senior_pastor_id' => $person->id,
-                'pastor' => null,
-            ])->save();
 
             $this->ensureCompatibleAffiliation($person, $church, $source, false);
             $person = $person->refresh()->load(['recruitingProfile', 'academicProfile', 'ministryProfile']);
@@ -138,9 +139,14 @@ class SeniorPastorAssignmentService
         });
     }
 
-    protected function transitionPreviousPastor(Person $person, Church $church, string $newRole, array $dates): void
+    protected function transitionPreviousPastor(Person $person, Church $church, string $newRole, ?int $newChurchId, array $dates): void
     {
         $previousRole = $person->effectiveMinistryRole() ?: 'pastor';
+        $newChurchId ??= $church->id;
+
+        if ((int) $person->home_church_id !== $newChurchId) {
+            $person->forceFill(['home_church_id' => $newChurchId])->save();
+        }
 
         if ($newRole !== 'member') {
             $person->ministryProfile()->updateOrCreate([], ['primary_role' => $newRole]);
@@ -175,6 +181,7 @@ class SeniorPastorAssignmentService
             ]);
 
         $person = $person->refresh()->load(['recruitingProfile', 'academicProfile', 'ministryProfile']);
+        $person->syncRecruitedChurchFromChurchForRecruitingOnly();
         $person->syncRoles($person->derivedRoles());
     }
 

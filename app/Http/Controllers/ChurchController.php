@@ -373,6 +373,8 @@ class ChurchController extends Controller
             'senior_pastor_transition_confirmed' => ['nullable', 'boolean'],
             'senior_pastor_ministry_role' => ['nullable', Rule::in(array_keys(Person::MINISTRY_ROLE_OPTIONS))],
             'previous_senior_pastor_ministry_role' => ['nullable', Rule::in(array_keys(Person::MINISTRY_ROLE_OPTIONS))],
+            'previous_senior_pastor_changes_church' => ['nullable', 'boolean'],
+            'previous_senior_pastor_home_church_id' => ['nullable', 'integer', 'exists:churches,id'],
             'senior_pastor_started_unknown' => ['nullable', 'boolean'],
             'senior_pastor_started_year' => ['nullable', 'integer', 'between:1800,2200'],
             'senior_pastor_started_month' => ['nullable', 'integer', 'between:1,12'],
@@ -454,6 +456,9 @@ class ChurchController extends Controller
                         $seniorPastor,
                         $validated['senior_pastor_ministry_role'],
                         $validated['previous_senior_pastor_ministry_role'] ?? null,
+                        ($validated['previous_senior_pastor_changes_church'] ?? false)
+                            ? (int) $validated['previous_senior_pastor_home_church_id']
+                            : null,
                         $this->seniorPastorTransitionDates($validated),
                     );
                 } else {
@@ -475,6 +480,14 @@ class ChurchController extends Controller
             'senior_pastor_transition_confirmed' => ['accepted'],
             'senior_pastor_ministry_role' => ['required', Rule::in(array_keys(Person::MINISTRY_ROLE_OPTIONS))],
             'previous_senior_pastor_ministry_role' => [Rule::requiredIf((bool) $church->senior_pastor_id), 'nullable', Rule::in(array_keys(Person::MINISTRY_ROLE_OPTIONS))],
+            'previous_senior_pastor_changes_church' => ['nullable', 'boolean'],
+            'previous_senior_pastor_home_church_id' => [
+                Rule::requiredIf($request->boolean('previous_senior_pastor_changes_church')),
+                'nullable',
+                'integer',
+                'exists:churches,id',
+                Rule::notIn([$church->id]),
+            ],
             'senior_pastor_started_unknown' => ['nullable', 'boolean'],
             'senior_pastor_started_year' => [Rule::requiredIf(! $request->boolean('senior_pastor_started_unknown')), 'nullable', 'integer', 'between:1800,2200'],
             'senior_pastor_started_month' => ['nullable', 'integer', 'between:1,12'],
@@ -513,6 +526,8 @@ class ChurchController extends Controller
             'senior_pastor_transition_confirmed',
             'senior_pastor_ministry_role',
             'previous_senior_pastor_ministry_role',
+            'previous_senior_pastor_changes_church',
+            'previous_senior_pastor_home_church_id',
             'senior_pastor_started_unknown',
             'senior_pastor_started_year',
             'senior_pastor_started_month',

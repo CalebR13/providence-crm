@@ -419,6 +419,70 @@ class ChurchSeniorPastorLinkTest extends TestCase
         ]);
     }
 
+    public function test_church_update_can_move_the_outgoing_pastor_to_a_new_home_church(): void
+    {
+        $incomingChurch = Church::create(['name' => 'Incoming Pastor Church']);
+        $targetChurch = Church::create(['name' => 'Transition Target Church']);
+        $outgoingChurch = Church::create(['name' => 'Outgoing Pastor Church']);
+        $outgoingPastor = Person::create([
+            'first_name' => 'Moving',
+            'last_name' => 'Pastor',
+            'home_church_id' => $targetChurch->id,
+        ]);
+        $incomingPastor = Person::create([
+            'first_name' => 'New',
+            'last_name' => 'Pastor',
+            'home_church_id' => $incomingChurch->id,
+        ]);
+        $outgoingPastor->ministryProfile()->create(['primary_role' => 'pastor']);
+        $outgoingPastor->syncChurchAffiliationFromLegacy('pastor');
+        $incomingPastor->ministryProfile()->create(['primary_role' => 'pastor']);
+        $incomingPastor->syncChurchAffiliationFromLegacy('pastor');
+        $assignments = app(SeniorPastorAssignmentService::class);
+        $assignments->assign($targetChurch, $outgoingPastor);
+
+        $this->actingAs(User::factory()->create())
+            ->put(route('churches.update', $targetChurch), [
+                'name' => $targetChurch->name,
+                'senior_pastor_id' => $incomingPastor->id,
+                'senior_pastor_transition_confirmed' => '1',
+                'senior_pastor_ministry_role' => 'pastor',
+                'previous_senior_pastor_ministry_role' => 'pastor',
+                'previous_senior_pastor_changes_church' => '1',
+                'previous_senior_pastor_home_church_id' => $outgoingChurch->id,
+                'senior_pastor_started_year' => 2026,
+                'senior_pastor_started_month' => 9,
+                'senior_pastor_started_day' => 1,
+            ])
+            ->assertRedirect(route('churches.show', $targetChurch));
+
+        $this->assertDatabaseHas('churches', [
+            'id' => $targetChurch->id,
+            'senior_pastor_id' => $incomingPastor->id,
+        ]);
+        $this->assertDatabaseHas('people', [
+            'id' => $outgoingPastor->id,
+            'home_church_id' => $outgoingChurch->id,
+        ]);
+        $this->assertDatabaseHas('church_affiliations', [
+            'person_id' => $outgoingPastor->id,
+            'church_id' => $targetChurch->id,
+            'role' => 'pastor',
+            'ended_at' => '2026-09-01 00:00:00',
+            'ended_at_precision' => 'day',
+            'is_current' => false,
+        ]);
+        $this->assertDatabaseHas('church_affiliations', [
+            'person_id' => $outgoingPastor->id,
+            'church_id' => $outgoingChurch->id,
+            'role' => 'pastor',
+            'started_at' => '2026-09-01 00:00:00',
+            'started_at_precision' => 'day',
+            'is_current' => true,
+            'is_primary' => true,
+        ]);
+    }
+
     public function test_church_update_allows_an_unknown_transition_date(): void
     {
         $previousChurch = Church::create(['name' => 'Unknown Date Previous Church']);
@@ -513,11 +577,13 @@ class ChurchSeniorPastorLinkTest extends TestCase
                 'name' => $newChurch->name,
                 'senior_pastor_id' => $person->id,
                 'senior_pastor_ministry_role' => 'pastor',
+                'previous_senior_pastor_changes_church' => '1',
             ])
             ->assertRedirect(route('churches.edit', $newChurch))
             ->assertSessionHasErrors([
                 'senior_pastor_transition_confirmed',
                 'previous_senior_pastor_ministry_role',
+                'previous_senior_pastor_home_church_id',
                 'senior_pastor_started_year',
             ]);
 
@@ -568,6 +634,8 @@ class ChurchSeniorPastorLinkTest extends TestCase
             ->assertSee('Date unknown')
             ->assertSee('New role for Current Pastor')
             ->assertSee('Defaults to Member')
+            ->assertSee("Also change Current's home church", false)
+            ->assertSee('New home church')
             ->assertSee('seniorPastorTransition', false);
 
         $this->actingAs($user)

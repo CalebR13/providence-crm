@@ -1492,7 +1492,7 @@ Alpine.data('personProfiles', (initialProfileEnabled = true, initialProfileStatu
     },
 }));
 
-Alpine.data('seniorPastorTransition', (originalPastorId = '', selectedPastorId = '', selectedName = '', currentChurchName = '', currentRoleLabel = '', selectedMinistryRole = 'pastor', previousPastorMinistryRole = 'member', dateUnknown = false, confirmed = false, openOnLoad = false) => ({
+Alpine.data('seniorPastorTransition', (originalPastorId = '', selectedPastorId = '', selectedName = '', currentChurchName = '', currentRoleLabel = '', selectedMinistryRole = 'pastor', previousPastorMinistryRole = 'member', previousPastorChangesChurch = false, previousPastorHomeChurchId = '', dateUnknown = false, confirmed = false, openOnLoad = false) => ({
     originalPastorId: String(originalPastorId ?? ''),
     selectedPastorId: String(selectedPastorId ?? ''),
     selectedName,
@@ -1500,11 +1500,20 @@ Alpine.data('seniorPastorTransition', (originalPastorId = '', selectedPastorId =
     currentRoleLabel,
     ministryRole: selectedMinistryRole || 'pastor',
     previousPastorMinistryRole: previousPastorMinistryRole || 'member',
+    previousPastorChangesChurch: Boolean(previousPastorChangesChurch),
+    previousPastorHomeChurchId: String(previousPastorHomeChurchId ?? ''),
+    previousPastorChurchError: false,
     dateUnknown: Boolean(dateUnknown),
     confirmed: Boolean(confirmed),
     transitionOpen: Boolean(openOnLoad),
 
     selectPastor(event) {
+        if (event.detail.name === 'previous_senior_pastor_home_church_id') {
+            this.previousPastorHomeChurchId = String(event.detail.value ?? '');
+            this.previousPastorChurchError = false;
+            return;
+        }
+
         if (event.detail.name !== 'senior_pastor_id') {
             return;
         }
@@ -1515,6 +1524,9 @@ Alpine.data('seniorPastorTransition', (originalPastorId = '', selectedPastorId =
         this.currentRoleLabel = event.detail.ministryRoleLabel ?? '';
         this.ministryRole = 'pastor';
         this.previousPastorMinistryRole = 'member';
+        this.previousPastorChangesChurch = false;
+        this.previousPastorHomeChurchId = '';
+        this.previousPastorChurchError = false;
         this.dateUnknown = false;
         this.confirmed = false;
         this.transitionOpen = false;
@@ -1533,6 +1545,11 @@ Alpine.data('seniorPastorTransition', (originalPastorId = '', selectedPastorId =
 
     confirmTransition() {
         const year = this.$refs.transitionYear;
+
+        if (this.previousPastorChangesChurch && this.previousPastorHomeChurchId === '') {
+            this.previousPastorChurchError = true;
+            return;
+        }
 
         year.setCustomValidity(!this.dateUnknown && year.value.trim() === '' ? 'Enter at least the year this person became senior pastor.' : '');
 
