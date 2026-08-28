@@ -113,6 +113,19 @@
                     <x-input-error :messages="$errors->get('senior_pastor_ministry_role')" class="mt-2" />
                 </div>
 
+                @if ($church->seniorPastor)
+                    <div>
+                        <x-input-label for="previous_senior_pastor_ministry_role" :value="'New role for '.$church->seniorPastor->full_name" />
+                        <p class="mt-1 text-xs text-slate-500">Defaults to Member. Their home church will remain {{ $church->display_name }}; change their church separately if they moved.</p>
+                        <select id="previous_senior_pastor_ministry_role" name="previous_senior_pastor_ministry_role" x-model="previousPastorMinistryRole" class="crm-select mt-2">
+                            @foreach (App\Models\Person::MINISTRY_ROLE_OPTIONS as $value => $label)
+                                <option value="{{ $value }}" @selected(old('previous_senior_pastor_ministry_role', 'member') === $value)>{{ $label }}</option>
+                            @endforeach
+                        </select>
+                        <x-input-error :messages="$errors->get('previous_senior_pastor_ministry_role')" class="mt-2" />
+                    </div>
+                @endif
+
                 <div>
                     <x-input-label for="senior_pastor_started_year" :value="'Became senior pastor'" />
                     <p class="mt-1 text-xs text-slate-500">Use as much date detail as is known. This date will start the new tenure and end the related previous tenures.</p>

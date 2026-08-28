@@ -65,9 +65,9 @@ class SeniorPastorAssignmentService
         });
     }
 
-    public function transition(Church $church, Person $person, string $ministryRole, array $dates, string $source = 'manual'): Church
+    public function transition(Church $church, Person $person, string $ministryRole, ?string $previousPastorMinistryRole, array $dates, string $source = 'manual'): Church
     {
-        return DB::transaction(function () use ($church, $person, $ministryRole, $dates, $source): Church {
+        return DB::transaction(function () use ($church, $person, $ministryRole, $previousPastorMinistryRole, $dates, $source): Church {
             $church = Church::query()->lockForUpdate()->findOrFail($church->id);
             $person = Person::query()->lockForUpdate()->findOrFail($person->id);
             $previousChurchId = $person->home_church_id ? (int) $person->home_church_id : null;
@@ -116,12 +116,11 @@ class SeniorPastorAssignmentService
             }
 
             if ($previousPastorId && $previousPastorId !== (int) $person->id) {
-                $this->endCurrentPastorAffiliation(
-                    $previousPastorId,
+                $this->transitionPreviousPastor(
+                    Person::query()->lockForUpdate()->findOrFail($previousPastorId),
                     $church,
-                    $currentAffiliation?->started_at?->toDateString(),
-                    $currentAffiliation?->started_at_precision,
-                    (bool) ($dates['previous_ended_unknown'] ?? false),
+                    $previousPastorMinistryRole ?: 'member',
+                    $dates,
                 );
             }
 
@@ -137,6 +136,46 @@ class SeniorPastorAssignmentService
 
             return $church->refresh()->load('seniorPastor');
         });
+    }
+
+    protected function transitionPreviousPastor(Person $person, Church $church, string $newRole, array $dates): void
+    {
+        $previousRole = $person->effectiveMinistryRole() ?: 'pastor';
+
+        if ($newRole !== 'member') {
+            $person->ministryProfile()->updateOrCreate([], ['primary_role' => $newRole]);
+        } else {
+            $person->ministryProfile()->delete();
+        }
+
+        $person->syncCurrentChurchAffiliation(
+            'history',
+            $dates,
+            $church->id,
+            $previousRole,
+            $newRole,
+        );
+
+        $currentAffiliation = $person->churchAffiliations()
+            ->where('is_current', true)
+            ->where('is_primary', true)
+            ->first();
+
+        ChurchAffiliation::query()
+            ->where('person_id', $person->id)
+            ->where('church_id', $church->id)
+            ->where('role', 'pastor')
+            ->where('is_current', true)
+            ->when($currentAffiliation?->role === 'pastor', fn ($query) => $query->whereKeyNot($currentAffiliation->id))
+            ->update([
+                'ended_at' => ($dates['previous_ended_unknown'] ?? false) ? null : $currentAffiliation?->started_at?->toDateString(),
+                'ended_at_precision' => ($dates['previous_ended_unknown'] ?? false) ? null : $currentAffiliation?->started_at_precision,
+                'is_current' => false,
+                'is_primary' => false,
+            ]);
+
+        $person = $person->refresh()->load(['recruitingProfile', 'academicProfile', 'ministryProfile']);
+        $person->syncRoles($person->derivedRoles());
     }
 
     /**

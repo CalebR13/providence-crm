@@ -1492,13 +1492,14 @@ Alpine.data('personProfiles', (initialProfileEnabled = true, initialProfileStatu
     },
 }));
 
-Alpine.data('seniorPastorTransition', (originalPastorId = '', selectedPastorId = '', selectedName = '', currentChurchName = '', currentRoleLabel = '', selectedMinistryRole = 'pastor', dateUnknown = false, confirmed = false, openOnLoad = false) => ({
+Alpine.data('seniorPastorTransition', (originalPastorId = '', selectedPastorId = '', selectedName = '', currentChurchName = '', currentRoleLabel = '', selectedMinistryRole = 'pastor', previousPastorMinistryRole = 'member', dateUnknown = false, confirmed = false, openOnLoad = false) => ({
     originalPastorId: String(originalPastorId ?? ''),
     selectedPastorId: String(selectedPastorId ?? ''),
     selectedName,
     currentChurchName,
     currentRoleLabel,
     ministryRole: selectedMinistryRole || 'pastor',
+    previousPastorMinistryRole: previousPastorMinistryRole || 'member',
     dateUnknown: Boolean(dateUnknown),
     confirmed: Boolean(confirmed),
     transitionOpen: Boolean(openOnLoad),
@@ -1513,6 +1514,7 @@ Alpine.data('seniorPastorTransition', (originalPastorId = '', selectedPastorId =
         this.currentChurchName = event.detail.homeChurchName ?? '';
         this.currentRoleLabel = event.detail.ministryRoleLabel ?? '';
         this.ministryRole = 'pastor';
+        this.previousPastorMinistryRole = 'member';
         this.dateUnknown = false;
         this.confirmed = false;
         this.transitionOpen = false;

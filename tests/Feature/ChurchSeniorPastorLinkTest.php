@@ -322,6 +322,7 @@ class ChurchSeniorPastorLinkTest extends TestCase
                 'senior_pastor_id' => $incomingPastor->id,
                 'senior_pastor_transition_confirmed' => '1',
                 'senior_pastor_ministry_role' => 'pastor',
+                'previous_senior_pastor_ministry_role' => 'member',
                 'senior_pastor_started_year' => 2026,
                 'senior_pastor_started_month' => 8,
             ])
@@ -364,9 +365,21 @@ class ChurchSeniorPastorLinkTest extends TestCase
             'person_id' => $outgoingPastor->id,
             'church_id' => $newChurch->id,
             'role' => 'pastor',
-            'ended_at' => '2026-08-01',
+            'ended_at' => '2026-08-01 00:00:00',
             'ended_at_precision' => 'month',
             'is_current' => false,
+        ]);
+        $this->assertDatabaseMissing('ministry_profiles', [
+            'person_id' => $outgoingPastor->id,
+        ]);
+        $this->assertDatabaseHas('church_affiliations', [
+            'person_id' => $outgoingPastor->id,
+            'church_id' => $newChurch->id,
+            'role' => 'member',
+            'started_at' => '2026-08-01 00:00:00',
+            'started_at_precision' => 'month',
+            'is_current' => true,
+            'is_primary' => true,
         ]);
     }
 
@@ -434,6 +447,7 @@ class ChurchSeniorPastorLinkTest extends TestCase
                 'senior_pastor_id' => $incomingPastor->id,
                 'senior_pastor_transition_confirmed' => '1',
                 'senior_pastor_ministry_role' => 'pastor',
+                'previous_senior_pastor_ministry_role' => 'pastor_emeritus',
                 'senior_pastor_started_unknown' => '1',
                 'senior_pastor_started_year' => 1999,
             ])
@@ -462,6 +476,19 @@ class ChurchSeniorPastorLinkTest extends TestCase
             'ended_at_precision' => null,
             'is_current' => false,
         ]);
+        $this->assertDatabaseHas('ministry_profiles', [
+            'person_id' => $outgoingPastor->id,
+            'primary_role' => 'pastor_emeritus',
+        ]);
+        $this->assertDatabaseHas('church_affiliations', [
+            'person_id' => $outgoingPastor->id,
+            'church_id' => $newChurch->id,
+            'role' => 'pastor_emeritus',
+            'started_at' => null,
+            'started_at_precision' => null,
+            'is_current' => true,
+            'is_primary' => true,
+        ]);
     }
 
     public function test_church_update_requires_transition_confirmation_and_date(): void
@@ -473,6 +500,12 @@ class ChurchSeniorPastorLinkTest extends TestCase
             'last_name' => 'Moved',
             'home_church_id' => $oldChurch->id,
         ]);
+        $outgoingPastor = Person::create([
+            'first_name' => 'Still',
+            'last_name' => 'Assigned',
+            'home_church_id' => $newChurch->id,
+        ]);
+        app(SeniorPastorAssignmentService::class)->assign($newChurch, $outgoingPastor);
 
         $this->actingAs(User::factory()->create())
             ->from(route('churches.edit', $newChurch))
@@ -484,6 +517,7 @@ class ChurchSeniorPastorLinkTest extends TestCase
             ->assertRedirect(route('churches.edit', $newChurch))
             ->assertSessionHasErrors([
                 'senior_pastor_transition_confirmed',
+                'previous_senior_pastor_ministry_role',
                 'senior_pastor_started_year',
             ]);
 
@@ -502,7 +536,7 @@ class ChurchSeniorPastorLinkTest extends TestCase
         ]);
         $this->assertDatabaseHas('churches', [
             'id' => $newChurch->id,
-            'senior_pastor_id' => null,
+            'senior_pastor_id' => $outgoingPastor->id,
         ]);
     }
 
@@ -516,6 +550,14 @@ class ChurchSeniorPastorLinkTest extends TestCase
             'home_church_id' => $homeChurch->id,
         ]);
         $person->ministryProfile()->create(['primary_role' => 'associate_pastor']);
+        $outgoingPastor = Person::create([
+            'first_name' => 'Current',
+            'last_name' => 'Pastor',
+            'home_church_id' => $targetChurch->id,
+        ]);
+        $outgoingPastor->ministryProfile()->create(['primary_role' => 'pastor']);
+        $outgoingPastor->syncChurchAffiliationFromLegacy('pastor');
+        app(SeniorPastorAssignmentService::class)->assign($targetChurch, $outgoingPastor);
         $user = User::factory()->create();
 
         $this->actingAs($user)
@@ -524,6 +566,8 @@ class ChurchSeniorPastorLinkTest extends TestCase
             ->assertSee('Confirm Transition')
             ->assertSee('Became senior pastor')
             ->assertSee('Date unknown')
+            ->assertSee('New role for Current Pastor')
+            ->assertSee('Defaults to Member')
             ->assertSee('seniorPastorTransition', false);
 
         $this->actingAs($user)

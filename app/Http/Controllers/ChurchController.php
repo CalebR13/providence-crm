@@ -372,6 +372,7 @@ class ChurchController extends Controller
             'senior_pastor_id' => ['nullable', 'integer', 'exists:people,id'],
             'senior_pastor_transition_confirmed' => ['nullable', 'boolean'],
             'senior_pastor_ministry_role' => ['nullable', Rule::in(array_keys(Person::MINISTRY_ROLE_OPTIONS))],
+            'previous_senior_pastor_ministry_role' => ['nullable', Rule::in(array_keys(Person::MINISTRY_ROLE_OPTIONS))],
             'senior_pastor_started_unknown' => ['nullable', 'boolean'],
             'senior_pastor_started_year' => ['nullable', 'integer', 'between:1800,2200'],
             'senior_pastor_started_month' => ['nullable', 'integer', 'between:1,12'],
@@ -452,6 +453,7 @@ class ChurchController extends Controller
                         $church,
                         $seniorPastor,
                         $validated['senior_pastor_ministry_role'],
+                        $validated['previous_senior_pastor_ministry_role'] ?? null,
                         $this->seniorPastorTransitionDates($validated),
                     );
                 } else {
@@ -472,6 +474,7 @@ class ChurchController extends Controller
         $request->validate([
             'senior_pastor_transition_confirmed' => ['accepted'],
             'senior_pastor_ministry_role' => ['required', Rule::in(array_keys(Person::MINISTRY_ROLE_OPTIONS))],
+            'previous_senior_pastor_ministry_role' => [Rule::requiredIf((bool) $church->senior_pastor_id), 'nullable', Rule::in(array_keys(Person::MINISTRY_ROLE_OPTIONS))],
             'senior_pastor_started_unknown' => ['nullable', 'boolean'],
             'senior_pastor_started_year' => [Rule::requiredIf(! $request->boolean('senior_pastor_started_unknown')), 'nullable', 'integer', 'between:1800,2200'],
             'senior_pastor_started_month' => ['nullable', 'integer', 'between:1,12'],
@@ -509,6 +512,7 @@ class ChurchController extends Controller
             'senior_pastor_id',
             'senior_pastor_transition_confirmed',
             'senior_pastor_ministry_role',
+            'previous_senior_pastor_ministry_role',
             'senior_pastor_started_unknown',
             'senior_pastor_started_year',
             'senior_pastor_started_month',
