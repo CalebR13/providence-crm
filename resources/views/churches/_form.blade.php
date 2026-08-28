@@ -105,7 +105,7 @@
                 <div>
                     <x-input-label for="senior_pastor_ministry_role" :value="'Ministry role'" />
                     <p class="mt-1 text-xs text-slate-500">Current role: <span class="font-semibold" x-text="currentRoleLabel || 'No ministry role recorded'"></span></p>
-                    <select id="senior_pastor_ministry_role" name="senior_pastor_ministry_role" x-model="ministryRole" x-ref="transitionRole" class="crm-select mt-2" :required="requiresConfirmation()">
+                    <select id="senior_pastor_ministry_role" name="senior_pastor_ministry_role" x-model="ministryRole" class="crm-select mt-2">
                         @foreach (App\Models\Person::MINISTRY_ROLE_OPTIONS as $value => $label)
                             <option value="{{ $value }}" @selected(old('senior_pastor_ministry_role', 'pastor') === $value)>{{ $label }}</option>
                         @endforeach
@@ -117,7 +117,7 @@
                     <x-input-label for="senior_pastor_started_year" :value="'Became senior pastor'" />
                     <p class="mt-1 text-xs text-slate-500">Use as much date detail as is known. This date will start the new tenure and end the related previous tenures.</p>
                     <div class="mt-2 grid grid-cols-3 gap-2">
-                        <input id="senior_pastor_started_year" name="senior_pastor_started_year" type="number" min="1800" max="2200" value="{{ old('senior_pastor_started_year') }}" placeholder="Year" class="crm-input-dense" x-ref="transitionYear" :required="requiresConfirmation()">
+                        <input id="senior_pastor_started_year" name="senior_pastor_started_year" type="number" min="1800" max="2200" value="{{ old('senior_pastor_started_year') }}" placeholder="Year" class="crm-input-dense" x-ref="transitionYear">
                         <select name="senior_pastor_started_month" class="crm-select-dense">
                             <option value="">Month</option>
                             @foreach (range(1, 12) as $month)

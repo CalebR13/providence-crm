@@ -1528,7 +1528,11 @@ Alpine.data('seniorPastorTransition', (originalPastorId = '', selectedPastorId =
     },
 
     confirmTransition() {
-        if (!this.$refs.transitionYear.reportValidity() || !this.$refs.transitionRole.reportValidity()) {
+        const year = this.$refs.transitionYear;
+
+        year.setCustomValidity(year.value.trim() === '' ? 'Enter at least the year this person became senior pastor.' : '');
+
+        if (!year.reportValidity()) {
             return;
         }
 
