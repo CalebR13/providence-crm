@@ -13,7 +13,16 @@
     </div>
 
     <div class="p-5">
-        <form method="POST" action="{{ route('churches.update', $church) }}" hx-post="{{ route('churches.update', $church) }}" hx-target="#record-drawer" hx-swap="innerHTML">
+        <form
+            method="POST"
+            action="{{ route('churches.update', $church) }}"
+            hx-post="{{ route('churches.update', $church) }}"
+            hx-target="#record-drawer"
+            hx-swap="innerHTML"
+            x-data="seniorPastorTransition(@js((string) $church->senior_pastor_id), @js((string) old('senior_pastor_id', $church->senior_pastor_id)), @js(old('senior_pastor_selected_name', '')), @js(old('senior_pastor_current_church_name', '')), @js(old('senior_pastor_current_role_label', '')), @js(old('senior_pastor_ministry_role', 'pastor')), @js((string) old('senior_pastor_transition_confirmed') === '1'), @js($errors->hasAny(['senior_pastor_transition_confirmed', 'senior_pastor_ministry_role', 'senior_pastor_started_year', 'senior_pastor_started_month', 'senior_pastor_started_day'])))"
+            @search-select-selected="selectPastor($event)"
+            @submit="submit($event)"
+        >
             @method('PUT')
             @include('churches._form', [
                 'submitLabel' => 'Save changes',

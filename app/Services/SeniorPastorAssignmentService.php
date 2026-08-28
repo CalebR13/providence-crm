@@ -65,6 +65,79 @@ class SeniorPastorAssignmentService
         });
     }
 
+    public function transition(Church $church, Person $person, string $ministryRole, array $dates, string $source = 'manual'): Church
+    {
+        return DB::transaction(function () use ($church, $person, $ministryRole, $dates, $source): Church {
+            $church = Church::query()->lockForUpdate()->findOrFail($church->id);
+            $person = Person::query()->lockForUpdate()->findOrFail($person->id);
+            $previousChurchId = $person->home_church_id ? (int) $person->home_church_id : null;
+            $previousRole = $person->effectiveMinistryRole() ?: 'member';
+            $previousPastorId = $church->senior_pastor_id ? (int) $church->senior_pastor_id : null;
+
+            Church::query()
+                ->lockForUpdate()
+                ->where('senior_pastor_id', $person->id)
+                ->whereKeyNot($church->id)
+                ->get()
+                ->each(fn (Church $assignedChurch) => $assignedChurch->forceFill(['senior_pastor_id' => null])->save());
+
+            $person->forceFill(['home_church_id' => $church->id])->save();
+
+            if ($ministryRole !== 'member') {
+                $person->ministryProfile()->updateOrCreate([], ['primary_role' => $ministryRole]);
+            } else {
+                $person->ministryProfile()->delete();
+            }
+
+            $person->syncCurrentChurchAffiliation(
+                'history',
+                $dates,
+                $previousChurchId,
+                $previousRole,
+                $ministryRole,
+            );
+
+            $currentAffiliation = $person->churchAffiliations()
+                ->where('is_current', true)
+                ->where('is_primary', true)
+                ->first();
+
+            if ($previousChurchId && $previousChurchId !== (int) $church->id) {
+                ChurchAffiliation::query()
+                    ->where('person_id', $person->id)
+                    ->where('church_id', $previousChurchId)
+                    ->where('is_current', true)
+                    ->update([
+                        'ended_at' => $currentAffiliation?->started_at?->toDateString(),
+                        'ended_at_precision' => $currentAffiliation?->started_at_precision,
+                        'is_current' => false,
+                        'is_primary' => false,
+                    ]);
+            }
+
+            if ($previousPastorId && $previousPastorId !== (int) $person->id) {
+                $this->endCurrentPastorAffiliation(
+                    $previousPastorId,
+                    $church,
+                    $currentAffiliation?->started_at?->toDateString(),
+                    $currentAffiliation?->started_at_precision,
+                );
+            }
+
+            $church->forceFill([
+                'senior_pastor_id' => $person->id,
+                'pastor' => null,
+            ])->save();
+
+            $this->ensureCompatibleAffiliation($person, $church, $source, false);
+            $person = $person->refresh()->load(['recruitingProfile', 'academicProfile', 'ministryProfile']);
+            $person->syncRecruitedChurchFromChurchForRecruitingOnly();
+            $person->syncRoles($person->derivedRoles());
+
+            return $church->refresh()->load('seniorPastor');
+        });
+    }
+
     /**
      * Clear a person's current designation before changing their home church.
      * Callers should wrap this and the person update in their transaction.
@@ -108,7 +181,7 @@ class SeniorPastorAssignmentService
         }
     }
 
-    protected function ensureCompatibleAffiliation(Person $person, Church $church, string $source): void
+    protected function ensureCompatibleAffiliation(Person $person, Church $church, string $source, bool $ensureMinistryProfile = true): void
     {
         $hasCurrentPastorAffiliation = $person->churchAffiliations()
             ->where('church_id', $church->id)
@@ -133,12 +206,12 @@ class SeniorPastorAssignmentService
 
         $profile = $person->ministryProfile()->first();
 
-        if (! $profile) {
+        if ($ensureMinistryProfile && ! $profile) {
             $person->ministryProfile()->create(['primary_role' => 'pastor']);
         }
     }
 
-    protected function endCurrentPastorAffiliation(int $personId, Church $church): void
+    protected function endCurrentPastorAffiliation(int $personId, Church $church, ?string $endedAt = null, ?string $precision = null): void
     {
         ChurchAffiliation::query()
             ->where('person_id', $personId)
@@ -146,8 +219,8 @@ class SeniorPastorAssignmentService
             ->where('role', 'pastor')
             ->where('is_current', true)
             ->update([
-                'ended_at' => now()->toDateString(),
-                'ended_at_precision' => 'day',
+                'ended_at' => $endedAt ?? now()->toDateString(),
+                'ended_at_precision' => $precision ?? 'day',
                 'is_current' => false,
                 'is_primary' => false,
             ]);

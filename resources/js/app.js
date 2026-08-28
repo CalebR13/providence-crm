@@ -714,6 +714,10 @@ document.body.addEventListener('click', (event) => {
                     value: field.value,
                     label: input.value,
                     needsMinistryProfile: option.dataset.needsMinistryProfile ?? '',
+                    homeChurchId: option.dataset.homeChurchId ?? '',
+                    homeChurchName: option.dataset.homeChurchName ?? '',
+                    ministryRole: option.dataset.ministryRole ?? '',
+                    ministryRoleLabel: option.dataset.ministryRoleLabel ?? '',
                 },
             }));
 
@@ -1485,6 +1489,52 @@ Alpine.data('personProfiles', (initialProfileEnabled = true, initialProfileStatu
 
     affiliationChanged() {
         return this.selectedChurchId !== this.initialChurchId || this.selectedMinistryRole !== this.initialMinistryRole;
+    },
+}));
+
+Alpine.data('seniorPastorTransition', (originalPastorId = '', selectedPastorId = '', selectedName = '', currentChurchName = '', currentRoleLabel = '', selectedMinistryRole = 'pastor', confirmed = false, openOnLoad = false) => ({
+    originalPastorId: String(originalPastorId ?? ''),
+    selectedPastorId: String(selectedPastorId ?? ''),
+    selectedName,
+    currentChurchName,
+    currentRoleLabel,
+    ministryRole: selectedMinistryRole || 'pastor',
+    confirmed: Boolean(confirmed),
+    transitionOpen: Boolean(openOnLoad),
+
+    selectPastor(event) {
+        if (event.detail.name !== 'senior_pastor_id') {
+            return;
+        }
+
+        this.selectedPastorId = String(event.detail.value ?? '');
+        this.selectedName = event.detail.label ?? '';
+        this.currentChurchName = event.detail.homeChurchName ?? '';
+        this.currentRoleLabel = event.detail.ministryRoleLabel ?? '';
+        this.ministryRole = 'pastor';
+        this.confirmed = false;
+        this.transitionOpen = false;
+    },
+
+    requiresConfirmation() {
+        return this.selectedPastorId !== '' && this.selectedPastorId !== this.originalPastorId;
+    },
+
+    submit(event) {
+        if (this.requiresConfirmation() && !this.confirmed) {
+            event.preventDefault();
+            this.transitionOpen = true;
+        }
+    },
+
+    confirmTransition() {
+        if (!this.$refs.transitionYear.reportValidity() || !this.$refs.transitionRole.reportValidity()) {
+            return;
+        }
+
+        this.confirmed = true;
+        this.transitionOpen = false;
+        this.$nextTick(() => this.$root.requestSubmit());
     },
 }));
 

@@ -17,6 +17,7 @@ use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\ViewErrorBag;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
@@ -311,6 +312,7 @@ class ChurchController extends Controller
         try {
             $validated = $this->validatedData($request);
             $seniorPastor = $this->selectedSeniorPastor($request, $validated);
+            $this->validateSeniorPastorTransition($request, $church, $seniorPastor);
             $church = $this->persistChurch($validated, $church, $seniorPastor);
         } catch (\Throwable $exception) {
             $originalException = $exception;
@@ -368,6 +370,11 @@ class ChurchController extends Controller
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255'],
             'senior_pastor_id' => ['nullable', 'integer', 'exists:people,id'],
+            'senior_pastor_transition_confirmed' => ['nullable', 'boolean'],
+            'senior_pastor_ministry_role' => ['nullable', Rule::in(array_keys(Person::MINISTRY_ROLE_OPTIONS))],
+            'senior_pastor_started_year' => ['nullable', 'integer', 'between:1800,2200'],
+            'senior_pastor_started_month' => ['nullable', 'integer', 'between:1,12'],
+            'senior_pastor_started_day' => ['nullable', 'integer', 'between:1,31'],
             'address_street' => ['nullable', 'string', 'max:255'],
             'address_city' => ['nullable', 'string', 'max:255'],
             'address_state' => ['nullable', 'string', 'size:2'],
@@ -427,7 +434,9 @@ class ChurchController extends Controller
     protected function persistChurch(array $validated, ?Church $church, ?Person $seniorPastor): Church
     {
         return DB::transaction(function () use ($validated, $church, $seniorPastor): Church {
-            $attributes = Arr::except($validated, ['senior_pastor_id']);
+            $attributes = Arr::except($validated, $this->seniorPastorAttributeKeys());
+            $isExistingChurch = (bool) $church;
+            $previousSeniorPastorId = $church?->senior_pastor_id;
 
             if ($church) {
                 $church = Church::query()->lockForUpdate()->findOrFail($church->id);
@@ -437,11 +446,71 @@ class ChurchController extends Controller
             }
 
             if (array_key_exists('senior_pastor_id', $validated)) {
-                app(SeniorPastorAssignmentService::class)->assign($church, $seniorPastor);
+                if ($isExistingChurch && $seniorPastor && (int) $previousSeniorPastorId !== (int) $seniorPastor->id) {
+                    $church = app(SeniorPastorAssignmentService::class)->transition(
+                        $church,
+                        $seniorPastor,
+                        $validated['senior_pastor_ministry_role'],
+                        $this->seniorPastorTransitionDates($validated),
+                    );
+                } else {
+                    app(SeniorPastorAssignmentService::class)->assign($church, $seniorPastor);
+                }
             }
 
             return $church->refresh();
         });
+    }
+
+    protected function validateSeniorPastorTransition(Request $request, Church $church, ?Person $seniorPastor): void
+    {
+        if (! $this->requiresSeniorPastorTransition($church, $seniorPastor)) {
+            return;
+        }
+
+        $request->validate([
+            'senior_pastor_transition_confirmed' => ['accepted'],
+            'senior_pastor_ministry_role' => ['required', Rule::in(array_keys(Person::MINISTRY_ROLE_OPTIONS))],
+            'senior_pastor_started_year' => ['required', 'integer', 'between:1800,2200'],
+            'senior_pastor_started_month' => ['nullable', 'integer', 'between:1,12'],
+            'senior_pastor_started_day' => ['nullable', 'integer', 'between:1,31'],
+        ], [
+            'senior_pastor_transition_confirmed.accepted' => 'Confirm the senior pastor transition before saving.',
+            'senior_pastor_started_year.required' => 'Enter at least the year this person became senior pastor.',
+        ]);
+    }
+
+    protected function requiresSeniorPastorTransition(Church $church, ?Person $seniorPastor): bool
+    {
+        return $seniorPastor && (int) ($church->senior_pastor_id ?? 0) !== (int) $seniorPastor->id;
+    }
+
+    protected function seniorPastorTransitionDates(array $validated): array
+    {
+        return [
+            'started_at' => [
+                'year' => $validated['senior_pastor_started_year'] ?? null,
+                'month' => $validated['senior_pastor_started_month'] ?? null,
+                'day' => $validated['senior_pastor_started_day'] ?? null,
+            ],
+            'previous_ended_at' => [
+                'year' => $validated['senior_pastor_started_year'] ?? null,
+                'month' => $validated['senior_pastor_started_month'] ?? null,
+                'day' => $validated['senior_pastor_started_day'] ?? null,
+            ],
+        ];
+    }
+
+    protected function seniorPastorAttributeKeys(): array
+    {
+        return [
+            'senior_pastor_id',
+            'senior_pastor_transition_confirmed',
+            'senior_pastor_ministry_role',
+            'senior_pastor_started_year',
+            'senior_pastor_started_month',
+            'senior_pastor_started_day',
+        ];
     }
 
     protected function asValidationException(\Throwable $exception): ?ValidationException

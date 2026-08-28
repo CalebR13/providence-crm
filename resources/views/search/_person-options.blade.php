@@ -16,7 +16,7 @@
             $person->recruitingProfile?->grade ? 'Grade '.$person->recruitingProfile->grade : null,
         ])->filter()->join(' · ');
     @endphp
-    <button type="button" class="block w-full px-4 py-3 text-left hover:bg-sky-50 {{ (string) $person->id === (string) $selected ? 'bg-sky-50 text-sky-700' : '' }}" data-search-select-option data-value="{{ $person->id }}" data-label="{{ $person->full_name }}" data-details="{{ $details }}" data-age="{{ $person->age ? 'Age '.$person->age : '' }}">
+    <button type="button" class="block w-full px-4 py-3 text-left hover:bg-sky-50 {{ (string) $person->id === (string) $selected ? 'bg-sky-50 text-sky-700' : '' }}" data-search-select-option data-value="{{ $person->id }}" data-label="{{ $person->full_name }}" data-details="{{ $details }}" data-age="{{ $person->age ? 'Age '.$person->age : '' }}" data-home-church-id="{{ $person->home_church_id }}" data-home-church-name="{{ $church?->display_name }}" data-ministry-role="{{ $person->effectiveMinistryRole() }}" data-ministry-role-label="{{ $person->ministry_role_label }}">
         <span class="flex flex-wrap items-center justify-between gap-2">
             <span class="text-sm font-medium {{ (string) $person->id === (string) $selected ? 'text-sky-700' : 'text-slate-700' }}">{{ $person->full_name }}</span>
             <span class="flex flex-wrap gap-1.5" data-search-select-option-profile-pills>
