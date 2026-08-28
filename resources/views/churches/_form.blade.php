@@ -116,16 +116,22 @@
                 <div>
                     <x-input-label for="senior_pastor_started_year" :value="'Became senior pastor'" />
                     <p class="mt-1 text-xs text-slate-500">Use as much date detail as is known. This date will start the new tenure and end the related previous tenures.</p>
-                    <div class="mt-2 grid grid-cols-3 gap-2">
-                        <input id="senior_pastor_started_year" name="senior_pastor_started_year" type="number" min="1800" max="2200" value="{{ old('senior_pastor_started_year') }}" placeholder="Year" class="crm-input-dense" x-ref="transitionYear">
-                        <select name="senior_pastor_started_month" class="crm-select-dense">
+                    <input type="hidden" name="senior_pastor_started_unknown" value="0">
+                    <label class="mt-2 flex items-center gap-2 text-sm font-medium text-slate-700">
+                        <input type="checkbox" name="senior_pastor_started_unknown" value="1" x-model="dateUnknown" class="rounded border-slate-300 text-sky-600 focus:ring-sky-500">
+                        Date unknown
+                    </label>
+                    <div x-show="!dateUnknown" x-transition class="mt-2 grid grid-cols-3 gap-2">
+                        <input id="senior_pastor_started_year" name="senior_pastor_started_year" type="number" min="1800" max="2200" value="{{ old('senior_pastor_started_year') }}" placeholder="Year" class="crm-input-dense" x-ref="transitionYear" :disabled="dateUnknown">
+                        <select name="senior_pastor_started_month" class="crm-select-dense" :disabled="dateUnknown">
                             <option value="">Month</option>
                             @foreach (range(1, 12) as $month)
                                 <option value="{{ $month }}" @selected((string) old('senior_pastor_started_month') === (string) $month)>{{ \Illuminate\Support\Carbon::create(null, $month)->format('M') }}</option>
                             @endforeach
                         </select>
-                        <input name="senior_pastor_started_day" type="number" min="1" max="31" value="{{ old('senior_pastor_started_day') }}" placeholder="Day" class="crm-input-dense">
+                        <input name="senior_pastor_started_day" type="number" min="1" max="31" value="{{ old('senior_pastor_started_day') }}" placeholder="Day" class="crm-input-dense" :disabled="dateUnknown">
                     </div>
+                    <x-input-error :messages="$errors->get('senior_pastor_started_unknown')" class="mt-2" />
                     <x-input-error :messages="$errors->get('senior_pastor_started_year')" class="mt-2" />
                     <x-input-error :messages="$errors->get('senior_pastor_started_month')" class="mt-2" />
                     <x-input-error :messages="$errors->get('senior_pastor_started_day')" class="mt-2" />

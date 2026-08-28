@@ -1492,13 +1492,14 @@ Alpine.data('personProfiles', (initialProfileEnabled = true, initialProfileStatu
     },
 }));
 
-Alpine.data('seniorPastorTransition', (originalPastorId = '', selectedPastorId = '', selectedName = '', currentChurchName = '', currentRoleLabel = '', selectedMinistryRole = 'pastor', confirmed = false, openOnLoad = false) => ({
+Alpine.data('seniorPastorTransition', (originalPastorId = '', selectedPastorId = '', selectedName = '', currentChurchName = '', currentRoleLabel = '', selectedMinistryRole = 'pastor', dateUnknown = false, confirmed = false, openOnLoad = false) => ({
     originalPastorId: String(originalPastorId ?? ''),
     selectedPastorId: String(selectedPastorId ?? ''),
     selectedName,
     currentChurchName,
     currentRoleLabel,
     ministryRole: selectedMinistryRole || 'pastor',
+    dateUnknown: Boolean(dateUnknown),
     confirmed: Boolean(confirmed),
     transitionOpen: Boolean(openOnLoad),
 
@@ -1512,6 +1513,7 @@ Alpine.data('seniorPastorTransition', (originalPastorId = '', selectedPastorId =
         this.currentChurchName = event.detail.homeChurchName ?? '';
         this.currentRoleLabel = event.detail.ministryRoleLabel ?? '';
         this.ministryRole = 'pastor';
+        this.dateUnknown = false;
         this.confirmed = false;
         this.transitionOpen = false;
     },
@@ -1530,9 +1532,9 @@ Alpine.data('seniorPastorTransition', (originalPastorId = '', selectedPastorId =
     confirmTransition() {
         const year = this.$refs.transitionYear;
 
-        year.setCustomValidity(year.value.trim() === '' ? 'Enter at least the year this person became senior pastor.' : '');
+        year.setCustomValidity(!this.dateUnknown && year.value.trim() === '' ? 'Enter at least the year this person became senior pastor.' : '');
 
-        if (!year.reportValidity()) {
+        if (!this.dateUnknown && !year.reportValidity()) {
             return;
         }
 

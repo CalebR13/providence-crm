@@ -372,6 +372,7 @@ class ChurchController extends Controller
             'senior_pastor_id' => ['nullable', 'integer', 'exists:people,id'],
             'senior_pastor_transition_confirmed' => ['nullable', 'boolean'],
             'senior_pastor_ministry_role' => ['nullable', Rule::in(array_keys(Person::MINISTRY_ROLE_OPTIONS))],
+            'senior_pastor_started_unknown' => ['nullable', 'boolean'],
             'senior_pastor_started_year' => ['nullable', 'integer', 'between:1800,2200'],
             'senior_pastor_started_month' => ['nullable', 'integer', 'between:1,12'],
             'senior_pastor_started_day' => ['nullable', 'integer', 'between:1,31'],
@@ -471,7 +472,8 @@ class ChurchController extends Controller
         $request->validate([
             'senior_pastor_transition_confirmed' => ['accepted'],
             'senior_pastor_ministry_role' => ['required', Rule::in(array_keys(Person::MINISTRY_ROLE_OPTIONS))],
-            'senior_pastor_started_year' => ['required', 'integer', 'between:1800,2200'],
+            'senior_pastor_started_unknown' => ['nullable', 'boolean'],
+            'senior_pastor_started_year' => [Rule::requiredIf(! $request->boolean('senior_pastor_started_unknown')), 'nullable', 'integer', 'between:1800,2200'],
             'senior_pastor_started_month' => ['nullable', 'integer', 'between:1,12'],
             'senior_pastor_started_day' => ['nullable', 'integer', 'between:1,31'],
         ], [
@@ -487,17 +489,17 @@ class ChurchController extends Controller
 
     protected function seniorPastorTransitionDates(array $validated): array
     {
+        $dateUnknown = (bool) ($validated['senior_pastor_started_unknown'] ?? false);
+        $dateParts = $dateUnknown ? [] : [
+            'year' => $validated['senior_pastor_started_year'] ?? null,
+            'month' => $validated['senior_pastor_started_month'] ?? null,
+            'day' => $validated['senior_pastor_started_day'] ?? null,
+        ];
+
         return [
-            'started_at' => [
-                'year' => $validated['senior_pastor_started_year'] ?? null,
-                'month' => $validated['senior_pastor_started_month'] ?? null,
-                'day' => $validated['senior_pastor_started_day'] ?? null,
-            ],
-            'previous_ended_at' => [
-                'year' => $validated['senior_pastor_started_year'] ?? null,
-                'month' => $validated['senior_pastor_started_month'] ?? null,
-                'day' => $validated['senior_pastor_started_day'] ?? null,
-            ],
+            'started_at' => $dateParts,
+            'previous_ended_at' => $dateParts,
+            'previous_ended_unknown' => $dateUnknown,
         ];
     }
 
@@ -507,6 +509,7 @@ class ChurchController extends Controller
             'senior_pastor_id',
             'senior_pastor_transition_confirmed',
             'senior_pastor_ministry_role',
+            'senior_pastor_started_unknown',
             'senior_pastor_started_year',
             'senior_pastor_started_month',
             'senior_pastor_started_day',

@@ -121,6 +121,7 @@ class SeniorPastorAssignmentService
                     $church,
                     $currentAffiliation?->started_at?->toDateString(),
                     $currentAffiliation?->started_at_precision,
+                    (bool) ($dates['previous_ended_unknown'] ?? false),
                 );
             }
 
@@ -211,7 +212,7 @@ class SeniorPastorAssignmentService
         }
     }
 
-    protected function endCurrentPastorAffiliation(int $personId, Church $church, ?string $endedAt = null, ?string $precision = null): void
+    protected function endCurrentPastorAffiliation(int $personId, Church $church, ?string $endedAt = null, ?string $precision = null, bool $endedAtUnknown = false): void
     {
         ChurchAffiliation::query()
             ->where('person_id', $personId)
@@ -219,8 +220,8 @@ class SeniorPastorAssignmentService
             ->where('role', 'pastor')
             ->where('is_current', true)
             ->update([
-                'ended_at' => $endedAt ?? now()->toDateString(),
-                'ended_at_precision' => $precision ?? 'day',
+                'ended_at' => $endedAtUnknown ? null : ($endedAt ?? now()->toDateString()),
+                'ended_at_precision' => $endedAtUnknown ? null : ($precision ?? 'day'),
                 'is_current' => false,
                 'is_primary' => false,
             ]);
