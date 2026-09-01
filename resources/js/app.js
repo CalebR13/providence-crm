@@ -1803,10 +1803,6 @@ Alpine.data('powerTable', ({ rowsId, initialNextUrl = '', resource = 'table', cr
                 }
             }
 
-            if (!refreshedChangedRow && detail.message) {
-                window.crmToast?.show(`${detail.message} The table was updated to match the current filters and sort.`);
-            }
-
             if (detail.removed) {
                 window.crmDrawers?.closeRecordDrawer();
             }
