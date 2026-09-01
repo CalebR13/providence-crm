@@ -15,7 +15,9 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Illuminate\Support\ViewErrorBag;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -219,9 +221,15 @@ class ChurchController extends Controller
         ];
     }
 
-    public function create(): View
+    public function create(Request $request): View
     {
-        return view('churches.create', $this->createData());
+        try {
+            $integrationContext = $this->integrationContext($request);
+        } catch (ValidationException $exception) {
+            abort(422, $exception->validator->errors()->first());
+        }
+
+        return view('churches.create', $this->createData($integrationContext));
     }
 
     public function drawerCreate(): View
@@ -229,19 +237,30 @@ class ChurchController extends Controller
         return view('churches._drawer-create', $this->createData());
     }
 
-    protected function createData(): array
+    protected function createData(array $integrationContext = []): array
     {
         return [
-            'church' => new Church,
+            'church' => new Church([
+                'name' => $integrationContext['name'] ?? null,
+            ]),
+            'integrationSource' => $integrationContext['source'] ?? null,
+            'integrationState' => $integrationContext['state'] ?? null,
         ];
     }
 
     public function store(Request $request): RedirectResponse|Response
     {
+        $integrationContext = $this->integrationContext($request);
+        $maverickCallbackUrl = ($integrationContext['source'] ?? null) === 'maverick'
+            ? $this->maverickChurchCreatedCallbackUrl()
+            : null;
+
         try {
             $validated = $this->validatedData($request);
             $seniorPastor = $this->selectedSeniorPastor($request, $validated);
-            $church = $this->persistChurch($validated, null, $seniorPastor);
+            $church = ($integrationContext['source'] ?? null) === 'maverick'
+                ? $this->persistMaverickChurch($validated, $integrationContext, $seniorPastor)
+                : $this->persistChurch($validated, null, $seniorPastor);
         } catch (\Throwable $exception) {
             $originalException = $exception;
             $exception = $this->asValidationException($exception);
@@ -258,6 +277,10 @@ class ChurchController extends Controller
                 ])), 422);
             }
 
+            if (($integrationContext['source'] ?? null) === 'maverick') {
+                $exception->redirectTo(route('churches.create', $integrationContext));
+            }
+
             throw $exception;
         }
 
@@ -268,6 +291,13 @@ class ChurchController extends Controller
                 'church' => $church,
                 'timelineItems' => app(ChurchTimeline::class)->itemsFor($church)->take(6),
             ]);
+        }
+
+        if ($maverickCallbackUrl) {
+            return redirect()->away($maverickCallbackUrl.'?'.http_build_query([
+                'church_id' => $church->public_uuid,
+                'state' => $integrationContext['state'],
+            ], '', '&', PHP_QUERY_RFC3986));
         }
 
         return redirect()->route('churches.show', $church)
@@ -414,6 +444,101 @@ class ChurchController extends Controller
         unset($validated['phone_international']);
 
         return $validated;
+    }
+
+    protected function integrationContext(Request $request): array
+    {
+        $request->validate([
+            'source' => ['nullable', Rule::in(['maverick'])],
+        ]);
+
+        if ($request->input('source') !== 'maverick') {
+            return [];
+        }
+
+        return $request->validate([
+            'source' => ['required', Rule::in(['maverick'])],
+            'state' => ['required', 'string', 'max:2048'],
+            'name' => ['nullable', 'string', 'max:255'],
+        ]);
+    }
+
+    protected function maverickChurchCreatedCallbackUrl(): string
+    {
+        $url = (string) config('integrations.maverick_church_creation.callback_url');
+        $scheme = parse_url($url, PHP_URL_SCHEME);
+
+        if (! filter_var($url, FILTER_VALIDATE_URL)
+            || ! in_array($scheme, ['http', 'https'], true)
+            || ($scheme !== 'https' && ! app()->environment(['local', 'testing']))
+            || parse_url($url, PHP_URL_QUERY) !== null
+            || parse_url($url, PHP_URL_FRAGMENT) !== null) {
+            throw new \LogicException('MAVERICK_CHURCH_CREATED_CALLBACK_URL must be an absolute HTTPS URL without a query string or fragment (HTTP is allowed only in local and testing environments).');
+        }
+
+        return $url;
+    }
+
+    protected function guardAgainstDuplicateMaverickChurch(array $validated, array $integrationContext): void
+    {
+        if (($integrationContext['source'] ?? null) !== 'maverick') {
+            return;
+        }
+
+        $name = $this->normalizedChurchPart($validated['name'] ?? null);
+        $city = $this->normalizedChurchPart($validated['address_city'] ?? null);
+        $state = strtoupper(trim((string) ($validated['address_state'] ?? '')));
+
+        if ($name === '' || $city === '' || $state === '') {
+            return;
+        }
+
+        $matchingChurchExists = Church::query()
+            ->whereRaw('LOWER(address_state) = ?', [strtolower($state)])
+            ->get(['id', 'name', 'address_city'])
+            ->contains(fn (Church $church) => $this->normalizedChurchPart($church->name) === $name
+                && $this->normalizedChurchPart($church->address_city) === $city);
+
+        if ($matchingChurchExists) {
+            throw ValidationException::withMessages([
+                'name' => 'A church with this name, city, and state already exists. Search for and select the existing church instead.',
+            ]);
+        }
+    }
+
+    protected function persistMaverickChurch(array $validated, array $integrationContext, ?Person $seniorPastor): Church
+    {
+        $parts = $this->maverickChurchIdentityParts($validated);
+
+        if (in_array('', $parts, true)) {
+            return $this->persistChurch($validated, null, $seniorPastor);
+        }
+
+        $lockName = 'maverick-church-create:'.hash('sha256', implode('|', $parts));
+
+        return Cache::lock($lockName, 30)->block(10, function () use ($validated, $integrationContext, $seniorPastor): Church {
+            $this->guardAgainstDuplicateMaverickChurch($validated, $integrationContext);
+
+            return $this->persistChurch($validated, null, $seniorPastor);
+        });
+    }
+
+    protected function maverickChurchIdentityParts(array $validated): array
+    {
+        return [
+            $this->normalizedChurchPart($validated['name'] ?? null),
+            $this->normalizedChurchPart($validated['address_city'] ?? null),
+            strtoupper(trim((string) ($validated['address_state'] ?? ''))),
+        ];
+    }
+
+    protected function normalizedChurchPart(?string $value): string
+    {
+        return Str::of((string) $value)
+            ->ascii()
+            ->lower()
+            ->replaceMatches('/[^a-z0-9]+/', '')
+            ->toString();
     }
 
     protected function selectedSeniorPastor(Request $request, array $validated): ?Person

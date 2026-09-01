@@ -61,6 +61,20 @@ This endpoint is bounded and does not paginate. It is separate from `GET /church
 
 Bridge currently has no credential-keyed rate-limiter convention; its existing fixed throttles are for interactive authentication routes and are not suitable for this machine endpoint. Until an integration-wide credential limiter is established, query length, normalized terms, and result count are strictly capped as described above.
 
+## Staff-assisted church creation
+
+When Maverick search does not find a church, it may send an authenticated staff user to Bridge's existing `GET /churches/create` page with these query parameters:
+
+- `source=maverick`
+- `state=<opaque correlation value>`; required, preserved without interpretation, and limited to 2048 characters
+- `name=<optional church name>`; used only to prefill the church name field
+
+Bridge preserves `source` and `state` through form validation using only the validated current request flow; integration state is never recovered from session-global old input. Invalid integration entry URLs return `422` and never redirect from `Referer`. After a successful create, Bridge redirects to the fixed `MAVERICK_CHURCH_CREATED_CALLBACK_URL` configured by operators, adding `church_id=<Bridge public_uuid>` and the original `state` as RFC 3986-encoded query parameters. The configured callback must be an absolute HTTPS URL without its own query string or fragment. HTTP is accepted only when Bridge runs in `local` or `testing`. Bridge does not accept a callback or return URL from the request.
+
+Before creating a Maverick-originated church, Bridge blocks an exact normalized name, city, and state match and asks staff to select the existing church instead. The exact-match check and create are serialized by a distributed cache lock keyed to that normalized identity so concurrent Maverick attempts cannot both pass the check. It does not silently merge or return a possible match. Name-only and incomplete-location similarities remain warnings for staff judgment rather than automatic identity decisions. Ordinary Bridge church creation does not use this lock or duplicate policy and retains its existing semantics.
+
+If the callback is absent or invalid, Bridge fails before persistence. Requests without `source=maverick` retain the ordinary create-and-show behavior.
+
 ## Show
 
 `GET /churches/{public_uuid}` returns one church and an `ETag` containing its `source_revision`. Unknown UUIDs return `404 church_not_found`.

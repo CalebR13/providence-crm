@@ -11,4 +11,8 @@ return [
             'academic_people.transition',
         ],
     ],
+
+    'maverick_church_creation' => [
+        'callback_url' => env('MAVERICK_CHURCH_CREATED_CALLBACK_URL'),
+    ],
 ];
