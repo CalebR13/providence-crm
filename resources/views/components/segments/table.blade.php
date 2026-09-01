@@ -206,6 +206,7 @@
         </div>
 
         @if ($bulkApplyTagUrl)
+            <template x-teleport="body">
             <div x-show="selectionCount() > 0 && bulkTagOpen" x-transition.opacity class="crm-print-exclude fixed inset-0 z-50 flex items-center justify-center bg-slate-950/30 p-4" style="display: none;" @click.self="bulkTagOpen = false">
                 <div class="w-full max-w-sm rounded-2xl border border-sky-200 bg-white p-4 text-sm text-slate-700 shadow-2xl shadow-slate-950/20">
                     <form class="space-y-3" @submit.prevent="submitBulkApplyTag($refs.bulkApplyTagSelect.value)">
@@ -232,6 +233,7 @@
                     </form>
                 </div>
             </div>
+            </template>
         @endif
 
         @if ($bulkCampaignUrl && $campaignEnrollmentCampaigns->isNotEmpty())
@@ -261,6 +263,7 @@
         @endif
 
         @if ($bulkStageUrl)
+            <template x-teleport="body">
             <div x-show="selectionCount() > 0 && bulkStageOpen" x-transition.opacity class="crm-print-exclude fixed inset-0 z-50 flex items-center justify-center bg-slate-950/30 p-4" style="display: none;" @click.self="bulkStageOpen = false">
                 <div class="w-full max-w-sm rounded-2xl border border-sky-200 bg-white p-4 text-sm text-slate-700 shadow-2xl shadow-slate-950/20">
                     <form class="space-y-3" @submit.prevent="submitBulkStage($refs.bulkStageSelect.value)">
@@ -284,9 +287,11 @@
                     </form>
                 </div>
             </div>
+            </template>
         @endif
 
         @if ($bulkDeactivateUrl)
+            <template x-teleport="body">
             <div x-show="selectionCount() > 0 && bulkDeactivateOpen" x-transition.opacity class="crm-print-exclude fixed inset-0 z-50 flex items-center justify-center bg-slate-950/30 p-4" style="display: none;" @click.self="bulkDeactivateOpen = false">
                 <div class="w-full max-w-sm rounded-2xl border border-red-200 bg-white p-4 text-sm text-slate-700 shadow-2xl shadow-slate-950/20">
                     <form class="space-y-3" x-data="{ inactiveReason: '' }" @submit.prevent="submitBulkDeactivate(inactiveReason)">
@@ -314,6 +319,7 @@
                     </form>
                 </div>
             </div>
+            </template>
         @endif
 
         <div x-show="selectionCount() > 0" x-transition.opacity.scale @click.outside="bulkActionsOpen = false" class="crm-print-exclude absolute inset-x-3 bottom-5 z-30 flex items-center justify-between gap-3 rounded-2xl border border-cyan-300/40 bg-slate-950 px-3 py-2 text-sm text-white shadow-2xl shadow-slate-950/30 ring-1 ring-cyan-300/30 sm:inset-x-auto sm:left-1/2 sm:-translate-x-1/2 sm:rounded-full" style="display: none;">

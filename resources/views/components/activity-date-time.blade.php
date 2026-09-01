@@ -17,15 +17,16 @@
     </label>
 
     <div class="mt-2 flex flex-wrap items-center gap-2">
-        <div class="relative" @click.outside="dateOpen = false">
-            <button type="button" x-ref="dateButton" @click="toggleDatePopover()" class="inline-flex h-10 items-center gap-2 rounded-full border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-800 shadow-sm transition hover:border-cyan-300 hover:bg-cyan-50 hover:text-cyan-900" :class="dateOpen ? 'border-cyan-400 bg-cyan-50 text-cyan-900 ring-2 ring-cyan-100' : ''" aria-haspopup="dialog" :aria-expanded="dateOpen.toString()">
+        <div class="relative">
+            <button type="button" x-ref="dateButton" @click.stop="toggleDatePopover()" class="inline-flex h-10 items-center gap-2 rounded-full border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-800 shadow-sm transition hover:border-cyan-300 hover:bg-cyan-50 hover:text-cyan-900" :class="dateOpen ? 'border-cyan-400 bg-cyan-50 text-cyan-900 ring-2 ring-cyan-100' : ''" aria-haspopup="dialog" :aria-expanded="dateOpen.toString()">
                 <x-lucide-calendar-days class="h-4 w-4 text-cyan-700" />
                 <span class="text-xs font-bold uppercase tracking-[0.14em] text-slate-400">Date</span>
                 <span x-text="dateLabel()"></span>
                 <x-lucide-chevron-down class="h-4 w-4 text-slate-400" />
             </button>
 
-            <div x-show="dateOpen" x-ref="datePopover" x-transition :style="datePopoverStyle" class="fixed z-[80] overflow-y-auto rounded-xl border border-slate-200 bg-white p-2 shadow-xl shadow-slate-950/15" style="display: none;">
+            <template x-teleport="body">
+            <div x-show="dateOpen" x-ref="datePopover" x-transition :style="datePopoverStyle" class="fixed z-[80] overflow-y-auto rounded-xl border border-slate-200 bg-white p-2 shadow-xl shadow-slate-950/15" style="display: none;" @click.outside="dateOpen = false">
                 <div class="flex items-center justify-between gap-2">
                     <button type="button" @click="previousMonth()" class="inline-flex h-6 w-6 items-center justify-center rounded-full text-slate-500 transition hover:bg-slate-100 hover:text-slate-950" aria-label="Previous month">
                         <x-lucide-chevron-left class="h-4 w-4" />
@@ -59,17 +60,19 @@
                     <button type="button" @click="selectToday()" class="rounded-full border border-cyan-200 bg-white px-2.5 py-1 text-xs font-semibold text-cyan-800 transition hover:bg-cyan-50">Today</button>
                 </div>
             </div>
+            </template>
         </div>
 
-        <div class="relative" @click.outside="timeOpen = false">
-            <button type="button" x-ref="timeButton" @click="toggleTimePopover()" class="inline-flex h-10 items-center gap-2 rounded-full border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-800 shadow-sm transition hover:border-cyan-300 hover:bg-cyan-50 hover:text-cyan-900" :class="timeOpen ? 'border-cyan-400 bg-cyan-50 text-cyan-900 ring-2 ring-cyan-100' : ''" aria-haspopup="listbox" :aria-expanded="timeOpen.toString()">
+        <div class="relative">
+            <button type="button" x-ref="timeButton" @click.stop="toggleTimePopover()" class="inline-flex h-10 items-center gap-2 rounded-full border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-800 shadow-sm transition hover:border-cyan-300 hover:bg-cyan-50 hover:text-cyan-900" :class="timeOpen ? 'border-cyan-400 bg-cyan-50 text-cyan-900 ring-2 ring-cyan-100' : ''" aria-haspopup="listbox" :aria-expanded="timeOpen.toString()">
                 <x-lucide-clock class="h-4 w-4 text-cyan-700" />
                 <span class="text-xs font-bold uppercase tracking-[0.14em] text-slate-400">Time</span>
                 <span x-text="timeLabel()"></span>
                 <x-lucide-chevron-down class="h-4 w-4 text-slate-400" />
             </button>
 
-            <div x-show="timeOpen" x-ref="timePopover" x-transition :style="timePopoverStyle" class="fixed z-[80] overflow-hidden rounded-2xl border border-slate-200 bg-white p-2 shadow-xl shadow-slate-950/15" style="display: none;">
+            <template x-teleport="body">
+            <div x-show="timeOpen" x-ref="timePopover" x-transition :style="timePopoverStyle" class="fixed z-[80] overflow-hidden rounded-2xl border border-slate-200 bg-white p-2 shadow-xl shadow-slate-950/15" style="display: none;" @click.outside="timeOpen = false">
                 <button type="button" @click="setNow()" class="flex w-full items-center justify-between rounded-xl px-3 py-2 text-left text-sm font-semibold text-cyan-800 transition hover:bg-cyan-50">
                     <span>Now</span>
                     <span class="text-xs font-medium text-cyan-600">Exact current time</span>
@@ -84,6 +87,7 @@
                     </template>
                 </div>
             </div>
+            </template>
         </div>
 
         @unless ($required)

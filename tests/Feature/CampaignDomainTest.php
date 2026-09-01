@@ -1036,6 +1036,7 @@ class CampaignDomainTest extends TestCase
             ->assertDontSee('max-h-64')
             ->assertSee('Unrelated email');
         $this->assertSame(1, substr_count($response->getContent(), 'Call details'));
+        $this->assertMatchesRegularExpression('/<\/aside>\s*<div id="campaign-member-modal"><\/div>/', $response->getContent());
         $this->get(route('campaign-members.activities.modal', $member))
             ->assertOk()
             ->assertSee('Add campaign activity')
@@ -1046,6 +1047,7 @@ class CampaignDomainTest extends TestCase
             ->assertSee('Text Message')
             ->assertSee('data-activity-date-time="occurred_at"', false)
             ->assertSee('data-activity-date-time="follow_up_at"', false)
+            ->assertSee('<template x-teleport="body">', false)
             ->assertSee('name="follow_up_at" value=""', false)
             ->assertDontSee('type="datetime-local"', false)
             ->assertSee('Do not call')

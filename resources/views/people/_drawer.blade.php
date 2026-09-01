@@ -265,6 +265,7 @@
                         @include('people._drawer-recruiting-tags-card', ['person' => $person])
 
                         @if ($hasActiveRecruitingProfile)
+                            <template x-teleport="body">
                             <div x-show="acceptApplicationOpen" x-transition.opacity class="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/30 p-4" style="display: none;" @click.self="acceptApplicationOpen = false">
                                 <div class="w-full max-w-md rounded-2xl border border-sky-200 bg-white p-5 text-sm text-slate-700 shadow-2xl shadow-slate-950/20">
                                     <form method="POST" action="{{ route('people.drawer.recruiting.accept-application', $person) }}" hx-post="{{ route('people.drawer.recruiting.accept-application', $person) }}" hx-target="#record-drawer" hx-swap="innerHTML" class="space-y-4">
@@ -294,7 +295,9 @@
                                     </form>
                                 </div>
                             </div>
+                            </template>
 
+                            <template x-teleport="body">
                             <div x-show="deactivateRecruitOpen" x-transition.opacity class="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/30 p-4" style="display: none;" @click.self="deactivateRecruitOpen = false">
                                 <div class="w-full max-w-md rounded-2xl border border-red-200 bg-white p-5 text-sm text-slate-700 shadow-2xl shadow-slate-950/20">
                                     <form method="POST" action="{{ route('people.drawer.recruiting.deactivate', $person) }}" hx-post="{{ route('people.drawer.recruiting.deactivate', $person) }}" hx-target="#record-drawer" hx-swap="innerHTML" class="space-y-4" x-data="{ inactiveReason: '' }" @submit="if (inactiveReason === @js(App\Models\RecruitingProfile::DELETE_PROFILE_REASON) && !confirm('This will permanently delete the recruiting profile and its recruiting details. Continue?')) $event.preventDefault()">
@@ -339,6 +342,7 @@
                                     </form>
                                 </div>
                             </div>
+                            </template>
                         @endif
                     </div>
                 @endif
@@ -379,6 +383,7 @@
                     </div>
 
                     @if ($person->hasActiveAcademicProfile())
+                        <template x-teleport="body">
                         <div x-show="deactivateAcademicOpen" x-transition.opacity class="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/30 p-4" style="display: none;" @click.self="deactivateAcademicOpen = false">
                             <div class="w-full max-w-md rounded-2xl border border-red-200 bg-white p-5 text-sm text-slate-700 shadow-2xl shadow-slate-950/20">
                                 <form method="POST" action="{{ route('people.drawer.academic.deactivate', $person) }}" hx-post="{{ route('people.drawer.academic.deactivate', $person) }}" hx-target="#record-drawer" hx-swap="innerHTML" class="space-y-4">
@@ -423,6 +428,7 @@
                                 </form>
                             </div>
                         </div>
+                        </template>
                     @endif
                 @endif
 

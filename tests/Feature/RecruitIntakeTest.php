@@ -21,6 +21,7 @@ class RecruitIntakeTest extends TestCase
             ->get(route('recruiting.intake.create'))
             ->assertOk()
             ->assertSee('New recruit')
+            ->assertSee('<template x-teleport="body">', false)
             ->assertSee('<select id="recruit-intake-form-church_address_state"', false);
     }
 

@@ -261,6 +261,6 @@
 
         @include('people._drawer-tags-card', ['person' => $person])
     </div>
-    <div id="campaign-member-modal"></div>
 </aside>
+<div id="campaign-member-modal"></div>
 <div id="person-drawer-modal"></div>

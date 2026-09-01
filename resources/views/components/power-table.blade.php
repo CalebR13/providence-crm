@@ -298,6 +298,7 @@
             </div>
 
             @if ($bulkApplyTagUrl)
+                <template x-teleport="body">
                 <div x-show="selectionCount() > 0 && bulkTagOpen" x-transition.opacity class="crm-print-exclude fixed inset-0 z-50 flex items-center justify-center bg-slate-950/30 p-4" style="display: none;" @click.self="bulkTagOpen = false">
                     <div class="w-full max-w-sm rounded-2xl border border-sky-200 bg-white p-4 text-sm text-slate-700 shadow-2xl shadow-slate-950/20">
                         <form class="space-y-3" @submit.prevent="submitBulkApplyTag($refs.bulkApplyTagSelect.value)">
@@ -324,6 +325,7 @@
                         </form>
                     </div>
                 </div>
+                </template>
             @endif
 
             @if ($bulkCampaignUrl && $campaignEnrollmentCampaigns->isNotEmpty())
@@ -420,6 +422,8 @@
         </div>
     </div>
 
+    <template x-teleport="body">
+    <div>
     <div x-show="filtersOpen" x-transition.opacity class="crm-print-exclude fixed inset-0 z-40 bg-slate-950/30" style="display: none;" @click="filtersOpen = false"></div>
     <aside x-show="filtersOpen" x-transition class="crm-print-exclude crm-drawer" style="display: none;">
         <form method="GET" action="{{ route($routeName) }}" class="flex min-h-full flex-col">
@@ -449,4 +453,6 @@
             </div>
         </form>
     </aside>
+    </div>
+    </template>
 </section>

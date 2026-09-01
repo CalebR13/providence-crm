@@ -2,6 +2,8 @@
     $selectedStudentStatuses = collect($filters['student_statuses']);
 @endphp
 
+<template x-teleport="body">
+<div>
 <div class="fixed inset-0 z-40 bg-slate-950/30" onclick="document.getElementById('filter-drawer').replaceChildren()"></div>
 
 <aside class="crm-drawer">
@@ -41,3 +43,5 @@
         <div class="flex items-center justify-between border-t border-slate-200 p-4"><a href="{{ route('segments.academic.index', ['per_page' => $perPage, 'columns' => $selectedColumns]) }}" class="text-sm font-semibold text-slate-600">Clear filters</a><button class="crm-button-primary" type="submit">Apply filters</button></div>
     </form>
 </aside>
+</div>
+</template>

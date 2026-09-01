@@ -11,6 +11,7 @@
     'searchOnFocus' => true,
     'showLabel' => true,
     'inlineResults' => false,
+    'form' => null,
 ])
 
 @php
@@ -70,7 +71,7 @@
     @if ($showLabel)
         <x-input-label :for="$searchId" :value="$label" />
     @endif
-    <input id="{{ $valueId }}" type="hidden" name="{{ $name }}" value="{{ $selectedValue }}">
+    <input id="{{ $valueId }}" type="hidden" name="{{ $name }}" value="{{ $selectedValue }}" @if ($form) form="{{ $form }}" @endif>
     <div @class(['relative', 'mt-2' => $showLabel]) @click.outside="open = false">
         <input
             id="{{ $searchId }}"

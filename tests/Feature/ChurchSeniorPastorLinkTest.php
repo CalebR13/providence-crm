@@ -629,6 +629,8 @@ class ChurchSeniorPastorLinkTest extends TestCase
         $this->actingAs($user)
             ->get(route('churches.edit', $targetChurch))
             ->assertOk()
+            ->assertSee('<template x-teleport="body">', false)
+            ->assertSee('form="church-edit-form"', false)
             ->assertSee('Confirm Transition')
             ->assertSee('Became senior pastor')
             ->assertSee('Date unknown')

@@ -77,6 +77,7 @@
     <input type="hidden" name="senior_pastor_current_church_name" :value="currentChurchName">
     <input type="hidden" name="senior_pastor_current_role_label" :value="currentRoleLabel">
 
+    <template x-teleport="body">
     <div x-cloak x-show="transitionOpen" class="fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/45 p-3 sm:p-4" @keydown.escape.window="transitionOpen = false" @click.self="transitionOpen = false">
         <div role="dialog" aria-modal="true" aria-labelledby="senior-pastor-transition-title" class="max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-slate-200 bg-white shadow-2xl shadow-slate-950/25">
             <div class="flex items-start justify-between gap-4 border-b border-slate-200 px-5 py-4">
@@ -105,7 +106,7 @@
                 <div>
                     <x-input-label for="senior_pastor_ministry_role" :value="'Ministry role'" />
                     <p class="mt-1 text-xs text-slate-500">Current role: <span class="font-semibold" x-text="currentRoleLabel || 'No ministry role recorded'"></span></p>
-                    <select id="senior_pastor_ministry_role" name="senior_pastor_ministry_role" x-model="ministryRole" class="crm-select mt-2">
+                    <select id="senior_pastor_ministry_role" name="senior_pastor_ministry_role" form="{{ $formId }}" x-model="ministryRole" class="crm-select mt-2">
                         @foreach (App\Models\Person::MINISTRY_ROLE_OPTIONS as $value => $label)
                             <option value="{{ $value }}" @selected(old('senior_pastor_ministry_role', 'pastor') === $value)>{{ $label }}</option>
                         @endforeach
@@ -117,16 +118,16 @@
                     <div>
                         <x-input-label for="previous_senior_pastor_ministry_role" :value="'New role for '.$church->seniorPastor->full_name" />
                         <p class="mt-1 text-xs text-slate-500">Defaults to Member. Their home church will remain {{ $church->display_name }}; change their church separately if they moved.</p>
-                        <select id="previous_senior_pastor_ministry_role" name="previous_senior_pastor_ministry_role" x-model="previousPastorMinistryRole" class="crm-select mt-2">
+                        <select id="previous_senior_pastor_ministry_role" name="previous_senior_pastor_ministry_role" form="{{ $formId }}" x-model="previousPastorMinistryRole" class="crm-select mt-2">
                             @foreach (App\Models\Person::MINISTRY_ROLE_OPTIONS as $value => $label)
                                 <option value="{{ $value }}" @selected(old('previous_senior_pastor_ministry_role', 'member') === $value)>{{ $label }}</option>
                             @endforeach
                         </select>
                         <x-input-error :messages="$errors->get('previous_senior_pastor_ministry_role')" class="mt-2" />
 
-                        <input type="hidden" name="previous_senior_pastor_changes_church" value="0">
+                        <input type="hidden" name="previous_senior_pastor_changes_church" value="0" form="{{ $formId }}">
                         <label class="mt-3 flex items-center gap-2 text-sm font-medium text-slate-700">
-                            <input type="checkbox" name="previous_senior_pastor_changes_church" value="1" x-model="previousPastorChangesChurch" @change="previousPastorChurchError = false" class="rounded border-slate-300 text-sky-600 focus:ring-sky-500">
+                            <input type="checkbox" name="previous_senior_pastor_changes_church" value="1" form="{{ $formId }}" x-model="previousPastorChangesChurch" @change="previousPastorChurchError = false" class="rounded border-slate-300 text-sky-600 focus:ring-sky-500">
                             Also change {{ $church->seniorPastor->first_name }}'s home church
                         </label>
 
@@ -134,6 +135,7 @@
                             <x-church-search-select
                                 name="previous_senior_pastor_home_church_id"
                                 label="New home church"
+                                :form="$formId"
                                 :selected="old('previous_senior_pastor_home_church_id')"
                                 empty-option="No church selected"
                                 :search-on-focus="false"
@@ -147,20 +149,20 @@
                 <div>
                     <x-input-label for="senior_pastor_started_year" :value="'Became senior pastor'" />
                     <p class="mt-1 text-xs text-slate-500">Use as much date detail as is known. This date will start the new tenure and end the related previous tenures.</p>
-                    <input type="hidden" name="senior_pastor_started_unknown" value="0">
+                    <input type="hidden" name="senior_pastor_started_unknown" value="0" form="{{ $formId }}">
                     <label class="mt-2 flex items-center gap-2 text-sm font-medium text-slate-700">
-                        <input type="checkbox" name="senior_pastor_started_unknown" value="1" x-model="dateUnknown" class="rounded border-slate-300 text-sky-600 focus:ring-sky-500">
+                        <input type="checkbox" name="senior_pastor_started_unknown" value="1" form="{{ $formId }}" x-model="dateUnknown" class="rounded border-slate-300 text-sky-600 focus:ring-sky-500">
                         Date unknown
                     </label>
                     <div x-show="!dateUnknown" x-transition class="mt-2 grid grid-cols-3 gap-2">
-                        <input id="senior_pastor_started_year" name="senior_pastor_started_year" type="number" min="1800" max="2200" value="{{ old('senior_pastor_started_year') }}" placeholder="Year" class="crm-input-dense" x-ref="transitionYear" :disabled="dateUnknown">
-                        <select name="senior_pastor_started_month" class="crm-select-dense" :disabled="dateUnknown">
+                        <input id="senior_pastor_started_year" name="senior_pastor_started_year" form="{{ $formId }}" type="number" min="1800" max="2200" value="{{ old('senior_pastor_started_year') }}" placeholder="Year" class="crm-input-dense" x-ref="transitionYear" :disabled="dateUnknown">
+                        <select name="senior_pastor_started_month" form="{{ $formId }}" class="crm-select-dense" :disabled="dateUnknown">
                             <option value="">Month</option>
                             @foreach (range(1, 12) as $month)
                                 <option value="{{ $month }}" @selected((string) old('senior_pastor_started_month') === (string) $month)>{{ \Illuminate\Support\Carbon::create(null, $month)->format('M') }}</option>
                             @endforeach
                         </select>
-                        <input name="senior_pastor_started_day" type="number" min="1" max="31" value="{{ old('senior_pastor_started_day') }}" placeholder="Day" class="crm-input-dense" :disabled="dateUnknown">
+                        <input name="senior_pastor_started_day" form="{{ $formId }}" type="number" min="1" max="31" value="{{ old('senior_pastor_started_day') }}" placeholder="Day" class="crm-input-dense" :disabled="dateUnknown">
                     </div>
                     <x-input-error :messages="$errors->get('senior_pastor_started_unknown')" class="mt-2" />
                     <x-input-error :messages="$errors->get('senior_pastor_started_year')" class="mt-2" />
@@ -176,6 +178,7 @@
             </div>
         </div>
     </div>
+    </template>
 @endif
 
 <div class="mt-8 flex items-center gap-3">

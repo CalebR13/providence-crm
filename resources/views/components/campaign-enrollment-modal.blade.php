@@ -6,6 +6,7 @@
     ]);
 @endphp
 
+<template x-teleport="body">
 <div
     x-show="selectionCount() > 0 && bulkCampaignOpen"
     x-transition.opacity
@@ -54,3 +55,4 @@
         </form>
     </div>
 </div>
+</template>

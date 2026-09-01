@@ -14,6 +14,7 @@
 
     <div class="p-5">
         <form
+            id="church-edit-form-drawer"
             method="POST"
             action="{{ route('churches.update', $church) }}"
             hx-post="{{ route('churches.update', $church) }}"
@@ -26,6 +27,7 @@
             @method('PUT')
             @include('churches._form', [
                 'submitLabel' => 'Save changes',
+                'formId' => 'church-edit-form-drawer',
                 'cancelRoute' => route('churches.show', $church),
                 'cancelDrawerRoute' => route('churches.drawer', $church),
             ])

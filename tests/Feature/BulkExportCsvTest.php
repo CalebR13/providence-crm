@@ -20,6 +20,7 @@ class BulkExportCsvTest extends TestCase
         $this->actingAs(User::factory()->create())
             ->get(route('segments.ministry.index'))
             ->assertOk()
+            ->assertSee('<template x-teleport="body">', false)
             ->assertSee('Choose export columns')
             ->assertSee('Full Name')
             ->assertSee('Full Name Reversed')

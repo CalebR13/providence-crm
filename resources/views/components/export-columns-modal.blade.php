@@ -1,6 +1,7 @@
 @props(['exportColumns' => []])
 
 @if (! empty($exportColumns))
+    <template x-teleport="body">
     <div x-show="selectionCount() > 0 && exportModalOpen" x-transition.opacity class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/40 p-4" style="display: none;" @click.self="closeExportModal()" @keydown.escape.window="closeExportModal()">
         <div class="flex max-h-[90vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white text-sm text-slate-700 shadow-2xl shadow-slate-950/25">
             <div class="flex items-start justify-between gap-4 border-b border-slate-200 px-5 py-4">
@@ -48,4 +49,5 @@
             </div>
         </div>
     </div>
+    </template>
 @endif

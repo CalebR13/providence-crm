@@ -583,6 +583,7 @@
         </div>
     </section>
 
+    <template x-teleport="body">
     <div x-show="churchConflictOpen" x-transition class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/40 p-4" style="display: none;">
         <div class="w-full max-w-lg rounded-3xl border border-slate-200 bg-white p-5 shadow-2xl shadow-slate-950/20" @click.outside="churchConflictOpen = false">
             <div class="flex items-start gap-3">
@@ -609,4 +610,5 @@
             </div>
         </div>
     </div>
+    </template>
 </div>
