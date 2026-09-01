@@ -12,6 +12,12 @@ use UnexpectedValueException;
 
 class ChurchIntegrationService
 {
+    public const MAX_SEARCH_QUERY_LENGTH = 100;
+
+    public const MAX_SEARCH_RESULTS = 20;
+
+    public const MAX_SEARCH_TOKENS = 5;
+
     public const STUDENT_STATUSES = [
         'application_submitted',
         'current_student',
@@ -26,6 +32,88 @@ class ChurchIntegrationService
         'alumni',
         'former_student',
     ];
+
+    private const US_STATE_CODES = [
+        'AL', 'AK', 'AZ', 'AR', 'CA', 'CO', 'CT', 'DE', 'FL', 'GA',
+        'HI', 'ID', 'IL', 'IN', 'IA', 'KS', 'KY', 'LA', 'ME', 'MD',
+        'MA', 'MI', 'MN', 'MS', 'MO', 'MT', 'NE', 'NV', 'NH', 'NJ',
+        'NM', 'NY', 'NC', 'ND', 'OH', 'OK', 'OR', 'PA', 'RI', 'SC',
+        'SD', 'TN', 'TX', 'UT', 'VT', 'VA', 'WA', 'WV', 'WI', 'WY',
+        'DC',
+    ];
+
+    public function normalizeSearchQuery(string $query): array
+    {
+        $tokens = collect(preg_split('/[^\pL\pN]+/u', mb_strtolower($query)) ?: [])
+            ->map(fn (string $token) => trim($token))
+            ->filter(fn (string $token) => $token !== '')
+            ->values()
+            ->all();
+        $tokenCount = count($tokens);
+        $state = null;
+        $lastToken = end($tokens);
+
+        if (is_string($lastToken) && in_array(strtoupper($lastToken), self::US_STATE_CODES, true)) {
+            $state = strtoupper(array_pop($tokens));
+        }
+
+        return [
+            'tokens' => $tokens,
+            'token_count' => $tokenCount,
+            'state' => $state,
+        ];
+    }
+
+    public function search(array $search, int $limit): array
+    {
+        return Church::query()
+            ->when($search['state'], fn (Builder $query, string $state) => $query->where('churches.address_state', $state))
+            ->when($search['tokens'] !== [], function (Builder $query) use ($search): void {
+                $query->where(function (Builder $query) use ($search): void {
+                    foreach ($search['tokens'] as $token) {
+                        $like = '%'.$token.'%';
+                        $query->where(function (Builder $match) use ($like): void {
+                            $match->where('churches.name', 'like', $like)
+                                ->orWhere('churches.address_city', 'like', $like)
+                                ->orWhere('churches.address_state', 'like', $like)
+                                ->orWhere('churches.address_zip', 'like', $like)
+                                ->orWhereHas('seniorPastor', function (Builder $pastor) use ($like): void {
+                                    $pastor->where('first_name', 'like', $like)
+                                        ->orWhere('last_name', 'like', $like);
+                                });
+                        });
+                    }
+                });
+            })
+            ->with('seniorPastor:id,public_uuid,first_name,last_name')
+            ->orderBy('churches.name')
+            ->orderBy('churches.id')
+            ->limit($limit)
+            ->get()
+            ->map(fn (Church $church) => $this->searchResource($church))
+            ->all();
+    }
+
+    private function searchResource(Church $church): array
+    {
+        $this->ensurePublicUuid($church);
+        if ($church->seniorPastor) {
+            $this->ensurePublicUuid($church->seniorPastor);
+        }
+
+        return [
+            'id' => $church->public_uuid,
+            'name' => $church->name,
+            'city' => $church->address_city,
+            'state' => $church->address_state,
+            'postal_code' => $church->address_zip,
+            'senior_pastor' => $church->seniorPastor ? [
+                'id' => $church->seniorPastor->public_uuid,
+                'first_name' => $church->seniorPastor->first_name,
+                'last_name' => $church->seniorPastor->last_name,
+            ] : null,
+        ];
+    }
 
     public function paginate(array $filters): array
     {

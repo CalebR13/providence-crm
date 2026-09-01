@@ -13,6 +13,7 @@ Route::prefix('integrations/maverick/v1')
             Route::get('/academic-people', [AcademicPeopleController::class, 'index']);
             Route::get('/academic-people/{publicUuid}', [AcademicPeopleController::class, 'show']);
             Route::get('/churches', [ChurchController::class, 'index']);
+            Route::get('/churches/search', [ChurchController::class, 'search']);
             Route::get('/churches/{publicUuid}', [ChurchController::class, 'show']);
         });
 

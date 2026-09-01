@@ -1,0 +1,18 @@
+{
+    "contract_version": "bridge-maverick-academic-v1",
+    "request_id": "req_fixture_church_search_001",
+    "data": [
+        {
+            "id": "00000000-0000-4000-8000-000000000201",
+            "name": "Example Baptist Church",
+            "city": "Elgin",
+            "state": "IL",
+            "postal_code": "60120",
+            "senior_pastor": {
+                "id": "00000000-0000-4000-8000-000000000102",
+                "first_name": "John",
+                "last_name": "Pastor"
+            }
+        }
+    ]
+}

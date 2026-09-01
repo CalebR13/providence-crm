@@ -40,6 +40,10 @@ class MaverickChurchIntegrationTest extends TestCase
             ->assertJsonPath('contract_version', 'bridge-maverick-academic-v1')
             ->assertJsonPath('error.code', 'unauthenticated');
 
+        $this->getJson($this->searchPath().'?q=church')
+            ->assertUnauthorized()
+            ->assertJsonPath('error.code', 'unauthenticated');
+
         $writeOnly = app(IntegrationCredentialIssuer::class)->issue('Write only', [
             'academic_people.write',
         ])['token'];
@@ -48,6 +52,268 @@ class MaverickChurchIntegrationTest extends TestCase
             ->getJson($this->basePath())
             ->assertForbidden()
             ->assertJsonPath('error.code', 'insufficient_scope');
+
+        $this->withHeaders($this->headers($writeOnly))
+            ->getJson($this->searchPath().'?q=church')
+            ->assertForbidden()
+            ->assertJsonPath('error.code', 'insufficient_scope');
+    }
+
+    public function test_search_strictly_validates_query_and_limit(): void
+    {
+        $this->withHeaders($this->headers())
+            ->getJson($this->searchPath())
+            ->assertUnprocessable()
+            ->assertJsonPath('error.code', 'validation_failed')
+            ->assertJsonValidationErrors('q', 'error.details');
+
+        $this->withHeaders($this->headers())
+            ->getJson($this->searchPath().'?q=%20a%20')
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('q', 'error.details');
+
+        $this->withHeaders($this->headers())
+            ->getJson($this->searchPath().'?q='.urlencode('... --- !!!'))
+            ->assertUnprocessable()
+            ->assertJsonPath('error.details.q.0', 'The query must contain searchable letters or numbers.');
+
+        $this->withHeaders($this->headers())
+            ->getJson($this->searchPath().'?q='.urlencode('one two three four five six'))
+            ->assertUnprocessable()
+            ->assertJsonPath('error.details.q.0', 'The query may contain at most 5 search terms.');
+
+        $this->withHeaders($this->headers())
+            ->getJson($this->searchPath().'?q='.str_repeat('a', 101))
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('q', 'error.details');
+
+        foreach (['0', '21', '1.5'] as $limit) {
+            $this->withHeaders($this->headers())
+                ->getJson($this->searchPath().'?q=church&limit='.$limit)
+                ->assertUnprocessable()
+                ->assertJsonValidationErrors('limit', 'error.details');
+        }
+
+        $this->withHeaders($this->headers())
+            ->getJson($this->searchPath().'?q=church&cursor=unexpected')
+            ->assertUnprocessable()
+            ->assertJsonPath('error.details.cursor.0', 'This field is not permitted by the contract.');
+    }
+
+    public function test_search_uses_complete_directory_semantics_for_name_location_and_pastor(): void
+    {
+        $nameChurch = Church::query()->create(['name' => 'Heritage Baptist Church']);
+        $locationChurch = Church::query()->create([
+            'name' => 'Community Bible Church',
+            'address_city' => 'Elgin',
+            'address_state' => 'IL',
+            'address_zip' => '60120',
+        ]);
+        $pastorChurch = Church::query()->create(['name' => 'Faith Baptist Church']);
+        $pastor = Person::query()->create([
+            'first_name' => 'Barnabas',
+            'last_name' => 'Shepherd',
+            'email' => 'barnabas@example.test',
+            'phone' => '8475550101',
+            'home_church_id' => $pastorChurch->id,
+        ]);
+        $pastorChurch->update(['senior_pastor_id' => $pastor->id]);
+
+        $this->withHeaders($this->headers())
+            ->getJson($this->searchPath().'?q=Heritage')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $nameChurch->public_uuid);
+
+        $this->withHeaders($this->headers())
+            ->getJson($this->searchPath().'?q='.urlencode('Elgin, IL'))
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $locationChurch->public_uuid);
+
+        $this->withHeaders($this->headers())
+            ->getJson($this->searchPath().'?q=60120')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $locationChurch->public_uuid);
+
+        $this->withHeaders($this->headers())
+            ->getJson($this->searchPath().'?q='.urlencode('Barnabas Shepherd'))
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $pastorChurch->public_uuid)
+            ->assertJsonPath('data.0.senior_pastor.id', $pastor->public_uuid);
+    }
+
+    public function test_search_handles_state_only_and_non_state_two_letter_terms(): void
+    {
+        $illinois = Church::query()->create([
+            'name' => 'Pastorless Illinois Church',
+            'address_state' => 'IL',
+        ]);
+        Church::query()->create([
+            'name' => 'Indiana Church',
+            'address_state' => 'IN',
+        ]);
+        $twoLetterName = Church::query()->create([
+            'name' => 'BC Fellowship',
+            'address_state' => 'IL',
+        ]);
+
+        $stateResponse = $this->withHeaders($this->headers())
+            ->getJson($this->searchPath().'?q=IL')
+            ->assertOk()
+            ->assertJsonCount(2, 'data')
+            ->assertJsonFragment(['id' => $illinois->public_uuid]);
+        $this->assertNull(
+            collect($stateResponse->json('data'))->firstWhere('id', $illinois->public_uuid)['senior_pastor']
+        );
+
+        $this->withHeaders($this->headers())
+            ->getJson($this->searchPath().'?q=BC')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $twoLetterName->public_uuid);
+    }
+
+    public function test_search_does_not_match_private_contact_address_or_legacy_pastor_fields(): void
+    {
+        $church = Church::query()->create([
+            'name' => 'Public Selection Church',
+            'pastor' => 'Legacysecret Person',
+            'address_street' => '900 Streetsecret Avenue',
+            'phone' => '8475550199',
+            'email' => 'Emailsecret@example.test',
+            'website' => 'https://websitesecret.example.test',
+        ]);
+        $pastor = Person::query()->create([
+            'first_name' => 'Public',
+            'last_name' => 'Pastor',
+            'email' => 'Pastoremailsecret@example.test',
+            'phone' => '8475550188',
+            'home_church_id' => $church->id,
+        ]);
+        $church->update(['senior_pastor_id' => $pastor->id]);
+
+        foreach (['Legacysecret', 'Streetsecret', 'Emailsecret', 'Websitesecret', '5550199', 'Pastoremailsecret', '5550188'] as $query) {
+            $this->withHeaders($this->headers())
+                ->getJson($this->searchPath().'?q='.$query)
+                ->assertOk()
+                ->assertJsonCount(0, 'data');
+        }
+    }
+
+    public function test_search_includes_churches_outside_academic_status_populations(): void
+    {
+        $church = Church::query()->create(['name' => 'Independent Directory Church']);
+        Person::query()->create([
+            'first_name' => 'Directory',
+            'last_name' => 'Contact',
+            'home_church_id' => $church->id,
+        ]);
+
+        $this->withHeaders($this->headers())
+            ->getJson($this->searchPath().'?q=Independent')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $church->public_uuid);
+    }
+
+    public function test_search_is_deterministically_ordered_and_honors_the_bounded_limit(): void
+    {
+        $zeta = Church::query()->create(['name' => 'Zeta Limit Church']);
+        $alpha = Church::query()->create(['name' => 'Alpha Limit Church']);
+        $beta = Church::query()->create(['name' => 'Beta Limit Church']);
+
+        $response = $this->withHeaders($this->headers())
+            ->getJson($this->searchPath().'?q=Limit&limit=2')
+            ->assertOk()
+            ->assertJsonCount(2, 'data');
+
+        $this->assertSame([
+            $alpha->public_uuid,
+            $beta->public_uuid,
+        ], collect($response->json('data'))->pluck('id')->all());
+        $this->assertNotContains($zeta->public_uuid, collect($response->json('data'))->pluck('id')->all());
+
+        $firstSameName = Church::query()->create(['name' => 'Same Name Limit Church']);
+        $secondSameName = Church::query()->create(['name' => 'Same Name Limit Church']);
+        $sameNameResponse = $this->withHeaders($this->headers())
+            ->getJson($this->searchPath().'?q='.urlencode('Same Name'))
+            ->assertOk()
+            ->assertJsonCount(2, 'data');
+
+        $this->assertSame([
+            $firstSameName->public_uuid,
+            $secondSameName->public_uuid,
+        ], collect($sameNameResponse->json('data'))->pluck('id')->all());
+
+        foreach (range(1, 21) as $index) {
+            Church::query()->create(['name' => sprintf('Defaultcap Church %02d', $index)]);
+        }
+
+        $this->withHeaders($this->headers())
+            ->getJson($this->searchPath().'?q=Defaultcap')
+            ->assertOk()
+            ->assertJsonCount(20, 'data');
+    }
+
+    public function test_search_returns_only_the_compact_selection_shape_and_envelope(): void
+    {
+        $church = Church::query()->create([
+            'name' => 'Resource Shape Church',
+            'address_city' => 'Chicago',
+            'address_state' => 'IL',
+            'address_zip' => '60601',
+            'address_street' => 'Private Street',
+            'phone' => '8475550100',
+            'email' => 'private-church@example.test',
+            'website' => 'https://private.example.test',
+        ]);
+        $pastor = Person::query()->create([
+            'first_name' => 'Full',
+            'last_name' => 'Resource',
+            'email' => 'private-pastor@example.test',
+            'phone' => '8475550101',
+            'home_church_id' => $church->id,
+        ]);
+        $church->update(['senior_pastor_id' => $pastor->id]);
+
+        $response = $this->withHeaders($this->headers())
+            ->getJson($this->searchPath().'?q=Shape')
+            ->assertOk()
+            ->assertJsonPath('contract_version', 'bridge-maverick-academic-v1')
+            ->assertJsonStructure(['contract_version', 'request_id', 'data']);
+
+        $this->assertSame([
+            'id',
+            'name',
+            'city',
+            'state',
+            'postal_code',
+            'senior_pastor',
+        ], array_keys($response->json('data.0')));
+        $this->assertSame([
+            'id',
+            'first_name',
+            'last_name',
+        ], array_keys($response->json('data.0.senior_pastor')));
+        $this->assertSame($church->public_uuid, $response->json('data.0.id'));
+        $this->assertSame($pastor->public_uuid, $response->json('data.0.senior_pastor.id'));
+        $this->assertSame('Chicago', $response->json('data.0.city'));
+        $this->assertSame('IL', $response->json('data.0.state'));
+        $this->assertSame('60601', $response->json('data.0.postal_code'));
+    }
+
+    public function test_search_returns_null_senior_pastor_in_the_compact_shape(): void
+    {
+        $church = Church::query()->create(['name' => 'Pastorless Shape Church']);
+
+        $this->withHeaders($this->headers())
+            ->getJson($this->searchPath().'?q=Pastorless')
+            ->assertOk()
+            ->assertJsonPath('data.0.id', $church->public_uuid)
+            ->assertJsonPath('data.0.senior_pastor', null);
     }
 
     public function test_show_returns_the_exact_stable_church_shape_and_etag(): void
@@ -344,6 +610,29 @@ class MaverickChurchIntegrationTest extends TestCase
             'email',
             'phone',
         ], array_keys($fixture['data']['senior_pastor']));
+
+        $searchFixture = json_decode(
+            file_get_contents(base_path('tests/Fixtures/bridge-maverick-academic-v1/church-search.json')),
+            true,
+            flags: JSON_THROW_ON_ERROR
+        );
+
+        $this->assertSame([
+            'contract_version' => 'bridge-maverick-academic-v1',
+            'request_id' => 'req_fixture_church_search_001',
+            'data' => [[
+                'id' => '00000000-0000-4000-8000-000000000201',
+                'name' => 'Example Baptist Church',
+                'city' => 'Elgin',
+                'state' => 'IL',
+                'postal_code' => '60120',
+                'senior_pastor' => [
+                    'id' => '00000000-0000-4000-8000-000000000102',
+                    'first_name' => 'John',
+                    'last_name' => 'Pastor',
+                ],
+            ]],
+        ], $searchFixture);
     }
 
     private function headers(?string $token = null): array
@@ -373,5 +662,10 @@ class MaverickChurchIntegrationTest extends TestCase
     private function basePath(): string
     {
         return '/api/integrations/maverick/v1/churches';
+    }
+
+    private function searchPath(): string
+    {
+        return $this->basePath().'/search';
     }
 }

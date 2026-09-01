@@ -7,7 +7,7 @@ Bridge owns church and senior-pastor person records. This API gives Maverick rea
 
 ## Authentication and protocol
 
-The base path is `/api/integrations/maverick/v1`. Both church endpoints require the existing `academic_people.read` machine-credential scope and use the common `IntegrationApiResponse` envelope. Every response contains `contract_version` and `request_id`; clients should send a unique `X-Request-ID`.
+The base path is `/api/integrations/maverick/v1`. All church endpoints require the existing `academic_people.read` machine-credential scope and use the common `IntegrationApiResponse` envelope. Every response contains `contract_version` and `request_id`; clients should send a unique `X-Request-ID`.
 
 `source_revision` is an opaque SHA-256 revision of the complete exposed church resource. Church and senior-pastor `id` values are stable public UUIDs. Database integer IDs are never exposed.
 
@@ -42,8 +42,27 @@ When `student_statuses` is present, a church is returned only when at least one 
 
 Pagination is ordered by immutable Bridge church identity. Every page is restricted to resources whose church and linked senior-pastor timestamps are at or before the first page's `snapshot_through`. Changes after that bound are deferred to the next incremental request, preventing lower-ID changes between pages from being skipped. Follow `meta.pagination.next_cursor` while `has_more` is true. Cursors are signed and bind the snapshot bound plus normalized `updated_after`, `per_page`, and `student_statuses`; malformed, tampered, or filter-mismatched cursors return `422 invalid_cursor`. Unknown query parameters return `422 validation_failed`.
 
+## Search
+
+`GET /churches/search?q=<query>&limit=<1..20>` searches the complete Bridge church directory and returns compact selection resources. `q` is required, trimmed, must contain 2-100 characters and searchable letters or numbers, and may normalize to at most 5 terms. `limit` is optional and defaults to `20`. Unknown query parameters and invalid values return `422 validation_failed`.
+
+Each compact search resource has exactly:
+
+- `id`: church public UUID
+- `name`
+- `city`, `state`, and `postal_code`
+- `senior_pastor`: `null` or exactly `id`, `first_name`, and `last_name` for the current linked senior pastor
+
+Search terms match only church name, city, state, postal code, or the current linked senior pastor's first or last name. A recognized US state code as the final term is an exact state filter; a state-only query is supported, including churches without a linked senior pastor. Other two-letter terms remain ordinary search terms. Multi-term searches require every non-state term to match. Results are ordered by church name and then immutable Bridge church identity. Search is intentionally independent of academic-person status and includes churches with no academic population.
+
+The search projection excludes church and pastor email, phone, street address, website, legacy pastor text, and revisions. After selection, consumers use `GET /churches/{public_uuid}` to retrieve the full import projection.
+
+This endpoint is bounded and does not paginate. It is separate from `GET /churches` so search parameters do not alter that endpoint's signed cursor contract.
+
+Bridge currently has no credential-keyed rate-limiter convention; its existing fixed throttles are for interactive authentication routes and are not suitable for this machine endpoint. Until an integration-wide credential limiter is established, query length, normalized terms, and result count are strictly capped as described above.
+
 ## Show
 
 `GET /churches/{public_uuid}` returns one church and an `ETag` containing its `source_revision`. Unknown UUIDs return `404 church_not_found`.
 
-The mirrored example fixture is `tests/Fixtures/bridge-maverick-academic-v1/church.json`.
+The mirrored example fixtures are `tests/Fixtures/bridge-maverick-academic-v1/church.json` and `tests/Fixtures/bridge-maverick-academic-v1/church-search.json`.

@@ -14,6 +14,51 @@ use UnexpectedValueException;
 
 class ChurchController extends Controller
 {
+    public function search(Request $request, ChurchIntegrationService $service): JsonResponse
+    {
+        $input = $request->query();
+        if (is_string($input['q'] ?? null)) {
+            $input['q'] = trim($input['q']);
+        }
+
+        $validator = Validator::make($input, [
+            'q' => ['required', 'string', 'min:2', 'max:'.ChurchIntegrationService::MAX_SEARCH_QUERY_LENGTH],
+            'limit' => ['sometimes', 'integer', 'min:1', 'max:'.ChurchIntegrationService::MAX_SEARCH_RESULTS],
+        ]);
+        $unexpected = array_values(array_diff(array_keys($request->query()), ['q', 'limit']));
+        $validationFailed = $validator->fails();
+        foreach ($unexpected as $key) {
+            $validator->errors()->add($key, 'This field is not permitted by the contract.');
+        }
+
+        $search = null;
+        if (! $validationFailed) {
+            $search = $service->normalizeSearchQuery($input['q']);
+            if ($search['token_count'] === 0) {
+                $validator->errors()->add('q', 'The query must contain searchable letters or numbers.');
+            } elseif ($search['token_count'] > ChurchIntegrationService::MAX_SEARCH_TOKENS) {
+                $validator->errors()->add('q', 'The query may contain at most '.ChurchIntegrationService::MAX_SEARCH_TOKENS.' search terms.');
+            }
+        }
+
+        if ($validationFailed || $unexpected !== [] || $validator->errors()->isNotEmpty()) {
+            return IntegrationApiResponse::error(
+                $request,
+                422,
+                'validation_failed',
+                'Request validation failed.',
+                $validator->errors()->toArray()
+            );
+        }
+
+        $validated = $validator->validated();
+
+        return IntegrationApiResponse::success(
+            $request,
+            $service->search($search, (int) ($validated['limit'] ?? ChurchIntegrationService::MAX_SEARCH_RESULTS))
+        );
+    }
+
     public function index(Request $request, ChurchIntegrationService $service): JsonResponse
     {
         $validator = Validator::make($request->query(), [
