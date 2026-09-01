@@ -61,4 +61,13 @@ class ChurchWebsiteTest extends TestCase
             ->assertSee('href="https://www.stonylane.org"', false)
             ->assertSee('>www.stonylane.org</a>', false);
     }
+
+    public function test_public_uuid_url_redirects_to_the_canonical_church_record(): void
+    {
+        $church = Church::create(['name' => 'Stony Lane Baptist Church']);
+
+        $this->actingAs(User::factory()->create())
+            ->get(route('churches.show-by-public-uuid', $church->public_uuid))
+            ->assertRedirect(route('churches.show', $church));
+    }
 }

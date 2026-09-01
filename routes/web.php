@@ -214,6 +214,7 @@ Route::middleware(['auth', 'active_user'])->group(function () {
     Route::get('/churches/create/drawer', [ChurchController::class, 'drawerCreate'])->name('churches.drawer.create');
     Route::get('/churches/bulk/emails', [ChurchController::class, 'bulkEmails'])->name('churches.bulk-emails');
     Route::post('/churches/bulk/export', [ChurchController::class, 'bulkExport'])->name('churches.bulk-export');
+    Route::get('/churches/by-uuid/{publicUuid}', [ChurchController::class, 'showByPublicUuid'])->name('churches.show-by-public-uuid');
     Route::get('/churches/{church}/drawer', [ChurchController::class, 'drawer'])->name('churches.drawer');
     Route::get('/churches/{church}/drawer/edit', [ChurchController::class, 'drawerEdit'])->name('churches.drawer.edit');
     Route::get('/people/create/drawer', [PersonController::class, 'drawerCreate'])->name('people.drawer.create');

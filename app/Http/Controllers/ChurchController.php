@@ -315,6 +315,13 @@ class ChurchController extends Controller
         ]);
     }
 
+    public function showByPublicUuid(string $publicUuid): RedirectResponse
+    {
+        $church = Church::query()->where('public_uuid', $publicUuid)->firstOrFail();
+
+        return redirect()->route('churches.show', $church);
+    }
+
     public function drawer(Church $church): View
     {
         return view('churches._drawer', [
