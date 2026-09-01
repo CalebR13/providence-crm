@@ -330,6 +330,7 @@ class PersonFullProfileTest extends TestCase
             ->get(route('people.profile.church.modal.edit', $person))
             ->assertOk()
             ->assertSee('Change Church')
+            ->assertSee('relative mt-2 max-h-72 w-full overflow-y-auto', false)
             ->assertSee(route('people.profile.fields.update', [$person, 'church']), false);
 
         $this->actingAs($user)

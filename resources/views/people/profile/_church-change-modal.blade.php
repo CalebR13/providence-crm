@@ -29,7 +29,7 @@
 
                 <p class="text-sm text-slate-600">Update this person's primary church connection. If this is a real church move, preserve the previous affiliation as history.</p>
 
-                <x-church-search-select name="home_church_id" label="Primary church" :selected="old('home_church_id', $person->home_church_id)" empty-option="Unknown / No Church" :search-on-focus="false" />
+                <x-church-search-select name="home_church_id" label="Primary church" :selected="old('home_church_id', $person->home_church_id)" empty-option="Unknown / No Church" :search-on-focus="false" :inline-results="true" />
 
                 <div x-show="changed()" x-transition class="space-y-3 rounded-2xl border border-amber-200 bg-amber-50 px-3 py-3" style="display: none;">
                     <p class="text-xs font-semibold uppercase tracking-[0.14em] text-amber-700">Is this history?</p>
