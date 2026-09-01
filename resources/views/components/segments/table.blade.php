@@ -49,6 +49,7 @@
     'printDescription' => null,
     'printFilters' => null,
     'printLandscapeColumnThreshold' => 5,
+    'refreshUrl' => null,
 ])
 
 @php
@@ -72,9 +73,10 @@
 @endif
 
 <section
-    x-data='powerTable({ rowsId: @json($rowsId), initialNextUrl: @json($records->nextPageUrl()), resource: @json($resource), createUrl: @json($createUrl), createDrawerUrl: @json($createDrawerUrl), createDrawerKey: @json($createDrawerKey), initialDensity: @json($density), densityCookieName: @json($densityCookieName), perPageCookieName: @json($perPageCookieName), preferenceCookieScope: @json($preferenceCookieScope), filterDrawerUrl: @json($filterDrawerUrl), initialTotal: @json($records->total()), initialFrom: @json($records->firstItem() ?? 0), initialTo: @json($records->lastItem() ?? 0), resultLabel: @json($resultLabel), visibleColumns: @json($selectedColumns), exportColumns: @json($exportColumns), bulkEmailUrl: @json($bulkEmailUrl), bulkExportUrl: @json($bulkExportUrl), bulkApplyTagUrl: @json($bulkApplyTagUrl), bulkCampaignUrl: @json($bulkCampaignUrl), bulkRecruiterUrl: @json($bulkRecruiterUrl), bulkStageUrl: @json($bulkStageUrl), bulkDeactivateUrl: @json($bulkDeactivateUrl), bulkRemoveUrl: @json($bulkRemoveUrl), bulkFilters: @json($filters), bulkRecordLabel: @json($bulkRecordLabel) })'
+    x-data='powerTable({ rowsId: @json($rowsId), initialNextUrl: @json($records->nextPageUrl()), resource: @json($resource), createUrl: @json($createUrl), createDrawerUrl: @json($createDrawerUrl), createDrawerKey: @json($createDrawerKey), initialDensity: @json($density), densityCookieName: @json($densityCookieName), perPageCookieName: @json($perPageCookieName), preferenceCookieScope: @json($preferenceCookieScope), filterDrawerUrl: @json($filterDrawerUrl), initialTotal: @json($records->total()), initialFrom: @json($records->firstItem() ?? 0), initialTo: @json($records->lastItem() ?? 0), resultLabel: @json($resultLabel), visibleColumns: @json($selectedColumns), exportColumns: @json($exportColumns), bulkEmailUrl: @json($bulkEmailUrl), bulkExportUrl: @json($bulkExportUrl), bulkApplyTagUrl: @json($bulkApplyTagUrl), bulkCampaignUrl: @json($bulkCampaignUrl), bulkRecruiterUrl: @json($bulkRecruiterUrl), bulkStageUrl: @json($bulkStageUrl), bulkDeactivateUrl: @json($bulkDeactivateUrl), bulkRemoveUrl: @json($bulkRemoveUrl), bulkFilters: @json($filters), bulkRecordLabel: @json($bulkRecordLabel), refreshUrl: @json($refreshUrl) })'
     x-effect="syncBulkCheckbox(selectionCount())"
     @keydown.window="handleShortcut($event)"
+    @campaign-members-changed.window="refreshAfterMutation($event.detail)"
     data-density="{{ $density }}"
     :data-density="density"
     data-selectable="true"
@@ -406,7 +408,7 @@
                 </tbody>
             </table>
 
-            <div id="{{ $rowsId }}-pagination" data-next-url="{{ $records->nextPageUrl() }}"></div><div x-ref="sentinel" class="crm-print-exclude h-8"></div><div x-show="loading" class="crm-print-exclude border-t border-slate-200 bg-slate-50 px-4 py-3 text-center text-sm font-medium text-slate-600" style="display: none;">Loading more {{ $loadingLabel }}...</div><div x-show="error" class="crm-print-exclude border-t border-red-200 bg-red-50 px-4 py-3 text-center text-sm font-medium text-red-700" style="display: none;">Could not load more {{ $loadingLabel }}. <button type="button" @click="loadMore()" class="font-semibold underline">Retry</button></div>
+            <div id="{{ $rowsId }}-pagination" data-next-url="{{ $records->nextPageUrl() }}" data-total="{{ $records->total() }}" data-from="{{ $records->firstItem() ?? 0 }}" data-to="{{ $records->lastItem() ?? 0 }}"></div><div x-ref="sentinel" class="crm-print-exclude h-8"></div><div x-show="loading" class="crm-print-exclude border-t border-slate-200 bg-slate-50 px-4 py-3 text-center text-sm font-medium text-slate-600" style="display: none;">Loading more {{ $loadingLabel }}...</div><div x-show="error" class="crm-print-exclude border-t border-red-200 bg-red-50 px-4 py-3 text-center text-sm font-medium text-red-700" style="display: none;">Could not load more {{ $loadingLabel }}. <button type="button" @click="loadMore()" class="font-semibold underline">Retry</button></div>
         </div>
     </div>
 

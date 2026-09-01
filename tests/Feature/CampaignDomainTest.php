@@ -294,7 +294,7 @@ class CampaignDomainTest extends TestCase
         $this->assertDatabaseHas('activities', ['type' => 'email', 'title' => 'Email', 'body' => null]);
     }
 
-    public function test_htmx_campaign_activity_refreshes_drawer_metrics_and_visible_member_row(): void
+    public function test_htmx_campaign_activity_refreshes_drawer_and_invalidates_member_table(): void
     {
         $campaign = $this->campaign();
         $user = User::factory()->create();
@@ -324,14 +324,20 @@ class CampaignDomainTest extends TestCase
 
         $response->assertOk()
             ->assertHeader('HX-Retarget', '#record-drawer')
+            ->assertHeader('HX-Trigger', json_encode([
+                'campaign-members-changed' => [
+                    'memberId' => $member->id,
+                    'message' => 'Campaign activity recorded.',
+                    'removed' => false,
+                ],
+            ]))
             ->assertSee('Attempted')
             ->assertSee('Follow-up')
-            ->assertSee('campaign-member-metrics')
-            ->assertSee('id="campaign-member-row-'.$member->id.'"', false)
-            ->assertSee('hx-swap-oob="outerHTML"', false);
+            ->assertSee('campaign_id='.$campaign->id, false)
+            ->assertDontSee('hx-swap-oob', false);
     }
 
-    public function test_htmx_campaign_activity_removes_member_row_that_no_longer_matches_table_filter(): void
+    public function test_campaign_table_refresh_excludes_member_that_no_longer_matches_filter(): void
     {
         $campaign = $this->campaign();
         $user = User::factory()->create();
@@ -360,7 +366,58 @@ class CampaignDomainTest extends TestCase
                 'stage_id' => $attempted->id,
             ])
             ->assertOk()
-            ->assertSee('id="campaign-member-row-'.$member->id.'" hx-swap-oob="delete"', false);
+            ->assertHeader('HX-Trigger', json_encode([
+                'campaign-members-changed' => [
+                    'memberId' => $member->id,
+                    'message' => 'Campaign activity recorded.',
+                    'removed' => false,
+                ],
+            ]));
+
+        $this->actingAs($user)->get(route('campaign-members.index', [
+            'campaign_id' => $campaign->id,
+            'stage_ids' => [$notContacted->id],
+            'columns' => ['name', 'stage'],
+            'sort' => 'name',
+            'direction' => 'asc',
+            'per_page' => 50,
+        ]))->assertOk()->assertDontSee('Filtered Refresh');
+    }
+
+    public function test_htmx_caller_update_retains_table_context_and_invalidates_member_table(): void
+    {
+        $campaign = $this->campaign();
+        $user = User::factory()->create();
+        $user->syncSegmentScopes([SegmentScope::CAMPAIGNS]);
+        $caller = User::factory()->create();
+        $member = app(CampaignMemberService::class)->addMember($campaign, Person::create([
+            'first_name' => 'Caller',
+            'last_name' => 'Refresh',
+        ]));
+
+        $response = $this->actingAs($user)
+            ->withHeader('HX-Request', 'true')
+            ->patch(route('campaign-members.caller.update', [
+                'campaignMember' => $member->id,
+                'campaign_id' => $campaign->id,
+                'assignee_ids' => ['__unassigned'],
+                'sort' => 'assignee',
+                'direction' => 'asc',
+            ]), ['assignee_id' => $caller->id]);
+
+        $response->assertOk()
+            ->assertHeader('HX-Retarget', '#record-drawer')
+            ->assertHeader('HX-Trigger', json_encode([
+                'campaign-members-changed' => [
+                    'memberId' => $member->id,
+                    'message' => 'Campaign caller updated.',
+                    'removed' => false,
+                ],
+            ]))
+            ->assertSee('assignee_ids%5B0%5D=__unassigned', false)
+            ->assertSee('sort=assignee', false);
+
+        $this->assertSame($caller->id, $member->fresh()->currentAssignment->user_id);
     }
 
     public function test_campaign_negative_stage_and_do_not_call_have_distinct_activity_behavior(): void
@@ -560,11 +617,12 @@ class CampaignDomainTest extends TestCase
                 'direction' => 'desc',
             ]))
             ->assertNoContent()
-            ->assertHeader('HX-Redirect', route('campaign-members.index', [
-                'campaign_id' => $campaign->id,
-                'search' => 'Remove',
-                'sort' => 'name',
-                'direction' => 'desc',
+            ->assertHeader('HX-Trigger', json_encode([
+                'campaign-members-changed' => [
+                    'memberId' => $member->id,
+                    'message' => 'Campaign member removed.',
+                    'removed' => true,
+                ],
             ]));
 
         $this->assertDatabaseMissing('campaign_members', ['id' => $member->id]);

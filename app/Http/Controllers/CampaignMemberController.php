@@ -156,9 +156,7 @@ class CampaignMemberController extends Controller
         $service->deleteMember($campaignMember);
 
         if ($request->headers->get('HX-Request') === 'true') {
-            $request->session()->flash('status', $status);
-
-            return response('', 204)->header('HX-Redirect', $redirectUrl);
+            return response('', 204)->header('HX-Trigger', $this->campaignMemberChangedEvent($campaignMember->id, $status, true));
         }
 
         return redirect()->to($redirectUrl)->with('status', $status);
@@ -213,44 +211,27 @@ class CampaignMemberController extends Controller
         }
 
         if ($request->headers->get('HX-Request') === 'true') {
-            $campaignMember->refresh();
-            $tableContext = $this->tableContextFromRequest($request);
-            if (! filled($tableContext['campaign_id'] ?? null)) {
-                $tableContext['campaign_id'] = $campaignMember->campaign_id;
-            }
-            $tableContextRequest = Request::create('/campaign-members', 'GET', $tableContext);
-            $filters = $this->resolveCampaignFilters($tableContextRequest);
-            $drawerData = $this->drawerData($campaignMember);
-            $member = $drawerData['member'];
-
-            return response(view('campaign-members._activity-store-response', [
-                'drawerData' => $drawerData,
-                'member' => $member,
-                'stats' => $this->metrics($member->campaign),
-                'selectedColumns' => $this->resolveColumns($tableContextRequest, $this->columns(), ['name', 'profiles', 'stage', 'stage_age', 'assignee', 'church', 'last_call', 'follow_up', 'phone', 'email']),
-                'tableContext' => $tableContext,
-                'rowVisible' => $this->applyFilters($this->baseQuery($member->campaign), $filters)->whereKey($member->id)->exists(),
-            ]))
-                ->header('HX-Retarget', '#record-drawer')
-                ->header('HX-Reswap', 'innerHTML');
+            return $this->drawerMutationResponse($request, $campaignMember, 'Campaign activity recorded.');
         }
 
         return back()->with('status', 'Campaign activity recorded.');
     }
 
-    public function updateStage(Request $request, CampaignMember $campaignMember, CampaignMemberService $service): RedirectResponse|View
+    public function updateStage(Request $request, CampaignMember $campaignMember, CampaignMemberService $service): RedirectResponse|Response
     {
         $stage = $campaignMember->campaign->stages()->where('is_active', true)->findOrFail($request->validate([
             'stage_id' => ['required', 'integer', 'exists:campaign_stages,id'],
         ])['stage_id']);
         $service->changeStage($campaignMember, $stage, $request->user());
 
-        return $request->headers->get('HX-Request') === 'true'
-            ? view('campaign-members._drawer', $this->drawerData($campaignMember))
-            : back()->with('status', 'Campaign stage updated.');
+        if ($request->headers->get('HX-Request') === 'true') {
+            return $this->drawerMutationResponse($request, $campaignMember, 'Campaign stage updated.');
+        }
+
+        return back()->with('status', 'Campaign stage updated.');
     }
 
-    public function updateCaller(Request $request, CampaignMember $campaignMember, CampaignMemberService $service): RedirectResponse|View
+    public function updateCaller(Request $request, CampaignMember $campaignMember, CampaignMemberService $service): RedirectResponse|Response
     {
         $validated = $request->validate(['assignee_id' => ['nullable', 'integer', 'exists:users,id']]);
         $assignee = filled($validated['assignee_id'] ?? null)
@@ -258,9 +239,11 @@ class CampaignMemberController extends Controller
             : null;
         $service->assign($campaignMember, $assignee, $request->user());
 
-        return $request->headers->get('HX-Request') === 'true'
-            ? view('campaign-members._drawer', $this->drawerData($campaignMember))
-            : back()->with('status', 'Campaign caller updated.');
+        if ($request->headers->get('HX-Request') === 'true') {
+            return $this->drawerMutationResponse($request, $campaignMember, 'Campaign caller updated.');
+        }
+
+        return back()->with('status', 'Campaign caller updated.');
     }
 
     private function drawerData(CampaignMember $campaignMember): array
@@ -330,24 +313,28 @@ class CampaignMemberController extends Controller
         return back()->with('status', 'Campaign note added.');
     }
 
-    public function suppress(Request $request, CampaignMember $campaignMember, CampaignMemberService $service): RedirectResponse|View
+    public function suppress(Request $request, CampaignMember $campaignMember, CampaignMemberService $service): RedirectResponse|Response
     {
         $validated = $request->validate(['reason' => ['required', 'string', 'max:1000']]);
         $service->suppress($campaignMember, $validated['reason'], $request->user());
 
-        return $request->headers->get('HX-Request') === 'true'
-            ? view('campaign-members._drawer', $this->drawerData($campaignMember))
-            : back()->with('status', 'Campaign member suppressed from calls.');
+        if ($request->headers->get('HX-Request') === 'true') {
+            return $this->drawerMutationResponse($request, $campaignMember, 'Campaign member suppressed from calls.');
+        }
+
+        return back()->with('status', 'Campaign member suppressed from calls.');
     }
 
-    public function unsuppress(Request $request, CampaignMember $campaignMember, CampaignMemberService $service): RedirectResponse|View
+    public function unsuppress(Request $request, CampaignMember $campaignMember, CampaignMemberService $service): RedirectResponse|Response
     {
         $validated = $request->validate(['reason' => ['nullable', 'string', 'max:1000']]);
         $service->unsuppress($campaignMember, $validated['reason'] ?? null, $request->user());
 
-        return $request->headers->get('HX-Request') === 'true'
-            ? view('campaign-members._drawer', $this->drawerData($campaignMember))
-            : back()->with('status', 'Campaign member suppression removed.');
+        if ($request->headers->get('HX-Request') === 'true') {
+            return $this->drawerMutationResponse($request, $campaignMember, 'Campaign member suppression removed.');
+        }
+
+        return back()->with('status', 'Campaign member suppression removed.');
     }
 
     public function bulkAssign(Request $request, CampaignMemberService $service): RedirectResponse
@@ -572,6 +559,33 @@ class CampaignMemberController extends Controller
             'campaign_id', 'search', 'stage_ids', 'assignee_ids', 'tag_ids', 'ministry_role', 'states',
             'callability', 'call_status', 'follow_up', 'has_phone', 'queue', 'columns', 'sort', 'direction', 'per_page',
         ])->all();
+    }
+
+    private function drawerMutationResponse(Request $request, CampaignMember $campaignMember, string $status): Response
+    {
+        $tableContext = $this->tableContextFromRequest($request);
+        if (! filled($tableContext['campaign_id'] ?? null)) {
+            $tableContext['campaign_id'] = $campaignMember->campaign_id;
+        }
+
+        return response(view('campaign-members._drawer', array_merge(
+            $this->drawerData($campaignMember->refresh()),
+            ['tableContext' => $tableContext],
+        )))
+            ->header('HX-Retarget', '#record-drawer')
+            ->header('HX-Reswap', 'innerHTML')
+            ->header('HX-Trigger', $this->campaignMemberChangedEvent($campaignMember->id, $status));
+    }
+
+    private function campaignMemberChangedEvent(int $memberId, string $message, bool $removed = false): string
+    {
+        return json_encode([
+            'campaign-members-changed' => [
+                'memberId' => $memberId,
+                'message' => $message,
+                'removed' => $removed,
+            ],
+        ]);
     }
 
     private function metrics(Campaign $campaign): array

@@ -71,6 +71,10 @@
         @apply divide-y divide-slate-100 bg-white;
     }
 
+    .crm-table-row-updated td {
+        animation: crm-table-row-updated 900ms ease-out;
+    }
+
     .crm-table-panel[data-density="compact"] .crm-data-table th {
         @apply px-2.5 py-1.5;
     }
@@ -325,6 +329,17 @@
 
     .crm-print-header {
         @apply hidden;
+    }
+}
+
+@keyframes crm-table-row-updated {
+    0% { background-color: rgb(207 250 254); }
+    100% { background-color: transparent; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .crm-table-row-updated td {
+        animation: none;
     }
 }
 

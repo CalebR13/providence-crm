@@ -21,6 +21,7 @@
             :bulk-recruiter-options="$assignees" bulk-assignee-label="Caller" bulk-record-label="campaign members"
             filter-drawer-url="{{ route('campaign-members.index', request()->query()) }}" create-url="{{ route('campaign-members.index', ['campaign_id' => $campaign->id]) }}" create-drawer-url="{{ route('campaigns.members.drawer.create', $campaign) }}" create-drawer-key="campaigns:{{ $campaign->id }}:members.create" loading-label="campaign members"
             :clear-filters-params="['campaign_id' => $campaign->id]"
+            refresh-url="{{ route('campaign-members.index', $tableContext) }}"
         >
             <x-slot name="filtersBar">
                 <form method="GET" action="{{ route('campaign-members.index') }}" x-data="{ open: null, toggle(panel) { this.open = this.open === panel ? null : panel } }" @keydown.escape.window="open = null" class="flex flex-wrap items-center gap-2">

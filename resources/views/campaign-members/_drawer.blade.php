@@ -94,7 +94,7 @@
                 @endif
 
                 <div class="mt-5 grid gap-4 border-t border-slate-200/80 pt-4 sm:grid-cols-3">
-                    <form method="POST" action="{{ route('campaign-members.caller.update', $member) }}" hx-patch="{{ route('campaign-members.caller.update', $member) }}" hx-target="#record-drawer" hx-swap="innerHTML">
+                    <form method="POST" action="{{ route('campaign-members.caller.update', array_merge(['campaignMember' => $member->id], $tableContext)) }}" hx-patch="{{ route('campaign-members.caller.update', array_merge(['campaignMember' => $member->id], $tableContext)) }}" hx-target="#record-drawer" hx-swap="innerHTML">
                         @csrf
                         @method('PATCH')
                         <label class="block">

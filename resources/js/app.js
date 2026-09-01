@@ -1635,7 +1635,7 @@ Alpine.data('infiniteTable', (rowsId, initialNextUrl = '') => ({
     },
 }));
 
-Alpine.data('powerTable', ({ rowsId, initialNextUrl = '', resource = 'table', createUrl = '', createDrawerUrl = '', createDrawerKey = '', initialDensity = 'compact', densityCookieName = '', perPageCookieName = '', preferenceCookieScope = 'guest', filterDrawerUrl = '', filterDrawerTarget = '#filter-drawer', initialTotal = 0, initialFrom = 0, initialTo = 0, resultLabel = 'records', visibleColumns = [], exportColumns = {}, bulkEmailUrl = '', bulkExportUrl = '', bulkApplyTagUrl = '', bulkCampaignUrl = '', bulkRecruiterUrl = '', bulkStageUrl = '', bulkDeactivateUrl = '', bulkRemoveUrl = '', bulkFilters = {}, bulkRecordLabel = 'recruits' }) => ({
+Alpine.data('powerTable', ({ rowsId, initialNextUrl = '', resource = 'table', createUrl = '', createDrawerUrl = '', createDrawerKey = '', initialDensity = 'compact', densityCookieName = '', perPageCookieName = '', preferenceCookieScope = 'guest', filterDrawerUrl = '', filterDrawerTarget = '#filter-drawer', initialTotal = 0, initialFrom = 0, initialTo = 0, resultLabel = 'records', visibleColumns = [], exportColumns = {}, bulkEmailUrl = '', bulkExportUrl = '', bulkApplyTagUrl = '', bulkCampaignUrl = '', bulkRecruiterUrl = '', bulkStageUrl = '', bulkDeactivateUrl = '', bulkRemoveUrl = '', bulkFilters = {}, bulkRecordLabel = 'recruits', refreshUrl = '' }) => ({
     rowsId,
     resource,
     createUrl,
@@ -1685,10 +1685,18 @@ Alpine.data('powerTable', ({ rowsId, initialNextUrl = '', resource = 'table', cr
     bulkRemoveUrl,
     bulkFilters,
     bulkRecordLabel,
+    refreshUrl,
+    refreshingRows: false,
+    pendingMutation: null,
 
     init() {
+        this.observeInfiniteScroll();
+    },
+
+    observeInfiniteScroll() {
+        this.observer?.disconnect();
         this.$nextTick(() => {
-            if (!this.$refs.sentinel) {
+            if (!this.$refs.sentinel || !this.nextUrl) {
                 return;
             }
 
@@ -1700,6 +1708,120 @@ Alpine.data('powerTable', ({ rowsId, initialNextUrl = '', resource = 'table', cr
 
             this.observer.observe(this.$refs.sentinel);
         });
+    },
+
+    async refreshAfterMutation(detail = {}) {
+        if (!this.refreshUrl) {
+            return;
+        }
+
+        if (this.refreshingRows) {
+            this.pendingMutation = detail;
+            return;
+        }
+
+        this.refreshingRows = true;
+        this.error = false;
+
+        const memberId = String(detail.memberId ?? '');
+        const currentRows = document.getElementById(this.rowsId);
+        const changedRow = memberId ? document.getElementById(`campaign-member-row-${memberId}`) : null;
+        const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        const oldPositions = new Map(
+            Array.from(currentRows?.querySelectorAll('[data-row-id]') ?? []).map((row) => [row.dataset.rowId, row.getBoundingClientRect().top]),
+        );
+
+        try {
+            const request = fetch(this.refreshUrl, {
+                headers: {
+                    'Accept': 'text/html',
+                    'X-Requested-With': 'XMLHttpRequest',
+                },
+            });
+            const exit = changedRow && !reduceMotion
+                ? changedRow.animate([
+                    { opacity: 1, transform: 'translateX(0)' },
+                    { opacity: 0, transform: 'translateX(-8px)' },
+                ], { duration: 160, easing: 'ease-out', fill: 'forwards' }).finished.catch(() => {})
+                : Promise.resolve();
+            const [response] = await Promise.all([request, exit]);
+
+            if (!response.ok) {
+                throw new Error('Campaign member table refresh failed');
+            }
+
+            const page = new DOMParser().parseFromString(await response.text(), 'text/html');
+            const incomingRows = page.getElementById(this.rowsId);
+            const pagination = page.getElementById(`${this.rowsId}-pagination`);
+
+            if (!currentRows || !incomingRows || !pagination) {
+                throw new Error('Campaign member table refresh content was not found');
+            }
+
+            const incomingMetrics = page.getElementById('campaign-member-metrics');
+            const currentMetrics = document.getElementById('campaign-member-metrics');
+            if (incomingMetrics && currentMetrics) {
+                currentMetrics.replaceWith(document.importNode(incomingMetrics, true));
+            }
+
+            const importedRows = Array.from(incomingRows.children).map((row) => document.importNode(row, true));
+            currentRows.replaceChildren(...importedRows);
+            importedRows.forEach((row) => {
+                Alpine.initTree(row);
+                htmx.process(row);
+            });
+
+            this.totalResults = Number(pagination.dataset.total) || 0;
+            this.visibleFrom = Number(pagination.dataset.from) || 0;
+            this.visibleTo = Number(pagination.dataset.to) || 0;
+            this.nextUrl = pagination.dataset.nextUrl ?? '';
+            this.loading = false;
+            this.syncBulkCheckbox();
+            this.observeInfiniteScroll();
+
+            const refreshedChangedRow = memberId ? document.getElementById(`campaign-member-row-${memberId}`) : null;
+            if (!reduceMotion) {
+                await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+                currentRows.querySelectorAll('[data-row-id]').forEach((row) => {
+                    const previousTop = oldPositions.get(row.dataset.rowId);
+                    if (previousTop === undefined) {
+                        return;
+                    }
+
+                    const offset = previousTop - row.getBoundingClientRect().top;
+                    if (Math.abs(offset) > 0.5) {
+                        row.animate([
+                            { transform: `translateY(${offset}px)` },
+                            { transform: 'translateY(0)' },
+                        ], { duration: 220, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' });
+                    }
+                });
+
+                if (refreshedChangedRow) {
+                    refreshedChangedRow.classList.add('crm-table-row-updated');
+                    window.setTimeout(() => refreshedChangedRow.classList.remove('crm-table-row-updated'), 900);
+                }
+            }
+
+            if (!refreshedChangedRow && detail.message) {
+                window.crmToast?.show(`${detail.message} The table was updated to match the current filters and sort.`);
+            }
+
+            if (detail.removed) {
+                window.crmDrawers?.closeRecordDrawer();
+            }
+        } catch {
+            changedRow?.getAnimations().forEach((animation) => animation.cancel());
+            this.error = true;
+            window.crmToast?.show('The change was saved, but the table could not be refreshed. Reload the page to see the latest results.', 'error');
+        } finally {
+            this.refreshingRows = false;
+            const pendingMutation = this.pendingMutation;
+            this.pendingMutation = null;
+            if (pendingMutation) {
+                this.refreshAfterMutation(pendingMutation);
+            }
+        }
     },
 
     async loadMore() {
