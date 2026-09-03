@@ -56,7 +56,8 @@ class PersonController extends Controller
         $sort = $this->resolveSort($request, $sortableColumns, 'created_at', 'desc', $currentView);
 
         $query = Person::query()->visibleToUser($request->user())->with([
-            'homeChurch:id,name,address_city,address_state',
+            'homeChurch:id,name,senior_pastor_id,address_city,address_state',
+            'homeChurch.seniorPastor:id,first_name,last_name',
             'personRoles:id,person_id,role',
             'recruitingProfile:id,person_id,engagement_stage,hs_grad_year,origin,recruited_church_id,inactive_at,inactive_reason',
             'academicProfile:id,person_id,student_status,pbc_grad_year,completion_status',

@@ -79,6 +79,20 @@ class PeopleChurchFilterTest extends TestCase
             ->assertDontSee($noChurch->full_name);
     }
 
+    public function test_people_church_column_includes_the_senior_pastor(): void
+    {
+        $church = Church::create(['name' => 'Grace Baptist Church']);
+        $pastor = $this->person('Samuel', 'Shepherd', $church);
+        $church->update(['senior_pastor_id' => $pastor->id]);
+        $this->person('Church', 'Member', $church);
+
+        $this->actingAs(User::factory()->create())
+            ->get(route('people.index', ['columns' => ['name', 'home_church']]))
+            ->assertOk()
+            ->assertSee('class="text-slate-300">·</span>', false)
+            ->assertSee('class="text-xs text-slate-500 hover:text-sky-700">'.$pastor->full_name.'</a>', false);
+    }
+
     public function test_no_church_status_ignores_specific_people_church_ids(): void
     {
         $church = Church::create(['name' => 'Specific People Church']);

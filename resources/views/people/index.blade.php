@@ -188,9 +188,13 @@
                                 @break
                             @case('ministry_role')<td>{{ $person->ministry_role_label ?: 'N/A' }}</td>@break
                             @case('home_church')
-                                <td title="{{ $person->homeChurch?->display_name }}">
-                                    @if ($person->homeChurch)
-                                        <a href="{{ route('churches.show', $person->homeChurch) }}" hx-get="{{ route('churches.drawer', $person->homeChurch) }}" hx-target="#record-drawer" hx-swap="innerHTML" data-record-drawer-link data-drawer-key="churches:{{ $person->homeChurch->id }}" class="font-medium text-slate-700 hover:text-sky-700">{{ str($person->homeChurch->shortened_name)->limit(36) }}</a>
+                                <td title="{{ collect([$person->homeChurch?->display_name, $person->homeChurch?->seniorPastor?->full_name])->filter()->join(' · ') }}">
+                                    @if ($church = $person->homeChurch)
+                                        <a href="{{ route('churches.show', $church) }}" hx-get="{{ route('churches.drawer', $church) }}" hx-target="#record-drawer" hx-swap="innerHTML" data-record-drawer-link data-drawer-key="churches:{{ $church->id }}" class="font-medium text-slate-700 hover:text-sky-700">{{ str($church->shortened_name)->limit(36) }}</a>
+                                        @if ($pastor = $church->seniorPastor)
+                                            <span class="text-slate-300">·</span>
+                                            <a href="{{ route('people.show', $pastor) }}" hx-get="{{ route('people.drawer', ['person' => $pastor, 'snapshot' => 'ministry']) }}" hx-target="#record-drawer" hx-swap="innerHTML" data-record-drawer-link data-drawer-key="people:{{ $pastor->id }}" class="text-xs text-slate-500 hover:text-sky-700">{{ $pastor->full_name }}</a>
+                                        @endif
                                     @else
                                         Unassigned
                                     @endif

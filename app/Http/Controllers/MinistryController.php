@@ -25,7 +25,8 @@ class MinistryController extends Controller
 
         $people = $this->applySort($this->applyFilters((clone $baseQuery), $data['filters']), $data['sort'], $data['sortableColumns'])
             ->with([
-                'homeChurch:id,name,address_street,address_city,address_state,address_zip',
+                'homeChurch:id,name,senior_pastor_id,address_street,address_city,address_state,address_zip',
+                'homeChurch.seniorPastor:id,first_name,last_name',
                 'ministryProfile:id,person_id,primary_role',
                 'ministryProfile.tags' => fn ($query) => $query->active()->select('tags.id', 'name', 'slug', 'type', 'status'),
                 'churchAffiliations:id,person_id,church_id,role,is_current,is_primary',

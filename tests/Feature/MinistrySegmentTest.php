@@ -38,6 +38,24 @@ class MinistrySegmentTest extends TestCase
             ->assertDontSee($noChurch->full_name);
     }
 
+    public function test_ministry_church_column_includes_the_senior_pastor(): void
+    {
+        $church = Church::create(['name' => 'Grace Baptist Church']);
+        $pastor = Person::create([
+            'first_name' => 'Samuel',
+            'last_name' => 'Shepherd',
+            'home_church_id' => $church->id,
+        ]);
+        $church->update(['senior_pastor_id' => $pastor->id]);
+        $this->ministryPerson('Ministry', 'Contact', $church);
+
+        $this->actingAs(User::factory()->create())
+            ->get(route('segments.ministry.index', ['columns' => ['name', 'home_church']]))
+            ->assertOk()
+            ->assertSee('class="text-slate-300">·</span>', false)
+            ->assertSee('class="text-xs text-slate-500 hover:text-sky-700">'.$pastor->full_name.'</a>', false);
+    }
+
     public function test_no_church_status_ignores_specific_ministry_church_ids(): void
     {
         $church = Church::create(['name' => 'Calvary Baptist Church']);

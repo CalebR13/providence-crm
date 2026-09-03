@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Church;
 use App\Models\Person;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -23,6 +24,25 @@ class AcademicSegmentTest extends TestCase
             ->assertSee('Students')
             ->assertSee($student->full_name)
             ->assertDontSee($prospect->full_name);
+    }
+
+    public function test_academic_church_column_includes_the_senior_pastor(): void
+    {
+        $church = Church::create(['name' => 'Grace Baptist Church']);
+        $pastor = Person::create([
+            'first_name' => 'Samuel',
+            'last_name' => 'Shepherd',
+            'home_church_id' => $church->id,
+        ]);
+        $church->update(['senior_pastor_id' => $pastor->id]);
+        $student = $this->academicPerson('Annie', 'Student');
+        $student->update(['home_church_id' => $church->id]);
+
+        $this->actingAs(User::factory()->create())
+            ->get(route('segments.academic.index', ['columns' => ['name', 'home_church']]))
+            ->assertOk()
+            ->assertSee('class="text-slate-300">·</span>', false)
+            ->assertSee('class="text-xs text-slate-500 hover:text-sky-700">'.$pastor->full_name.'</a>', false);
     }
 
     public function test_academic_segment_filters_by_student_statuses(): void
