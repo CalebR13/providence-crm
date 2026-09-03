@@ -177,6 +177,28 @@ class RecruitingSegmentTest extends TestCase
         $this->assertStringNotContainsString('Profiles', $thead);
     }
 
+    public function test_recruiting_church_column_includes_the_senior_pastor(): void
+    {
+        $church = Church::create(['name' => 'Grace Baptist Church']);
+        $pastor = Person::create([
+            'first_name' => 'Samuel',
+            'last_name' => 'Shepherd',
+            'home_church_id' => $church->id,
+        ]);
+        $church->update(['senior_pastor_id' => $pastor->id]);
+        $this->prospect('Church', 'Prospect', $church);
+
+        $response = $this->actingAs(User::factory()->create())
+            ->get(route('recruiting.index', ['columns' => ['name', 'home_church']]))
+            ->assertOk();
+
+        $tbody = $this->sectionBetween($response->getContent(), '<tbody id="recruiting-rows">', '</tbody>');
+
+        $this->assertStringContainsString($church->shortened_name, $tbody);
+        $this->assertStringContainsString('class="text-slate-300">·</span>', $tbody);
+        $this->assertStringContainsString('class="text-xs text-slate-500 hover:text-sky-700">'.$pastor->full_name.'</a>', $tbody);
+    }
+
     public function test_recruiting_segment_can_show_academic_and_ministry_profile_pills(): void
     {
         $person = $this->prospect('Profile', 'Visible');

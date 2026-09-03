@@ -55,7 +55,7 @@ class RecruitingController extends Controller
             $relations[] = 'ministryProfile';
         }
 
-        if (in_array('senior_pastor', $data['selectedColumns'], true)) {
+        if (array_intersect(['home_church', 'senior_pastor'], $data['selectedColumns'])) {
             $relations[] = 'homeChurch.seniorPastor:id,first_name,last_name,email,phone,mobile_phone,home_phone,preferred_phone_type';
         }
 

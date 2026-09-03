@@ -28,9 +28,13 @@
                 <td>{{ $person->recruitingProfile?->recruiter?->name ?: 'Unassigned' }}</td>
                 @break
             @case('home_church')
-                <td title="{{ $person->homeChurch?->display_name }}">
+                <td title="{{ collect([$person->homeChurch?->display_name, $person->homeChurch?->seniorPastor?->full_name])->filter()->join(' · ') }}">
                     @if ($church = $person->homeChurch)
                         <a href="{{ route('churches.show', $church) }}" hx-get="{{ route('churches.drawer', $church) }}" hx-target="#record-drawer" hx-swap="innerHTML" data-record-drawer-link data-drawer-key="churches:{{ $church->id }}" class="font-medium text-slate-700 hover:text-sky-700">{{ str($church->shortened_name)->limit(42) }}</a>
+                        @if ($pastor = $church->seniorPastor)
+                            <span class="text-slate-300">·</span>
+                            <a href="{{ route('people.show', $pastor) }}" hx-get="{{ route('people.drawer', ['person' => $pastor, 'snapshot' => 'ministry']) }}" hx-target="#record-drawer" hx-swap="innerHTML" data-record-drawer-link data-drawer-key="people:{{ $pastor->id }}" class="text-xs text-slate-500 hover:text-sky-700">{{ $pastor->full_name }}</a>
+                        @endif
                     @else
                         Unassigned
                     @endif
