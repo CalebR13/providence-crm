@@ -28,7 +28,7 @@
         name="{{ $name }}"
         type="tel"
         x-model="phone"
-        @input="formatInput()"
+        @blur="formatInput()"
         :placeholder="international ? '+44 20 7946 0958' : '503-555-1212'"
         :inputmode="international ? 'tel' : 'numeric'"
         class="crm-input"

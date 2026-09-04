@@ -206,7 +206,7 @@ class PhoneNumberTest extends TestCase
                 'first_name' => 'Jane',
                 'last_name' => 'Helper',
                 'profile_selection' => 'none',
-                'phone' => '503-555-1212',
+                'phone' => '(503) 555-1212',
                 'phone_international' => '0',
             ]);
 
