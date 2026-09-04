@@ -271,6 +271,29 @@ class ChurchSeniorPastorLinkTest extends TestCase
         $this->assertSame([$church->id], Church::query()->search('Jonathan Pastor')->pluck('id')->all());
     }
 
+    public function test_person_profile_church_card_shows_the_linked_pastor(): void
+    {
+        $church = Church::create(['name' => 'Grace Baptist Church']);
+        $pastor = Person::create([
+            'first_name' => 'Andrew',
+            'last_name' => 'Pastor',
+            'home_church_id' => $church->id,
+        ]);
+        $member = Person::create([
+            'first_name' => 'Church',
+            'last_name' => 'Member',
+            'home_church_id' => $church->id,
+        ]);
+        app(SeniorPastorAssignmentService::class)->assign($church, $pastor);
+
+        $this->actingAs(User::factory()->create())
+            ->get(route('people.show', $member))
+            ->assertOk()
+            ->assertSee('Pastor:')
+            ->assertSee('Andrew Pastor')
+            ->assertSee(route('people.drawer', $pastor), false);
+    }
+
     public function test_home_church_transfer_clears_the_old_senior_pastor_assignment(): void
     {
         $oldChurch = Church::create(['name' => 'Old Baptist Church']);

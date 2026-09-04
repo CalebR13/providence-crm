@@ -330,6 +330,11 @@
                         @case('church')
                             @if ($person->homeChurch)
                                 <a href="{{ route('churches.show', $person->homeChurch) }}" hx-get="{{ route('churches.drawer', $person->homeChurch) }}" hx-target="#record-drawer" hx-swap="innerHTML" data-record-drawer-link data-drawer-key="churches:{{ $person->homeChurch->id }}" class="text-sky-700 hover:text-sky-800">{{ $person->homeChurch->display_name }}</a>
+                                @if ($person->homeChurch->seniorPastor)
+                                    <span class="mt-1 block text-xs font-medium text-slate-600">Pastor: <a href="{{ route('people.show', $person->homeChurch->seniorPastor) }}" hx-get="{{ route('people.drawer', $person->homeChurch->seniorPastor) }}" hx-target="#record-drawer" hx-swap="innerHTML" data-record-drawer-link data-drawer-key="people:{{ $person->homeChurch->seniorPastor->id }}" class="text-sky-700 hover:text-sky-800">{{ $person->homeChurch->seniorPastor->full_name }}</a></span>
+                                @elseif ($person->homeChurch->pastor)
+                                    <span class="mt-1 block text-xs font-medium text-slate-600">Pastor: {{ $person->homeChurch->pastor }}</span>
+                                @endif
                                 @if ($person->homeChurch->formatted_phone)
                                     <a href="tel:{{ $person->homeChurch->phone }}" class="mt-1 block text-xs font-medium text-slate-600 hover:text-sky-700">Church phone: {{ $person->homeChurch->formatted_phone }}</a>
                                 @endif

@@ -40,7 +40,14 @@
                 </div>
                 <div>
                     <p class="crm-muted">Phone</p>
-                    <p class="mt-2 text-lg font-semibold text-slate-950">{{ $church->formatted_phone ?: 'N/A' }}</p>
+                    <p class="mt-2 text-lg font-semibold text-slate-950">
+                        @if ($church->formatted_phone)
+                            <a href="tel:{{ $church->phone }}" class="text-sky-700 hover:text-sky-800">{{ $church->formatted_phone }}</a>
+                            <span class="ml-1 text-[10px] font-semibold uppercase tracking-wide text-slate-500">Church</span>
+                        @else
+                            N/A
+                        @endif
+                    </p>
                 </div>
                 <div>
                     <p class="crm-muted">Email</p>

@@ -441,6 +441,24 @@ class PhoneNumberTest extends TestCase
             ->assertSee('Church phone: 360-555-1212');
     }
 
+    public function test_church_profile_and_drawer_label_the_church_phone_after_the_number(): void
+    {
+        $church = Church::create(['name' => 'Phone Label Church', 'phone' => '3605551212']);
+        $user = User::factory()->create();
+
+        $this->actingAs($user)
+            ->get(route('churches.show', $church))
+            ->assertOk()
+            ->assertSee('360-555-1212</a>', false)
+            ->assertSee('>Church</span>', false);
+
+        $this->actingAs($user)
+            ->get(route('churches.drawer', $church))
+            ->assertOk()
+            ->assertSee('360-555-1212</a>', false)
+            ->assertSee('>Church</span>', false);
+    }
+
     public function test_preferred_phone_uses_a_star_tooltip_in_profile_drawer_and_editor(): void
     {
         $person = Person::create([
