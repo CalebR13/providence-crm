@@ -1,7 +1,12 @@
 # Bridge Migration And Import Rehearsal
 
-Status: Production-clone rehearsal passed; operational acceptance pending  
+Status: Historical; Coda and Laravel Events activation is retired
 Last updated: 2026-07-29
+
+> This document preserves evidence from the July 2026 rehearsal. Do not run its
+> Coda import or Laravel Events procedures for the current Old Paths architecture.
+> See [ARCHITECTURE.md](ARCHITECTURE.md) and [CUTOVER.md](CUTOVER.md) for the
+> accepted target and future rehearsal.
 
 This procedure verifies the Bridge campaign schema and reviewed import workflows before production deployment. Never run it against production directly, and never create the clone with a fresh migration, database wipe, or seed command.
 

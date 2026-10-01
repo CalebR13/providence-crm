@@ -1,9 +1,14 @@
 # Events-To-Bridge Contract
 
-Contract status: Draft v1  
+Contract status: Retired historical draft; do not implement or activate
 Provider: Laravel Events  
 Consumer: NW Bridge  
 Last updated: 2026-07-31
+
+> Superseded on 2026-10-01 by the
+> [Old Paths architecture](../ARCHITECTURE.md) and the
+> [Old Paths to Bridge contract](old-paths-to-bridge.md). This file is retained as
+> evidence of the earlier design and does not define current ownership.
 
 Bridge consumer review: Reviewed 2026-07-29. Events provider implementation and response fixtures passed 2026-07-30; exact shared-fixture and live pre-production verification remain pending.
 

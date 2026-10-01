@@ -1,9 +1,14 @@
 # Events-To-Maverick Contract
 
-Contract status: Draft v1  
+Contract status: Retired historical draft; do not implement or activate
 Provider: PBC Maverick Portal  
 Consumer: Laravel Events  
 Last updated: 2026-07-31
+
+> Superseded on 2026-10-01 by the
+> [Old Paths architecture](../ARCHITECTURE.md). Old Paths owns lodging and a future
+> PBC Maverick inventory or placement integration requires a new contract. This
+> file is retained as evidence of the earlier design.
 
 ## Purpose
 

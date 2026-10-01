@@ -22,15 +22,20 @@ For this Laravel Blade app, use `mallardduck/blade-lucide-icons` server-side Bla
 
 The canonical Old Paths integration documentation is in this repository:
 
-- `docs/old-paths-2026/README.md` - system boundaries and data ownership.
+- `docs/old-paths-2026/ARCHITECTURE.md` - accepted ownership, identity, and lifecycle ADR.
+- `docs/old-paths-2026/README.md` - canonical document index and architecture summary.
 - `docs/old-paths-2026/STATUS.md` - cross-repository status and remaining gates.
-- `docs/old-paths-2026/contracts/events-to-bridge.md` - Events to Bridge contract.
-- `docs/old-paths-2026/contracts/events-to-maverick.md` - Events to Maverick contract.
+- `docs/old-paths-2026/contracts/bridge-to-old-paths.md` - occurrence and speaker handoff contract.
+- `docs/old-paths-2026/contracts/old-paths-to-bridge.md` - registration, evidence, and correction contract.
+- `docs/old-paths-2026/contracts/old-paths-volunteers.md` - staffing link and coverage contract.
 - `docs/old-paths-2026/CUTOVER.md` - rehearsal, acceptance, and cutover runbook.
 
-For implementation details owned by the other applications, read:
+The older Events, ProcessWire, Coda, and Maverick Old Paths documents and
+contracts are historical and must not be used as the target architecture. For
+current implementation details owned by the other applications, read their code
+and repository instructions:
 
-- `../pbc-maverick-portal/docs/architecture/guest-continuous-stays.md` - college lodging lifecycle, versioning, and hotel boundary.
-- `../events.nwbbc.com/plans/old-paths-2026-existing-model.md` - Events data model, clean-event strategy, and legacy ProcessWire rehearsal.
+- `../old-paths` - annual operations, public experience, registration, hosting, and attendee program.
+- `../volunteers.nwbbc.com` - volunteer applications, staffing, assignments, and workforce agenda.
 
-The production/legacy Events source is `../eventful-pw`; there is no Laravel Events production database. Do not put credentials in these documents or fixtures.
+Do not put credentials or personal data in integration documents or fixtures.

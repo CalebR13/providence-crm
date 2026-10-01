@@ -1,343 +1,230 @@
-# Old Paths 2026 Cutover Runbook
+# Old Paths Rehearsal And Cutover Guide
 
-Status: Draft
-Last updated: 2026-07-31
+Status: Architecture accepted; execution not authorized
 
-This runbook governs the transition from the ProcessWire email/FormBuilder and Coda workflow to Bridge campaigns, Laravel Events RSVP, and PBC Maverick lodging fulfillment.
+Last updated: 2026-10-01
 
-Do not execute production cutover until the contracts are frozen and every precondition is signed off. Repository-specific deployment instructions remain authoritative. In particular, do not run `ddev deploy` in Bridge unless a production deployment is explicitly authorized and the repository deployment requirements are satisfied.
+This guide governs the future activation of Bridge, Old Paths, and Volunteers
+integration. It does not authorize deployment, production imports, database
+cleanup, public traffic changes, or deletion of legacy data.
 
 ## Owners
 
-Assign named owners before rehearsal:
+Assign names and backups before rehearsal:
 
 | Responsibility | Owner | Backup |
 | --- | --- | --- |
 | Cutover coordinator | Pending | Pending |
-| Bridge deployment and import | Pending | Pending |
-| Events deployment and RSVP | Pending | Pending |
-| Maverick deployment and lodging | Pending | Pending |
-| NWBBC website switch | Pending | Pending |
-| Coda reconciliation | Pending | Pending |
-| Staff acceptance | Pending | Pending |
-| Incident/rollback decision | Pending | Pending |
+| Bridge deployment and integration | Pending | Pending |
+| Old Paths deployment and public experience | Pending | Pending |
+| Volunteers deployment and staffing links | Pending | Pending |
+| Identity/contact review | Pending | Pending |
+| Registration and hosting acceptance | Pending | Pending |
+| Incident and rollback decision | Pending | Pending |
 
 ## Preconditions
 
-### Contracts And Security
+### Architecture And Contracts
 
-- [ ] Events-to-Bridge contract is Frozen v1.
-- [ ] Events-to-Maverick contract is Frozen v1.
-- [ ] Synthetic contract fixtures pass in every provider and consumer.
-- [x] The exposed Coda token has been rotated.
-- [ ] Production service credentials are stored outside repositories.
-- [ ] Events-to-Bridge credential has read-only export scope.
-- [ ] Events-to-Maverick credential has only approved lodging scopes.
-- [ ] Logs and error reporting redact tokens and sensitive lodging fields.
+- [ ] The accepted ADR still describes all three implementations.
+- [ ] Each required contract has approved provider and consumer fixtures.
+- [ ] The target Old Paths event maps explicitly to the correct Bridge
+      `EventYear` and Volunteers event.
+- [ ] Event dates, location, and mapping revisions agree.
+- [ ] Credential scopes, rotation, revocation, and audit are verified.
+- [ ] Logs and monitoring redact credentials and unnecessary guest details.
 
 ### Bridge
 
-- [ ] Campaign schema and UI are deployed.
-- [ ] Old Paths 2026 campaign is linked to the correct Bridge `EventYear`.
-- [ ] Campaign stages and assignment permissions are configured.
-- [ ] Coda importer dry-run completes with approved totals.
-- [ ] Ambiguous identity review workflow is staffed.
-- [ ] Events import succeeds against pre-production/live-safe fixtures.
-- [ ] Registration conversion creates one auditable Registered stage transition.
-- [ ] Existing recruiting and ministry regression tests pass.
+- [ ] Reusable guest profiles and family visibility rules are implemented.
+- [ ] Speaker lifecycle distinguishes intent, delivery, response, confirmation,
+      decline, withdrawal, and cancellation.
+- [ ] Annual speaker assignment history survives projection changes.
+- [ ] Person merge redirects and deletion tombstones are available to Old Paths.
+- [ ] Reviewed contact creation is available for eligible delegates and staff.
+- [ ] Speaker handoff and profile-correction review pass focused tests.
+- [ ] Registration and group-evidence receipts preserve their honest semantics.
 
-### Maverick
+### Old Paths
 
-- [x] Continuous-stay policy is approved and documented.
-- [ ] Continuous-stay regression suite passes.
-- [x] Operational version advances for every staff change represented to Events.
-- [x] Approved and placed requests allow contact/needs updates and reject material Events updates.
-- [x] Integration cancellation records source/external audit context.
-- [ ] Idempotent create/update/read/cancel API is deployed.
-- [ ] Program status API is deployed.
-- [ ] Alumni guarantee and ministry waitlist policy are configured for Old Paths 2026.
-- [x] Events-owned hotel fulfillment and Maverick college-only placement boundaries are implemented.
-- [ ] Integration notifications and failure alerts reach the correct staff.
+- [ ] Annual participants support additive roles and optional Bridge links.
+- [ ] Registration parties have one canonical membership path.
+- [ ] The organizer is distinct from attending members.
+- [ ] Lodging and travel can identify member subsets.
+- [ ] Event closeout and append-only archive correction are enforced.
+- [ ] Speaker snapshots, publication, and withdrawal behavior pass acceptance.
+- [ ] The outbound outbox, retries, terminal failures, and reconciliation are
+      visible to staff.
+- [ ] Public landing, RSVP, secure updates, and guest portal pass desktop and
+      mobile acceptance.
+- [ ] Group observations retain retractions and never assert named attendance.
 
-### Events
+### Volunteers
 
-- [x] Old Paths 2026 is a new clean event; populated-event conversion is refused.
-- [x] Coordinated Bridge v2 transition is approved; Laravel Events does not serve v1.
-- [ ] Old Paths 2026 event dates and timezone are correct.
-- [ ] All RSVP-selectable services have correct names, start/end times, locations, order, and active state.
-- [ ] RSVP mode bypasses checkout without affecting paid events.
-- [ ] Public form collects all-party contact, ministry, church/ministry, party members, demographics, and service selections.
-- [ ] Conditional lodging fields and continuous check-in/check-out fields are correct.
-- [ ] The event lodging window covers the approved continuous-stay dates.
-- [ ] Demographic and service reports match fixture calculations.
-- [ ] CSV exports are approved by operations.
-- [ ] Maverick delivery queues, retries, alerts, updates, and cancellations pass.
-- [x] Maverick success and program-status responses are strictly validated before success is persisted.
-- [x] Staff can retry a terminal Maverick delivery after correcting configuration or data.
-- [ ] Bridge v2 snapshot passes consumer contract tests.
-- [ ] Laravel Events migrations and legacy import pass in an isolated database using a recent safe ProcessWire export; no Laravel Events production database exists.
-- [ ] Existing payment, registration, ticket, and check-in regression tests pass.
+- [ ] The Volunteers event maps explicitly to the same occurrence.
+- [ ] Staffing work can reference selected Old Paths program or responsibility
+      records through stable IDs.
+- [ ] Management URLs require normal authenticated staff access.
+- [ ] Coverage responses exclude names, contact details, applications, notes, and
+      signed response URLs.
+- [ ] Staffing changes do not complete or cancel Old Paths planning records.
+- [ ] Volunteers can continue operating while Old Paths is unavailable.
 
-### NWBBC Website And Legacy Intake
+### Legacy Retirement
 
-- [ ] Legacy form service labels are corrected for 2026 if it remains public before cutover.
-- [ ] New Events RSVP has final branding and public URL.
-- [ ] Marketing-page CTA change is ready but not deployed early.
-- [ ] Legacy FormBuilder entries can be viewed read-only for reconciliation.
-- [ ] Staff understands which form is canonical at each cutover stage.
+- [ ] Staff confirms no active workflow depends on Coda import or synchronization.
+- [ ] Staff confirms Laravel Events is not receiving canonical Old Paths RSVPs.
+- [ ] The public ProcessWire path has an approved transition to Old Paths.
+- [ ] Retired credentials, jobs, commands, and configuration have a separately
+      reviewed removal plan.
+- [ ] Historical records have an approved retention and access policy.
 
-## Coda Prospect Migration Rehearsal
+Legacy code or data must not be deleted merely because these checks pass. Removal
+requires its own reviewed change and, where applicable, production authorization.
 
-Never use a destructive database reset or seed operation for this migration.
+## Contract Rehearsal
 
-### Source Freeze Plan
+Use synthetic identities in non-production and exercise at least:
 
-Before the final import, define:
+1. Explicit event mapping and rejection of a same-year unmapped event.
+2. Confirmed returning-speaker handoff with reusable profile revision.
+3. Early speaker handoff followed by withdrawal.
+4. Old Paths publication approval and immediate unpublication after withdrawal.
+5. Accepted reusable-profile correction and stale conflicting proposal.
+6. Reviewed delegate link without creating contacts for ordinary attendees.
+7. Non-attending organizer with separately linked attending member.
+8. Partial mixed linked/unlinked party and mixed-party lodging subset.
+9. Registration cancellation with retained prior facts.
+10. One group observation for a multi-person party with no named attendance.
+11. Observation retraction after event closeout.
+12. Exact message replay and same-key/different-body conflict.
+13. Out-of-order aggregate revision.
+14. Credential rotation without duplicate business facts.
+15. Person merge chain and annual identity collision review.
+16. Bridge outage during RSVP and later outbox recovery.
+17. Volunteers staffing link and coarse coverage update.
+18. Volunteers outage showing stale/unavailable coverage rather than zero.
 
-- Exact Coda document and Prospective Attendees table IDs.
-- Source row-count timestamp.
-- Which Coda views are informational only.
-- Which fields map to canonical Bridge records.
-- How edits during the cutover window are prevented or reconciled.
+Record request IDs, stable synthetic IDs, revisions, receipts, timings, failures,
+and responsible owners. Do not put guest personal information or credentials in
+this document.
 
-Do not place API credentials in this runbook or command history intended for sharing.
+## Annual Operations Rehearsal
 
-### Dry-Run Procedure
+After contract rehearsal passes:
 
-1. Record total source prospect rows.
-2. Run the Bridge importer in dry-run mode.
-3. Record exact-match, external-reference-match, proposed-create, review, skip, and invalid totals.
-4. Confirm all totals add up to the source scope.
-5. Review a sample from every outcome category.
-6. Confirm do-not-call records remain suppressed.
-7. Confirm assigned staff resolve to active Bridge users or enter a documented fallback queue.
-8. Confirm call dates become activities/history where appropriate rather than overwriting one summary field.
-9. Confirm Coda year-specific formulas do not become durable Bridge attributes accidentally.
-10. Save the non-sensitive summary in the completion record in `STATUS.md`.
+1. Create or select the Bridge event series and annual `EventYear`.
+2. Review and map the Old Paths and Volunteers events.
+3. Hand off representative speakers and approve one annual publication snapshot.
+4. Publish a non-production landing page and submit representative RSVP parties.
+5. Exercise hosting, travel, member-subset lodging, attendee schedules, secure
+   guest access, and cancellation.
+6. Link representative Old Paths responsibilities/program items to Volunteers
+   staffing work and verify coverage semantics.
+7. Record and retract group-seen evidence.
+8. Close the event and verify ordinary editing is read-only.
+9. Submit an authorized archived correction and reconcile all receipts.
+10. Simulate each remote application being unavailable, then recover by replay.
 
-### Final Import Procedure
-
-1. Announce the Coda editing freeze.
-2. Record source row count and timestamp.
-3. Run the same importer and options used during the approved rehearsal.
-4. Record import-run ID and result totals.
-5. Resolve or assign review items.
-6. Verify campaign stage, assignment, do-not-call, and activity samples.
-7. Compare Coda staff-assignment totals to Bridge totals.
-8. Keep Coda available read-only until post-cutover reconciliation is accepted.
-
-## End-To-End Acceptance Scenarios
-
-Use synthetic test identities in non-production. For production smoke tests, use explicitly identified staff test records that can be safely cancelled and excluded from reports.
-
-### RSVP Without Lodging
-
-- [ ] Submit a primary contact who is attending.
-- [ ] Add adult, teen, child, and baby party members.
-- [ ] Select multiple non-consecutive services.
-- [ ] Choose self-provided lodging.
-- [ ] Verify one Events registration and no duplicate primary-contact member.
-- [ ] Verify demographic totals and whole-party service totals.
-- [ ] Verify no Maverick request exists.
-- [ ] Import into Bridge and verify registration/attendance plus campaign conversion.
-
-### Non-Attending Organizer
-
-- [ ] Submit a primary contact who is not attending.
-- [ ] Add separate attendees.
-- [ ] Verify the organizer is not counted as an attendee.
-- [ ] Verify Bridge does not create duplicate event participation for the organizer.
-
-### Guaranteed Alumni Lodging
-
-- [ ] Choose `alumni_ministry_guaranteed`.
-- [ ] Provide graduation year, attestation, room count, needs, and lodging nights.
-- [ ] Verify RSVP succeeds before external delivery completes.
-- [ ] Verify exactly one Maverick request after queued delivery.
-- [ ] Verify eligibility state is pending and accommodation promise is represented correctly.
-- [ ] Verify replay does not duplicate request or notifications.
-
-### Ministry Waitlist Lodging
-
-- [ ] Choose `full_time_ministry_waitlist` while program is open.
-- [ ] Verify graduation year is not required.
-- [ ] Verify request clearly remains non-guaranteed.
-- [ ] Close the waitlist in Maverick.
-- [ ] Verify Events disables or rejects a new waitlist selection with the configured message.
-- [ ] Verify the alumni guarantee remains offered.
-
-### Continuous Lodging Stay
-
-- [ ] Select one check-in and one check-out date.
-- [ ] Verify every intervening night is reserved and included in the stay.
-- [ ] Verify the public form explains that temporary absence does not release or stop charges for the room.
-- [ ] Verify assignment, approval, check-in/out, and housekeeping retain existing continuous-stay behavior.
-
-### Temporary Maverick Failure
-
-- [ ] Simulate timeout or `503` during lodging delivery.
-- [ ] Verify the RSVP remains successful and canonical in Events.
-- [ ] Verify integration status is retrying and staff can see it.
-- [ ] Restore Maverick and verify eventual delivery creates one request.
-- [ ] Verify no duplicate guest notification.
-
-### RSVP Edit
-
-- [ ] Change party members and service selections.
-- [ ] Change the continuous lodging check-in/check-out dates.
-- [ ] Verify report totals update without duplicate people.
-- [ ] Verify Maverick uses its lifecycle-aware date-change service and preserves audit history.
-- [ ] Verify Bridge re-import remains idempotent.
-
-### Cancellation
-
-- [ ] Cancel an RSVP before lodging approval.
-- [ ] Verify Events preserves cancellation history.
-- [ ] Verify Maverick request and applicable assignments cancel through domain services.
-- [ ] Verify Bridge records cancellation without deleting the earlier registration fact.
-- [ ] Verify campaign behavior follows the approved cancellation policy.
-
-### Attendance
-
-- [ ] Check in one or more party members in Events.
-- [ ] Import into Bridge.
-- [ ] Verify registered participation upgrades to attended exactly once.
-- [ ] Verify service RSVP counts remain distinct from actual event check-in.
-
-## Rehearsal
-
-Run at least one complete rehearsal before production cutover:
-
-1. Deploy all three applications to representative non-production environments.
-2. Configure one Old Paths event and linked Bridge event year/campaign.
-3. Run every acceptance scenario.
-4. Rehearse Coda import against a safe copy or dry-run source.
-5. Record timing, manual steps, failures, and unclear ownership.
-6. Fix product or contract defects in the owning repository.
-7. Repeat failed scenarios; do not waive failures without a documented operational decision.
-8. Update `STATUS.md` with evidence and remaining risks.
+Fix defects in the owning repository and repeat failed scenarios. Do not waive an
+ownership, identity, history, or recovery failure as an operational workaround.
 
 ## Production Cutover Sequence
 
-The exact deployment mechanism for each repository must follow that repository's instructions.
+The exact commands must follow each repository's deployment instructions.
 
-1. Confirm owners, communication channel, and rollback authority are available.
-2. Confirm backups and normal deployment rollback mechanisms are healthy.
-3. Deploy and verify Maverick first because it provides the lodging dependency.
-4. Verify program status and one authorized API smoke request without public traffic.
-5. Deploy and verify Bridge campaigns and Events consumer behavior.
-6. Run or finalize the approved Coda prospect import.
-7. Deploy Laravel Events RSVP and integrations with the public RSVP still disabled or unlinked.
-8. Run production-safe end-to-end smoke scenarios.
-9. Reconcile Events, Maverick, and Bridge records for those scenarios.
-10. Enable the public Events RSVP.
-11. Change the NWBBC Old Paths CTA/link to the Events RSVP.
-12. Disable public writes through the legacy Old Paths FormBuilder flow.
-13. Announce the canonical workflow to staff.
-14. Monitor submissions, queue failures, counts, and support contacts closely.
+1. Confirm named owners, backups, rollback authority, monitoring, and support
+   channels are available.
+2. Confirm normal backups and application rollback mechanisms are healthy.
+3. Freeze contract versions and record approved fixture revisions.
+4. Deploy inactive Bridge provider/consumer capabilities and verify scoped
+   credentials with synthetic or approved staff test records.
+5. Deploy inactive Old Paths integration capabilities and verify outbox and receipt
+   dashboards.
+6. Deploy Volunteers links and verify that missing coverage does not block Old
+   Paths operations.
+7. Map the production occurrences through the reviewed workflow.
+8. Reconcile any approved existing annual speakers and registrations without
+   automatic name matching or Coda import.
+9. Run production-safe smoke scenarios with explicitly identified staff records.
+10. Enable integration delivery while the public RSVP remains unlinked.
+11. Reconcile Bridge, Old Paths, and Volunteers IDs and revisions.
+12. Enable the Old Paths landing page and RSVP.
+13. Change the public website path from the legacy page/form to Old Paths.
+14. Confirm legacy public writes are unavailable or clearly noncanonical.
+15. Monitor failures, registration counts, publication, guest access, and staffing
+    links through the first operating window.
 
-## Immediate Post-Cutover Verification
+## Immediate Verification
 
-Within the first operating window, verify:
+- Public landing and RSVP load on desktop and mobile.
+- Confirmation and secure-update links are scoped and revocable.
+- One submission creates one party with the correct organizer/member distinction.
+- Ordinary attendees do not create Bridge contacts.
+- Speaker snapshots show the approved revision and withdraw correctly.
+- Hosting, travel, lodging subsets, and schedules remain available during a Bridge
+  outage.
+- Registration and observation delivery retries are visible and idempotent.
+- Group evidence appears only as party-level evidence in Bridge.
+- Volunteers coverage is current, privacy-safe, and separate from planning status.
+- No canonical Old Paths write is made only to Coda, Laravel Events, or ProcessWire.
 
-- Public RSVP loads on desktop and mobile.
-- Confirmation email behavior is correct.
-- Service labels and times are correct.
-- Party members and demographics save correctly.
-- Self-provided lodging creates no Maverick request.
-- Both lodging programs enforce correct conditional fields.
-- Every intervening night remains reserved in Maverick as one continuous stay.
-- Queue workers are processing and retries are visible.
-- Bridge imports create no duplicate people or participation.
-- Campaign Registered conversions are linked to source registrations.
-- Staff can find failed integrations and resolve them.
-- No new canonical RSVP is being manually entered only in Coda.
-
-Record:
-
-- Cutover timestamp.
-- First successful RSVP ID.
-- First successful lodging integration ID.
-- First successful Bridge import-run ID.
-- Counts by RSVP, party member, lodging program, and failed delivery.
-- Any incident and resolution.
-
-Do not record guest personal information in this document.
+Record the cutover timestamp, first successful IDs and revisions, receipt totals,
+failed-delivery totals, and incidents without recording guest details.
 
 ## Reconciliation
 
-Daily during initial operation, compare:
+During the initial operating period compare:
 
-| Metric | Events | Maverick | Bridge |
-| --- | --- | --- | --- |
-| Active RSVP parties | Canonical | N/A | Optional summary only |
-| Active party members | Canonical | Lodging party copy only | Imported event participation after match/review |
-| Self-provided lodging | Canonical | Must be zero requests | Coarse summary only |
-| Alumni lodging requests | Submitted count | Canonical request count | Coarse summary only |
-| Waitlist lodging requests | Submitted count | Canonical request count | Coarse summary only |
-| Failed lodging deliveries | Canonical delivery queue | N/A until received | N/A |
-| Registered campaign contacts | Registration source | N/A | Canonical campaign stage |
-| Actual attendance | Canonical check-in | Stay occupancy only | Imported participation |
+| Fact | Canonical source | Consumer check |
+| --- | --- | --- |
+| Event dates and location | Bridge `EventYear` | Old Paths and Volunteers mapping revisions |
+| Speaker assignment/profile revision | Bridge | Old Paths handoff receipt and snapshot revision |
+| Public speaker publication | Old Paths | Public response and retained approval record |
+| Registration parties/members | Old Paths | Bridge linked facts only |
+| Group observations/retractions | Old Paths | Bridge party-level evidence receipts |
+| Planning responsibilities | Old Paths | No automatic staffing-derived completion |
+| Staffing assignments/responses | Volunteers | Old Paths coarse coverage revision |
 
-Differences require source-ID-level investigation, not manual count adjustment in a downstream system.
+Differences are resolved through replay, explicit correction, or reviewed identity
+mapping. Do not repair discrepancies by editing another system's owned fields.
 
-## Rollback Principles
+## Rollback
 
-Rollback is service-specific. Do not erase accepted RSVPs or lodging requests to make systems appear consistent.
+### Integration Delivery
 
-### Website/Public Intake Rollback
+- Disable the affected credential or delivery worker without deleting queued
+  messages or receipts.
+- Continue valid local operations in the owning application.
+- Preserve message IDs and revisions for later replay.
+- Correct mappings or implementation defects, then reconcile before re-enabling.
 
-- Restore the marketing CTA to a known safe intake path only if that path has correct 2026 labels and staffed manual processing.
-- Disable new public Events RSVP submissions if they are producing unsafe records.
-- Keep already accepted Events registrations canonical and reconcile them; do not ask submitters to resubmit unless records are unrecoverable.
+### Public Intake
 
-### Maverick Integration Rollback
+- If Old Paths cannot safely accept RSVPs, disable new intake with an explicit
+  public status and support path.
+- Do not reopen Coda, Laravel Events, or a legacy ProcessWire form as a second
+  writable canonical source without a separately approved incident decision and
+  reconciliation plan.
+- Existing Old Paths records remain canonical and are not re-entered elsewhere.
 
-- Disable outbound lodging delivery through a feature flag or integration switch.
-- Keep RSVP lodging selections queued in Events.
-- Do not repeatedly retry a deterministic contract failure.
-- Preserve successfully created Maverick requests and external IDs.
-- Use an approved manual queue temporarily, then replay pending records idempotently after repair.
+### Publication Or Guest Access
 
-### Bridge Synchronization Rollback
+- Unpublish affected content or revoke compromised guest tokens without deleting
+  annual snapshots or audit history.
+- Restore from the last approved snapshot only after checking assignment status and
+  profile revision.
 
-- Pause new import runs.
-- Preserve completed import runs, external references, and review decisions.
-- Correct importer behavior and re-run idempotently.
-- Do not delete event or campaign history merely because an import projection was wrong.
+## Acceptance Record
 
-### Coda Migration Rollback
+Complete after an authorized production cutover:
 
-- Keep Coda read-only source data intact.
-- Use import-run/source references to identify imported records.
-- Prefer corrective imports or reviewed merges over broad deletion.
-- Never run a database wipe, fresh migration, or destructive seed command.
-
-## Incident Triggers
-
-Pause public intake or affected integration when any of these occurs:
-
-- Duplicate Maverick requests or room assignments.
-- A lodging request fails to reserve an intervening night within its continuous stay.
-- Existing Maverick requests change dates or status unexpectedly after migration.
-- Party members or demographics are lost.
-- Self-provided lodging creates requests.
-- Guaranteed and waitlist program promises are displayed incorrectly.
-- Sensitive lodging data appears in Bridge or a public response.
-- Significant duplicate person creation in Bridge.
-- Accepted RSVP records cannot be found or reconciled.
-- Queue failures are accumulating without alerting or ownership.
-
-The cutover coordinator decides whether to pause only one integration or the public RSVP. Preserve data and audit evidence before remediation.
-
-## Final Acceptance
-
-- [ ] Every precondition is complete.
-- [ ] Rehearsal passed.
-- [ ] Production smoke tests passed.
-- [ ] Source counts reconcile within reviewed exceptions.
-- [ ] Staff accepts campaign, RSVP, report, and lodging workflows.
-- [ ] Legacy form is no longer a competing canonical intake.
-- [ ] Coda prospect/RSVP operational editing is closed or clearly deprecated.
-- [ ] `STATUS.md` records production identifiers and non-sensitive totals.
-- [ ] Post-event review owner and date are scheduled.
+- Cutover date/time: Pending
+- Contract versions: Pending
+- Named owners: Pending
+- First successful handoff message: Pending
+- First successful registration receipt: Pending
+- First successful group-evidence receipt: Pending
+- First successful staffing link: Pending
+- Reconciliation summary: Pending
+- Incidents and resolution: Pending

@@ -1,5 +1,13 @@
 # Foundational Architecture Plan
 
+> Historical planning context: this document records the original Bridge
+> foundation plan. Its Old Paths event-integration recommendations are superseded
+> by the accepted [Old Paths application ownership ADR](old-paths-2026/ARCHITECTURE.md).
+> Current code and the ADR take precedence over incomplete or deferred statements
+> below. All phase labels, "next milestone" statements, and claims that campaigns
+> or integrations are deferred are frozen historical snapshots, not current
+> implementation status.
+
 This plan covers the foundational modeling work that should be implemented early for NW Bridge. The goal is to preserve core facts in durable models before the app accumulates data and workflows that would be hard to migrate later.
 
 The current app centers on `people`, `churches`, `people_roles`, and `recruiting_activities`. Providence/prospect fields currently live directly on `people`, spouse is a one-way `spouse_id`, church pastor is a string, and activities are recruiting records tied mainly to churches. The vision requires richer optional profiles, households, relationship graphs, event attendance, mailouts, notes, timelines, external syncs, and scoring. Those should not all continue to be modeled as nullable columns on `people`.
