@@ -4,6 +4,7 @@
 .env.backup
 .env.production
 /.ddev/db-sync.env
+/.ddev/db-backups/
 .phpactor.json
 .phpunit.result.cache
 /.codex

@@ -91,4 +91,30 @@ if "$ROOT/.ddev/commands/host/db-pull" staging > "$TMP/invalid-environment.out" 
     exit 1
 fi
 
-printf 'Database pull tests passed.\n'
+export DB_SYNC_BACKUP_DIR="$TMP/backups/success"
+"$ROOT/.ddev/commands/host/db-backup" production > "$TMP/backup-success.out"
+
+BACKUP_DUMP="$(compgen -G "$DB_SYNC_BACKUP_DIR/production-db-*.sql.gz")"
+if [[ -z "$BACKUP_DUMP" ]]; then
+    printf 'Expected a retained production database backup.\n' >&2
+    exit 1
+fi
+
+gzip -dc "$BACKUP_DUMP" | grep -q 'CREATE TABLE test'
+if [[ -s "$TEST_DDEV_LOG" ]]; then
+    printf 'A database backup must not invoke DDEV import.\n' >&2
+    exit 1
+fi
+
+export DB_SYNC_BACKUP_DIR="$TMP/backups/failure"
+if TEST_EMPTY_EXPORT=true "$ROOT/.ddev/commands/host/db-backup" production > "$TMP/backup-empty.out" 2>&1; then
+    printf 'Expected an empty backup export to fail.\n' >&2
+    exit 1
+fi
+
+if compgen -G "$DB_SYNC_BACKUP_DIR/*" >/dev/null || compgen -G "$DB_SYNC_BACKUP_DIR/.*.partial" >/dev/null; then
+    printf 'A failed database backup left an artifact behind.\n' >&2
+    exit 1
+fi
+
+printf 'Database pull and backup tests passed.\n'
