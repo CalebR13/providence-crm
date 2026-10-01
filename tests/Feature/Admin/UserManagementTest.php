@@ -49,6 +49,25 @@ class UserManagementTest extends TestCase
             ->assertSee('hx-on::after-request="if (event.detail.successful) window.crmDrawers?.closeRecordDrawer()"', false);
     }
 
+    public function test_system_admin_can_load_user_edit_drawer(): void
+    {
+        Role::findOrCreate('system_admin');
+        Role::findOrCreate('user');
+
+        $admin = User::factory()->create();
+        $admin->assignRole('system_admin');
+        $user = User::factory()->create();
+        $user->assignRole('user');
+
+        $this->actingAs($admin)
+            ->withHeader('HX-Request', 'true')
+            ->get(route('admin.users.drawer.edit', $user))
+            ->assertOk()
+            ->assertSee('Edit User')
+            ->assertSee('Additional Permissions')
+            ->assertSee('Segment Access');
+    }
+
     public function test_htmx_user_create_returns_new_row_and_closes_drawer(): void
     {
         Role::findOrCreate('system_admin');

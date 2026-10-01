@@ -57,8 +57,10 @@
             <p class="mt-1 text-xs text-slate-500">Roles are presets. Their included permissions appear as inherited below.</p>
             <div class="mt-3 grid gap-3">
                 @foreach ($roles as $role)
-                    @php($isOwnSystemAdminRole = auth()->user()->is($user) && $role === 'system_admin')
-                    @php($definition = $roleDefinitions[$role] ?? ['label' => str($role)->headline(), 'description' => '', 'permissions' => []])
+                    @php
+                        $isOwnSystemAdminRole = auth()->user()->is($user) && $role === 'system_admin';
+                        $definition = $roleDefinitions[$role] ?? ['label' => str($role)->headline(), 'description' => '', 'permissions' => []];
+                    @endphp
                     <label class="flex items-start gap-3 rounded-xl border border-slate-200 p-3 text-sm text-slate-700">
                         @if ($isOwnSystemAdminRole)
                             <input type="hidden" name="roles[]" value="{{ $role }}">
@@ -77,14 +79,18 @@
         <section class="rounded-2xl border border-slate-200 p-4">
             <x-input-label :value="'Additional Permissions'" />
             <p class="mt-1 text-xs text-slate-500">Checked permissions are assigned directly. Inherited permissions come from roles.</p>
-            @php($inheritedPermissions = $user->getPermissionsViaRoles()->pluck('name'))
+            @php
+                $inheritedPermissions = $user->getPermissionsViaRoles()->pluck('name');
+            @endphp
             <div class="mt-3 space-y-4">
                 @foreach ($permissionDefinitions as $group => $permissions)
                     <fieldset>
                         <legend class="text-xs font-semibold uppercase tracking-[0.14em] text-slate-500">{{ $group }}</legend>
                         <div class="mt-2 grid gap-2 sm:grid-cols-2">
                             @foreach ($permissions as $permission => [$label, $description])
-                                @php($inherited = $inheritedPermissions->contains($permission))
+                                @php
+                                    $inherited = $inheritedPermissions->contains($permission);
+                                @endphp
                                 <label class="flex items-start gap-2 rounded-xl border border-slate-200 p-3 text-sm">
                                     <input type="checkbox" name="permissions[]" value="{{ $permission }}" class="mt-0.5 rounded border-slate-300 text-sky-600 focus:ring-sky-500" @checked(in_array($permission, old('permissions', $user->getDirectPermissions()->pluck('name')->all()), true))>
                                     <span>
