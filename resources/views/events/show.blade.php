@@ -11,11 +11,13 @@
                 </p>
             </div>
             <div class="flex gap-3">
+                @can(App\Support\PermissionCatalog::EVENTS_DELETE)
                 <form method="POST" action="{{ route('events.destroy', $eventYear) }}" onsubmit="return confirm('Delete this event occurrence?');">
                     @csrf
                     @method('DELETE')
                     <button type="submit" class="crm-button-secondary bg-white/10 text-white hover:bg-red-500/80">Delete</button>
                 </form>
+                @endcan
             </div>
         </div>
     </x-slot>
@@ -31,10 +33,12 @@
                             <p class="text-xs font-semibold uppercase tracking-[0.18em] text-sky-600">Event Details</p>
                             <h3 class="mt-1 text-lg font-semibold text-slate-950">{{ $eventYear->display_name }}</h3>
                         </div>
+                        @can(App\Support\PermissionCatalog::EVENTS_EDIT)
                         <a href="{{ route('events.drawer.edit', $eventYear) }}" hx-get="{{ route('events.drawer.edit', $eventYear) }}" hx-target="#record-drawer" hx-swap="innerHTML" class="crm-button-secondary gap-2 self-start sm:self-auto">
                             <x-lucide-pencil class="h-4 w-4" />
                             <span>Edit details</span>
                         </a>
+                        @endcan
                     </div>
 
                     <dl class="mt-4 grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2">

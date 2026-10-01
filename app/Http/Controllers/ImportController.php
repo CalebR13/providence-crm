@@ -119,7 +119,7 @@ class ImportController extends Controller
             return back()->withErrors(['source_file' => 'The reviewed Coda source snapshot is unavailable. Run a new dry run before importing.']);
         }
         $campaignId = (int) data_get($importRun->summary, 'campaign_id');
-        $campaign = Campaign::query()->whereKey($campaignId)->whereIn('status', ['draft', 'active'])->first();
+        $campaign = Campaign::query()->whereKey($campaignId)->where('status', 'active')->first();
         if (! $campaign) {
             return back()->withErrors(['campaign_id' => 'The reviewed campaign is no longer available for import.']);
         }
@@ -640,7 +640,7 @@ class ImportController extends Controller
     protected function queueCodaProspects(Request $request, bool $dryRun): RedirectResponse
     {
         $validated = $request->validate([
-            'campaign_id' => ['required', 'integer', Rule::exists('campaigns', 'id')->whereIn('status', ['draft', 'active'])],
+            'campaign_id' => ['required', 'integer', Rule::exists('campaigns', 'id')->where('status', 'active')],
             'source_file' => ['nullable', 'file', 'mimes:json,csv,txt', 'max:20480'],
         ]);
         $filePath = null;

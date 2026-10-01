@@ -131,7 +131,7 @@
                 ])>{{ $fieldMeta['value'] }}</p>
             </div>
             @if ($person->hasActiveRecruitingProfile())
-                <button type="button" hx-get="{{ route('people.drawer.fields.edit', [$person, $field]) }}" hx-target="#{{ $fieldId }}" hx-swap="outerHTML" class="shrink-0 rounded-md px-1.5 py-0.5 text-[11px] font-semibold text-slate-400 opacity-100 transition hover:bg-white hover:text-sky-700 focus:bg-white focus:text-sky-700 focus:outline-none sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100" aria-label="Edit {{ strtolower($fieldMeta['label']) }}">Edit</button>
+                @if (auth()->user()?->can(App\Support\PermissionCatalog::PEOPLE_EDIT) && auth()->user()?->canEditSegment('recruiting'))<button type="button" hx-get="{{ route('people.drawer.fields.edit', [$person, $field]) }}" hx-target="#{{ $fieldId }}" hx-swap="outerHTML" class="shrink-0 rounded-md px-1.5 py-0.5 text-[11px] font-semibold text-slate-400 opacity-100 transition hover:bg-white hover:text-sky-700 focus:bg-white focus:text-sky-700 focus:outline-none sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100" aria-label="Edit {{ strtolower($fieldMeta['label']) }}">Edit</button>@endif
             @endif
         </div>
     @endif

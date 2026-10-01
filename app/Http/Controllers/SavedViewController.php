@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\SavedView;
+use App\Support\PermissionCatalog;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -15,6 +16,7 @@ class SavedViewController extends Controller
     {
         $attributes = $this->validatedData($request);
         abort_unless($this->userCanAccessSavedViewResource($request, $attributes['resource']), 403);
+        $this->authorizePublicView($request, $attributes['visibility']);
 
         $attributes['user_id'] = $request->user()->id;
         $attributes['is_default'] = (bool) ($attributes['is_default'] ?? false);
@@ -35,6 +37,7 @@ class SavedViewController extends Controller
 
         $attributes = $this->validatedData($request);
         abort_unless($this->userCanAccessSavedViewResource($request, $attributes['resource']), 403);
+        $this->authorizePublicView($request, $attributes['visibility']);
 
         $attributes['is_default'] = $request->has('is_default')
             ? (bool) $attributes['is_default']
@@ -176,5 +179,12 @@ class SavedViewController extends Controller
             ->where('resource', $resource)
             ->when($except, fn ($query) => $query->whereKeyNot($except->id))
             ->update(['is_default' => false]);
+    }
+
+    private function authorizePublicView(Request $request, string $visibility): void
+    {
+        if ($visibility === 'public') {
+            abort_unless($request->user()->can(PermissionCatalog::SHARED_VIEWS_PUBLISH), 403);
+        }
     }
 }

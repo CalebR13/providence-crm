@@ -79,7 +79,17 @@ class CampaignMember extends Model
 
     public function currentAssignment(): HasOne
     {
-        return $this->hasOne(CampaignAssignment::class)->whereNull('ended_at')->latestOfMany('started_at');
+        return $this->hasOne(CampaignAssignment::class)
+            ->ofMany(['started_at' => 'max', 'id' => 'max'], function (Builder $query): void {
+                $query->where('role', 'caller')->whereNull('ended_at');
+            });
+    }
+
+    public function isAssignedTo(User|int $user): bool
+    {
+        $userId = $user instanceof User ? $user->id : $user;
+
+        return $this->currentAssignment()->where('user_id', $userId)->exists();
     }
 
     public function stageEvents(): HasMany

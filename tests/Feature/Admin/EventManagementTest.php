@@ -10,6 +10,7 @@ use App\Models\EventYear;
 use App\Models\Person;
 use App\Models\SegmentScope;
 use App\Models\User;
+use App\Support\PermissionCatalog;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Spatie\Permission\Models\Role;
@@ -90,7 +91,7 @@ class EventManagementTest extends TestCase
 
     public function test_events_index_lists_occurrences_and_drawer_creates_occurrence(): void
     {
-        $user = User::factory()->create();
+        $user = $this->eventManager();
         $event = Event::create([
             'name' => 'Youth Conference',
             'type' => 'conference',
@@ -135,7 +136,7 @@ class EventManagementTest extends TestCase
         Carbon::setTestNow(Carbon::parse('2026-07-08 02:00:00', 'UTC'));
 
         try {
-            $user = User::factory()->create();
+            $user = $this->eventManager();
             $event = Event::create(['name' => 'Timing Conference', 'type' => 'conference']);
             EventYear::create(['event_id' => $event->id, 'year' => 2026, 'status' => 'completed', 'starts_at' => '2026-07-06']);
             EventYear::create(['event_id' => $event->id, 'year' => 2027, 'status' => 'open', 'starts_at' => '2026-07-07']);
@@ -158,7 +159,7 @@ class EventManagementTest extends TestCase
 
     public function test_events_index_shows_attendance_counts_and_active_speakers(): void
     {
-        $user = User::factory()->create();
+        $user = $this->eventManager();
         $event = Event::create(['name' => 'Youth Conference', 'type' => 'conference']);
         $eventYear = EventYear::create(['event_id' => $event->id, 'year' => 2026, 'status' => 'open', 'starts_at' => '2026-06-22']);
         $confirmedSpeaker = Person::create(['first_name' => 'Conrad', 'last_name' => 'Confirmed']);
@@ -197,7 +198,7 @@ class EventManagementTest extends TestCase
 
     public function test_event_show_uses_compact_details_with_edit_drawer_link(): void
     {
-        $user = User::factory()->create();
+        $user = $this->eventManager();
         $event = Event::create(['name' => 'Youth Conference', 'type' => 'conference']);
         $eventYear = EventYear::create(['event_id' => $event->id, 'year' => 2026, 'status' => 'planned', 'starts_at' => '2026-06-22']);
 
@@ -215,7 +216,7 @@ class EventManagementTest extends TestCase
 
     public function test_htmx_event_drawer_edit_returns_occurrence_form_with_date_inputs(): void
     {
-        $user = User::factory()->create();
+        $user = $this->eventManager();
         $event = Event::create(['name' => 'Youth Conference', 'type' => 'conference']);
         $eventYear = EventYear::create(['event_id' => $event->id, 'year' => 2026, 'status' => 'planned', 'starts_at' => '2026-06-22']);
 
@@ -233,7 +234,7 @@ class EventManagementTest extends TestCase
 
     public function test_htmx_event_drawer_update_saves_occurrence_and_redirects(): void
     {
-        $user = User::factory()->create();
+        $user = $this->eventManager();
         $event = Event::create(['name' => 'Youth Conference', 'type' => 'conference']);
         $eventYear = EventYear::create(['event_id' => $event->id, 'year' => 2026, 'status' => 'planned']);
 
@@ -282,7 +283,7 @@ class EventManagementTest extends TestCase
 
     public function test_event_attendance_prevents_duplicate_people_and_churches(): void
     {
-        $user = User::factory()->create();
+        $user = $this->eventManager();
         $church = Church::create(['name' => 'Grace Baptist Church']);
         $person = Person::create(['first_name' => 'John', 'last_name' => 'Smith', 'home_church_id' => $church->id]);
         $event = Event::create(['name' => 'Youth Conference', 'type' => 'conference']);
@@ -329,7 +330,7 @@ class EventManagementTest extends TestCase
 
     public function test_multiple_people_can_be_added_to_event_attendance_while_existing_people_are_skipped(): void
     {
-        $user = User::factory()->create();
+        $user = $this->eventManager();
         $people = collect(range(1, 7))->map(fn ($number) => Person::create([
             'first_name' => 'Person',
             'last_name' => 'Number '.$number,
@@ -386,7 +387,7 @@ class EventManagementTest extends TestCase
     {
         Carbon::setTestNow('2026-08-01 12:00:00');
 
-        $user = User::factory()->create();
+        $user = $this->eventManager();
         $church = Church::create(['name' => 'Heritage Baptist Church']);
         $otherChurch = Church::create(['name' => 'Other Baptist Church']);
         $alice = Person::create(['first_name' => 'Alice', 'last_name' => 'Zeal', 'birthday' => '2008-07-01', 'home_church_id' => $church->id]);
@@ -440,7 +441,7 @@ class EventManagementTest extends TestCase
     {
         Carbon::setTestNow('2026-08-01 12:00:00');
 
-        $user = User::factory()->create();
+        $user = $this->eventManager();
         $church = Church::create(['name' => 'Heritage Baptist Church']);
         $alice = Person::create(['first_name' => 'Alice', 'last_name' => 'Zeal', 'birthday' => '2008-07-01', 'home_church_id' => $church->id]);
         $alice->recruitingProfile()->create(['hs_grad_year' => 2027]);
@@ -522,7 +523,7 @@ class EventManagementTest extends TestCase
 
     public function test_htmx_removes_grouped_attendee_without_full_page_refresh(): void
     {
-        $user = User::factory()->create();
+        $user = $this->eventManager();
         $church = Church::create(['name' => 'Heritage Baptist Church']);
         $alice = Person::create(['first_name' => 'Alice', 'last_name' => 'Zeal', 'home_church_id' => $church->id]);
         $event = Event::create(['name' => 'Youth Conference', 'type' => 'conference']);
@@ -543,7 +544,7 @@ class EventManagementTest extends TestCase
     {
         Carbon::setTestNow('2026-08-01 12:00:00');
 
-        $user = User::factory()->create();
+        $user = $this->eventManager();
         $church = Church::create(['name' => 'Heritage Baptist Church']);
         $alice = Person::create(['first_name' => 'Alice', 'last_name' => 'Zeal', 'home_church_id' => $church->id]);
         $bob = Person::create(['first_name' => 'Bob', 'last_name' => 'Young', 'birthday' => '2009-07-01', 'home_church_id' => $church->id]);
@@ -598,7 +599,7 @@ class EventManagementTest extends TestCase
 
     public function test_event_speaker_drawer_adds_ministry_person_as_guest_speaker(): void
     {
-        $user = User::factory()->create();
+        $user = $this->eventManager();
         $church = Church::create(['name' => 'Speaker Baptist Church', 'address_city' => 'Akron', 'address_state' => 'OH']);
         $speaker = Person::create(['first_name' => 'Evan', 'last_name' => 'Evangelist', 'home_church_id' => $church->id]);
         $speaker->ministryProfile()->create(['primary_role' => 'evangelist']);
@@ -651,7 +652,7 @@ class EventManagementTest extends TestCase
 
     public function test_event_speaker_search_can_add_existing_person_without_ministry_profile_after_role_is_selected(): void
     {
-        $user = User::factory()->create();
+        $user = $this->eventManager();
         $church = Church::create(['name' => 'Speaker Baptist Church']);
         $speaker = Person::create(['first_name' => 'Trent', 'last_name' => 'Jamison', 'home_church_id' => $church->id]);
         $ministrySpeaker = Person::create(['first_name' => 'Trent', 'last_name' => 'Minister', 'home_church_id' => $church->id]);
@@ -709,6 +710,7 @@ class EventManagementTest extends TestCase
     public function test_event_speakers_are_hidden_without_guest_speaker_scope(): void
     {
         $user = User::factory()->create();
+        $user->givePermissionTo(PermissionCatalog::EVENTS_VIEW);
         $user->syncSegmentScopes([SegmentScope::MINISTRY]);
 
         $speakerPerson = Person::create(['first_name' => 'Hidden', 'last_name' => 'Speaker']);
@@ -733,6 +735,7 @@ class EventManagementTest extends TestCase
     public function test_guest_speaker_only_user_cannot_create_ministry_profile_when_adding_speaker(): void
     {
         $user = User::factory()->create();
+        $user->givePermissionTo([PermissionCatalog::EVENTS_VIEW, PermissionCatalog::EVENTS_EDIT]);
         $user->syncSegmentScopes([SegmentScope::GUEST_SPEAKERS]);
 
         $person = Person::create(['first_name' => 'No', 'last_name' => 'Ministry']);
@@ -760,7 +763,7 @@ class EventManagementTest extends TestCase
 
     public function test_event_speaker_name_opens_drawer_for_editing_and_removing(): void
     {
-        $user = User::factory()->create();
+        $user = $this->eventManager();
         $church = Church::create(['name' => 'Speaker Baptist Church', 'address_city' => 'Akron', 'address_state' => 'OH']);
         $speakerPerson = Person::create(['first_name' => 'Evan', 'last_name' => 'Evangelist', 'home_church_id' => $church->id]);
         $speakerPerson->ministryProfile()->create(['primary_role' => 'evangelist']);
@@ -832,5 +835,19 @@ class EventManagementTest extends TestCase
         $admin->assignRole('system_admin');
 
         return $admin;
+    }
+
+    private function eventManager(): User
+    {
+        $user = User::factory()->create();
+        $user->givePermissionTo([
+            PermissionCatalog::EVENTS_VIEW,
+            PermissionCatalog::EVENTS_EDIT,
+            PermissionCatalog::EVENTS_DELETE,
+            PermissionCatalog::EVENT_ATTENDANCE_EDIT,
+        ]);
+        $user->syncSegmentScopes(SegmentScope::keys());
+
+        return $user;
     }
 }

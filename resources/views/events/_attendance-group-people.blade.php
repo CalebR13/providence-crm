@@ -13,7 +13,11 @@
                 <tr>
                     <td class="px-3 py-2">
                         @if ($attendance->person)
-                            <a href="{{ route('people.show', $attendance->person) }}" class="font-semibold text-sky-700" title="{{ $attendance->person->full_name }}">{{ $attendance->person->last_name }}, {{ $attendance->person->first_name }}</a>
+                            @if (auth()->user()->canViewPerson($attendance->person))
+                                <a href="{{ route('people.show', $attendance->person) }}" class="font-semibold text-sky-700" title="{{ $attendance->person->full_name }}">{{ $attendance->person->last_name }}, {{ $attendance->person->first_name }}</a>
+                            @else
+                                <span class="font-semibold text-slate-800">{{ $attendance->person->last_name }}, {{ $attendance->person->first_name }}</span>
+                            @endif
                         @else
                             N/A
                         @endif

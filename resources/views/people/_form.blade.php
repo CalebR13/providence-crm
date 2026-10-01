@@ -8,10 +8,10 @@
         : ($person->hasActiveRecruitingProfile() ? 'recruiting' : 'none'));
     $selectedProfile = old('profile_selection', $defaultProfileSelection);
     $currentUser = auth()->user();
-    $canEditRecruitingProfile = $currentUser?->canAccessSegment('recruiting');
-    $canEditAcademicProfile = $currentUser?->canAccessSegment('academic');
-    $canEditMinistryProfile = $currentUser?->canAccessSegment('ministry');
-    $canEditGuestSpeakerProfile = $currentUser?->canAccessSegment('guest_speakers');
+    $canEditRecruitingProfile = $currentUser?->canEditSegment('recruiting');
+    $canEditAcademicProfile = $currentUser?->canEditSegment('academic');
+    $canEditMinistryProfile = $currentUser?->canEditSegment('ministry');
+    $canEditGuestSpeakerProfile = $currentUser?->canEditSegment('guest_speakers');
 @endphp
 
 @if ($profileContext ?? null)

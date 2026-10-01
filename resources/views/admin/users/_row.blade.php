@@ -7,14 +7,30 @@
         @endif
     </td>
     <td class="px-6 py-4 text-slate-700">
-        <p>{{ $user->roles->pluck('name')->reject(fn ($role) => in_array($role, ['user', 'recruiting'], true))->map(fn ($role) => str($role)->headline())->join(', ') ?: 'Standard CRM user' }}</p>
+        <p>{{ $user->roles->pluck('name')->reject(fn ($role) => in_array($role, ['user', 'recruiting'], true))->map(fn ($role) => App\Support\PermissionCatalog::role($role)['label'])->join(', ') ?: 'Standard User' }}</p>
         <p class="mt-1 text-xs text-slate-500">
             @if ($user->hasRole('system_admin'))
-                All segments via System Admin
+                All segments: Edit via System Admin
             @else
-                {{ $user->segmentScopes->pluck('key')->map(fn ($scope) => App\Models\SegmentScope::LABELS[$scope] ?? str($scope)->headline())->join(', ') ?: 'No segment access' }}
+                @php
+                    $levels = collect(App\Models\SegmentScope::options())->map(function ($label, $scope) use ($user) {
+                        if ($user->segmentScopes->contains('key', $scope)) {
+                            return "$label: Edit";
+                        }
+
+                        if ($user->viewSegmentScopes->contains('key', $scope)) {
+                            return "$label: View";
+                        }
+
+                        return null;
+                    })->filter()->join(', ');
+                @endphp
+                {{ $levels ?: 'No segment access' }}
             @endif
         </p>
+        @if (! $user->hasRole('system_admin') && $user->permissions->isNotEmpty())
+            <p class="mt-1 text-xs text-slate-400">{{ $user->permissions->count() }} direct {{ str('permission')->plural($user->permissions->count()) }}</p>
+        @endif
     </td>
     <td class="px-6 py-4">
         @if ($user->isDisabled())

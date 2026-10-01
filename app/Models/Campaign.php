@@ -5,13 +5,15 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\MorphMany;
+use Illuminate\Validation\ValidationException;
 
-#[Fillable(['name', 'slug', 'type', 'purpose', 'event_year_id', 'starts_on', 'ends_on', 'status', 'created_by'])]
+#[Fillable(['name', 'slug', 'purpose', 'event_year_id', 'status', 'created_by'])]
 class Campaign extends Model
 {
-    public const STATUSES = ['draft', 'active', 'completed', 'archived'];
+    public const STATUSES = ['active', 'completed', 'archived'];
 
     public const DEFAULT_STAGES = [
         ['key' => 'not_contacted', 'name' => 'Not contacted', 'reporting_category' => 'open'],
@@ -23,9 +25,18 @@ class Campaign extends Model
         ['key' => 'do_not_call', 'name' => 'Do not call', 'reporting_category' => 'suppressed', 'is_terminal' => true],
     ];
 
-    protected function casts(): array
+    public function isActive(): bool
     {
-        return ['starts_on' => 'date', 'ends_on' => 'date'];
+        return $this->status === 'active';
+    }
+
+    public function ensureActive(): void
+    {
+        if (! $this->isActive()) {
+            throw ValidationException::withMessages([
+                'campaign' => 'This campaign is completed or archived and cannot be changed. Reactivate it in campaign settings first.',
+            ]);
+        }
     }
 
     public function eventYear(): BelongsTo
@@ -46,6 +57,26 @@ class Campaign extends Model
     public function members(): HasMany
     {
         return $this->hasMany(CampaignMember::class);
+    }
+
+    public function callers(): BelongsToMany
+    {
+        return $this->belongsToMany(User::class, 'campaign_callers')
+            ->using(CampaignCaller::class)
+            ->withPivot('added_by')
+            ->withTimestamps();
+    }
+
+    public function callerRoster(): HasMany
+    {
+        return $this->hasMany(CampaignCaller::class);
+    }
+
+    public function hasCaller(User|int $user): bool
+    {
+        $userId = $user instanceof User ? $user->id : $user;
+
+        return $this->callers()->whereKey($userId)->exists();
     }
 
     public function externalReferences(): MorphMany

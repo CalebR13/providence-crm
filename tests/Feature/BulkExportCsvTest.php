@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\Church;
 use App\Models\Person;
 use App\Models\User;
+use App\Support\PermissionCatalog;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -17,7 +18,7 @@ class BulkExportCsvTest extends TestCase
         $person = Person::create(['first_name' => 'Modal', 'last_name' => 'Tester']);
         $person->ministryProfile()->create(['primary_role' => 'pastor']);
 
-        $this->actingAs(User::factory()->create())
+        $this->actingAs($this->exporter())
             ->get(route('segments.ministry.index'))
             ->assertOk()
             ->assertSee('<template x-teleport="body">', false)
@@ -40,7 +41,7 @@ class BulkExportCsvTest extends TestCase
         ]);
         $person->ministryProfile()->create(['primary_role' => 'pastor']);
 
-        $csv = $this->actingAs(User::factory()->create())
+        $csv = $this->actingAs($this->exporter())
             ->post(route('segments.ministry.bulk-export'), [
                 'selection_mode' => 'explicit',
                 'ids' => [$person->id],
@@ -73,7 +74,7 @@ class BulkExportCsvTest extends TestCase
         ]);
         $person->ministryProfile()->create(['primary_role' => 'pastor']);
 
-        $csv = $this->actingAs(User::factory()->create())
+        $csv = $this->actingAs($this->exporter())
             ->post(route('segments.ministry.bulk-export'), [
                 'selection_mode' => 'explicit',
                 'ids' => [$person->id],
@@ -102,5 +103,10 @@ class BulkExportCsvTest extends TestCase
         return collect(explode("\n", trim($csv)))
             ->map(fn (string $line) => str_getcsv($line))
             ->all();
+    }
+
+    private function exporter(): User
+    {
+        return User::factory()->withPermissions(PermissionCatalog::DATA_EXPORT)->create();
     }
 }

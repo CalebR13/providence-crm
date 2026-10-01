@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\Church;
 use App\Models\Person;
 use App\Models\User;
+use App\Support\PermissionCatalog;
 use App\Support\PersonPhone;
 use App\Support\PhoneNumber;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -14,6 +15,11 @@ use Tests\TestCase;
 class PhoneNumberTest extends TestCase
 {
     use RefreshDatabase;
+
+    private function peopleEditor(): User
+    {
+        return User::factory()->withPermissions(PermissionCatalog::PEOPLE_EDIT)->create();
+    }
 
     public function test_us_phone_numbers_are_normalized_and_formatted(): void
     {
@@ -201,7 +207,7 @@ class PhoneNumberTest extends TestCase
 
     public function test_person_form_stores_default_us_phone_as_ten_digits(): void
     {
-        $response = $this->actingAs(User::factory()->create())
+        $response = $this->actingAs($this->peopleEditor())
             ->post(route('people.store'), [
                 'first_name' => 'Jane',
                 'last_name' => 'Helper',
@@ -218,7 +224,7 @@ class PhoneNumberTest extends TestCase
 
     public function test_person_form_rejects_non_ten_digit_us_phone(): void
     {
-        $this->actingAs(User::factory()->create())
+        $this->actingAs($this->peopleEditor())
             ->post(route('people.store'), [
                 'first_name' => 'Jane',
                 'last_name' => 'Helper',
@@ -231,7 +237,7 @@ class PhoneNumberTest extends TestCase
 
     public function test_person_form_stores_mobile_and_home_with_a_preference(): void
     {
-        $response = $this->actingAs(User::factory()->create())
+        $response = $this->actingAs($this->peopleEditor())
             ->post(route('people.store'), [
                 'first_name' => 'Typed',
                 'last_name' => 'Contact',
@@ -254,7 +260,7 @@ class PhoneNumberTest extends TestCase
 
     public function test_person_form_requires_preference_when_both_typed_numbers_are_present(): void
     {
-        $this->actingAs(User::factory()->create())
+        $this->actingAs($this->peopleEditor())
             ->post(route('people.store'), [
                 'first_name' => 'Typed',
                 'last_name' => 'Contact',
@@ -275,7 +281,7 @@ class PhoneNumberTest extends TestCase
             'phone' => '5035551212',
         ]);
 
-        $this->actingAs(User::factory()->create())
+        $this->actingAs($this->peopleEditor())
             ->patch(route('people.profile.fields.update', [$person, 'phone']), [
                 'mobile_phone' => '503-555-1212',
                 'mobile_phone_international' => '0',
@@ -298,7 +304,7 @@ class PhoneNumberTest extends TestCase
             'phone' => '5035551212',
         ]);
 
-        $this->actingAs(User::factory()->create())
+        $this->actingAs($this->peopleEditor())
             ->get(route('people.profile.fields.edit', [$person, 'phone']))
             ->assertOk()
             ->assertSee('Phone number')
@@ -315,7 +321,7 @@ class PhoneNumberTest extends TestCase
     {
         $person = Person::create(['first_name' => 'One', 'last_name' => 'Number']);
 
-        $this->actingAs(User::factory()->create())
+        $this->actingAs($this->peopleEditor())
             ->patch(route('people.profile.fields.update', [$person, 'phone']), [
                 'phones' => [[
                     'number' => '503-555-1212',
@@ -338,7 +344,7 @@ class PhoneNumberTest extends TestCase
     {
         $person = Person::create(['first_name' => 'Two', 'last_name' => 'Numbers']);
 
-        $this->actingAs(User::factory()->create())
+        $this->actingAs($this->peopleEditor())
             ->patch(route('people.profile.fields.update', [$person, 'phone']), [
                 'phones' => [
                     ['number' => '503-555-1212', 'type' => 'mobile', 'international' => '0'],
@@ -360,7 +366,7 @@ class PhoneNumberTest extends TestCase
     {
         $person = Person::create(['first_name' => 'Invalid', 'last_name' => 'Types']);
 
-        $this->actingAs(User::factory()->create())
+        $this->actingAs($this->peopleEditor())
             ->patch(route('people.profile.fields.update', [$person, 'phone']), [
                 'phones' => [
                     ['number' => '503-555-1212', 'type' => 'mobile', 'international' => '0'],
@@ -383,7 +389,7 @@ class PhoneNumberTest extends TestCase
             'mobile_phone' => '5035551212',
         ]);
 
-        $this->actingAs(User::factory()->create())
+        $this->actingAs($this->peopleEditor())
             ->patch(route('people.profile.fields.update', [$person, 'phone']), [
                 'preferred_phone_index' => 0,
                 'phone_editor_submitted' => '1',
@@ -406,7 +412,7 @@ class PhoneNumberTest extends TestCase
             'preferred_phone_type' => 'mobile',
         ]);
 
-        $this->actingAs(User::factory()->create())
+        $this->actingAs($this->peopleEditor())
             ->patch(route('people.profile.fields.update', [$person, 'phone']), [
                 'phones' => [
                     1 => ['number' => '360-555-1212', 'type' => 'home', 'international' => '0'],
@@ -444,7 +450,7 @@ class PhoneNumberTest extends TestCase
     public function test_church_profile_and_drawer_label_the_church_phone_after_the_number(): void
     {
         $church = Church::create(['name' => 'Phone Label Church', 'phone' => '3605551212']);
-        $user = User::factory()->create();
+        $user = User::factory()->withPermissions(PermissionCatalog::CHURCHES_VIEW)->create();
 
         $this->actingAs($user)
             ->get(route('churches.show', $church))
@@ -468,7 +474,7 @@ class PhoneNumberTest extends TestCase
             'home_phone' => '3605551212',
             'preferred_phone_type' => 'mobile',
         ]);
-        $user = User::factory()->create();
+        $user = $this->peopleEditor();
 
         $this->actingAs($user)
             ->get(route('people.show', $person))
@@ -494,7 +500,7 @@ class PhoneNumberTest extends TestCase
 
     public function test_church_form_allows_international_phone_when_flagged(): void
     {
-        $response = $this->actingAs(User::factory()->create())
+        $response = $this->actingAs(User::factory()->withPermissions(PermissionCatalog::CHURCHES_EDIT)->create())
             ->post(route('churches.store'), [
                 'name' => 'International Baptist Church',
                 'phone' => '+44 20 7946 0958',

@@ -8,6 +8,7 @@ use App\Models\EventSpeaker;
 use App\Models\EventYear;
 use App\Models\Person;
 use App\Models\SegmentScope;
+use App\Models\User;
 use Illuminate\Support\Collection;
 
 class EventAttendanceViewData
@@ -17,6 +18,7 @@ class EventAttendanceViewData
         $user = auth()->user();
         $canViewGuestSpeakers = (bool) $user?->canAccessSegment(SegmentScope::GUEST_SPEAKERS);
         $canViewMinistry = (bool) $user?->canAccessSegment(SegmentScope::MINISTRY);
+        $canManageAttendance = (bool) $user?->can(PermissionCatalog::EVENT_ATTENDANCE_EDIT);
 
         $eventYear->load('event');
 
@@ -39,8 +41,9 @@ class EventAttendanceViewData
             'churchCount' => $eventYear->attendances()->whereNotNull('church_id')->distinct('church_id')->count('church_id'),
             'canViewGuestSpeakers' => $canViewGuestSpeakers,
             'canViewMinistry' => $canViewMinistry,
+            'canManageAttendance' => $canManageAttendance,
             'selectedChurchAlreadyRecorded' => $selectedChurchAlreadyRecorded,
-            'attendanceRows' => self::attendanceRows($eventYear),
+            'attendanceRows' => self::attendanceRows($eventYear, $user, $canManageAttendance),
             'speakerRows' => self::speakerRows($eventYear, $canViewGuestSpeakers),
             'formatAttendanceValue' => fn (string $value): string => $value === 'mixed' ? 'Mixed' : str($value)->replace('_', ' ')->title()->toString(),
         ];
@@ -71,7 +74,7 @@ class EventAttendanceViewData
         ];
     }
 
-    private static function attendanceRows(EventYear $eventYear): Collection
+    private static function attendanceRows(EventYear $eventYear, ?User $user, bool $canManageAttendance): Collection
     {
         $churchRows = EventAttendance::query()
             ->where('event_year_id', $eventYear->id)
@@ -96,6 +99,7 @@ class EventAttendanceViewData
         $personRows = EventAttendance::query()
             ->where('event_year_id', $eventYear->id)
             ->whereNull('church_id')
+            ->when(! $canManageAttendance, fn ($query) => $query->whereIn('person_id', Person::query()->visibleToUser($user)->select('id')))
             ->with('person')
             ->get()
             ->map(fn (EventAttendance $attendance) => [

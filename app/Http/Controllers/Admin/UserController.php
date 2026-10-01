@@ -4,9 +4,11 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Mail\UserWelcomeMail;
+use App\Models\CampaignCaller;
 use App\Models\SegmentScope;
 use App\Models\User;
 use App\Models\UserInvitation;
+use App\Support\PermissionCatalog;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -19,7 +21,7 @@ use Spatie\Permission\Models\Role;
 
 class UserController extends Controller
 {
-    public function index(): View
+    public function index(Request $request): View
     {
         $pendingInvitations = UserInvitation::query()
             ->with('invitedBy')
@@ -41,16 +43,19 @@ class UserController extends Controller
         });
 
         return view('admin.users.index', [
-            'users' => User::query()->with(['roles', 'segmentScopes', 'pendingInvitation'])->orderBy('name')->get(),
+            'users' => User::query()->with(['roles.permissions', 'permissions', 'segmentScopes', 'viewSegmentScopes', 'pendingInvitation'])->orderBy('name')->get(),
             'pendingInvitations' => $pendingInvitations,
-            'roles' => $this->adminRoles(),
+            'roles' => $this->adminRoles($request->user()),
+            'roleDefinitions' => PermissionCatalog::roles(),
+            'permissionDefinitions' => $this->permissionDefinitions($request->user()),
             'segmentScopes' => SegmentScope::options(),
         ]);
     }
 
     public function invite(Request $request): RedirectResponse|View
     {
-        $roleNames = $this->adminRoles()->all();
+        $roleNames = $this->adminRoles($request->user())->all();
+        $permissionNames = $this->assignablePermissionNames($request->user());
         $scopeKeys = SegmentScope::keys();
 
         $validated = $request->validate([
@@ -59,16 +64,26 @@ class UserController extends Controller
             'email' => ['required', 'string', 'lowercase', 'email', 'max:255', 'unique:'.User::class],
             'roles' => ['nullable', 'array'],
             'roles.*' => ['required', 'string', Rule::in($roleNames)],
+            'permissions' => ['nullable', 'array'],
+            'permissions.*' => ['required', 'string', Rule::in($permissionNames)],
             'segment_scopes' => ['nullable', 'array'],
             'segment_scopes.*' => ['required', 'string', Rule::in($scopeKeys)],
+            'view_segment_scopes' => ['nullable', 'array'],
+            'view_segment_scopes.*' => ['required', 'string', Rule::in($scopeKeys)],
+            'edit_segment_scopes' => ['nullable', 'array'],
+            'edit_segment_scopes.*' => ['required', 'string', Rule::in($scopeKeys)],
+            'segment_access' => ['nullable', 'array'],
+            'segment_access.*' => ['required', 'string', Rule::in(['none', 'view', 'edit'])],
             'send_welcome_email' => ['nullable', 'boolean'],
         ]);
 
         $roles = $this->withBaseUserRole($validated['roles'] ?? []);
-        $segmentScopes = SegmentScope::normalizeKeys($validated['segment_scopes'] ?? []);
+        $permissions = array_values(array_unique($validated['permissions'] ?? []));
+        [$viewSegmentScopes, $editSegmentScopes] = $this->segmentAccess($validated);
+        $this->authorizeSegmentAssignments($request->user(), $viewSegmentScopes, $editSegmentScopes);
         $token = UserInvitation::generateToken();
 
-        [$user, $invitation] = DB::transaction(function () use ($request, $validated, $roles, $segmentScopes, $token): array {
+        [$user, $invitation] = DB::transaction(function () use ($request, $validated, $roles, $permissions, $viewSegmentScopes, $editSegmentScopes, $token): array {
             $user = new User([
                 'first_name' => trim($validated['first_name']),
                 'last_name' => trim($validated['last_name']),
@@ -78,7 +93,8 @@ class UserController extends Controller
             $user->syncNameFromParts();
             $user->save();
             $user->syncRoles($roles);
-            $user->syncSegmentScopes($segmentScopes);
+            $user->syncPermissions($permissions);
+            $user->syncSegmentAccess($viewSegmentScopes, $editSegmentScopes);
 
             UserInvitation::query()
                 ->where('email', $validated['email'])
@@ -92,12 +108,14 @@ class UserController extends Controller
                 'token' => $token,
                 'token_hash' => UserInvitation::hashToken($token),
                 'roles' => $roles,
-                'segment_scopes' => $segmentScopes,
+                'permissions' => $permissions,
+                'segment_scopes' => $editSegmentScopes,
+                'view_segment_scopes' => $viewSegmentScopes,
                 'invited_by' => $request->user()->id,
                 'expires_at' => now()->addDays(90),
             ]);
 
-            return [$user->load(['roles', 'segmentScopes', 'pendingInvitation']), $invitation];
+            return [$user->load(['roles.permissions', 'permissions', 'segmentScopes', 'viewSegmentScopes', 'pendingInvitation']), $invitation];
         });
 
         if ((bool) ($validated['send_welcome_email'] ?? false)) {
@@ -107,7 +125,9 @@ class UserController extends Controller
         if ($this->isHtmx($request)) {
             return view('admin.users._store-response', [
                 'user' => $user,
-                'roles' => $this->adminRoles(),
+                'roles' => $this->adminRoles($request->user()),
+                'roleDefinitions' => PermissionCatalog::roles(),
+                'permissionDefinitions' => $this->permissionDefinitions($request->user()),
                 'segmentScopes' => SegmentScope::options(),
                 'inviteUrl' => route('invitations.accept', $token),
             ]);
@@ -116,27 +136,35 @@ class UserController extends Controller
         return back()->with('invite_url', route('invitations.accept', $token));
     }
 
-    public function drawerCreate(): View
+    public function drawerCreate(Request $request): View
     {
         return view('admin.users._drawer-create', [
             'user' => new User,
-            'roles' => $this->adminRoles(),
+            'roles' => $this->adminRoles($request->user()),
+            'roleDefinitions' => PermissionCatalog::roles(),
+            'permissionDefinitions' => $this->permissionDefinitions($request->user()),
             'segmentScopes' => SegmentScope::options(),
         ]);
     }
 
-    public function drawerEdit(User $user): View
+    public function drawerEdit(Request $request, User $user): View
     {
+        $this->authorizeTargetManagement($request->user(), $user);
+
         return view('admin.users._drawer-edit', [
-            'user' => $user->load(['roles', 'segmentScopes', 'pendingInvitation']),
-            'roles' => $this->adminRoles(),
+            'user' => $user->load(['roles.permissions', 'permissions', 'segmentScopes', 'viewSegmentScopes', 'pendingInvitation']),
+            'roles' => $this->adminRoles($request->user()),
+            'roleDefinitions' => PermissionCatalog::roles(),
+            'permissionDefinitions' => $this->permissionDefinitions($request->user()),
             'segmentScopes' => SegmentScope::options(),
         ]);
     }
 
     public function update(Request $request, User $user): RedirectResponse|View
     {
-        $roleNames = $this->adminRoles()->all();
+        $this->authorizeTargetManagement($request->user(), $user);
+        $roleNames = $this->adminRoles($request->user())->all();
+        $permissionNames = $this->assignablePermissionNames($request->user());
         $scopeKeys = SegmentScope::keys();
 
         $validated = $request->validate([
@@ -147,16 +175,31 @@ class UserController extends Controller
             'mail_from_address' => ['nullable', 'string', 'lowercase', 'email', 'max:255'],
             'roles' => ['nullable', 'array'],
             'roles.*' => ['required', 'string', Rule::in($roleNames)],
+            'permissions' => ['nullable', 'array'],
+            'permissions.*' => ['required', 'string', Rule::in($permissionNames)],
             'segment_scopes' => ['nullable', 'array'],
             'segment_scopes.*' => ['required', 'string', Rule::in($scopeKeys)],
+            'view_segment_scopes' => ['nullable', 'array'],
+            'view_segment_scopes.*' => ['required', 'string', Rule::in($scopeKeys)],
+            'edit_segment_scopes' => ['nullable', 'array'],
+            'edit_segment_scopes.*' => ['required', 'string', Rule::in($scopeKeys)],
+            'segment_access' => ['nullable', 'array'],
+            'segment_access.*' => ['required', 'string', Rule::in(['none', 'view', 'edit'])],
             'disabled' => ['nullable', 'boolean'],
         ]);
 
         $roles = $this->withBaseUserRole($validated['roles'] ?? []);
-        $segmentScopes = SegmentScope::normalizeKeys($validated['segment_scopes'] ?? []);
+        $permissions = array_values(array_unique($validated['permissions'] ?? []));
+        $hasSegmentAccess = $request->hasAny(['segment_access', 'segment_scopes', 'view_segment_scopes', 'edit_segment_scopes']);
+        [$viewSegmentScopes, $editSegmentScopes] = $this->segmentAccess($validated);
+        $this->authorizeSegmentAssignments($request->user(), $viewSegmentScopes, $editSegmentScopes);
 
         if ($request->user()->is($user) && ! in_array('system_admin', $roles, true)) {
             return back()->withErrors(['roles' => 'You cannot remove your own system admin role.']);
+        }
+
+        if ($user->isSystemAdmin() && ! in_array('system_admin', $roles, true) && $this->isLastActiveSystemAdministrator($user)) {
+            return back()->withErrors(['roles' => 'The last active system administrator cannot be demoted.']);
         }
 
         if ($request->user()->is($user) && (bool) ($validated['disabled'] ?? false)) {
@@ -174,21 +217,31 @@ class UserController extends Controller
         $user->syncNameFromParts();
         $user->save();
         $user->syncRoles($roles);
-        $user->syncSegmentScopes($segmentScopes);
+        $user->syncPermissions($permissions);
+        if ($hasSegmentAccess) {
+            $user->syncSegmentAccess($viewSegmentScopes, $editSegmentScopes);
+        } else {
+            $viewSegmentScopes = $user->viewSegmentScopeKeys()->all();
+            $editSegmentScopes = $user->segmentScopeKeys()->all();
+        }
 
         $user->pendingInvitation?->forceFill([
             'name' => $user->name,
             'email' => $user->email,
             'roles' => $roles,
-            'segment_scopes' => $segmentScopes,
+            'permissions' => $permissions,
+            'segment_scopes' => $editSegmentScopes,
+            'view_segment_scopes' => $viewSegmentScopes,
         ])->save();
 
-        $user = $user->fresh(['roles', 'segmentScopes', 'pendingInvitation']);
+        $user = $user->fresh(['roles.permissions', 'permissions', 'segmentScopes', 'viewSegmentScopes', 'pendingInvitation']);
 
         if ($this->isHtmx($request)) {
             return view('admin.users._update-response', [
                 'user' => $user,
-                'roles' => $this->adminRoles(),
+                'roles' => $this->adminRoles($request->user()),
+                'roleDefinitions' => PermissionCatalog::roles(),
+                'permissionDefinitions' => $this->permissionDefinitions($request->user()),
                 'segmentScopes' => SegmentScope::options(),
             ]);
         }
@@ -198,13 +251,16 @@ class UserController extends Controller
 
     public function resendWelcome(Request $request, User $user): RedirectResponse
     {
+        $this->authorizeTargetManagement($request->user(), $user);
         $invitation = $user->pendingInvitation;
         $token = $invitation?->token;
 
         if (! $invitation || ! $invitation->isUsable() || ! $token) {
             $token = UserInvitation::generateToken();
             $roles = $this->withBaseUserRole($user->roles->pluck('name')->all());
-            $segmentScopes = $user->segmentScopeKeys()->all();
+            $permissions = $user->getDirectPermissions()->pluck('name')->all();
+            $editSegmentScopes = $user->segmentScopeKeys()->all();
+            $viewSegmentScopes = $user->viewSegmentScopeKeys()->all();
 
             $invitation?->forceFill(['accepted_at' => now()])->save();
 
@@ -215,7 +271,9 @@ class UserController extends Controller
                 'token' => $token,
                 'token_hash' => UserInvitation::hashToken($token),
                 'roles' => $roles,
-                'segment_scopes' => $segmentScopes,
+                'permissions' => $permissions,
+                'segment_scopes' => $editSegmentScopes,
+                'view_segment_scopes' => $viewSegmentScopes,
                 'invited_by' => $request->user()->id,
                 'expires_at' => now()->addDays(90),
             ]);
@@ -228,7 +286,8 @@ class UserController extends Controller
 
     public function updateRoles(Request $request, User $user): RedirectResponse
     {
-        $roleNames = $this->adminRoles()->all();
+        $this->authorizeTargetManagement($request->user(), $user);
+        $roleNames = $this->adminRoles($request->user())->all();
 
         $validated = $request->validate([
             'roles' => ['nullable', 'array'],
@@ -241,6 +300,10 @@ class UserController extends Controller
             return back()->withErrors(['roles' => 'You cannot remove your own system admin role.']);
         }
 
+        if ($user->isSystemAdmin() && ! in_array('system_admin', $roles, true) && $this->isLastActiveSystemAdministrator($user)) {
+            return back()->withErrors(['roles' => 'The last active system administrator cannot be demoted.']);
+        }
+
         $user->syncRoles($roles);
 
         return back()->with('status', 'User roles updated.');
@@ -248,6 +311,7 @@ class UserController extends Controller
 
     public function updateStatus(Request $request, User $user): RedirectResponse
     {
+        $this->authorizeTargetManagement($request->user(), $user);
         if ($request->user()->is($user)) {
             return back()->withErrors(['user' => 'You cannot disable your own account.']);
         }
@@ -255,6 +319,10 @@ class UserController extends Controller
         $validated = $request->validate([
             'disabled' => ['required', 'boolean'],
         ]);
+
+        if ($validated['disabled'] && $this->isLastActiveSystemAdministrator($user)) {
+            return back()->withErrors(['user' => 'The last active system administrator cannot be disabled.']);
+        }
 
         $user->forceFill([
             'disabled_at' => $validated['disabled'] ? now() : null,
@@ -265,8 +333,13 @@ class UserController extends Controller
 
     public function destroy(Request $request, User $user): RedirectResponse
     {
+        $this->authorizeTargetManagement($request->user(), $user);
         if ($request->user()->is($user)) {
             return back()->withErrors(['user' => 'You cannot delete your own account.']);
+        }
+
+        if ($this->isLastActiveSystemAdministrator($user)) {
+            return back()->withErrors(['user' => 'The last active system administrator cannot be deleted.']);
         }
 
         $user->delete();
@@ -279,9 +352,120 @@ class UserController extends Controller
         return array_values(array_unique(['user', ...$roles]));
     }
 
-    protected function adminRoles()
+    protected function segmentAccess(array $validated): array
     {
-        return Role::query()->whereNotIn('name', ['user', 'recruiting'])->orderBy('name')->pluck('name');
+        if (array_key_exists('segment_access', $validated)) {
+            $viewScopes = [];
+            $editScopes = [];
+
+            foreach ($validated['segment_access'] ?? [] as $scope => $level) {
+                if ($level === 'view') {
+                    $viewScopes[] = $scope;
+                } elseif ($level === 'edit') {
+                    $editScopes[] = $scope;
+                }
+            }
+
+            return [SegmentScope::normalizeKeys($viewScopes), SegmentScope::normalizeKeys($editScopes)];
+        }
+
+        return [
+            SegmentScope::normalizeKeys($validated['view_segment_scopes'] ?? []),
+            SegmentScope::normalizeKeys($validated['edit_segment_scopes'] ?? $validated['segment_scopes'] ?? []),
+        ];
+    }
+
+    protected function adminRoles(User $actor)
+    {
+        $roles = Role::query()->with('permissions')->whereNotIn('name', ['user', 'recruiting'])->orderBy('name')->get();
+
+        if ($actor->isSystemAdmin()) {
+            return $roles->pluck('name');
+        }
+
+        $allowedPermissions = $actor->getAllPermissions()->pluck('name');
+
+        return $roles
+            ->reject(fn (Role $role) => $role->name === 'system_admin' || $role->permissions->pluck('name')->diff($allowedPermissions)->isNotEmpty())
+            ->pluck('name');
+    }
+
+    protected function assignablePermissionNames(User $actor): array
+    {
+        return $actor->isSystemAdmin()
+            ? PermissionCatalog::all()
+            : $actor->getAllPermissions()->pluck('name')->intersect(PermissionCatalog::all())->values()->all();
+    }
+
+    protected function permissionDefinitions(User $actor): array
+    {
+        $allowed = $this->assignablePermissionNames($actor);
+
+        return collect(PermissionCatalog::definitions())->map(
+            fn (array $permissions) => collect($permissions)->only($allowed)->all(),
+        )->filter()->all();
+    }
+
+    protected function authorizeTargetManagement(User $actor, User $target): void
+    {
+        if ($actor->isSystemAdmin()) {
+            return;
+        }
+
+        $actorPermissions = $actor->getAllPermissions()->pluck('name')->all();
+
+        abort_if($target->getAllPermissions()->pluck('name')->diff($actorPermissions)->isNotEmpty(), 403);
+        abort_if(array_diff($target->viewableSegmentScopeKeys(), $actor->viewableSegmentScopeKeys()) !== [], 403);
+        abort_if(array_diff($target->editableSegmentScopeKeys(), $actor->editableSegmentScopeKeys()) !== [], 403);
+        abort_if(
+            CampaignCaller::query()->where('user_id', $target->id)->exists()
+                && ! $actor->canEditSegment(SegmentScope::CAMPAIGNS),
+            403,
+        );
+    }
+
+    protected function authorizeInvitationManagement(User $actor, UserInvitation $invitation): void
+    {
+        if ($actor->isSystemAdmin()) {
+            return;
+        }
+
+        $rolePermissions = Role::query()
+            ->with('permissions')
+            ->whereIn('name', $invitation->roles ?? [])
+            ->get()
+            ->flatMap->permissions
+            ->pluck('name');
+        $invitationPermissions = $rolePermissions
+            ->merge($invitation->permissions ?? [])
+            ->unique();
+
+        abort_if($invitationPermissions->diff($actor->getAllPermissions()->pluck('name'))->isNotEmpty(), 403);
+        $this->authorizeSegmentAssignments(
+            $actor,
+            SegmentScope::normalizeKeys($invitation->view_segment_scopes ?? []),
+            SegmentScope::normalizeKeys($invitation->segment_scopes ?? []),
+        );
+
+        if ($invitation->user) {
+            $this->authorizeTargetManagement($actor, $invitation->user);
+        }
+    }
+
+    protected function authorizeSegmentAssignments(User $actor, array $viewScopes, array $editScopes): void
+    {
+        if ($actor->isSystemAdmin()) {
+            return;
+        }
+
+        abort_if(array_diff($viewScopes, $actor->viewableSegmentScopeKeys()) !== [], 403);
+        abort_if(array_diff($editScopes, $actor->editableSegmentScopeKeys()) !== [], 403);
+    }
+
+    protected function isLastActiveSystemAdministrator(User $user): bool
+    {
+        return $user->isSystemAdmin()
+            && User::query()->whereNull('disabled_at')->whereHas('roles', fn ($query) => $query->where('name', 'system_admin'))->count() <= 1;
     }
 
     protected function sendWelcomeEmail(User $sender, UserInvitation $invitation, string $token): void
@@ -299,8 +483,10 @@ class UserController extends Controller
         return $request->headers->get('HX-Request') === 'true';
     }
 
-    public function destroyInvitation(UserInvitation $invitation): RedirectResponse
+    public function destroyInvitation(Request $request, UserInvitation $invitation): RedirectResponse
     {
+        $this->authorizeInvitationManagement($request->user(), $invitation);
+
         if ($invitation->accepted_at !== null) {
             return back()->withErrors(['invitation' => 'Accepted invitations cannot be revoked.']);
         }

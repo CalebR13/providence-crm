@@ -163,7 +163,7 @@
 
                                 <x-slot name="content">
                                     <div class="p-1" @click.capture="open = false">
-                                        @if (auth()->user()?->canAccessSegment('recruiting'))
+                                        @if (auth()->user()?->canEditSegment('recruiting'))
                                             <a href="{{ route('recruiting.intake.create') }}" class="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-slate-200 transition hover:bg-white/10 hover:text-white focus:bg-white/10 focus:outline-none">
                                                 <span class="flex h-8 w-8 items-center justify-center rounded-lg bg-cyan-400/15 text-cyan-100">
                                                     <x-lucide-user-plus class="h-4 w-4" />
@@ -171,24 +171,30 @@
                                                 <span>Recruit</span>
                                             </a>
                                         @endif
+                                        @can(App\Support\PermissionCatalog::PEOPLE_EDIT)
                                         <a href="{{ route('people.create') }}" hx-get="{{ route('people.drawer.create') }}" hx-target="#record-drawer" hx-swap="innerHTML" data-record-drawer-link data-drawer-key="people.create" class="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-slate-200 transition hover:bg-white/10 hover:text-white focus:bg-white/10 focus:outline-none">
                                             <span class="flex h-8 w-8 items-center justify-center rounded-lg bg-cyan-400/15 text-cyan-100">
                                                 <x-lucide-user-plus class="h-4 w-4" />
                                             </span>
                                             <span>Person</span>
                                         </a>
+                                        @endcan
+                                        @can(App\Support\PermissionCatalog::CHURCHES_EDIT)
                                         <a href="{{ route('churches.create') }}" hx-get="{{ route('churches.drawer.create') }}" hx-target="#record-drawer" hx-swap="innerHTML" data-record-drawer-link data-drawer-key="churches.create" class="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-slate-200 transition hover:bg-white/10 hover:text-white focus:bg-white/10 focus:outline-none">
                                             <span class="flex h-8 w-8 items-center justify-center rounded-lg bg-cyan-400/15 text-cyan-100">
                                                 <x-lucide-church class="h-4 w-4" />
                                             </span>
                                             <span>Church</span>
                                         </a>
+                                        @endcan
+                                        @can(App\Support\PermissionCatalog::PEOPLE_EDIT)
                                         <a href="{{ route('activities.create') }}" hx-get="{{ route('activities.drawer.create') }}" hx-target="#record-drawer" hx-swap="innerHTML" data-record-drawer-link data-drawer-key="activities.create" class="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-slate-200 transition hover:bg-white/10 hover:text-white focus:bg-white/10 focus:outline-none">
                                             <span class="flex h-8 w-8 items-center justify-center rounded-lg bg-cyan-400/15 text-cyan-100">
                                                 <x-lucide-calendar-plus class="h-4 w-4" />
                                             </span>
                                             <span>Activity</span>
                                         </a>
+                                        @endcan
                                     </div>
                                 </x-slot>
                             </x-dropdown>
@@ -226,12 +232,12 @@
                                 </div>
 
                                 <div class="p-1">
-                                    @role('system_admin')
+                                    @can(App\Support\PermissionCatalog::USERS_MANAGE)
                                         <a href="{{ route('admin.users.index') }}" class="flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium text-slate-200 transition hover:bg-white/10 hover:text-white focus:bg-white/10 focus:outline-none">
                                             <x-lucide-users class="h-4 w-4 text-slate-400" />
                                             {{ __('Users') }}
                                         </a>
-                                    @endrole
+                                    @endcan
 
                                     <a href="{{ route('profile.edit') }}" class="flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium text-slate-200 transition hover:bg-white/10 hover:text-white focus:bg-white/10 focus:outline-none">
                                         <x-lucide-user class="h-4 w-4 text-slate-400" />
@@ -267,14 +273,14 @@
             <div
                 id="record-drawer"
                 class="crm-print-exclude"
-                @if (auth()->user()?->canAccessSegment('recruiting')) data-recruiting-intake-create-url="{{ route('recruiting.intake.drawer.create') }}" @endif
-                data-people-create-url="{{ route('people.drawer.create') }}"
-                @if (auth()->user()?->canAccessSegment('academic')) data-people-create-academic-url="{{ route('people.drawer.create', ['profile' => 'academic']) }}" @endif
-                @if (auth()->user()?->canAccessSegment('ministry')) data-people-create-ministry-url="{{ route('people.drawer.create', ['profile' => 'ministry']) }}" @endif
-                @if (auth()->user()?->canAccessSegment('guest_speakers')) data-people-create-guest-speaker-url="{{ route('people.drawer.create', ['profile' => 'guest_speaker']) }}" @endif
-                data-churches-create-url="{{ route('churches.drawer.create') }}"
-                data-activities-create-url="{{ route('activities.drawer.create') }}"
-                data-admin-users-create-url="{{ route('admin.users.drawer.create') }}"
+                @if (auth()->user()?->canEditSegment('recruiting')) data-recruiting-intake-create-url="{{ route('recruiting.intake.drawer.create') }}" @endif
+                @can(App\Support\PermissionCatalog::PEOPLE_EDIT) data-people-create-url="{{ route('people.drawer.create') }}" @endcan
+                @if (auth()->user()?->can(App\Support\PermissionCatalog::PEOPLE_EDIT) && auth()->user()?->canEditSegment('academic')) data-people-create-academic-url="{{ route('people.drawer.create', ['profile' => 'academic']) }}" @endif
+                @if (auth()->user()?->can(App\Support\PermissionCatalog::PEOPLE_EDIT) && auth()->user()?->canEditSegment('ministry')) data-people-create-ministry-url="{{ route('people.drawer.create', ['profile' => 'ministry']) }}" @endif
+                @if (auth()->user()?->can(App\Support\PermissionCatalog::PEOPLE_EDIT) && auth()->user()?->canEditSegment('guest_speakers')) data-people-create-guest-speaker-url="{{ route('people.drawer.create', ['profile' => 'guest_speaker']) }}" @endif
+                @can(App\Support\PermissionCatalog::CHURCHES_EDIT) data-churches-create-url="{{ route('churches.drawer.create') }}" @endcan
+                @can(App\Support\PermissionCatalog::PEOPLE_EDIT) data-activities-create-url="{{ route('activities.drawer.create') }}" @endcan
+                @can(App\Support\PermissionCatalog::USERS_MANAGE) data-admin-users-create-url="{{ route('admin.users.drawer.create') }}" @endcan
                 data-people-drawer-url-template="{{ route('people.drawer', ['person' => '__ID__']) }}"
                 data-churches-drawer-url-template="{{ route('churches.drawer', ['church' => '__ID__']) }}"
                 @if (auth()->user()?->canAccessSegment('guest_speakers')) data-event-speakers-drawer-url-template="{{ route('event-speakers.drawer', ['eventSpeaker' => '__ID__']) }}" @endif

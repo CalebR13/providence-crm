@@ -15,6 +15,7 @@ use App\Services\CampaignEnrollmentService;
 use App\Services\PersonActivityProjection;
 use App\Services\PersonHistoryRecorder;
 use App\Services\SeniorPastorAssignmentService;
+use App\Support\PermissionCatalog;
 use App\Support\PersonPhone;
 use App\Support\PersonTimeline;
 use App\Support\PhoneNumber;
@@ -126,9 +127,8 @@ class PersonController extends Controller
                 ->get(['id', 'event_id', 'year', 'name', 'starts_at']),
             'campaignOptions' => Campaign::query()
                 ->orderByRaw("status = 'active' desc")
-                ->orderByDesc('starts_on')
                 ->orderBy('name')
-                ->get(['id', 'name', 'status', 'starts_on']),
+                ->get(['id', 'name', 'status']),
             'origins' => Person::ORIGINS,
             'states' => Church::query()
                 ->whereHas('homePeople', fn (Builder $query) => $query->visibleToUser($request->user()))
@@ -1354,7 +1354,7 @@ class PersonController extends Controller
 
     public function edit(Request $request, Person $person): View
     {
-        $this->authorizePersonAccess($request, $person);
+        $this->authorizePersonEdit($request, $person);
 
         return view('people.edit', [
             'person' => $person->load(['personRoles', 'recruitingProfile', 'academicProfile', 'ministryProfile', 'churchAffiliations', 'tags']),
@@ -1368,7 +1368,7 @@ class PersonController extends Controller
 
     public function update(Request $request, Person $person): RedirectResponse|Response
     {
-        $this->authorizePersonAccess($request, $person);
+        $this->authorizePersonEdit($request, $person);
 
         try {
             $attributes = $this->validatedData($request, $person);
@@ -1427,6 +1427,10 @@ class PersonController extends Controller
     public function destroy(Request $request, Person $person): RedirectResponse
     {
         $this->authorizePersonAccess($request, $person);
+        abort_unless($request->user()->can(PermissionCatalog::PEOPLE_DELETE), 403);
+        abort_unless(collect(SegmentScope::keys())
+            ->filter(fn (string $scope) => $person->hasSegmentScopeProfile($scope))
+            ->every(fn (string $scope) => $request->user()->canEditSegment($scope)), 403);
 
         DB::transaction(function () use ($person): void {
             app(SeniorPastorAssignmentService::class)->clearForPerson($person);
@@ -1700,7 +1704,7 @@ class PersonController extends Controller
             $profileAttributes['profile_selection'] = $requestedProfileSelection;
         }
 
-        if ($user->canAccessSegment(SegmentScope::RECRUITING)) {
+        if ($user->canEditSegment(SegmentScope::RECRUITING)) {
             $profileAttributes = array_merge($profileAttributes, Arr::only($attributes, [
                 'recruited_church_id',
                 'hs_grad_year',
@@ -1711,7 +1715,7 @@ class PersonController extends Controller
             ]));
         }
 
-        if ($user->canAccessSegment(SegmentScope::ACADEMIC)) {
+        if ($user->canEditSegment(SegmentScope::ACADEMIC)) {
             $profileAttributes = array_merge($profileAttributes, Arr::only($attributes, [
                 'pbc_grad_year',
                 'major_studied',
@@ -1719,7 +1723,7 @@ class PersonController extends Controller
             ]));
         }
 
-        if ($user->canAccessSegment(SegmentScope::MINISTRY)) {
+        if ($user->canEditSegment(SegmentScope::MINISTRY)) {
             if (array_key_exists('ministry_role', $attributes)) {
                 $profileAttributes['ministry_role'] = $attributes['ministry_role'];
             }
@@ -1750,14 +1754,14 @@ class PersonController extends Controller
     protected function canSetProfileSelection(User $user, ?Person $person, string $profileSelection): bool
     {
         if ($person?->exists && $profileSelection !== $this->resolveProfileSelection(null, $person->effectiveProfileStatus())) {
-            return $user->canAccessSegment(SegmentScope::RECRUITING)
-                && $user->canAccessSegment(SegmentScope::ACADEMIC);
+            return $user->canEditSegment(SegmentScope::RECRUITING)
+                && $user->canEditSegment(SegmentScope::ACADEMIC);
         }
 
         return match ($profileSelection) {
             'none' => true,
-            'recruiting' => $user->canAccessSegment(SegmentScope::RECRUITING),
-            'application_submitted', 'current_student', 'alumni', 'former_student' => $user->canAccessSegment(SegmentScope::ACADEMIC),
+            'recruiting' => $user->canEditSegment(SegmentScope::RECRUITING),
+            'application_submitted', 'current_student', 'alumni', 'former_student' => $user->canEditSegment(SegmentScope::ACADEMIC),
             default => false,
         };
     }
@@ -1845,17 +1849,23 @@ class PersonController extends Controller
 
     protected function authorizeProfileFieldAccess(Request $request, Person $person, string $field): void
     {
-        $this->authorizePersonAccess($request, $person);
+        $this->authorizePersonEdit($request, $person);
 
         if ($field === 'profile_selection') {
-            abort_unless($request->user()?->canAccessAnySegment([SegmentScope::RECRUITING, SegmentScope::ACADEMIC]), 403);
+            abort_unless($request->user()?->canEditAnySegment([SegmentScope::RECRUITING, SegmentScope::ACADEMIC]), 403);
 
             return;
         }
 
         if ($scope = $this->profileFieldScope($field)) {
-            abort_unless($request->user()?->canAccessSegment($scope), 403);
+            abort_unless($request->user()?->canEditSegment($scope), 403);
         }
+    }
+
+    protected function authorizePersonEdit(Request $request, Person $person): void
+    {
+        $this->authorizePersonAccess($request, $person);
+        abort_unless($request->user()?->can(PermissionCatalog::PEOPLE_EDIT), 403);
     }
 
     protected function profileFieldScope(string $field): ?string

@@ -6,6 +6,7 @@ use App\Models\Church;
 use App\Models\Person;
 use App\Models\User;
 use App\Support\GlobalSearch;
+use App\Support\PermissionCatalog;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -93,7 +94,7 @@ class ChurchSearchTest extends TestCase
     {
         Church::create(['name' => 'First Baptist Church']);
 
-        $this->actingAs(User::factory()->create())
+        $this->actingAs($this->churchViewer())
             ->get(route('search.churches.options', [
                 'q' => '',
                 'empty_label' => 'Unknown / No Church',
@@ -121,7 +122,7 @@ class ChurchSearchTest extends TestCase
             'address_state' => 'OH',
         ]);
 
-        $this->actingAs(User::factory()->create())
+        $this->actingAs($this->churchViewer())
             ->get(route('search.churches.options', ['q' => 'cavanaugh']))
             ->assertOk()
             ->assertSee($matchingPastor->display_name)
@@ -132,7 +133,7 @@ class ChurchSearchTest extends TestCase
     {
         $selectedChurch = Church::create(['name' => 'Selected Baptist Church']);
         Church::create(['name' => 'Heritage Baptist Church']);
-        $user = User::factory()->create();
+        $user = $this->churchViewer();
 
         $this->actingAs($user)
             ->get(route('search.churches.options', [
@@ -192,5 +193,10 @@ class ChurchSearchTest extends TestCase
         $this->assertNotNull($personResult);
         $this->assertStringContainsString('Current Baptist Church', $personResult['subtitle']);
         $this->assertStringNotContainsString('Hidden Recruited Baptist Church', $personResult['subtitle']);
+    }
+
+    private function churchViewer(): User
+    {
+        return User::factory()->withPermissions(PermissionCatalog::CHURCHES_VIEW)->create();
     }
 }

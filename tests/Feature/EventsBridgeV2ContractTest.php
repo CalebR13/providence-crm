@@ -597,14 +597,15 @@ class EventsBridgeV2ContractTest extends TestCase
         $active = $this->campaign($eventYear);
         $suppressed = app(CampaignMemberService::class)->addMember($active, $person);
         app(CampaignMemberService::class)->suppress($suppressed, 'Do not call');
-        $draft = $this->campaign($eventYear, 'draft-campaign', 'draft');
-        $draftMember = app(CampaignMemberService::class)->addMember($draft, $person);
+        $completed = $this->campaign($eventYear, 'completed-campaign');
+        $completedMember = app(CampaignMemberService::class)->addMember($completed, $person);
+        $completed->update(['status' => 'completed']);
 
         $summary = app(EventsBridgeSnapshotImporter::class)->import($this->snapshot());
 
         $this->assertSame(0, $summary['campaign_conversions']);
         $this->assertSame('do_not_call', $suppressed->fresh()->currentStage->key);
-        $this->assertSame('not_contacted', $draftMember->fresh()->currentStage->key);
+        $this->assertSame('not_contacted', $completedMember->fresh()->currentStage->key);
     }
 
     public function test_approved_identity_decisions_take_precedence_over_later_local_links(): void
@@ -676,7 +677,7 @@ class EventsBridgeV2ContractTest extends TestCase
 
     private function campaign(EventYear $eventYear, string $slug = 'old-paths-2026', string $status = 'active'): Campaign
     {
-        $campaign = Campaign::create(['name' => 'Old Paths 2026', 'slug' => $slug, 'type' => 'outreach', 'status' => $status, 'event_year_id' => $eventYear->id]);
+        $campaign = Campaign::create(['name' => 'Old Paths 2026', 'slug' => $slug, 'status' => $status, 'event_year_id' => $eventYear->id]);
         foreach (Campaign::DEFAULT_STAGES as $position => $stage) {
             $campaign->stages()->create(array_merge($stage, ['position' => $position + 1, 'is_terminal' => $stage['is_terminal'] ?? false]));
         }

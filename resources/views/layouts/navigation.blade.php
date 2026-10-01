@@ -8,6 +8,18 @@
         App\Models\SegmentScope::CAMPAIGNS => route('campaigns.index'),
         default => null,
     };
+    $canAccessCampaigns = $currentUser && ($currentUser->canEditSegment(App\Models\SegmentScope::CAMPAIGNS)
+        || App\Models\Campaign::query()->whereHas('callers', fn ($query) => $query->whereKey($currentUser->id))->exists());
+    $settingsPermissions = [
+        App\Support\PermissionCatalog::GENERAL_SETTINGS_MANAGE,
+        App\Support\PermissionCatalog::TAGS_MANAGE,
+        App\Support\PermissionCatalog::ACTIVITY_TYPES_MANAGE,
+        App\Support\PermissionCatalog::EVENTS_EDIT,
+        App\Support\PermissionCatalog::USERS_MANAGE,
+        App\Support\PermissionCatalog::INTEGRATION_CREDENTIALS_MANAGE,
+    ];
+    $canAccessSettings = $currentUser && collect($settingsPermissions)->contains(fn ($permission) => $currentUser->can($permission));
+    $showAdmin = $canAccessSettings || $currentUser?->can(App\Support\PermissionCatalog::DATA_QUALITY_VIEW) || $currentUser?->can(App\Support\PermissionCatalog::IMPORTS_MANAGE);
 @endphp
 
 <nav x-data="{ open: false }" class="crm-print-exclude relative z-50">
@@ -67,25 +79,29 @@
                     </span>
                     <span data-crm-sidebar-expanded x-show="!$store.shell.sidebarCollapsed">People</span>
                 </a>
+                @can(App\Support\PermissionCatalog::CHURCHES_VIEW)
                 <a href="{{ route('churches.index') }}" data-crm-sidebar-link class="crm-sidebar-link {{ request()->routeIs('churches.*') ? 'crm-sidebar-link-active' : '' }}" :class="$store.shell.sidebarCollapsed ? '!justify-center !px-0' : ''" :title="$store.shell.sidebarCollapsed ? 'Churches' : ''">
                     <span class="crm-sidebar-icon">
                         <x-lucide-church class="h-4 w-4" />
                     </span>
                     <span data-crm-sidebar-expanded x-show="!$store.shell.sidebarCollapsed">Churches</span>
                 </a>
+                @endcan
                 <a href="{{ route('activities.index') }}" data-crm-sidebar-link class="crm-sidebar-link {{ request()->routeIs('activities.*') ? 'crm-sidebar-link-active' : '' }}" :class="$store.shell.sidebarCollapsed ? '!justify-center !px-0' : ''" :title="$store.shell.sidebarCollapsed ? 'Activities' : ''">
                     <span class="crm-sidebar-icon">
                         <x-lucide-calendar-days class="h-4 w-4" />
                     </span>
                     <span data-crm-sidebar-expanded x-show="!$store.shell.sidebarCollapsed">Activities</span>
                 </a>
+                @can(App\Support\PermissionCatalog::EVENTS_VIEW)
                 <a href="{{ route('events.index') }}" data-crm-sidebar-link class="crm-sidebar-link {{ request()->routeIs('events.*') ? 'crm-sidebar-link-active' : '' }}" :class="$store.shell.sidebarCollapsed ? '!justify-center !px-0' : ''" :title="$store.shell.sidebarCollapsed ? 'Events' : ''">
                     <span class="crm-sidebar-icon">
                         <x-lucide-calendar-check class="h-4 w-4" />
                     </span>
                     <span data-crm-sidebar-expanded x-show="!$store.shell.sidebarCollapsed">Events</span>
                 </a>
-                @if ($currentUser?->canAccessSegment('campaigns'))
+                @endcan
+                @if ($canAccessCampaigns)
                     <a href="{{ route('campaigns.index') }}" data-crm-sidebar-link class="crm-sidebar-link {{ request()->routeIs('campaigns.*') || request()->routeIs('campaign-members.*') ? 'crm-sidebar-link-active' : '' }}" :class="$store.shell.sidebarCollapsed ? '!justify-center !px-0' : ''" :title="$store.shell.sidebarCollapsed ? 'Campaigns' : ''">
                         <span class="crm-sidebar-icon"><x-lucide-megaphone class="h-4 w-4" /></span>
                         <span data-crm-sidebar-expanded x-show="!$store.shell.sidebarCollapsed">Campaigns</span>
@@ -94,31 +110,37 @@
             </div>
         </div>
 
-        @role('system_admin')
+        @if ($showAdmin)
             <div class="mt-6">
                 <p data-crm-sidebar-expanded x-show="!$store.shell.sidebarCollapsed" class="px-3 text-xs font-semibold uppercase tracking-[0.3em] text-slate-500">Admin</p>
                 <div class="mt-2 space-y-1">
+                    @if ($canAccessSettings)
                     <a href="{{ route('admin.settings.index') }}" data-crm-sidebar-link class="crm-sidebar-link {{ request()->routeIs('admin.settings.*') ? 'crm-sidebar-link-active' : '' }}" :class="$store.shell.sidebarCollapsed ? '!justify-center !px-0' : ''" :title="$store.shell.sidebarCollapsed ? 'Settings' : ''">
                         <span class="crm-sidebar-icon">
                             <x-lucide-settings class="h-4 w-4" />
                         </span>
                         <span data-crm-sidebar-expanded x-show="!$store.shell.sidebarCollapsed">Settings</span>
                     </a>
+                    @endif
+                    @can(App\Support\PermissionCatalog::DATA_QUALITY_VIEW)
                     <a href="{{ route('admin.data-quality.index') }}" data-crm-sidebar-link class="crm-sidebar-link {{ request()->routeIs('admin.data-quality.*') ? 'crm-sidebar-link-active' : '' }}" :class="$store.shell.sidebarCollapsed ? '!justify-center !px-0' : ''" :title="$store.shell.sidebarCollapsed ? 'Data Quality' : ''">
                         <span class="crm-sidebar-icon">
                             <x-lucide-chart-column-increasing class="h-4 w-4" />
                         </span>
                         <span data-crm-sidebar-expanded x-show="!$store.shell.sidebarCollapsed">Data Quality</span>
                     </a>
+                    @endcan
+                    @can(App\Support\PermissionCatalog::IMPORTS_MANAGE)
                     <a href="{{ route('import.index') }}" data-crm-sidebar-link class="crm-sidebar-link {{ request()->routeIs('import.*') ? 'crm-sidebar-link-active' : '' }}" :class="$store.shell.sidebarCollapsed ? '!justify-center !px-0' : ''" :title="$store.shell.sidebarCollapsed ? 'Import' : ''">
                         <span class="crm-sidebar-icon">
                             <x-lucide-import class="h-4 w-4" />
                         </span>
                         <span data-crm-sidebar-expanded x-show="!$store.shell.sidebarCollapsed">Import</span>
                     </a>
+                    @endcan
                 </div>
             </div>
-        @endrole
+        @endif
     </aside>
 
     <div class="border-b border-white/10 bg-slate-900/95 backdrop-blur-xl lg:hidden">
@@ -142,26 +164,34 @@
                     <x-responsive-nav-link :href="$segmentsRoute" :active="(request()->routeIs('recruiting.*') && ! request()->routeIs('recruiting.intake.*')) || request()->routeIs('segments.*')">{{ __('Segments') }}</x-responsive-nav-link>
                 @endif
                 <x-responsive-nav-link :href="route('people.index')" :active="request()->routeIs('people.*')">{{ __('People') }}</x-responsive-nav-link>
-                <x-responsive-nav-link :href="route('churches.index')" :active="request()->routeIs('churches.*')">{{ __('Churches') }}</x-responsive-nav-link>
+                @can(App\Support\PermissionCatalog::CHURCHES_VIEW)
+                    <x-responsive-nav-link :href="route('churches.index')" :active="request()->routeIs('churches.*')">{{ __('Churches') }}</x-responsive-nav-link>
+                @endcan
                 <x-responsive-nav-link :href="route('activities.index')" :active="request()->routeIs('activities.*')">{{ __('Activities') }}</x-responsive-nav-link>
-                <x-responsive-nav-link :href="route('events.index')" :active="request()->routeIs('events.*')">{{ __('Events') }}</x-responsive-nav-link>
-                @if ($currentUser?->canAccessSegment('campaigns'))
+                @can(App\Support\PermissionCatalog::EVENTS_VIEW)
+                    <x-responsive-nav-link :href="route('events.index')" :active="request()->routeIs('events.*')">{{ __('Events') }}</x-responsive-nav-link>
+                @endcan
+                @if ($canAccessCampaigns)
                     <x-responsive-nav-link :href="route('campaigns.index')" :active="request()->routeIs('campaigns.*') || request()->routeIs('campaign-members.*')">{{ __('Campaigns') }}</x-responsive-nav-link>
                 @endif
-                @role('system_admin')
+                @if ($canAccessSettings)
                     <x-responsive-nav-link :href="route('admin.settings.index')" :active="request()->routeIs('admin.settings.*')">{{ __('Settings') }}</x-responsive-nav-link>
+                @endif
+                @can(App\Support\PermissionCatalog::DATA_QUALITY_VIEW)
                     <x-responsive-nav-link :href="route('admin.data-quality.index')" :active="request()->routeIs('admin.data-quality.*')">{{ __('Data Quality') }}</x-responsive-nav-link>
+                @endcan
+                @can(App\Support\PermissionCatalog::IMPORTS_MANAGE)
                     <x-responsive-nav-link :href="route('import.index')" :active="request()->routeIs('import.*')">{{ __('Import') }}</x-responsive-nav-link>
-                @endrole
+                @endcan
             </div>
 
             <div class="border-t border-white/10 px-4 py-4">
                 <div class="text-base font-medium text-white">{{ Auth::user()->name }}</div>
                 <div class="text-sm font-medium text-slate-400">{{ Auth::user()->email }}</div>
                 <div class="mt-4 space-y-1">
-                    @role('system_admin')
+                    @can(App\Support\PermissionCatalog::USERS_MANAGE)
                         <x-responsive-nav-link :href="route('admin.settings.users.index')" :active="request()->routeIs('admin.settings.users.*')">{{ __('Users') }}</x-responsive-nav-link>
-                    @endrole
+                    @endcan
                     <x-responsive-nav-link :href="route('profile.edit')">{{ __('Profile') }}</x-responsive-nav-link>
                     <form method="POST" action="{{ route('logout') }}">
                         @csrf

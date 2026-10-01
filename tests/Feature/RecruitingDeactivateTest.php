@@ -6,6 +6,7 @@ use App\Models\Church;
 use App\Models\Person;
 use App\Models\RecruitingProfile;
 use App\Models\User;
+use App\Support\PermissionCatalog;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
@@ -13,6 +14,11 @@ use Tests\TestCase;
 class RecruitingDeactivateTest extends TestCase
 {
     use RefreshDatabase;
+
+    private function peopleEditor(): User
+    {
+        return User::factory()->withPermissions(PermissionCatalog::PEOPLE_EDIT)->create();
+    }
 
     public function test_applied_stage_filters_and_legacy_declined_filters_map_to_not_interested(): void
     {
@@ -214,7 +220,7 @@ class RecruitingDeactivateTest extends TestCase
 
         $this->assertContains('Prospect', $person->refresh()->roles);
 
-        $this->actingAs(User::factory()->create())
+        $this->actingAs($this->peopleEditor())
             ->post(route('people.drawer.recruiting.deactivate', $person), [
                 'inactive_reason' => 'no_response',
             ])
@@ -242,7 +248,7 @@ class RecruitingDeactivateTest extends TestCase
 
         $this->assertContains('Prospect', $person->refresh()->roles);
 
-        $this->actingAs(User::factory()->create())
+        $this->actingAs($this->peopleEditor())
             ->post(route('people.drawer.recruiting.deactivate', $person), [
                 'inactive_reason' => RecruitingProfile::DELETE_PROFILE_REASON,
             ])
@@ -267,7 +273,7 @@ class RecruitingDeactivateTest extends TestCase
 
         $this->assertContains('Prospect', $person->refresh()->roles);
 
-        $this->actingAs(User::factory()->create())
+        $this->actingAs($this->peopleEditor())
             ->post(route('people.drawer.recruiting.accept-application', $person))
             ->assertRedirect(route('people.show', $person))
             ->assertSessionHasNoErrors()
@@ -304,7 +310,7 @@ class RecruitingDeactivateTest extends TestCase
         $this->assertNotContains('Prospect', $person->refresh()->roles);
         $this->assertContains('Student', $person->roles);
 
-        $this->actingAs(User::factory()->create())
+        $this->actingAs($this->peopleEditor())
             ->withHeader('HX-Request', 'true')
             ->post(route('people.profile.recruiting.reactivate', $person), [
                 'engagement_stage' => 'committed',
@@ -342,21 +348,21 @@ class RecruitingDeactivateTest extends TestCase
         $active->recruitingProfile()->create(['engagement_stage' => 'engaged']);
         $missing = Person::create(['first_name' => 'Missing', 'last_name' => 'Reactivate Guard']);
 
-        $this->actingAs(User::factory()->create())
+        $this->actingAs($this->peopleEditor())
             ->get(route('people.profile.recruiting.modal.reactivate', $active))
             ->assertNotFound();
 
-        $this->actingAs(User::factory()->create())
+        $this->actingAs($this->peopleEditor())
             ->post(route('people.profile.recruiting.reactivate', $active), [
                 'engagement_stage' => 'aware',
             ])
             ->assertNotFound();
 
-        $this->actingAs(User::factory()->create())
+        $this->actingAs($this->peopleEditor())
             ->get(route('people.profile.recruiting.modal.reactivate', $missing))
             ->assertNotFound();
 
-        $this->actingAs(User::factory()->create())
+        $this->actingAs($this->peopleEditor())
             ->post(route('people.profile.recruiting.reactivate', $missing), [
                 'engagement_stage' => 'aware',
             ])
@@ -372,13 +378,13 @@ class RecruitingDeactivateTest extends TestCase
             'inactive_reason' => 'no_response',
         ]);
 
-        $this->actingAs(User::factory()->create())
+        $this->actingAs($this->peopleEditor())
             ->post(route('people.drawer.recruiting.deactivate', $person), [
                 'inactive_reason' => 'other',
             ])
             ->assertNotFound();
 
-        $this->actingAs(User::factory()->create())
+        $this->actingAs($this->peopleEditor())
             ->post(route('people.drawer.recruiting.accept-application', $person))
             ->assertNotFound();
     }

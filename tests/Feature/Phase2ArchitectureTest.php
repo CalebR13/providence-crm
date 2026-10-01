@@ -11,6 +11,7 @@ use App\Models\SavedView;
 use App\Models\SegmentScope;
 use App\Models\Tag;
 use App\Models\User;
+use App\Support\PermissionCatalog;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
@@ -21,12 +22,17 @@ class Phase2ArchitectureTest extends TestCase
 {
     use RefreshDatabase;
 
+    private function peopleEditor(array $attributes = []): User
+    {
+        return User::factory()->withPermissions(PermissionCatalog::PEOPLE_EDIT)->create($attributes);
+    }
+
     public function test_person_create_dual_writes_profiles_spouse_relationship_and_church_affiliation(): void
     {
         $church = Church::create(['name' => 'Foundation Baptist Church']);
         $spouse = Person::create(['first_name' => 'Mary', 'last_name' => 'Example', 'profile_selection' => 'none']);
 
-        $response = $this->actingAs(User::factory()->create())
+        $response = $this->actingAs($this->peopleEditor())
             ->post(route('people.store'), [
                 'first_name' => 'John',
                 'last_name' => 'Example',
@@ -151,7 +157,7 @@ class Phase2ArchitectureTest extends TestCase
     public function test_recruiting_profile_can_store_optional_recruiter(): void
     {
         $recruiter = $this->recruitingUser(['name' => 'Rachel Recruiter']);
-        $actor = User::factory()->create();
+        $actor = $this->peopleEditor();
 
         $response = $this->actingAs($actor)
             ->post(route('people.store'), [
@@ -180,7 +186,7 @@ class Phase2ArchitectureTest extends TestCase
     {
         $oldChurch = Church::create(['name' => 'Old Recruit Church']);
         $newChurch = Church::create(['name' => 'New Recruit Church']);
-        $actor = User::factory()->create();
+        $actor = $this->peopleEditor();
 
         $this->actingAs($actor)
             ->post(route('people.store'), [
@@ -211,7 +217,7 @@ class Phase2ArchitectureTest extends TestCase
     {
         $historicalChurch = Church::create(['name' => 'Historical Church']);
         $currentChurch = Church::create(['name' => 'Current Church']);
-        $actor = User::factory()->create();
+        $actor = $this->peopleEditor();
 
         $student = Person::create([
             'first_name' => 'Academic',
@@ -891,8 +897,8 @@ class Phase2ArchitectureTest extends TestCase
 
     public function test_people_index_campaign_filter_matches_active_members_of_any_selected_campaign(): void
     {
-        $firstCampaign = Campaign::create(['name' => 'First Campaign', 'slug' => 'first-campaign', 'type' => 'outreach', 'status' => 'active']);
-        $secondCampaign = Campaign::create(['name' => 'Second Campaign', 'slug' => 'second-campaign', 'type' => 'outreach', 'status' => 'active']);
+        $firstCampaign = Campaign::create(['name' => 'First Campaign', 'slug' => 'first-campaign', 'status' => 'active']);
+        $secondCampaign = Campaign::create(['name' => 'Second Campaign', 'slug' => 'second-campaign', 'status' => 'active']);
         $firstMember = Person::create(['first_name' => 'First', 'last_name' => 'Member']);
         $firstCampaign->members()->create(['person_id' => $firstMember->id]);
         $secondMember = Person::create(['first_name' => 'Second', 'last_name' => 'Member']);
@@ -916,7 +922,7 @@ class Phase2ArchitectureTest extends TestCase
     {
         $event = Event::create(['name' => 'Combined Event', 'type' => 'conference']);
         $eventYear = EventYear::create(['event_id' => $event->id, 'year' => 2026, 'name' => 'Combined Event 2026', 'status' => 'completed']);
-        $campaign = Campaign::create(['name' => 'Combined Campaign', 'slug' => 'combined-campaign', 'type' => 'outreach', 'status' => 'active']);
+        $campaign = Campaign::create(['name' => 'Combined Campaign', 'slug' => 'combined-campaign', 'status' => 'active']);
 
         $both = Person::create(['first_name' => 'Matches', 'last_name' => 'Both']);
         $both->eventAttendances()->create(['event_id' => $event->id, 'event_year_id' => $eventYear->id, 'status' => 'attended']);
@@ -1015,7 +1021,7 @@ class Phase2ArchitectureTest extends TestCase
             'profile_selection' => 'none',
         ]);
 
-        $this->actingAs(User::factory()->create())
+        $this->actingAs(User::factory()->withPermissions(PermissionCatalog::DATA_EXPORT)->create())
             ->getJson(route('people.bulk-emails', [
                 'search' => 'Filtered',
                 'exclude_ids' => [$excluded->id],
@@ -1045,7 +1051,7 @@ class Phase2ArchitectureTest extends TestCase
             'majors_of_interest' => ['Missions'],
         ]);
 
-        $user = User::factory()->create();
+        $user = $this->peopleEditor();
 
         $this->actingAs($user)
             ->get(route('people.show', $person))

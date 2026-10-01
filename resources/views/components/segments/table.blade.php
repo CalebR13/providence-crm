@@ -56,6 +56,19 @@
     $createUrl ??= route('people.create');
     $createDrawerUrl ??= route('people.drawer.create');
     $createDrawerKey ??= 'people.create';
+    $segmentScope = App\Models\SegmentScope::resourceKeyToScope($resource);
+    $canEditSegment = $segmentScope && auth()->user()?->canEditSegment($segmentScope);
+    $canExport = auth()->user()?->can(App\Support\PermissionCatalog::DATA_EXPORT);
+    $createUrl = $canEditSegment ? $createUrl : null;
+    $createDrawerUrl = $canEditSegment ? $createDrawerUrl : null;
+    $bulkApplyTagUrl = $canEditSegment ? $bulkApplyTagUrl : null;
+    $bulkCampaignUrl = $canEditSegment ? $bulkCampaignUrl : null;
+    $bulkRecruiterUrl = $canEditSegment ? $bulkRecruiterUrl : null;
+    $bulkStageUrl = $canEditSegment ? $bulkStageUrl : null;
+    $bulkDeactivateUrl = $canEditSegment ? $bulkDeactivateUrl : null;
+    $bulkRemoveUrl = $canEditSegment ? $bulkRemoveUrl : null;
+    $bulkEmailUrl = $canExport ? $bulkEmailUrl : null;
+    $bulkExportUrl = $canExport ? $bulkExportUrl : null;
     $clearParams = array_merge([
         'per_page' => $perPage,
         'columns' => $selectedColumns,
@@ -129,7 +142,7 @@
                         @foreach ($selectedColumns as $column)<input type="hidden" name="columns[]" value="{{ $column }}">@endforeach
                         <input type="hidden" name="sort[column]" value="{{ $sort['column'] }}"><input type="hidden" name="sort[direction]" value="{{ $sort['direction'] }}"><input type="hidden" name="per_page" value="{{ $perPage }}">
                         <input name="name" class="crm-input-dense" placeholder="Save current view as...">
-                        <div class="flex items-center gap-2"><select name="visibility" class="crm-select-dense"><option value="private">Private</option><option value="public">Shared</option></select><button class="crm-button-primary shrink-0" type="submit">Save</button></div>
+                        <div class="flex items-center gap-2"><select name="visibility" class="crm-select-dense"><option value="private">Private</option>@can(App\Support\PermissionCatalog::SHARED_VIEWS_PUBLISH)<option value="public">Shared</option>@endcan</select><button class="crm-button-primary shrink-0" type="submit">Save</button></div>
                         <label class="flex items-center gap-2 text-xs font-medium text-slate-600"><input type="checkbox" name="is_default" value="1" class="rounded border-slate-300 text-sky-600 focus:ring-sky-500">Make default</label>
                     </form>
 
@@ -345,8 +358,10 @@
                     @if ($bulkCampaignUrl && $campaignEnrollmentCampaigns->isNotEmpty())
                         <button type="button" class="block w-full px-3 py-2 text-left font-semibold hover:bg-slate-50" @click="bulkCampaignOpen = true; bulkActionsOpen = false">Add to campaign</button>
                     @endif
-                    <button type="button" class="block w-full px-3 py-2 text-left font-semibold hover:bg-slate-50" @click="copySelectedEmails()" x-text="bulkCopyMessage || 'Copy emails'"></button>
-                    <button type="button" class="block w-full px-3 py-2 text-left font-semibold hover:bg-slate-50" @click="exportSelectedCsv()">Export CSV</button>
+                    @if ($canExport)
+                        <button type="button" class="block w-full px-3 py-2 text-left font-semibold hover:bg-slate-50" @click="copySelectedEmails()" x-text="bulkCopyMessage || 'Copy emails'"></button>
+                        <button type="button" class="block w-full px-3 py-2 text-left font-semibold hover:bg-slate-50" @click="exportSelectedCsv()">Export CSV</button>
+                    @endif
                 </div>
                 <button type="button" class="font-semibold text-slate-300 hover:text-white" @click="clearSelection()">Clear</button>
             </div>

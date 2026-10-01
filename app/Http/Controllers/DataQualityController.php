@@ -8,6 +8,7 @@ use App\Models\ChurchDataQualityReview;
 use App\Models\Person;
 use App\Models\PersonDuplicateDecision;
 use App\Models\PersonPhoneReview;
+use App\Models\SegmentScope;
 use App\Services\PersonDuplicateFinder;
 use App\Services\PersonMergeService;
 use App\Services\PersonPhoneReviewInventory;
@@ -233,6 +234,8 @@ class DataQualityController extends Controller
 
         $survivor = Person::findOrFail((int) $validated['survivor_id']);
         $duplicate = Person::findOrFail((int) $validated['duplicate_id']);
+        $this->authorizePersonMerge($request, $survivor);
+        $this->authorizePersonMerge($request, $duplicate);
         $merger->merge($survivor, $duplicate, $validated['field_sources'] ?? [], $request->user());
         $status = $duplicate->full_name.' was merged into '.$survivor->full_name.'.';
 
@@ -250,6 +253,14 @@ class DataQualityController extends Controller
 
         return redirect()->route('admin.data-quality.duplicates.index')
             ->with('status', $status);
+    }
+
+    protected function authorizePersonMerge(Request $request, Person $person): void
+    {
+        abort_unless($request->user()->canViewPerson($person), 403);
+        abort_unless(collect(SegmentScope::keys())
+            ->filter(fn (string $scope) => $person->hasSegmentScopeProfile($scope))
+            ->every(fn (string $scope) => $request->user()->canEditSegment($scope)), 403);
     }
 
     public function dismiss(Request $request, string $groupKey, PersonDuplicateFinder $duplicates): RedirectResponse

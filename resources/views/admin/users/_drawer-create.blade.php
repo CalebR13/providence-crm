@@ -36,25 +36,58 @@
 
             <div class="mt-4">
                 <x-input-label :value="'Roles'" />
-                <div class="mt-2 flex flex-wrap gap-3">
+                <p class="mt-1 text-xs text-slate-500">Roles are presets. Segment access and additional permissions can be adjusted independently.</p>
+                <div class="mt-3 grid gap-3">
                     @foreach ($roles as $role)
-                        <label class="inline-flex items-center gap-2 rounded-full border border-slate-200 px-3 py-2 text-sm font-medium text-slate-700">
-                            <input type="checkbox" name="roles[]" value="{{ $role }}" class="rounded border-slate-300 text-sky-600 focus:ring-sky-500" @checked(in_array($role, old('roles', []), true))>
-                            {{ str($role)->headline() }}
+                        @php($definition = $roleDefinitions[$role] ?? ['label' => str($role)->headline(), 'description' => '', 'permissions' => []])
+                        <label class="flex items-start gap-3 rounded-xl border border-slate-200 p-3 text-sm text-slate-700">
+                            <input type="checkbox" name="roles[]" value="{{ $role }}" class="mt-1 rounded border-slate-300 text-sky-600 focus:ring-sky-500" @checked(in_array($role, old('roles', []), true))>
+                            <span>
+                                <span class="font-semibold text-slate-950">{{ $definition['label'] }}</span>
+                                @if ($definition['description'])<span class="mt-0.5 block text-xs text-slate-500">{{ $definition['description'] }}</span>@endif
+                                @if ($definition['permissions'])<span class="mt-1 block text-xs text-slate-400">Includes {{ collect($definition['permissions'])->map(fn ($permission) => str($permission)->replace(['.', '_'], ' ')->headline())->join(', ') }}</span>@endif
+                            </span>
                         </label>
                     @endforeach
                 </div>
             </div>
 
             <div class="mt-4 rounded-2xl border border-slate-200 p-4">
+                <x-input-label :value="'Additional Permissions'" />
+                <p class="mt-1 text-xs text-slate-500">Use these for exceptions beyond the selected role presets.</p>
+                <div class="mt-3 space-y-4">
+                    @foreach ($permissionDefinitions as $group => $permissions)
+                        <fieldset>
+                            <legend class="text-xs font-semibold uppercase tracking-[0.14em] text-slate-500">{{ $group }}</legend>
+                            <div class="mt-2 grid gap-2 sm:grid-cols-2">
+                                @foreach ($permissions as $permission => [$label, $description])
+                                    <label class="flex items-start gap-2 rounded-xl border border-slate-200 p-3 text-sm">
+                                        <input type="checkbox" name="permissions[]" value="{{ $permission }}" class="mt-0.5 rounded border-slate-300 text-sky-600 focus:ring-sky-500" @checked(in_array($permission, old('permissions', []), true))>
+                                        <span><span class="font-semibold text-slate-900">{{ $label }}</span><span class="mt-0.5 block text-xs text-slate-500">{{ $description }}</span></span>
+                                    </label>
+                                @endforeach
+                            </div>
+                        </fieldset>
+                    @endforeach
+                </div>
+            </div>
+
+            <div class="mt-4 rounded-2xl border border-slate-200 p-4">
                 <x-input-label :value="'Segment Access'" />
-                <p class="mt-1 text-xs text-slate-500">Controls which profile segments this user can view and edit. System admins can access every segment.</p>
-                <div class="mt-3 flex flex-wrap gap-3">
+                <p class="mt-1 text-xs text-slate-500">Choose No Access, View, or Edit for each segment. Edit also includes viewing. System admins can view and edit every segment.</p>
+                <div class="mt-3 space-y-3">
                     @foreach ($segmentScopes as $scope => $label)
-                        <label class="inline-flex items-center gap-2 rounded-full border border-slate-200 px-3 py-2 text-sm font-medium text-slate-700">
-                            <input type="checkbox" name="segment_scopes[]" value="{{ $scope }}" class="rounded border-slate-300 text-sky-600 focus:ring-sky-500" @checked(in_array($scope, old('segment_scopes', []), true))>
-                            {{ $label }}
-                        </label>
+                        @php($level = old("segment_access.$scope", in_array($scope, old('segment_scopes', []), true) ? 'edit' : 'none'))
+                        <fieldset class="grid gap-2 rounded-xl border border-slate-200 p-3 sm:grid-cols-[1fr_auto_auto_auto] sm:items-center">
+                            <legend class="sr-only">{{ $label }} access</legend>
+                            <span class="text-sm font-semibold text-slate-900">{{ $label }}</span>
+                            @foreach (['none' => 'No Access', 'view' => 'View', 'edit' => 'Edit'] as $value => $accessLabel)
+                                <label class="inline-flex items-center gap-2 text-sm text-slate-700">
+                                    <input type="radio" name="segment_access[{{ $scope }}]" value="{{ $value }}" class="border-slate-300 text-sky-600 focus:ring-sky-500" @checked($level === $value)>
+                                    {{ $accessLabel }}
+                                </label>
+                            @endforeach
+                        </fieldset>
                     @endforeach
                 </div>
             </div>

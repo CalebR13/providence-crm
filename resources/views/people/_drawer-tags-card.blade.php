@@ -45,7 +45,7 @@
                     <p class="text-xs text-slate-500">Person tags and list membership.</p>
                 </div>
             </div>
-            <button type="button" hx-get="{{ route('people.drawer.fields.edit', [$person, 'tags']) }}" hx-target="#{{ $fieldId }}" hx-swap="outerHTML" class="shrink-0 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-slate-400 transition hover:bg-slate-100 hover:text-sky-700 focus:bg-slate-100 focus:text-sky-700 focus:outline-none" aria-label="Edit tags">Edit</button>
+            @can(App\Support\PermissionCatalog::PEOPLE_EDIT)<button type="button" hx-get="{{ route('people.drawer.fields.edit', [$person, 'tags']) }}" hx-target="#{{ $fieldId }}" hx-swap="outerHTML" class="shrink-0 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-slate-400 transition hover:bg-slate-100 hover:text-sky-700 focus:bg-slate-100 focus:text-sky-700 focus:outline-none" aria-label="Edit tags">Edit</button>@endcan
         </div>
 
         @if ($activeTags->isNotEmpty())

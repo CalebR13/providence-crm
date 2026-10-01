@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Note;
 use App\Models\Person;
 use App\Services\PersonActivityProjection;
+use App\Support\PermissionCatalog;
 use App\Support\PersonTimeline;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -177,7 +178,7 @@ class PersonNoteController extends Controller
     {
         $user = $request->user();
 
-        return $user && ((int) $createdBy === $user->id || $user->hasRole('system_admin'));
+        return $user && ((int) $createdBy === $user->id || $user->can(PermissionCatalog::NOTES_MANAGE_ALL));
     }
 
     protected function isHtmx(Request $request): bool

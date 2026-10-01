@@ -7,6 +7,7 @@ use App\Models\ActivityType;
 use App\Models\Campaign;
 use App\Models\CampaignMember;
 use App\Models\Person;
+use App\Models\SegmentScope;
 use App\Models\Tag;
 use App\Models\User;
 use App\Services\CampaignEnrollmentService;
@@ -36,12 +37,15 @@ class CampaignMemberController extends Controller
         $currentView = $this->resolveCurrentView($request, $resource, ['campaign_id']);
         $filters = $this->resolveCampaignFilters($request, $currentView);
         $campaign = Campaign::query()->with('stages')->findOrFail((int) $filters['campaign_id']);
+        $canManage = $this->canManageCampaigns($user);
+        $canViewAll = $user->canAccessSegment(SegmentScope::CAMPAIGNS);
+        $this->authorizeCampaignAccess($user, $campaign);
         $availableColumns = $this->columns();
         $selectedColumns = $this->resolveColumns($request, $availableColumns, ['name', 'profiles', 'stage', 'stage_age', 'assignee', 'church', 'last_call', 'follow_up', 'phone', 'email'], $currentView);
         $sortableColumns = $this->sortableColumns();
         $sort = $this->resolveSort($request, $sortableColumns, 'follow_up', 'asc', $currentView);
         $perPage = $this->resolvePerPage($request, $currentView);
-        $query = $this->applyFilters($this->baseQuery($campaign), $filters);
+        $query = $this->applyFilters($this->baseQuery($campaign, $canViewAll ? null : $user), $filters);
         $members = $this->applySort($query, $sort, $sortableColumns)
             ->with(array_merge($this->personProfileRelations(), ['currentStage', 'currentAssignment.user']))
             ->paginate($perPage)
@@ -49,8 +53,8 @@ class CampaignMemberController extends Controller
         $tagOptions = Tag::query()->active()->personScope()->orderBy('name')->get(['id', 'name']);
         $ministryRoleOptions = collect(Person::MINISTRY_ROLE_OPTIONS)->except('member')->all();
         $states = $this->campaignStates($campaign);
-        $assignees = User::query()->assignableCampaignStaff()->orderBy('name')->get(['id', 'name']);
-        $stats = $this->metrics($campaign);
+        $assignees = $campaign->callers()->whereNull('users.disabled_at')->orderBy('name')->get(['users.id', 'users.name']);
+        $stats = $this->metrics($campaign, $canViewAll ? null : $user);
         $tableContext = $this->tableContext($campaign, $filters, $selectedColumns, $sort, $perPage);
 
         return view('campaign-members.index', [
@@ -79,19 +83,23 @@ class CampaignMemberController extends Controller
             'states' => $states,
             'activeFilters' => $this->activeFilterLabels($filters, $campaign, $tagOptions, $assignees, $ministryRoleOptions),
             'tableContext' => $tableContext,
+            'canManage' => $canManage,
         ]);
     }
 
-    public function drawerCreate(Campaign $campaign): View
+    public function drawerCreate(Request $request, Campaign $campaign): View
     {
+        $this->authorizeCampaignManagement($request->user());
+
         return view('campaign-members._drawer-create', [
             'campaign' => $campaign->load('stages'),
-            'assignees' => User::query()->assignableCampaignStaff()->orderBy('name')->get(['id', 'name']),
+            'assignees' => $campaign->callers()->whereNull('users.disabled_at')->orderBy('name')->get(['users.id', 'users.name']),
         ]);
     }
 
     public function store(Request $request, Campaign $campaign, CampaignEnrollmentService $service): RedirectResponse|Response
     {
+        $this->authorizeCampaignManagement($request->user());
         $validated = $request->validate([
             'person_id' => ['nullable', 'integer', 'exists:people,id', 'required_without:person_ids'],
             'person_ids' => ['nullable', 'array', 'required_without:person_id'],
@@ -104,7 +112,7 @@ class CampaignMemberController extends Controller
         $stage = filled($validated['stage_id'] ?? null)
             ? $campaign->stages()->where('is_active', true)->findOrFail((int) $validated['stage_id'])
             : $campaign->stages()->where('is_active', true)->orderBy('position')->firstOrFail();
-        $assignee = filled($validated['assignee_id'] ?? null) ? User::query()->assignableCampaignStaff()->findOrFail((int) $validated['assignee_id']) : null;
+        $assignee = filled($validated['assignee_id'] ?? null) ? $campaign->callers()->whereNull('users.disabled_at')->findOrFail((int) $validated['assignee_id']) : null;
         $people = Person::query()->visibleToUser($request->user())->whereKey($ids->all());
         abort_unless((clone $people)->count() === $ids->count(), 404);
         $result = $service->enroll($people, $campaign, $stage, $assignee, $request->user());
@@ -118,6 +126,7 @@ class CampaignMemberController extends Controller
 
     public function storeForPerson(Request $request, Person $person, CampaignEnrollmentService $service): RedirectResponse|Response
     {
+        $this->authorizeCampaignManagement($request->user());
         $this->authorizePersonAccess($request, $person);
         $validated = $request->validate([
             'campaign_id' => ['required', 'integer', Rule::exists('campaigns', 'id')->where('status', 'active')],
@@ -126,7 +135,7 @@ class CampaignMemberController extends Controller
         ]);
         $campaign = Campaign::findOrFail((int) $validated['campaign_id']);
         $stage = $campaign->stages()->where('is_active', true)->findOrFail((int) $validated['stage_id']);
-        $assignee = filled($validated['assignee_id'] ?? null) ? User::query()->assignableCampaignStaff()->findOrFail((int) $validated['assignee_id']) : null;
+        $assignee = filled($validated['assignee_id'] ?? null) ? $campaign->callers()->whereNull('users.disabled_at')->findOrFail((int) $validated['assignee_id']) : null;
         $result = $service->enroll(Person::query()->whereKey($person->id), $campaign, $stage, $assignee, $request->user());
 
         if ($request->headers->get('HX-Request') === 'true') {
@@ -138,6 +147,8 @@ class CampaignMemberController extends Controller
 
     public function drawer(Request $request, CampaignMember $campaignMember): View
     {
+        $this->authorizeMemberView($request->user(), $campaignMember);
+
         return view('campaign-members._drawer', array_merge(
             $this->drawerData($campaignMember),
             ['tableContext' => $this->tableContextFromRequest($request)],
@@ -146,6 +157,7 @@ class CampaignMemberController extends Controller
 
     public function destroy(Request $request, CampaignMember $campaignMember, CampaignMemberService $service): RedirectResponse|Response
     {
+        $this->authorizeCampaignManagement($request->user());
         $campaignId = $campaignMember->campaign_id;
         $tableContext = $this->tableContextFromRequest($request);
         if (! filled($tableContext['campaign_id'] ?? null)) {
@@ -164,6 +176,7 @@ class CampaignMemberController extends Controller
 
     public function activityModal(Request $request, CampaignMember $campaignMember): View
     {
+        $this->authorizeMemberWork($request->user(), $campaignMember);
         $campaignMember->load(['campaign.stages', 'person.homeChurch', 'currentStage']);
 
         return view('campaign-members._activity-modal', $this->activityModalData(
@@ -174,6 +187,8 @@ class CampaignMemberController extends Controller
 
     public function storeActivity(Request $request, CampaignMember $campaignMember, CampaignMemberService $service): RedirectResponse|Response
     {
+        $this->authorizeMemberWork($request->user(), $campaignMember);
+        $canManage = $this->canManageCampaigns($request->user());
         try {
             $validated = $request->validate([
                 'type' => ['required', 'string', Rule::exists('activity_types', 'slug')->where('status', ActivityType::STATUS_ACTIVE)],
@@ -186,6 +201,12 @@ class CampaignMemberController extends Controller
             $stage = filled($validated['stage_id'] ?? null)
                 ? $campaignMember->campaign->stages()->where('is_active', true)->findOrFail((int) $validated['stage_id'])
                 : null;
+            if (! $canManage && $stage?->key === 'do_not_call') {
+                abort(403);
+            }
+            if (! $canManage && $campaignMember->isSuppressed() && $stage) {
+                abort(403);
+            }
             $service->recordActivity(
                 $campaignMember,
                 $validated['type'],
@@ -219,9 +240,11 @@ class CampaignMemberController extends Controller
 
     public function updateStage(Request $request, CampaignMember $campaignMember, CampaignMemberService $service): RedirectResponse|Response
     {
+        $this->authorizeMemberWork($request->user(), $campaignMember);
         $stage = $campaignMember->campaign->stages()->where('is_active', true)->findOrFail($request->validate([
             'stage_id' => ['required', 'integer', 'exists:campaign_stages,id'],
         ])['stage_id']);
+        abort_if(! $this->canManageCampaigns($request->user()) && $stage->key === 'do_not_call', 403);
         $service->changeStage($campaignMember, $stage, $request->user());
 
         if ($request->headers->get('HX-Request') === 'true') {
@@ -233,9 +256,10 @@ class CampaignMemberController extends Controller
 
     public function updateCaller(Request $request, CampaignMember $campaignMember, CampaignMemberService $service): RedirectResponse|Response
     {
+        $this->authorizeCampaignManagement($request->user());
         $validated = $request->validate(['assignee_id' => ['nullable', 'integer', 'exists:users,id']]);
         $assignee = filled($validated['assignee_id'] ?? null)
-            ? User::query()->assignableCampaignStaff()->findOrFail((int) $validated['assignee_id'])
+            ? $campaignMember->campaign->callers()->whereNull('users.disabled_at')->findOrFail((int) $validated['assignee_id'])
             : null;
         $service->assign($campaignMember, $assignee, $request->user());
 
@@ -275,7 +299,8 @@ class CampaignMemberController extends Controller
                 ->take(6)
                 ->values(),
             'noteItems' => $timelineItems->where('type', 'note')->take(4)->values(),
-            'assignees' => User::query()->assignableCampaignStaff()->orderBy('name')->get(['id', 'name']),
+            'assignees' => $campaignMember->campaign->callers()->whereNull('users.disabled_at')->orderBy('name')->get(['users.id', 'users.name']),
+            'canManage' => $viewer && $this->canManageCampaigns($viewer),
         ];
     }
 
@@ -286,11 +311,13 @@ class CampaignMemberController extends Controller
             'types' => ActivityType::options(),
             'groupedTypes' => ActivityType::groupedOptions(),
             'tableContext' => $tableContext,
+            'canSuppress' => auth()->user() && $this->canManageCampaigns(auth()->user()),
         ];
     }
 
-    public function noteModal(CampaignMember $campaignMember): View
+    public function noteModal(Request $request, CampaignMember $campaignMember): View
     {
+        $this->authorizeMemberWork($request->user(), $campaignMember);
         $campaignMember->load(['campaign', 'person']);
 
         return view('campaign-members._note-modal', ['member' => $campaignMember]);
@@ -298,6 +325,8 @@ class CampaignMemberController extends Controller
 
     public function storeNote(Request $request, CampaignMember $campaignMember): RedirectResponse|View
     {
+        $this->authorizeMemberWork($request->user(), $campaignMember);
+        $campaignMember->campaign()->firstOrFail()->ensureActive();
         $validated = $request->validate(['body' => ['required', 'string']]);
         $campaignMember->notes()->create([
             'body' => $validated['body'],
@@ -315,6 +344,7 @@ class CampaignMemberController extends Controller
 
     public function suppress(Request $request, CampaignMember $campaignMember, CampaignMemberService $service): RedirectResponse|Response
     {
+        $this->authorizeCampaignManagement($request->user());
         $validated = $request->validate(['reason' => ['required', 'string', 'max:1000']]);
         $service->suppress($campaignMember, $validated['reason'], $request->user());
 
@@ -327,6 +357,7 @@ class CampaignMemberController extends Controller
 
     public function unsuppress(Request $request, CampaignMember $campaignMember, CampaignMemberService $service): RedirectResponse|Response
     {
+        $this->authorizeCampaignManagement($request->user());
         $validated = $request->validate(['reason' => ['nullable', 'string', 'max:1000']]);
         $service->unsuppress($campaignMember, $validated['reason'] ?? null, $request->user());
 
@@ -339,6 +370,7 @@ class CampaignMemberController extends Controller
 
     public function bulkAssign(Request $request, CampaignMemberService $service): RedirectResponse
     {
+        $this->authorizeCampaignManagement($request->user());
         $validated = $request->validate([
             'campaign_id' => ['required', 'integer', 'exists:campaigns,id'],
             'selection_mode' => ['required', Rule::in(['explicit', 'all'])],
@@ -351,7 +383,7 @@ class CampaignMemberController extends Controller
         $filters = $this->resolveCampaignFilters($request);
         $campaign = Campaign::findOrFail((int) $filters['campaign_id']);
         $assignee = filled($validated['bulk_recruiter_id'] ?? null)
-            ? User::query()->assignableCampaignStaff()->findOrFail((int) $validated['bulk_recruiter_id'])
+            ? $campaign->callers()->whereNull('users.disabled_at')->findOrFail((int) $validated['bulk_recruiter_id'])
             : null;
         $members = $this->selectedMembers($request, $campaign, $filters, $validated['selection_mode']);
         $members->each(fn (CampaignMember $member) => $service->assign($member, $assignee, $request->user(), 'bulk'));
@@ -361,6 +393,7 @@ class CampaignMemberController extends Controller
 
     public function bulkStage(Request $request, CampaignMemberService $service): RedirectResponse
     {
+        $this->authorizeCampaignManagement($request->user());
         $validated = $request->validate([
             'campaign_id' => ['required', 'integer', 'exists:campaigns,id'],
             'selection_mode' => ['required', Rule::in(['explicit', 'all'])],
@@ -384,6 +417,7 @@ class CampaignMemberController extends Controller
 
     public function bulkRemove(Request $request, CampaignMemberService $service): RedirectResponse
     {
+        $this->authorizeCampaignManagement($request->user());
         $validated = $request->validate([
             'campaign_id' => ['required', 'integer', 'exists:campaigns,id'],
             'selection_mode' => ['required', Rule::in(['explicit', 'all'])],
@@ -405,8 +439,10 @@ class CampaignMemberController extends Controller
     {
         $filters = $this->resolveCampaignFilters($request);
         $campaign = Campaign::findOrFail((int) $filters['campaign_id']);
+        $this->authorizeCampaignAccess($request->user(), $campaign);
+        $canViewAll = $request->user()->canAccessSegment(SegmentScope::CAMPAIGNS);
         $excluded = collect($request->input('exclude_ids', []))->map(fn ($id) => (int) $id)->filter();
-        $emails = $this->applyFilters($this->baseQuery($campaign), $filters)
+        $emails = $this->applyFilters($this->baseQuery($campaign, $canViewAll ? null : $request->user()), $filters)
             ->when($excluded->isNotEmpty(), fn (Builder $query) => $query->whereKeyNot($excluded))
             ->join('people', 'people.id', '=', 'campaign_members.person_id')
             ->whereNotNull('people.email')->where('people.email', '!=', '')
@@ -420,12 +456,14 @@ class CampaignMemberController extends Controller
         $user = $request->user()->loadMissing('segmentScopes');
         $filters = $this->resolveCampaignFilters($request);
         $campaign = Campaign::findOrFail((int) $filters['campaign_id']);
+        $this->authorizeCampaignAccess($user, $campaign);
+        $canViewAll = $user->canAccessSegment(SegmentScope::CAMPAIGNS);
         $validated = $request->validate([
             'selection_mode' => ['required', Rule::in(['explicit', 'all'])],
             'ids' => ['nullable', 'array'], 'ids.*' => ['integer'],
             'exclude_ids' => ['nullable', 'array'], 'exclude_ids.*' => ['integer'],
         ]);
-        $query = $this->baseQuery($campaign)->with(array_merge($this->personProfileRelations(), ['currentStage', 'currentAssignment.user', 'externalReferences']));
+        $query = $this->baseQuery($campaign, $canViewAll ? null : $user)->with(array_merge($this->personProfileRelations(), ['currentStage', 'currentAssignment.user', 'externalReferences']));
         if ($validated['selection_mode'] === 'all') {
             $query = $this->applyFilters($query, $filters);
             $excluded = collect($validated['exclude_ids'] ?? [])->map(fn ($id) => (int) $id)->filter();
@@ -438,11 +476,15 @@ class CampaignMemberController extends Controller
         return $this->streamCsvExport($query, $columns, $campaign->slug.'-campaign-'.now()->format('Y-m-d-His').'.csv', fn (Builder $query) => $query->orderBy('id'));
     }
 
-    private function baseQuery(Campaign $campaign): Builder
+    private function baseQuery(Campaign $campaign, ?User $assignedCaller = null): Builder
     {
         return CampaignMember::query()
             ->where('campaign_members.campaign_id', $campaign->id)
-            ->whereNull('campaign_members.inactive_at');
+            ->whereNull('campaign_members.inactive_at')
+            ->when($assignedCaller, fn (Builder $query) => $query->whereHas(
+                'currentAssignment',
+                fn (Builder $assignment) => $assignment->where('user_id', $assignedCaller->id),
+            ));
     }
 
     private function resolveCampaignFilters(Request $request, mixed $view = null): array
@@ -588,9 +630,11 @@ class CampaignMemberController extends Controller
         ]);
     }
 
-    private function metrics(Campaign $campaign): array
+    private function metrics(Campaign $campaign, ?User $assignedCaller = null): array
     {
-        $total = $campaign->members()->active()->count();
+        $total = $campaign->members()->active()
+            ->when($assignedCaller, fn (Builder $query) => $query->whereHas('currentAssignment', fn (Builder $assignment) => $assignment->where('user_id', $assignedCaller->id)))
+            ->count();
         $assignedToMe = $campaign->members()->active()
             ->whereHas('currentAssignment', fn (Builder $query) => $query->where('user_id', auth()->id()))
             ->count();
@@ -701,5 +745,30 @@ class CampaignMemberController extends Controller
                 'eventSpeakers as used_speaker_event_count' => fn (Builder $query) => $query->whereIn('status', ['confirmed', 'pending']),
             ]),
         ];
+    }
+
+    private function canManageCampaigns(User $user): bool
+    {
+        return $user->canEditSegment(SegmentScope::CAMPAIGNS);
+    }
+
+    private function authorizeCampaignManagement(User $user): void
+    {
+        abort_unless($this->canManageCampaigns($user), 403);
+    }
+
+    private function authorizeCampaignAccess(User $user, Campaign $campaign): void
+    {
+        abort_unless($user->canAccessSegment(SegmentScope::CAMPAIGNS) || $campaign->hasCaller($user), 403);
+    }
+
+    private function authorizeMemberView(User $user, CampaignMember $member): void
+    {
+        abort_unless($user->canAccessSegment(SegmentScope::CAMPAIGNS) || ($member->campaign->hasCaller($user) && $member->isAssignedTo($user)), 403);
+    }
+
+    private function authorizeMemberWork(User $user, CampaignMember $member): void
+    {
+        abort_unless($this->canManageCampaigns($user) || ($member->campaign->hasCaller($user) && $member->isAssignedTo($user)), 403);
     }
 }

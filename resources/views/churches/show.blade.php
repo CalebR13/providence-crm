@@ -6,12 +6,16 @@
                 <p class="mt-2 text-sm text-slate-300">{{ collect([$church->address_city, $church->address_state])->filter()->join(', ') ?: 'Church record' }}</p>
             </div>
             <div class="flex gap-3">
-                <a href="{{ route('churches.edit', $church) }}" class="crm-button-secondary bg-white/10 text-white hover:bg-white/15">Edit</a>
+                @can(App\Support\PermissionCatalog::CHURCHES_EDIT)
+                    <a href="{{ route('churches.edit', $church) }}" class="crm-button-secondary bg-white/10 text-white hover:bg-white/15">Edit</a>
+                @endcan
+                @can(App\Support\PermissionCatalog::CHURCHES_DELETE)
                 <form method="POST" action="{{ route('churches.destroy', $church) }}" onsubmit="return confirm('Delete this church?');">
                     @csrf
                     @method('DELETE')
                     <button type="submit" class="crm-button-secondary bg-white/10 text-white hover:bg-red-500/80">Delete</button>
                 </form>
+                @endcan
             </div>
         </div>
     </x-slot>
@@ -80,7 +84,7 @@
                     <h3 class="text-xl font-semibold text-slate-950">People</h3>
                     <p class="mt-1 text-sm text-slate-500">All people whose church is this church.</p>
                 </div>
-                <x-new-record-button :href="route('people.create')" variant="link" />
+                @can(App\Support\PermissionCatalog::PEOPLE_EDIT)<x-new-record-button :href="route('people.create')" variant="link" />@endcan
             </div>
 
             <div class="mt-6 space-y-4">

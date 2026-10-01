@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\Church;
 use App\Models\Person;
 use App\Models\User;
+use App\Support\PermissionCatalog;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -12,9 +13,14 @@ class PersonFullProfileTest extends TestCase
 {
     use RefreshDatabase;
 
+    private function peopleEditor(): User
+    {
+        return User::factory()->withPermissions(PermissionCatalog::PEOPLE_EDIT)->create();
+    }
+
     public function test_full_profile_renders_power_user_sections_and_advanced_fields(): void
     {
-        $user = User::factory()->create();
+        $user = $this->peopleEditor();
         $person = Person::create([
             'first_name' => 'Full',
             'last_name' => 'Profile',
@@ -55,7 +61,7 @@ class PersonFullProfileTest extends TestCase
 
     public function test_full_profile_inline_updates_advanced_and_identity_fields(): void
     {
-        $user = User::factory()->create();
+        $user = $this->peopleEditor();
         $person = Person::create([
             'first_name' => 'Before',
             'last_name' => 'Flags',
@@ -109,7 +115,7 @@ class PersonFullProfileTest extends TestCase
 
     public function test_full_profile_can_create_missing_profiles_inline(): void
     {
-        $user = User::factory()->create();
+        $user = $this->peopleEditor();
         $person = Person::create([
             'first_name' => 'Missing',
             'last_name' => 'Profiles',
@@ -141,7 +147,7 @@ class PersonFullProfileTest extends TestCase
 
     public function test_segment_create_context_creates_academic_profile(): void
     {
-        $user = User::factory()->create();
+        $user = $this->peopleEditor();
 
         $this->actingAs($user)
             ->get(route('people.drawer.create', ['profile' => 'academic']))
@@ -172,7 +178,7 @@ class PersonFullProfileTest extends TestCase
 
     public function test_segment_create_context_creates_ministry_profile(): void
     {
-        $user = User::factory()->create();
+        $user = $this->peopleEditor();
         $church = Church::create(['name' => 'Segment Church']);
 
         $this->actingAs($user)
@@ -202,7 +208,7 @@ class PersonFullProfileTest extends TestCase
 
     public function test_segment_create_context_creates_guest_speaker_profile(): void
     {
-        $user = User::factory()->create();
+        $user = $this->peopleEditor();
 
         $this->actingAs($user)
             ->get(route('people.drawer.create', ['profile' => 'guest_speaker']))
@@ -234,7 +240,7 @@ class PersonFullProfileTest extends TestCase
 
     public function test_full_profile_treats_blank_ministry_role_as_missing_profile(): void
     {
-        $user = User::factory()->create();
+        $user = $this->peopleEditor();
         $person = Person::create([
             'first_name' => 'Blank',
             'last_name' => 'Ministry',
@@ -252,7 +258,7 @@ class PersonFullProfileTest extends TestCase
 
     public function test_full_profile_profile_creation_modal_accepts_starting_fields(): void
     {
-        $user = User::factory()->create();
+        $user = $this->peopleEditor();
         $person = Person::create([
             'first_name' => 'Modal',
             'last_name' => 'Recruit',
@@ -288,7 +294,7 @@ class PersonFullProfileTest extends TestCase
 
     public function test_full_profile_inactive_recruiting_profile_can_open_reactivation_modal(): void
     {
-        $user = User::factory()->create();
+        $user = $this->peopleEditor();
         $person = Person::create([
             'first_name' => 'Inactive',
             'last_name' => 'Recruit',
@@ -317,7 +323,7 @@ class PersonFullProfileTest extends TestCase
 
     public function test_full_profile_church_change_uses_modal_and_oob_refresh(): void
     {
-        $user = User::factory()->create();
+        $user = $this->peopleEditor();
         $oldChurch = Church::create(['name' => 'Old Church']);
         $newChurch = Church::create(['name' => 'New Church', 'address_city' => 'Salem', 'address_state' => 'OR']);
         $person = Person::create([

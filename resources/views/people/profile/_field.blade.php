@@ -406,7 +406,18 @@
             @if ($field === 'church')
                 <button type="button" hx-get="{{ route('people.profile.church.modal.edit', $person) }}" hx-target="#person-drawer-modal" hx-swap="outerHTML" class="shrink-0 rounded-md px-1.5 py-0.5 text-[11px] font-semibold text-slate-400 opacity-100 transition hover:bg-slate-100 hover:text-sky-700 focus:bg-slate-100 focus:text-sky-700 focus:outline-none sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100" aria-label="Change church">Change</button>
             @else
-                <button type="button" hx-get="{{ route('people.profile.fields.edit', [$person, $field]) }}" hx-target="#{{ $fieldId }}" hx-swap="outerHTML" class="shrink-0 rounded-md px-1.5 py-0.5 text-[11px] font-semibold text-slate-400 opacity-100 transition hover:bg-slate-100 hover:text-sky-700 focus:bg-slate-100 focus:text-sky-700 focus:outline-none sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100" aria-label="Edit {{ strtolower($label) }}">Edit</button>
+                @php
+                    $editScope = match ($field) {
+                        'recruiting_stage', 'recruiter', 'hs_grad_year', 'origin', 'majors_of_interest', 'recruiting_tags' => 'recruiting',
+                        'academic_status', 'pbc_grad_year', 'major_studied', 'completion_status' => 'academic',
+                        'ministry_role' => 'ministry',
+                        'guest_speaker' => 'guest_speakers',
+                        default => null,
+                    };
+                    $canEditField = auth()->user()?->can(App\Support\PermissionCatalog::PEOPLE_EDIT)
+                        && (! $editScope || auth()->user()?->canEditSegment($editScope));
+                @endphp
+                @if ($canEditField)<button type="button" hx-get="{{ route('people.profile.fields.edit', [$person, $field]) }}" hx-target="#{{ $fieldId }}" hx-swap="outerHTML" class="shrink-0 rounded-md px-1.5 py-0.5 text-[11px] font-semibold text-slate-400 opacity-100 transition hover:bg-slate-100 hover:text-sky-700 focus:bg-slate-100 hover:text-sky-700 focus:outline-none sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100" aria-label="Edit {{ strtolower($label) }}">Edit</button>@endif
             @endif
         </div>
     @endif

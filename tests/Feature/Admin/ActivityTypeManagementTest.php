@@ -6,6 +6,7 @@ use App\Models\Activity;
 use App\Models\ActivityType;
 use App\Models\Person;
 use App\Models\User;
+use App\Support\PermissionCatalog;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
@@ -248,7 +249,7 @@ class ActivityTypeManagementTest extends TestCase
 
     public function test_activity_create_form_hides_inactive_activity_types(): void
     {
-        $user = User::factory()->create();
+        $user = User::factory()->withPermissions(PermissionCatalog::PEOPLE_EDIT)->create();
         ActivityType::create([
             'name' => 'Visible Activity Type',
             'slug' => 'visible_activity_type',
@@ -271,7 +272,7 @@ class ActivityTypeManagementTest extends TestCase
 
     public function test_activity_category_comes_from_configured_activity_type(): void
     {
-        $user = User::factory()->create();
+        $user = User::factory()->withPermissions(PermissionCatalog::PEOPLE_EDIT)->create();
         $person = Person::create([
             'first_name' => 'Configured',
             'last_name' => 'Prospect',
@@ -305,7 +306,7 @@ class ActivityTypeManagementTest extends TestCase
     {
         Role::findOrCreate('system_admin');
 
-        $admin = User::factory()->create();
+        $admin = User::factory()->withPermissions(PermissionCatalog::ACTIVITY_TYPES_MANAGE)->create();
         $admin->assignRole('system_admin');
 
         return $admin;

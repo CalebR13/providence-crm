@@ -5,7 +5,7 @@
                 <h2 class="text-xl font-semibold text-white">People</h2>
                 <p class="mt-1 text-xs text-slate-300">Dense contact directory for filtering, scanning, and follow-up.</p>
             </div>
-            <x-new-record-button :href="route('people.create')" />
+            @can(App\Support\PermissionCatalog::PEOPLE_EDIT)<x-new-record-button :href="route('people.create')" />@endcan
         </div>
     </x-slot>
 
@@ -132,8 +132,8 @@
             :saved-views="$savedViews"
             :current-view="$currentView"
             :system-views="$systemViews"
-            :create-url="route('people.create')"
-            :create-drawer-url="route('people.drawer.create')"
+            :create-url="auth()->user()->can(App\Support\PermissionCatalog::PEOPLE_EDIT) ? route('people.create') : ''"
+            :create-drawer-url="auth()->user()->can(App\Support\PermissionCatalog::PEOPLE_EDIT) ? route('people.drawer.create') : ''"
             create-drawer-key="people.create"
             :bulk-email-url="route('people.bulk-emails')"
             :bulk-export-url="route('people.bulk-export')"

@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\Person;
 use App\Models\Tag;
 use App\Models\User;
+use App\Support\PermissionCatalog;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
@@ -22,7 +23,7 @@ class BulkApplyTagTest extends TestCase
 
         $first->tags()->attach($tag, ['source' => 'manual']);
 
-        $this->actingAs(User::factory()->create())
+        $this->actingAs($this->peopleEditor())
             ->post(route('people.bulk-apply-tag'), [
                 'selection_mode' => 'explicit',
                 'ids' => [$first->id, $second->id],
@@ -60,7 +61,7 @@ class BulkApplyTagTest extends TestCase
         $excluded = $this->person('Filtered', 'Excluded');
         $outside = $this->person('Other', 'Person');
 
-        $this->actingAs(User::factory()->create())
+        $this->actingAs($this->peopleEditor())
             ->post(route('people.bulk-apply-tag'), [
                 'selection_mode' => 'all',
                 'search' => 'Filtered',
@@ -75,7 +76,7 @@ class BulkApplyTagTest extends TestCase
         $this->assertNotTagged($excluded, $activeTag);
         $this->assertNotTagged($outside, $activeTag);
 
-        $this->actingAs(User::factory()->create())
+        $this->actingAs($this->peopleEditor())
             ->post(route('people.bulk-apply-tag'), [
                 'selection_mode' => 'explicit',
                 'ids' => [$outside->id],
@@ -99,7 +100,7 @@ class BulkApplyTagTest extends TestCase
         $minister->ministryProfile()->create(['primary_role' => 'pastor']);
         $speaker = $this->person('Speaker', 'Person');
         $speaker->guestSpeakerProfile()->create(['bio' => 'Conference speaker']);
-        $user = User::factory()->create();
+        $user = $this->peopleEditor();
 
         collect([
             route('people.index') => [route('people.bulk-apply-tag', [], false), $personTag->name],
@@ -138,7 +139,7 @@ class BulkApplyTagTest extends TestCase
         $otherStage = $this->person('Aware', 'Prospect');
         $otherStage->recruitingProfile()->create(['engagement_stage' => 'aware']);
 
-        $this->actingAs(User::factory()->create())
+        $this->actingAs($this->peopleEditor())
             ->post(route('recruiting.bulk-apply-tag'), [
                 'selection_mode' => 'all',
                 'interest_levels' => ['Engaged'],
@@ -162,7 +163,7 @@ class BulkApplyTagTest extends TestCase
         $minister->ministryProfile()->create(['primary_role' => 'pastor']);
         $notMinister = $this->person('Directory', 'Only');
 
-        $this->actingAs(User::factory()->create())
+        $this->actingAs($this->peopleEditor())
             ->post(route('segments.ministry.bulk-apply-tag'), [
                 'selection_mode' => 'explicit',
                 'ids' => [$minister->id, $notMinister->id],
@@ -183,7 +184,7 @@ class BulkApplyTagTest extends TestCase
         $speaker->guestSpeakerProfile()->create(['bio' => 'Conference speaker']);
         $notSpeaker = $this->person('Directory', 'Contact');
 
-        $this->actingAs(User::factory()->create())
+        $this->actingAs($this->peopleEditor())
             ->post(route('segments.guest-speakers.bulk-apply-tag'), [
                 'selection_mode' => 'explicit',
                 'ids' => [$speaker->id, $notSpeaker->id],
@@ -203,6 +204,11 @@ class BulkApplyTagTest extends TestCase
             'first_name' => $firstName,
             'last_name' => $lastName,
         ]);
+    }
+
+    private function peopleEditor(): User
+    {
+        return User::factory()->withPermissions(PermissionCatalog::PEOPLE_EDIT)->create();
     }
 
     private function tag(string $name, string $status = Tag::STATUS_ACTIVE, string $scope = Tag::SCOPE_PERSON): Tag

@@ -53,13 +53,17 @@
                 </div>
             </div>
             <div class="flex flex-wrap gap-2">
+                @can(App\Support\PermissionCatalog::PEOPLE_EDIT)
                 <button type="button" hx-get="{{ route('people.activities.modal.create', $person) }}" hx-target="#person-drawer-modal" hx-swap="outerHTML" class="crm-button-secondary gap-2 bg-white/10 text-white hover:bg-white/15"><x-lucide-calendar-plus class="h-4 w-4" />Log Activity</button>
                 <button type="button" hx-get="{{ route('people.notes.modal.create', $person) }}" hx-target="#person-drawer-modal" hx-swap="outerHTML" class="crm-button-secondary gap-2 bg-white/10 text-white hover:bg-white/15"><x-lucide-file-plus class="h-4 w-4" />Add Note</button>
+                @endcan
+                @can(App\Support\PermissionCatalog::PEOPLE_DELETE)
                 <form method="POST" action="{{ route('people.destroy', $person) }}" onsubmit="return confirm('Delete this person?');">
                     @csrf
                     @method('DELETE')
                     <button type="submit" class="crm-button-secondary gap-2 bg-white/10 text-white hover:bg-red-500/80"><x-lucide-trash-2 class="h-4 w-4" />Delete</button>
                 </form>
+                @endcan
             </div>
         </div>
     </x-slot>

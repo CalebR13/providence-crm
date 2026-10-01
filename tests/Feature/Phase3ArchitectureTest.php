@@ -9,6 +9,7 @@ use App\Models\EventAttendance;
 use App\Models\EventYear;
 use App\Models\Person;
 use App\Models\User;
+use App\Support\PermissionCatalog;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Spatie\Permission\Models\Role;
@@ -18,9 +19,14 @@ class Phase3ArchitectureTest extends TestCase
 {
     use RefreshDatabase;
 
+    private function peopleEditor(array $attributes = []): User
+    {
+        return User::factory()->withPermissions(PermissionCatalog::PEOPLE_EDIT)->create($attributes);
+    }
+
     public function test_person_notes_are_authored_records_and_legacy_notes_are_not_overwritten(): void
     {
-        $user = User::factory()->create(['name' => 'Note Writer']);
+        $user = $this->peopleEditor(['name' => 'Note Writer']);
         $person = Person::create([
             'first_name' => 'Timeline',
             'last_name' => 'Person',
@@ -318,7 +324,7 @@ class Phase3ArchitectureTest extends TestCase
 
     public function test_person_drawer_quick_note_modal_creates_note_and_refreshes_notes_card(): void
     {
-        $user = User::factory()->create(['name' => 'Quick Note User']);
+        $user = $this->peopleEditor(['name' => 'Quick Note User']);
         $person = Person::create([
             'first_name' => 'Quick',
             'last_name' => 'Note',
@@ -352,7 +358,7 @@ class Phase3ArchitectureTest extends TestCase
 
     public function test_person_drawer_quick_activity_modal_creates_person_activity_and_refreshes_activity_card(): void
     {
-        $user = User::factory()->create(['name' => 'Quick Activity User']);
+        $user = $this->peopleEditor(['name' => 'Quick Activity User']);
         $church = Church::create(['name' => 'Quick Activity Church']);
         $person = Person::create([
             'first_name' => 'Quick',
@@ -412,7 +418,7 @@ class Phase3ArchitectureTest extends TestCase
 
     public function test_person_drawer_quick_activity_without_home_church_only_targets_person(): void
     {
-        $user = User::factory()->create();
+        $user = $this->peopleEditor();
         $person = Person::create([
             'first_name' => 'No',
             'last_name' => 'Church',
@@ -448,7 +454,7 @@ class Phase3ArchitectureTest extends TestCase
 
     public function test_global_activity_drawer_requires_person_and_derives_church_target(): void
     {
-        $user = User::factory()->create();
+        $user = $this->peopleEditor();
         $church = Church::create(['name' => 'Drawer Activity Church']);
         $person = Person::create([
             'first_name' => 'Drawer',
@@ -513,8 +519,8 @@ class Phase3ArchitectureTest extends TestCase
 
     public function test_person_drawer_note_actions_are_limited_to_creator_or_system_admin(): void
     {
-        $owner = User::factory()->create(['name' => 'Note Owner']);
-        $otherUser = User::factory()->create(['name' => 'Other User']);
+        $owner = $this->peopleEditor(['name' => 'Note Owner']);
+        $otherUser = $this->peopleEditor(['name' => 'Other User']);
         $person = Person::create([
             'first_name' => 'Permission',
             'last_name' => 'Note',
@@ -574,8 +580,8 @@ class Phase3ArchitectureTest extends TestCase
 
     public function test_person_drawer_activity_actions_are_limited_to_creator_or_system_admin(): void
     {
-        $owner = User::factory()->create(['name' => 'Activity Owner']);
-        $otherUser = User::factory()->create(['name' => 'Other Activity User']);
+        $owner = $this->peopleEditor(['name' => 'Activity Owner']);
+        $otherUser = $this->peopleEditor(['name' => 'Other Activity User']);
         $person = Person::create([
             'first_name' => 'Permission',
             'last_name' => 'Activity',
@@ -657,7 +663,7 @@ class Phase3ArchitectureTest extends TestCase
         Carbon::setTestNow(Carbon::parse('2026-07-08 14:30:00', 'UTC'));
 
         try {
-            $user = User::factory()->create();
+            $user = $this->peopleEditor();
             $person = Person::create([
                 'first_name' => 'Timezone',
                 'last_name' => 'Prospect',
@@ -776,7 +782,7 @@ class Phase3ArchitectureTest extends TestCase
 
     public function test_recruiting_activities_resource_uses_generic_activities_and_targets(): void
     {
-        $user = User::factory()->create();
+        $user = $this->peopleEditor();
         $church = Church::create(['name' => 'Bridge Baptist Church']);
         $person = Person::create([
             'first_name' => 'Bridge',
@@ -852,7 +858,10 @@ class Phase3ArchitectureTest extends TestCase
 
     public function test_event_attendance_can_target_person_and_church(): void
     {
-        $user = User::factory()->create();
+        $user = User::factory()->withPermissions([
+            PermissionCatalog::EVENTS_VIEW,
+            PermissionCatalog::EVENT_ATTENDANCE_EDIT,
+        ])->create();
         $church = Church::create(['name' => 'Event Baptist Church']);
         $person = Person::create([
             'first_name' => 'Event',

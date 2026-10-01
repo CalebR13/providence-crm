@@ -135,7 +135,7 @@ Recruiting remains a separate admissions pipeline. Do not add event years, addit
 
 The initial campaign domain should support:
 
-- `campaigns`: name, purpose/type, optional `event_year_id`, active dates, and status.
+- `campaigns`: name, purpose, optional `event_year_id`, and active/completed/archived status.
 - `campaign_stages`: campaign-specific stage definition, ordering, terminal state, and reporting category.
 - `campaign_members`: campaign, person, current stage, source, and active/suppression state. It does not snapshot a church; `Person.homeChurch` is canonical for current campaign display, filtering, export, and new call targeting.
 - `campaign_assignments`: assigned staff member, role, assignment period, and assigning actor.

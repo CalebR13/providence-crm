@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Church;
 use App\Models\User;
+use App\Support\PermissionCatalog;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -13,7 +14,7 @@ class ChurchWebsiteTest extends TestCase
 
     public function test_church_form_adds_https_to_a_domain(): void
     {
-        $response = $this->actingAs(User::factory()->create())
+        $response = $this->actingAs($this->churchEditor())
             ->post(route('churches.store'), [
                 'name' => 'Stony Lane Baptist Church',
                 'website' => 'www.stonylane.org',
@@ -27,7 +28,7 @@ class ChurchWebsiteTest extends TestCase
 
     public function test_church_form_preserves_an_existing_http_protocol(): void
     {
-        $response = $this->actingAs(User::factory()->create())
+        $response = $this->actingAs($this->churchEditor())
             ->post(route('churches.store'), [
                 'name' => 'Stony Lane Baptist Church',
                 'website' => 'http://www.stonylane.org',
@@ -41,7 +42,7 @@ class ChurchWebsiteTest extends TestCase
 
     public function test_church_form_rejects_an_invalid_website(): void
     {
-        $this->actingAs(User::factory()->create())
+        $this->actingAs($this->churchEditor())
             ->post(route('churches.store'), [
                 'name' => 'Stony Lane Baptist Church',
                 'website' => 'not a website',
@@ -56,7 +57,7 @@ class ChurchWebsiteTest extends TestCase
             'website' => 'https://www.stonylane.org',
         ]);
 
-        $this->actingAs(User::factory()->create())
+        $this->actingAs($this->churchViewer())
             ->get(route('churches.show', $church))
             ->assertSee('href="https://www.stonylane.org"', false)
             ->assertSee('>www.stonylane.org</a>', false);
@@ -66,8 +67,18 @@ class ChurchWebsiteTest extends TestCase
     {
         $church = Church::create(['name' => 'Stony Lane Baptist Church']);
 
-        $this->actingAs(User::factory()->create())
+        $this->actingAs($this->churchViewer())
             ->get(route('churches.show-by-public-uuid', $church->public_uuid))
             ->assertRedirect(route('churches.show', $church));
+    }
+
+    private function churchEditor(): User
+    {
+        return User::factory()->withPermissions(PermissionCatalog::CHURCHES_EDIT)->create();
+    }
+
+    private function churchViewer(): User
+    {
+        return User::factory()->withPermissions(PermissionCatalog::CHURCHES_VIEW)->create();
     }
 }

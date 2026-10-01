@@ -10,6 +10,7 @@ use App\Models\Person;
 use App\Models\User;
 use App\Services\PersonActivityProjection;
 use App\Support\LocalDateTime;
+use App\Support\PermissionCatalog;
 use App\Support\PersonTimeline;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
@@ -289,6 +290,7 @@ class RecruitingActivityController extends Controller
         if ($response = $this->authorizeManageActivity($request, $activity)) {
             return $response;
         }
+        $this->ensureCampaignTargetsAreActive($activity);
 
         $validated = $this->validatedData($request);
 
@@ -324,6 +326,7 @@ class RecruitingActivityController extends Controller
         if ($response = $this->authorizeManageActivity($request, $activity)) {
             return $response;
         }
+        $this->ensureCampaignTargetsAreActive($activity);
 
         $person = $this->isHtmx($request) ? $this->personTarget($activity) : null;
         $personIds = $activity->targets()
@@ -339,6 +342,16 @@ class RecruitingActivityController extends Controller
 
         return redirect()->route('activities.index')
             ->with('status', 'Recruiting activity deleted successfully.');
+    }
+
+    private function ensureCampaignTargetsAreActive(Activity $activity): void
+    {
+        $memberIds = $activity->targets()
+            ->where('target_type', CampaignMember::class)
+            ->pluck('target_id');
+
+        CampaignMember::query()->with('campaign')->whereKey($memberIds)->get()
+            ->each(fn (CampaignMember $member) => $member->campaign->ensureActive());
     }
 
     protected function validatedData(Request $request): array
@@ -493,7 +506,7 @@ class RecruitingActivityController extends Controller
     {
         $user = $request->user();
 
-        return $user && ((int) $createdBy === $user->id || $user->hasRole('system_admin'));
+        return $user && ((int) $createdBy === $user->id || $user->can(PermissionCatalog::ACTIVITIES_MANAGE_ALL));
     }
 
     protected function personTargetId(Activity $activity): ?int

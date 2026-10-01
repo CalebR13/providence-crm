@@ -34,6 +34,7 @@ class CampaignMemberService
         ?Carbon $occurredAt = null,
     ): CampaignMember {
         return DB::transaction(function () use ($campaign, $person, $stage, $actor, $source, $sourceReference, $importRun, $context, $occurredAt) {
+            $campaign->refresh()->ensureActive();
             $stage ??= $campaign->stages()->where('is_active', true)->orderBy('position')->first();
             if ($stage && (int) $stage->campaign_id !== (int) $campaign->id) {
                 throw ValidationException::withMessages(['stage_id' => 'The selected stage does not belong to this campaign.']);
@@ -100,11 +101,14 @@ class CampaignMemberService
             $existingMembers = CampaignMember::query()
                 ->lockForUpdate()
                 ->whereIn('id', $memberIds)
-                ->get(['id', 'person_id']);
+                ->get(['id', 'campaign_id', 'person_id']);
 
             if ($existingMembers->isEmpty()) {
                 return 0;
             }
+
+            Campaign::query()->whereIn('id', $existingMembers->pluck('campaign_id')->unique())->get()
+                ->each->ensureActive();
 
             $memberIds = $existingMembers->pluck('id');
             $activityIds = DB::table('activity_targets')
@@ -180,6 +184,7 @@ class CampaignMemberService
     ): CampaignMember {
         return DB::transaction(function () use ($member, $stage, $actor, $source, $sourceReference, $importRun, $occurredAt, $metadata) {
             $member = CampaignMember::query()->lockForUpdate()->findOrFail($member->id);
+            $this->ensureMemberCampaignIsActive($member);
             if ((int) $stage->campaign_id !== (int) $member->campaign_id) {
                 throw ValidationException::withMessages(['stage_id' => 'The selected stage does not belong to this campaign.']);
             }
@@ -231,6 +236,7 @@ class CampaignMemberService
     ): Activity {
         return DB::transaction(function () use ($member, $type, $title, $occurredAt, $followUpAt, $body, $stage, $actor) {
             $member = CampaignMember::query()->lockForUpdate()->with(['person.homeChurch', 'campaign'])->findOrFail($member->id);
+            $member->campaign->ensureActive();
             $activityType = ActivityType::query()->active()->where('slug', $type)->first();
             $title = trim((string) $title);
             $body = trim((string) $body);
@@ -312,6 +318,12 @@ class CampaignMemberService
     ): CampaignMember {
         return DB::transaction(function () use ($member, $assignee, $actor, $source, $sourceReference, $importRun, $occurredAt, $role, $metadata) {
             $member = CampaignMember::query()->lockForUpdate()->findOrFail($member->id);
+            $this->ensureMemberCampaignIsActive($member);
+            if ($assignee && $role === 'caller' && ($assignee->isDisabled() || ! $member->campaign()->firstOrFail()->hasCaller($assignee))) {
+                throw ValidationException::withMessages([
+                    'assignee_id' => 'The selected caller must be an active user on this campaign roster.',
+                ]);
+            }
             $when = $occurredAt ?? now();
             $current = CampaignAssignment::query()
                 ->where('campaign_member_id', $member->id)
@@ -373,6 +385,7 @@ class CampaignMemberService
     ): CampaignMember {
         return DB::transaction(function () use ($member, $reason, $actor, $source, $sourceReference, $importRun, $occurredAt) {
             $member = CampaignMember::query()->lockForUpdate()->with('campaign')->findOrFail($member->id);
+            $member->campaign->ensureActive();
             $doNotCall = $member->campaign->stages()->where('key', 'do_not_call')->first();
             if (! $doNotCall) {
                 throw ValidationException::withMessages(['stage_id' => 'This campaign must have a Do Not Call stage before members can be suppressed.']);
@@ -419,6 +432,7 @@ class CampaignMemberService
     ): CampaignMember {
         return DB::transaction(function () use ($member, $reason, $actor, $restoreStage) {
             $member = CampaignMember::query()->lockForUpdate()->findOrFail($member->id);
+            $this->ensureMemberCampaignIsActive($member);
             if (! $member->suppressed_at) {
                 return $member;
             }
@@ -476,6 +490,7 @@ class CampaignMemberService
 
         return DB::transaction(function () use ($member, $outcome, $occurredAt, $followUpAt, $body, $actor, $source, $sourceReference) {
             $member = CampaignMember::query()->lockForUpdate()->with(['person.homeChurch', 'campaign'])->findOrFail($member->id);
+            $member->campaign->ensureActive();
             if ($sourceReference) {
                 $existing = Activity::query()->where('source', $source)->where('source_reference', $sourceReference)->first();
                 if ($existing) {
@@ -530,5 +545,10 @@ class CampaignMemberService
 
             return $activity->refresh();
         });
+    }
+
+    private function ensureMemberCampaignIsActive(CampaignMember $member): void
+    {
+        Campaign::query()->findOrFail($member->campaign_id)->ensureActive();
     }
 }

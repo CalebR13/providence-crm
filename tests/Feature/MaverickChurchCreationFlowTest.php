@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Church;
 use App\Models\User;
+use App\Support\PermissionCatalog;
 use Illuminate\Contracts\Cache\Lock;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
@@ -24,7 +25,7 @@ class MaverickChurchCreationFlowTest extends TestCase
     {
         $state = 'opaque/+ state?value=one&next=two';
 
-        $this->actingAs(User::factory()->create())
+        $this->actingAs($this->churchEditor())
             ->get(route('churches.create', [
                 'source' => 'maverick',
                 'state' => $state,
@@ -40,7 +41,7 @@ class MaverickChurchCreationFlowTest extends TestCase
     {
         $state = 'opaque-state';
 
-        $response = $this->actingAs(User::factory()->create())
+        $response = $this->actingAs($this->churchEditor())
             ->withHeader('Referer', 'https://attacker.example.test/redirect-target')
             ->post(route('churches.store'), [
                 'source' => 'maverick',
@@ -57,7 +58,7 @@ class MaverickChurchCreationFlowTest extends TestCase
     public function test_maverick_state_is_never_sourced_from_session_old_input(): void
     {
         $this->withSession(['_old_input' => ['state' => 'stale-session-state']])
-            ->actingAs(User::factory()->create())
+            ->actingAs($this->churchEditor())
             ->get(route('churches.create', [
                 'source' => 'maverick',
                 'state' => 'validated-current-state',
@@ -69,7 +70,7 @@ class MaverickChurchCreationFlowTest extends TestCase
 
     public function test_invalid_maverick_get_returns_422_without_using_referer(): void
     {
-        $this->actingAs(User::factory()->create())
+        $this->actingAs($this->churchEditor())
             ->withHeader('Referer', 'https://attacker.example.test/redirect-target')
             ->get(route('churches.create', ['source' => 'maverick']))
             ->assertStatus(422)
@@ -80,7 +81,7 @@ class MaverickChurchCreationFlowTest extends TestCase
     {
         $state = 'opaque/+ state?value=one&next=two';
 
-        $response = $this->actingAs(User::factory()->create())
+        $response = $this->actingAs($this->churchEditor())
             ->post(route('churches.store'), [
                 'source' => 'maverick',
                 'state' => $state,
@@ -100,7 +101,7 @@ class MaverickChurchCreationFlowTest extends TestCase
 
     public function test_maverick_create_requires_state(): void
     {
-        $this->actingAs(User::factory()->create())
+        $this->actingAs($this->churchEditor())
             ->post(route('churches.store'), [
                 'source' => 'maverick',
                 'name' => 'Missing State Church',
@@ -114,7 +115,7 @@ class MaverickChurchCreationFlowTest extends TestCase
     {
         config()->set('integrations.maverick_church_creation.callback_url');
 
-        $this->actingAs(User::factory()->create())
+        $this->actingAs($this->churchEditor())
             ->post(route('churches.store'), [
                 'source' => 'maverick',
                 'state' => 'opaque-state',
@@ -132,7 +133,7 @@ class MaverickChurchCreationFlowTest extends TestCase
         app()->detectEnvironment(fn () => 'production');
 
         try {
-            $this->actingAs(User::factory()->create())
+            $this->actingAs($this->churchEditor())
                 ->post(route('churches.store'), [
                     'source' => 'maverick',
                     'state' => 'opaque-state',
@@ -150,7 +151,7 @@ class MaverickChurchCreationFlowTest extends TestCase
     {
         config()->set('integrations.maverick_church_creation.callback_url', 'http://maverick.example.test/church-created');
 
-        $this->actingAs(User::factory()->create())
+        $this->actingAs($this->churchEditor())
             ->post(route('churches.store'), [
                 'source' => 'maverick',
                 'state' => 'opaque-state',
@@ -174,7 +175,7 @@ class MaverickChurchCreationFlowTest extends TestCase
             ->with('maverick-church-create:'.hash('sha256', 'gracebaptistchurch|portland|OR'), 30)
             ->andReturn($lock);
 
-        $this->actingAs(User::factory()->create())
+        $this->actingAs($this->churchEditor())
             ->post(route('churches.store'), [
                 'source' => 'maverick',
                 'state' => 'opaque-state',
@@ -195,7 +196,7 @@ class MaverickChurchCreationFlowTest extends TestCase
             'address_state' => 'OR',
         ]);
 
-        $this->actingAs(User::factory()->create())
+        $this->actingAs($this->churchEditor())
             ->post(route('churches.store'), [
                 'source' => 'maverick',
                 'state' => 'opaque-state',
@@ -210,13 +211,13 @@ class MaverickChurchCreationFlowTest extends TestCase
 
     public function test_ordinary_church_create_behavior_is_unchanged(): void
     {
-        $this->actingAs(User::factory()->create())
+        $this->actingAs($this->churchEditor())
             ->get(route('churches.create', ['name' => 'Ignored query prefill']))
             ->assertOk()
             ->assertDontSee('value="Ignored query prefill"', false)
             ->assertDontSee('name="source"', false);
 
-        $response = $this->actingAs(User::factory()->create())
+        $response = $this->actingAs($this->churchEditor())
             ->post(route('churches.store'), [
                 'name' => 'Ordinary Church',
             ]);
@@ -224,5 +225,10 @@ class MaverickChurchCreationFlowTest extends TestCase
         $church = Church::query()->where('name', 'Ordinary Church')->firstOrFail();
 
         $response->assertRedirect(route('churches.show', $church));
+    }
+
+    private function churchEditor(): User
+    {
+        return User::factory()->withPermissions(PermissionCatalog::CHURCHES_EDIT)->create();
     }
 }

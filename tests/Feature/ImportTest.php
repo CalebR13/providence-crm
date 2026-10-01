@@ -409,6 +409,7 @@ class ImportTest extends TestCase
         config([
             'services.events_nwbbc.url' => 'https://events.test',
             'services.events_nwbbc.api_key' => 'test-key',
+            'services.events_nwbbc.contract_version' => 'legacy',
         ]);
         Http::fake([
             'https://events.test/api/nw-bridge/events' => Http::response([
@@ -438,6 +439,7 @@ class ImportTest extends TestCase
         config([
             'services.events_nwbbc.url' => 'https://events.test',
             'services.events_nwbbc.api_key' => 'test-key',
+            'services.events_nwbbc.contract_version' => 'legacy',
         ]);
 
         $response = $this->actingAs($this->systemAdmin())

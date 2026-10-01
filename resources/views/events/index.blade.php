@@ -5,7 +5,9 @@
                 <h2 class="text-xl font-semibold text-white">Events</h2>
                 <p class="mt-1 text-xs text-slate-300">Dated event occurrences for registration, attendance, and follow-up.</p>
             </div>
-            <a href="{{ route('events.create') }}" hx-get="{{ route('events.drawer.create') }}" hx-target="#record-drawer" hx-swap="innerHTML" data-record-drawer-link data-drawer-key="events.create" class="crm-button-primary gap-2"><x-lucide-calendar-plus class="h-4 w-4" /><span>New Event</span></a>
+            @can(App\Support\PermissionCatalog::EVENTS_EDIT)
+                <a href="{{ route('events.create') }}" hx-get="{{ route('events.drawer.create') }}" hx-target="#record-drawer" hx-swap="innerHTML" data-record-drawer-link data-drawer-key="events.create" class="crm-button-primary gap-2"><x-lucide-calendar-plus class="h-4 w-4" /><span>New Event</span></a>
+            @endcan
         </div>
     </x-slot>
 
@@ -49,8 +51,8 @@
             :saved-views="$savedViews"
             :current-view="$currentView"
             :system-views="$systemViews"
-            :create-url="route('events.create')"
-            :create-drawer-url="route('events.drawer.create')"
+            :create-url="auth()->user()->can(App\Support\PermissionCatalog::EVENTS_EDIT) ? route('events.create') : ''"
+            :create-drawer-url="auth()->user()->can(App\Support\PermissionCatalog::EVENTS_EDIT) ? route('events.drawer.create') : ''"
             create-drawer-key="events.create"
             filter-heading="Event directory"
         >

@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\AcademicProfile;
 use App\Models\Person;
 use App\Models\User;
+use App\Support\PermissionCatalog;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -20,7 +21,7 @@ class AcademicProfileActionsTest extends TestCase
 
         $this->assertContains('Onboarding', $person->refresh()->roles);
 
-        $this->actingAs(User::factory()->create())
+        $this->actingAs(User::factory()->withPermissions(PermissionCatalog::PEOPLE_EDIT)->create())
             ->post(route('people.drawer.academic.deactivate', $person), [
                 'inactive_reason' => 'chose_other_college',
                 'note' => 'Accepted, then chose another college.',
@@ -96,7 +97,7 @@ class AcademicProfileActionsTest extends TestCase
         $person = Person::create(['first_name' => 'Quick', 'last_name' => 'Recruiting']);
         $profile = $person->academicProfile()->create(['student_status' => 'current_student']);
 
-        $this->actingAs(User::factory()->create())
+        $this->actingAs(User::factory()->withPermissions(PermissionCatalog::PEOPLE_EDIT)->create())
             ->patch(route('people.profile.fields.update', [$person, 'profile_selection']), [
                 'profile_selection' => 'recruiting',
             ])
@@ -114,7 +115,7 @@ class AcademicProfileActionsTest extends TestCase
         $person = Person::create(['first_name' => 'Quick', 'last_name' => 'None']);
         $profile = $person->academicProfile()->create(['student_status' => 'current_student']);
 
-        $this->actingAs(User::factory()->create())
+        $this->actingAs(User::factory()->withPermissions(PermissionCatalog::PEOPLE_EDIT)->create())
             ->patch(route('people.profile.fields.update', [$person, 'profile_selection']), [
                 'profile_selection' => 'none',
             ])

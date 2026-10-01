@@ -7,6 +7,7 @@ use App\Models\Person;
 use App\Models\RecruitingProfile;
 use App\Models\Tag;
 use App\Models\User;
+use App\Support\PermissionCatalog;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
@@ -15,9 +16,14 @@ class PersonDrawerQuickEditTest extends TestCase
 {
     use RefreshDatabase;
 
+    private function peopleEditor(): User
+    {
+        return User::factory()->withPermissions(PermissionCatalog::PEOPLE_EDIT)->create();
+    }
+
     public function test_person_drawer_uses_inline_field_edits_instead_of_full_edit_button(): void
     {
-        $user = User::factory()->create();
+        $user = $this->peopleEditor();
         $person = Person::create([
             'first_name' => 'Inline',
             'last_name' => 'Editor',
@@ -35,7 +41,7 @@ class PersonDrawerQuickEditTest extends TestCase
 
     public function test_person_drawer_places_phone_type_after_number_and_omits_unclassified_label(): void
     {
-        $user = User::factory()->create();
+        $user = $this->peopleEditor();
         $typedPerson = Person::create([
             'first_name' => 'Typed',
             'last_name' => 'Phone',
@@ -62,7 +68,7 @@ class PersonDrawerQuickEditTest extends TestCase
 
     public function test_person_drawer_surfaces_active_tags_in_header(): void
     {
-        $user = User::factory()->create();
+        $user = $this->peopleEditor();
         $person = Person::create([
             'first_name' => 'Tagged',
             'last_name' => 'Header',
@@ -85,7 +91,7 @@ class PersonDrawerQuickEditTest extends TestCase
 
     public function test_person_drawer_tag_field_update_syncs_tags_inline(): void
     {
-        $user = User::factory()->create();
+        $user = $this->peopleEditor();
         $person = Person::create([
             'first_name' => 'Tagged',
             'last_name' => 'Editor',
@@ -118,7 +124,7 @@ class PersonDrawerQuickEditTest extends TestCase
 
     public function test_person_drawer_recruiting_tag_field_updates_recruiting_profile_tags(): void
     {
-        $user = User::factory()->create();
+        $user = $this->peopleEditor();
         $person = Person::create([
             'first_name' => 'Recruiting',
             'last_name' => 'Tagged',
@@ -166,7 +172,7 @@ class PersonDrawerQuickEditTest extends TestCase
 
     public function test_person_drawer_recruiting_stage_update_changes_active_profile_inline(): void
     {
-        $user = User::factory()->create();
+        $user = $this->peopleEditor();
         $person = Person::create([
             'first_name' => 'Stage',
             'last_name' => 'Editor',
@@ -188,7 +194,7 @@ class PersonDrawerQuickEditTest extends TestCase
 
     public function test_person_drawer_recruiting_stage_cannot_be_cleared(): void
     {
-        $user = User::factory()->create();
+        $user = $this->peopleEditor();
         $person = Person::create([
             'first_name' => 'Stage',
             'last_name' => 'Required',
@@ -215,7 +221,7 @@ class PersonDrawerQuickEditTest extends TestCase
     {
         Role::findOrCreate('recruiter');
 
-        $user = User::factory()->create();
+        $user = $this->peopleEditor();
         $recruiter = User::factory()->create(['name' => 'Recruiting User']);
         $recruiter->assignRole('recruiter');
         $person = Person::create([
@@ -239,7 +245,7 @@ class PersonDrawerQuickEditTest extends TestCase
 
     public function test_person_drawer_recruiting_fields_require_active_profile(): void
     {
-        $user = User::factory()->create();
+        $user = $this->peopleEditor();
         $person = Person::create([
             'first_name' => 'Inactive',
             'last_name' => 'Recruiting',
@@ -265,7 +271,7 @@ class PersonDrawerQuickEditTest extends TestCase
 
     public function test_person_drawer_recruiting_pill_does_not_repeat_recruiting(): void
     {
-        $user = User::factory()->create();
+        $user = $this->peopleEditor();
         $person = Person::create([
             'first_name' => 'Pill',
             'last_name' => 'Text',
@@ -283,7 +289,7 @@ class PersonDrawerQuickEditTest extends TestCase
 
     public function test_person_drawer_field_edit_returns_compact_editor(): void
     {
-        $user = User::factory()->create();
+        $user = $this->peopleEditor();
         $person = Person::create([
             'first_name' => 'Inline',
             'last_name' => 'Editor',
@@ -301,7 +307,7 @@ class PersonDrawerQuickEditTest extends TestCase
 
     public function test_person_drawer_field_update_updates_only_requested_field(): void
     {
-        $user = User::factory()->create();
+        $user = $this->peopleEditor();
         $person = Person::create([
             'first_name' => 'Inline',
             'last_name' => 'Editor',
@@ -326,7 +332,7 @@ class PersonDrawerQuickEditTest extends TestCase
 
     public function test_person_drawer_church_field_update_changes_primary_church_inline(): void
     {
-        $user = User::factory()->create();
+        $user = $this->peopleEditor();
         $oldChurch = Church::create(['name' => 'Old Baptist Church']);
         $newChurch = Church::create([
             'name' => 'New Baptist Church',
@@ -362,7 +368,7 @@ class PersonDrawerQuickEditTest extends TestCase
 
     public function test_person_drawer_church_edit_opens_modal_and_updates_card_oob(): void
     {
-        $user = User::factory()->create();
+        $user = $this->peopleEditor();
         $oldChurch = Church::create(['name' => 'Drawer Old Church']);
         $newChurch = Church::create([
             'name' => 'Drawer New Church',
@@ -397,7 +403,7 @@ class PersonDrawerQuickEditTest extends TestCase
 
     public function test_person_drawer_field_validation_stays_inline(): void
     {
-        $user = User::factory()->create();
+        $user = $this->peopleEditor();
         $person = Person::create([
             'first_name' => 'Inline',
             'last_name' => 'Editor',

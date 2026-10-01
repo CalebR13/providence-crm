@@ -10,7 +10,7 @@ class EnsureSegmentScope
 {
     public function handle(Request $request, Closure $next, string ...$segments): Response
     {
-        abort_unless($request->user()?->canAccessAnySegment($segments), 403);
+        abort_unless($request->user()?->canViewAnySegment($segments), 403);
 
         return $next($request);
     }

@@ -8,6 +8,7 @@ use App\Models\Person;
 use App\Models\User;
 use App\Services\SeniorPastorAssignmentService;
 use App\Services\SeniorPastorMatcher;
+use App\Support\PermissionCatalog;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\File;
@@ -255,7 +256,7 @@ class ChurchSeniorPastorLinkTest extends TestCase
             'home_church_id' => $church->id,
         ]);
         app(SeniorPastorAssignmentService::class)->assign($church, $person);
-        $user = User::factory()->create();
+        $user = $this->churchViewer();
 
         $this->assertSame([$church->id], Church::query()->search('Andrew Pastor')->pluck('id')->all());
 
@@ -286,7 +287,7 @@ class ChurchSeniorPastorLinkTest extends TestCase
         ]);
         app(SeniorPastorAssignmentService::class)->assign($church, $pastor);
 
-        $this->actingAs(User::factory()->create())
+        $this->actingAs($this->churchViewer())
             ->get(route('people.show', $member))
             ->assertOk()
             ->assertSee('Pastor:')
@@ -304,7 +305,7 @@ class ChurchSeniorPastorLinkTest extends TestCase
             'home_church_id' => $oldChurch->id,
         ]);
         app(SeniorPastorAssignmentService::class)->assign($oldChurch, $person);
-        $user = User::factory()->create();
+        $user = $this->peopleEditor();
 
         $this->actingAs($user)
             ->patch(route('people.drawer.fields.update', [$person, 'church']), [
@@ -339,7 +340,7 @@ class ChurchSeniorPastorLinkTest extends TestCase
         $assignments->assign($newChurch, $outgoingPastor);
         $assignments->assign($previousChurch, $incomingPastor);
 
-        $this->actingAs(User::factory()->create())
+        $this->actingAs($this->churchAndPeopleEditor())
             ->put(route('churches.update', $newChurch), [
                 'name' => $newChurch->name,
                 'senior_pastor_id' => $incomingPastor->id,
@@ -417,7 +418,7 @@ class ChurchSeniorPastorLinkTest extends TestCase
         $person->ministryProfile()->create(['primary_role' => 'associate_pastor']);
         $person->syncChurchAffiliationFromLegacy('associate_pastor');
 
-        $this->actingAs(User::factory()->create())
+        $this->actingAs($this->churchAndPeopleEditor())
             ->put(route('churches.update', $church), [
                 'name' => $church->name,
                 'senior_pastor_id' => $person->id,
@@ -464,7 +465,7 @@ class ChurchSeniorPastorLinkTest extends TestCase
         $assignments = app(SeniorPastorAssignmentService::class);
         $assignments->assign($targetChurch, $outgoingPastor);
 
-        $this->actingAs(User::factory()->create())
+        $this->actingAs($this->churchAndPeopleEditor())
             ->put(route('churches.update', $targetChurch), [
                 'name' => $targetChurch->name,
                 'senior_pastor_id' => $incomingPastor->id,
@@ -528,7 +529,7 @@ class ChurchSeniorPastorLinkTest extends TestCase
         $assignments->assign($newChurch, $outgoingPastor);
         $assignments->assign($previousChurch, $incomingPastor);
 
-        $this->actingAs(User::factory()->create())
+        $this->actingAs($this->churchAndPeopleEditor())
             ->put(route('churches.update', $newChurch), [
                 'name' => $newChurch->name,
                 'senior_pastor_id' => $incomingPastor->id,
@@ -594,7 +595,7 @@ class ChurchSeniorPastorLinkTest extends TestCase
         ]);
         app(SeniorPastorAssignmentService::class)->assign($newChurch, $outgoingPastor);
 
-        $this->actingAs(User::factory()->create())
+        $this->actingAs($this->churchAndPeopleEditor())
             ->from(route('churches.edit', $newChurch))
             ->put(route('churches.update', $newChurch), [
                 'name' => $newChurch->name,
@@ -647,7 +648,7 @@ class ChurchSeniorPastorLinkTest extends TestCase
         $outgoingPastor->ministryProfile()->create(['primary_role' => 'pastor']);
         $outgoingPastor->syncChurchAffiliationFromLegacy('pastor');
         app(SeniorPastorAssignmentService::class)->assign($targetChurch, $outgoingPastor);
-        $user = User::factory()->create();
+        $user = User::factory()->withPermissions(PermissionCatalog::CHURCHES_EDIT)->create();
 
         $this->actingAs($user)
             ->get(route('churches.edit', $targetChurch))
@@ -669,5 +670,23 @@ class ChurchSeniorPastorLinkTest extends TestCase
             ->assertSee('data-home-church-name="Context Home Church"', false)
             ->assertSee('data-ministry-role="associate_pastor"', false)
             ->assertSee('data-ministry-role-label="Associate Pastor"', false);
+    }
+
+    private function churchViewer(): User
+    {
+        return User::factory()->withPermissions(PermissionCatalog::CHURCHES_VIEW)->create();
+    }
+
+    private function peopleEditor(): User
+    {
+        return User::factory()->withPermissions(PermissionCatalog::PEOPLE_EDIT)->create();
+    }
+
+    private function churchAndPeopleEditor(): User
+    {
+        return User::factory()->withPermissions([
+            PermissionCatalog::CHURCHES_EDIT,
+            PermissionCatalog::PEOPLE_EDIT,
+        ])->create();
     }
 }

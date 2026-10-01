@@ -17,6 +17,7 @@ use App\Support\PhoneNumber;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 
 class CodaProspectImporter
 {
@@ -26,6 +27,9 @@ class CodaProspectImporter
 
     public function import(array $rows, Campaign $campaign, bool $dryRun, ImportRun $run, ?ImportRun $reviewRun = null): array
     {
+        if (! $dryRun && ! $campaign->fresh()->isActive()) {
+            throw ValidationException::withMessages(['campaign' => 'Coda prospects can only be imported into an active campaign.']);
+        }
         $rows = $this->validateSourceRows($rows);
         $this->summary = array_fill_keys([
             'source_rows', 'external_reference_matches', 'exact_matches', 'proposed_creates', 'reviews', 'skipped', 'invalid',

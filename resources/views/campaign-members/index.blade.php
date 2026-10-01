@@ -1,11 +1,12 @@
 <x-app-layout>
     <x-slot name="header">
-        @include('campaigns._header', ['campaign' => $campaign])
+        @include('campaigns._header', ['campaign' => $campaign, 'canManage' => $canManage])
     </x-slot>
 
     <div class="crm-shell crm-table-shell space-y-3 py-4">
         @include('campaign-members._metrics')
         <x-flash-message />
+        @unless ($campaign->isActive())<div class="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900"><strong>This campaign is read-only.</strong> Members and history remain available for reference and export.</div>@endunless
 
         <x-segments.table
             rows-id="campaign-member-rows" :records="$members" route-name="campaign-members.index" resource="{{ $resource }}" result-label="members"
@@ -16,10 +17,10 @@
             :available-columns="$availableColumns" :selected-columns="$selectedColumns" :export-columns="$exportColumns" :sortable-columns="$sortableColumns" :sort="$sort"
             :per-page="$perPage" :per-page-options="$perPageOptions" per-page-cookie-name="{{ $perPageCookieName }}" preference-cookie-scope="{{ $preferenceCookieScope }}"
             density="{{ $density }}" density-cookie-name="{{ $densityCookieName }}" :saved-views="$savedViews" :current-view="$currentView" :system-views="$systemViews"
-            bulk-email-url="{{ route('campaign-members.bulk-emails', ['campaign_id' => $campaign->id]) }}" bulk-export-url="{{ route('campaign-members.bulk-export', ['campaign_id' => $campaign->id]) }}"
-             bulk-recruiter-url="{{ route('campaign-members.bulk-assign', ['campaign_id' => $campaign->id]) }}" bulk-stage-url="{{ route('campaign-members.bulk-stage', ['campaign_id' => $campaign->id]) }}" bulk-remove-url="{{ route('campaign-members.bulk-remove', ['campaign_id' => $campaign->id]) }}" :bulk-stage-options="$campaign->stages->where('is_active', true)"
+            :bulk-email-url="$canManage ? route('campaign-members.bulk-emails', ['campaign_id' => $campaign->id]) : null" :bulk-export-url="$canManage ? route('campaign-members.bulk-export', ['campaign_id' => $campaign->id]) : null"
+             :bulk-recruiter-url="$canManage && $campaign->isActive() ? route('campaign-members.bulk-assign', ['campaign_id' => $campaign->id]) : null" :bulk-stage-url="$canManage && $campaign->isActive() ? route('campaign-members.bulk-stage', ['campaign_id' => $campaign->id]) : null" :bulk-remove-url="$canManage && $campaign->isActive() ? route('campaign-members.bulk-remove', ['campaign_id' => $campaign->id]) : null" :bulk-stage-options="$campaign->stages->where('is_active', true)"
             :bulk-recruiter-options="$assignees" bulk-assignee-label="Caller" bulk-record-label="campaign members"
-            filter-drawer-url="{{ route('campaign-members.index', request()->query()) }}" create-url="{{ route('campaign-members.index', ['campaign_id' => $campaign->id]) }}" create-drawer-url="{{ route('campaigns.members.drawer.create', $campaign) }}" create-drawer-key="campaigns:{{ $campaign->id }}:members.create" loading-label="campaign members"
+            filter-drawer-url="{{ route('campaign-members.index', request()->query()) }}" :create-url="$canManage && $campaign->isActive() ? route('campaign-members.index', ['campaign_id' => $campaign->id]) : false" :create-drawer-url="$canManage && $campaign->isActive() ? route('campaigns.members.drawer.create', $campaign) : false" create-drawer-key="campaigns:{{ $campaign->id }}:members.create" loading-label="campaign members"
             :clear-filters-params="['campaign_id' => $campaign->id]"
             refresh-url="{{ route('campaign-members.index', $tableContext) }}"
         >

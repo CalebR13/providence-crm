@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\Church;
 use App\Models\Person;
 use App\Models\User;
+use App\Support\PermissionCatalog;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -14,7 +15,7 @@ class ChurchAffiliationHistoryTest extends TestCase
 
     public function test_church_correction_replaces_current_affiliation_without_history(): void
     {
-        $user = User::factory()->create();
+        $user = $this->peopleEditor();
         $oldChurch = Church::create(['name' => 'Old Baptist Church']);
         $newChurch = Church::create(['name' => 'New Baptist Church']);
         $person = Person::create(['first_name' => 'Corrected', 'last_name' => 'Church', 'home_church_id' => $oldChurch->id]);
@@ -44,7 +45,7 @@ class ChurchAffiliationHistoryTest extends TestCase
 
     public function test_church_history_change_ends_old_affiliation_and_starts_new_one(): void
     {
-        $user = User::factory()->create();
+        $user = $this->peopleEditor();
         $oldChurch = Church::create(['name' => 'Old History Church']);
         $newChurch = Church::create(['name' => 'New History Church']);
         $person = Person::create(['first_name' => 'Historical', 'last_name' => 'Church', 'home_church_id' => $oldChurch->id]);
@@ -83,7 +84,7 @@ class ChurchAffiliationHistoryTest extends TestCase
 
     public function test_role_change_at_same_church_can_be_preserved_as_history(): void
     {
-        $user = User::factory()->create();
+        $user = $this->peopleEditor();
         $church = Church::create(['name' => 'Role Baptist Church']);
         $person = Person::create(['first_name' => 'Role', 'last_name' => 'Change', 'home_church_id' => $church->id]);
         $person->ministryProfile()->create(['primary_role' => 'associate_pastor']);
@@ -121,7 +122,7 @@ class ChurchAffiliationHistoryTest extends TestCase
 
     public function test_previous_affiliation_end_date_can_be_left_unknown(): void
     {
-        $user = User::factory()->create();
+        $user = $this->peopleEditor();
         $oldChurch = Church::create(['name' => 'Unknown End Old Church']);
         $newChurch = Church::create(['name' => 'Unknown End New Church']);
         $person = Person::create(['first_name' => 'Unknown', 'last_name' => 'End', 'home_church_id' => $oldChurch->id]);
@@ -190,5 +191,10 @@ class ChurchAffiliationHistoryTest extends TestCase
         $person->syncRecruitedChurchFromChurchForRecruitingOnly();
 
         $this->assertSame($oldChurch->id, $person->recruitingProfile()->firstOrFail()->recruited_church_id);
+    }
+
+    private function peopleEditor(): User
+    {
+        return User::factory()->withPermissions(PermissionCatalog::PEOPLE_EDIT)->create();
     }
 }

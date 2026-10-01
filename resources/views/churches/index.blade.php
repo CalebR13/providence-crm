@@ -5,7 +5,7 @@
                 <h2 class="text-xl font-semibold text-white">Churches</h2>
                 <p class="mt-1 text-xs text-slate-300">Dense organization directory for outreach and reporting.</p>
             </div>
-            <x-new-record-button :href="route('churches.create')" type="church" />
+            @can(App\Support\PermissionCatalog::CHURCHES_EDIT)<x-new-record-button :href="route('churches.create')" type="church" />@endcan
         </div>
     </x-slot>
 
@@ -53,8 +53,8 @@
             :saved-views="$savedViews"
             :current-view="$currentView"
             :system-views="$systemViews"
-            :create-url="route('churches.create')"
-            :create-drawer-url="route('churches.drawer.create')"
+            :create-url="auth()->user()->can(App\Support\PermissionCatalog::CHURCHES_EDIT) ? route('churches.create') : ''"
+            :create-drawer-url="auth()->user()->can(App\Support\PermissionCatalog::CHURCHES_EDIT) ? route('churches.drawer.create') : ''"
             create-drawer-key="churches.create"
             :bulk-email-url="route('churches.bulk-emails')"
             :bulk-export-url="route('churches.bulk-export')"

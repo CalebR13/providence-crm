@@ -19,7 +19,7 @@ class GlobalSearch
         }
 
         return collect($this->searchPeople($query, $peopleLimit, $user))
-            ->merge(collect($this->searchChurches($query, $churchLimit)))
+            ->merge(collect($this->searchChurches($query, $churchLimit, $user)))
             ->sortByDesc('score')
             ->values();
     }
@@ -47,8 +47,12 @@ class GlobalSearch
             ->values();
     }
 
-    protected function searchChurches(string $query, int $limit): Collection
+    protected function searchChurches(string $query, int $limit, ?User $user = null): Collection
     {
+        if ($user && ! $user->can(PermissionCatalog::CHURCHES_VIEW)) {
+            return collect();
+        }
+
         return Church::query()
             ->search($query)
             ->limit(40)

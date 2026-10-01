@@ -17,6 +17,7 @@ use App\Models\Tag;
 use App\Models\User;
 use App\Services\CampaignMemberService;
 use App\Services\PersonMergeService;
+use App\Support\PermissionCatalog;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Schema;
@@ -49,6 +50,7 @@ class CampaignDomainTest extends TestCase
         $person = Person::create(['first_name' => 'Jane', 'last_name' => 'Doe', 'phone' => '8475550100']);
         $callerA = User::factory()->create();
         $callerB = User::factory()->create();
+        $campaign->callers()->attach([$callerA->id, $callerB->id]);
         $service = app(CampaignMemberService::class);
         $member = $service->addMember($campaign, $person);
 
@@ -127,7 +129,7 @@ class CampaignDomainTest extends TestCase
             ->assertRedirect(route('campaign-members.index', ['campaign_id' => $campaign->id]));
     }
 
-    public function test_campaign_settings_are_admin_only(): void
+    public function test_campaign_settings_require_campaign_edit_access(): void
     {
         Role::findOrCreate('system_admin');
         $campaign = $this->campaign();
@@ -136,7 +138,7 @@ class CampaignDomainTest extends TestCase
         $admin = User::factory()->create();
         $admin->assignRole('system_admin');
 
-        $this->actingAs($user)->get(route('campaigns.settings', $campaign))->assertForbidden();
+        $this->actingAs($user)->get(route('campaigns.settings', $campaign))->assertOk();
         $this->actingAs($admin)->get(route('campaigns.settings', $campaign))
             ->assertOk()
             ->assertSee('Campaign details')
@@ -146,6 +148,107 @@ class CampaignDomainTest extends TestCase
         $this->actingAs($admin)->get(route('campaigns.index'))
             ->assertOk()
             ->assertSee(route('campaigns.settings', $campaign), false);
+    }
+
+    public function test_campaign_index_hides_archived_campaigns_by_default_and_filters_a_table(): void
+    {
+        $active = $this->campaign('Active Campaign');
+        $completed = $this->campaign('Completed Campaign', ['status' => 'completed']);
+        $archived = $this->campaign('Archived Campaign', ['status' => 'archived']);
+        $user = User::factory()->create();
+        $user->syncSegmentScopes([SegmentScope::CAMPAIGNS]);
+
+        $this->actingAs($user)->get(route('campaigns.index'))
+            ->assertOk()
+            ->assertSee('<table', false)
+            ->assertSee($active->name)
+            ->assertSee($completed->name)
+            ->assertDontSee($archived->name);
+
+        $this->actingAs($user)->get(route('campaigns.index', ['status' => 'archived']))
+            ->assertOk()
+            ->assertSee($archived->name)
+            ->assertDontSee($active->name)
+            ->assertDontSee($completed->name);
+    }
+
+    public function test_admin_can_import_people_from_a_campaign_with_stage_exclusions(): void
+    {
+        Role::findOrCreate('system_admin');
+        $admin = User::factory()->create();
+        $admin->assignRole('system_admin');
+        $source = $this->campaign('Source Campaign');
+        $service = app(CampaignMemberService::class);
+        $included = $service->addMember($source, Person::create(['first_name' => 'Included', 'last_name' => 'Person']));
+        $excluded = $service->addMember($source, Person::create(['first_name' => 'Maybe', 'last_name' => 'Person']));
+        $service->changeStage($excluded, $source->stages->firstWhere('key', 'maybe'));
+        $suppressed = $service->addMember($source, Person::create(['first_name' => 'Suppressed', 'last_name' => 'Person']));
+        $service->suppress($suppressed, 'Requested no calls.');
+        $reset = $service->addMember($source, Person::create(['first_name' => 'Registered', 'last_name' => 'Person']));
+        $service->changeStage($reset, $source->stages->firstWhere('key', 'registered'));
+
+        $response = $this->actingAs($admin)->post(route('campaigns.store'), [
+            'name' => 'Imported Campaign',
+            'status' => 'active',
+            'source_campaign_id' => $source->id,
+            'excluded_stage_ids' => [
+                $source->stages->firstWhere('key', 'maybe')->id,
+                $source->stages->firstWhere('key', 'do_not_call')->id,
+            ],
+        ]);
+        $campaign = Campaign::query()->where('name', 'Imported Campaign')->firstOrFail();
+        $response->assertRedirect(route('campaign-members.index', ['campaign_id' => $campaign->id]));
+        $this->assertSame([$included->person_id, $reset->person_id], $campaign->members()->orderBy('person_id')->pluck('person_id')->all());
+        $this->assertSame(['not_contacted'], $campaign->members()->with('currentStage')->get()->pluck('currentStage.key')->unique()->values()->all());
+        $this->assertSame(['campaign_import'], $campaign->members()->pluck('source')->unique()->values()->all());
+        $this->assertDatabaseMissing('campaign_members', ['campaign_id' => $campaign->id, 'person_id' => $excluded->person_id]);
+        $this->assertDatabaseMissing('campaign_members', ['campaign_id' => $campaign->id, 'person_id' => $suppressed->person_id]);
+    }
+
+    public function test_completed_campaign_is_read_only_but_can_be_reactivated(): void
+    {
+        Role::findOrCreate('system_admin');
+        $admin = User::factory()->create();
+        $admin->assignRole('system_admin');
+        $campaign = $this->campaign('Completed Campaign Guard');
+        $caller = User::factory()->create();
+        $campaign->callers()->attach($caller->id, ['added_by' => $admin->id]);
+        $member = app(CampaignMemberService::class)->addMember($campaign, Person::create(['first_name' => 'Read', 'last_name' => 'Only']));
+        $activity = app(CampaignMemberService::class)->logCall($member, 'no_answer', now(), null, 'Original activity', $admin);
+        $campaign->update(['status' => 'completed']);
+
+        $this->actingAs($admin)->patch(route('campaign-members.stage.update', $member), [
+            'stage_id' => $campaign->stages->firstWhere('key', 'maybe')->id,
+        ])->assertSessionHasErrors('campaign');
+        $this->assertSame('attempted', $member->fresh()->currentStage->key);
+
+        $this->actingAs($admin)->post(route('campaigns.stages.store', $campaign), ['name' => 'Blocked Stage'])
+            ->assertSessionHasErrors('campaign');
+        $this->assertDatabaseMissing('campaign_stages', ['campaign_id' => $campaign->id, 'key' => 'blocked_stage']);
+
+        $this->actingAs($admin)->patch(route('activities.update', $activity), [
+            'title' => 'Changed activity',
+            'type' => 'call',
+            'occurred_at' => now()->toDateTimeString(),
+            'person_id' => $member->person_id,
+        ])->assertSessionHasErrors('campaign');
+        $this->assertSame('Call: No answer', $activity->fresh()->title);
+        $this->actingAs($admin)->delete(route('activities.destroy', $activity))
+            ->assertSessionHasErrors('campaign');
+        $this->assertModelExists($activity);
+
+        $this->actingAs($admin)->patch(route('campaigns.update', $campaign), ['status' => 'active'])
+            ->assertRedirect();
+        $this->assertSame('active', $campaign->fresh()->status);
+        $this->assertTrue($campaign->hasCaller($caller));
+    }
+
+    public function test_campaign_no_longer_has_unused_type_or_date_properties(): void
+    {
+        $this->assertFalse(Schema::hasColumn('campaigns', 'type'));
+        $this->assertFalse(Schema::hasColumn('campaigns', 'starts_on'));
+        $this->assertFalse(Schema::hasColumn('campaigns', 'ends_on'));
+        $this->assertSame(['active', 'completed', 'archived'], Campaign::STATUSES);
     }
 
     public function test_admin_can_manage_and_reorder_custom_campaign_stages_with_protections(): void
@@ -390,6 +493,7 @@ class CampaignDomainTest extends TestCase
         $user = User::factory()->create();
         $user->syncSegmentScopes([SegmentScope::CAMPAIGNS]);
         $caller = User::factory()->create();
+        $campaign->callers()->attach($caller->id);
         $member = app(CampaignMemberService::class)->addMember($campaign, Person::create([
             'first_name' => 'Caller',
             'last_name' => 'Refresh',
@@ -519,6 +623,8 @@ class CampaignDomainTest extends TestCase
         $campaign = $this->campaign();
         $manager = User::factory()->create();
         $caller = User::factory()->create();
+        $caller->syncSegmentAccess([SegmentScope::CAMPAIGNS], []);
+        $campaign->callers()->attach($caller->id);
         $outsider = User::factory()->create();
         $outsider->syncSegmentScopes([SegmentScope::RECRUITING]);
         $member = app(CampaignMemberService::class)->addMember($campaign, Person::create(['first_name' => 'Anna', 'last_name' => 'Able', 'phone' => '8475550102']));
@@ -537,8 +643,8 @@ class CampaignDomainTest extends TestCase
             ->assertSee('My People who need a call')
             ->assertSee('Anna Able');
         $content = str_replace('\/', '/', $response->getContent());
-        $this->assertStringContainsString(route('campaign-members.bulk-assign', ['campaign_id' => $campaign->id], false), $content);
-        $this->assertStringContainsString(route('campaign-members.bulk-stage', ['campaign_id' => $campaign->id], false), $content);
+        $this->assertStringNotContainsString(route('campaign-members.bulk-assign', ['campaign_id' => $campaign->id], false), $content);
+        $this->assertStringNotContainsString(route('campaign-members.bulk-stage', ['campaign_id' => $campaign->id], false), $content);
         $this->actingAs($outsider)->get(route('campaign-members.index', ['campaign_id' => $campaign->id]))->assertForbidden();
     }
 
@@ -552,7 +658,9 @@ class CampaignDomainTest extends TestCase
         $service = app(CampaignMemberService::class);
         $member = $service->addMember($campaign, $person);
         $otherMember = $service->addMember($otherCampaign, $person);
-        $service->assign($member, User::factory()->create(), $user);
+        $caller = User::factory()->create();
+        $campaign->callers()->attach($caller->id);
+        $service->assign($member, $caller, $user);
         $preservedActivity = $service->logCall($member, 'no_answer', now(), null, 'Person activity to keep.', $user);
         $service->changeStage($member, $campaign->stages->firstWhere('key', 'maybe'), $user);
         $service->suppress($member, 'Campaign-specific suppression.', $user);
@@ -742,6 +850,7 @@ class CampaignDomainTest extends TestCase
         $user->syncSegmentScopes([SegmentScope::CAMPAIGNS]);
         $alphaCaller = User::factory()->create(['name' => 'Alpha Caller']);
         $zetaCaller = User::factory()->create(['name' => 'Zeta Caller']);
+        $campaign->callers()->attach([$alphaCaller->id, $zetaCaller->id]);
         $alphaChurch = Church::create(['name' => 'Alpha Baptist Church']);
         $zetaChurch = Church::create(['name' => 'Zeta Baptist Church']);
         $service = app(CampaignMemberService::class);
@@ -877,6 +986,7 @@ class CampaignDomainTest extends TestCase
         $caller = User::factory()->create();
         $caller->syncSegmentScopes([SegmentScope::CAMPAIGNS]);
         $campaign = $this->campaign();
+        $campaign->callers()->attach($caller->id);
         $people = collect([
             Person::create(['first_name' => 'Existing', 'last_name' => 'Member']),
             Person::create(['first_name' => 'New', 'last_name' => 'One']),
@@ -1004,6 +1114,7 @@ class CampaignDomainTest extends TestCase
         $person->tags()->attach($tag, ['source' => 'manual']);
         $campaignUser = User::factory()->create();
         $campaignUser->syncSegmentScopes([SegmentScope::CAMPAIGNS]);
+        $campaignUser->givePermissionTo(PermissionCatalog::PEOPLE_EDIT);
 
         $response = $this->actingAs($campaignUser)->get(route('campaign-members.drawer', $member));
 
@@ -1072,6 +1183,7 @@ class CampaignDomainTest extends TestCase
         $campaign = $this->campaign();
         $user = User::factory()->create();
         $user->syncSegmentScopes([SegmentScope::CAMPAIGNS]);
+        $user->givePermissionTo(PermissionCatalog::DATA_EXPORT);
         $illinois = Church::create(['name' => 'Illinois Church', 'address_state' => 'IL']);
         $indiana = Church::create(['name' => 'Indiana Church', 'address_state' => 'IN']);
         $tagA = Tag::create(['name' => 'Alumni', 'slug' => 'alumni', 'type' => Tag::SCOPE_PERSON, 'status' => Tag::STATUS_ACTIVE]);
@@ -1115,10 +1227,12 @@ class CampaignDomainTest extends TestCase
         $campaign = $this->campaign();
         $viewer = User::factory()->create();
         $viewer->syncSegmentScopes([SegmentScope::CAMPAIGNS]);
+        $viewer->givePermissionTo(PermissionCatalog::DATA_EXPORT);
         $callerA = User::factory()->create(['name' => 'Caller Alpha']);
         $callerA->syncSegmentScopes([SegmentScope::CAMPAIGNS]);
         $callerB = User::factory()->create(['name' => 'Caller Beta']);
         $callerB->syncSegmentScopes([SegmentScope::CAMPAIGNS]);
+        $campaign->callers()->attach([$callerA->id, $callerB->id]);
         $service = app(CampaignMemberService::class);
         $attempted = $campaign->stages->firstWhere('key', 'attempted');
         $maybe = $campaign->stages->firstWhere('key', 'maybe');
@@ -1194,6 +1308,7 @@ class CampaignDomainTest extends TestCase
         $this->assertStringContainsString('Recruiting', $this->post(route('campaign-members.bulk-export'), $exportRequest)->streamedContent());
         $campaignUser = User::factory()->create();
         $campaignUser->syncSegmentScopes([SegmentScope::CAMPAIGNS]);
+        $campaignUser->givePermissionTo(PermissionCatalog::DATA_EXPORT);
         $this->actingAs($campaignUser);
         $this->assertStringNotContainsString('Recruiting', $this->post(route('campaign-members.bulk-export'), $exportRequest)->streamedContent());
         $this->get(route('campaign-members.index', ['campaign_id' => $campaign->id]))
@@ -1211,6 +1326,7 @@ class CampaignDomainTest extends TestCase
         $campaign = $this->campaign();
         $user = User::factory()->create();
         $user->syncSegmentScopes([SegmentScope::CAMPAIGNS]);
+        $user->givePermissionTo(PermissionCatalog::DATA_EXPORT);
         $oldChurch = Church::create(['name' => 'Old Home Church', 'address_state' => 'IL']);
         $currentChurch = Church::create(['name' => 'Current Home Church', 'address_state' => 'IN']);
         $person = Person::create(['first_name' => 'Current', 'last_name' => 'Church', 'home_church_id' => $oldChurch->id]);
@@ -1266,6 +1382,7 @@ class CampaignDomainTest extends TestCase
         $duplicate = Person::create(['first_name' => 'History', 'last_name' => 'Duplicate']);
         $callerA = User::factory()->create();
         $callerB = User::factory()->create();
+        $campaign->callers()->attach([$callerA->id, $callerB->id]);
         $service = app(CampaignMemberService::class);
         $survivorMember = $service->addMember($campaign, $survivor, occurredAt: Carbon::parse('2026-01-01 09:00'));
         $duplicateMember = $service->addMember($campaign, $duplicate, occurredAt: Carbon::parse('2026-01-01 10:00'));
@@ -1290,9 +1407,120 @@ class CampaignDomainTest extends TestCase
         $this->assertSame(1, $merged->assignmentEvents()->where('source', 'sync')->where('source_reference', 'shared-assignment')->count());
     }
 
-    private function campaign(string $name = 'Old Paths 2026'): Campaign
+    public function test_caller_assignment_requires_campaign_roster_but_can_always_be_cleared(): void
     {
-        $campaign = Campaign::create(['name' => $name, 'slug' => str($name)->slug(), 'type' => 'outreach', 'status' => 'active']);
+        $campaign = $this->campaign();
+        $caller = User::factory()->create();
+        $member = app(CampaignMemberService::class)->addMember(
+            $campaign,
+            Person::create(['first_name' => 'Roster', 'last_name' => 'Required']),
+        );
+
+        try {
+            app(CampaignMemberService::class)->assign($member, $caller);
+            $this->fail('An unrostered caller was assigned.');
+        } catch (ValidationException $exception) {
+            $this->assertArrayHasKey('assignee_id', $exception->errors());
+        }
+
+        $campaign->callers()->attach($caller->id, ['added_by' => $caller->id]);
+        app(CampaignMemberService::class)->assign($member, $caller);
+        $campaign->callers()->detach($caller->id);
+        app(CampaignMemberService::class)->assign($member, null);
+
+        $this->assertNull($member->fresh()->currentAssignment);
+    }
+
+    public function test_current_assignment_is_explicitly_the_active_caller_role(): void
+    {
+        $campaign = $this->campaign();
+        $caller = User::factory()->create();
+        $observer = User::factory()->create();
+        $campaign->callers()->attach($caller->id);
+        $member = app(CampaignMemberService::class)->addMember(
+            $campaign,
+            Person::create(['first_name' => 'Role', 'last_name' => 'Projection']),
+        );
+        app(CampaignMemberService::class)->assign($member, $caller, role: 'caller');
+        app(CampaignMemberService::class)->assign($member, $observer, role: 'observer');
+
+        $this->assertSame($caller->id, $member->fresh()->currentAssignment->user_id);
+    }
+
+    public function test_campaign_roster_cannot_remove_a_caller_with_an_active_assignment(): void
+    {
+        Role::findOrCreate('system_admin');
+        $admin = User::factory()->create();
+        $admin->assignRole('system_admin');
+        $campaign = $this->campaign();
+        $caller = User::factory()->create();
+        $campaign->callers()->attach($caller->id, ['added_by' => $admin->id]);
+        $member = app(CampaignMemberService::class)->addMember($campaign, Person::create(['first_name' => 'Active', 'last_name' => 'Assignment']));
+        app(CampaignMemberService::class)->assign($member, $caller, $admin);
+        $payload = [
+            'name' => $campaign->name,
+            'purpose' => $campaign->purpose,
+            'status' => $campaign->status,
+            'event_year_id' => $campaign->event_year_id,
+            'caller_ids' => [],
+        ];
+
+        $this->actingAs($admin)->patch(route('campaigns.update', $campaign), $payload)
+            ->assertSessionHasErrors('caller_ids');
+        $this->assertTrue($campaign->hasCaller($caller));
+
+        app(CampaignMemberService::class)->assign($member, null, $admin);
+        $this->actingAs($admin)->patch(route('campaigns.update', $campaign), $payload)
+            ->assertRedirect();
+        $this->assertFalse($campaign->hasCaller($caller));
+    }
+
+    public function test_roster_only_caller_is_limited_to_their_assignments_and_recording_work(): void
+    {
+        $campaign = $this->campaign();
+        $manager = User::factory()->create();
+        $caller = User::factory()->create();
+        $caller->syncSegmentAccess([], []);
+        $campaign->callers()->attach($caller->id, ['added_by' => $manager->id]);
+        $service = app(CampaignMemberService::class);
+        $assigned = $service->addMember($campaign, Person::create(['first_name' => 'Assigned', 'last_name' => 'Caller', 'email' => 'assigned@example.test']));
+        $other = $service->addMember($campaign, Person::create(['first_name' => 'Other', 'last_name' => 'Member', 'email' => 'other@example.test']));
+        $service->assign($assigned, $caller, $manager);
+
+        $this->actingAs($caller)->get(route('campaign-members.index', ['campaign_id' => $campaign->id]))
+            ->assertOk()
+            ->assertSee('Assigned Caller')
+            ->assertDontSee('Other Member')
+            ->assertDontSee('Remove from campaign');
+        $this->actingAs($caller)->get(route('campaign-members.drawer', $other))->assertForbidden();
+        $this->getJson(route('campaign-members.bulk-emails', ['campaign_id' => $campaign->id]))->assertForbidden();
+        $caller->givePermissionTo(PermissionCatalog::DATA_EXPORT);
+        $this->getJson(route('campaign-members.bulk-emails', ['campaign_id' => $campaign->id]))
+            ->assertOk()
+            ->assertJson(['count' => 1, 'emails' => ['assigned@example.test']]);
+        $this->actingAs($caller)->post(route('campaign-members.notes.store', $assigned), ['body' => 'Caller note.'])
+            ->assertRedirect();
+        $this->actingAs($caller)->patch(route('campaign-members.caller.update', $assigned), ['assignee_id' => null])
+            ->assertForbidden();
+        $this->actingAs($caller)->post(route('campaign-members.suppress', $assigned), ['reason' => 'No calls.'])
+            ->assertForbidden();
+        $this->actingAs($caller)->post(route('campaign-members.bulk-stage'), [
+            'campaign_id' => $campaign->id,
+            'selection_mode' => 'explicit',
+            'ids' => [$assigned->id],
+            'bulk_stage' => $campaign->stages->firstWhere('key', 'attempted')->id,
+        ])->assertForbidden();
+
+        $this->assertDatabaseHas('notes', [
+            'notable_type' => CampaignMember::class,
+            'notable_id' => $assigned->id,
+            'body' => 'Caller note.',
+        ]);
+    }
+
+    private function campaign(string $name = 'Old Paths 2026', array $attributes = []): Campaign
+    {
+        $campaign = Campaign::create(array_merge(['name' => $name, 'slug' => str($name)->slug(), 'status' => 'active'], $attributes));
         foreach (Campaign::DEFAULT_STAGES as $position => $stage) {
             $campaign->stages()->create(array_merge($stage, ['position' => $position + 1, 'is_terminal' => $stage['is_terminal'] ?? false]));
         }

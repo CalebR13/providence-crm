@@ -3,9 +3,11 @@
 namespace Tests\Feature\Admin;
 
 use App\Mail\UserWelcomeMail;
+use App\Models\Campaign;
 use App\Models\SegmentScope;
 use App\Models\User;
 use App\Models\UserInvitation;
+use App\Support\PermissionCatalog;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Mail;
@@ -111,6 +113,144 @@ class UserManagementTest extends TestCase
         $this->assertFalse($user->hasRole('recruiting'));
         $this->assertTrue($user->hasSegmentScope(SegmentScope::RECRUITING));
         $this->assertTrue(UserInvitation::where('email', 'invited@example.com')->first()->expires_at->isSameDay(now()->addDays(90)));
+    }
+
+    public function test_system_admin_can_assign_separate_view_and_edit_segment_access(): void
+    {
+        Role::findOrCreate('system_admin');
+        Role::findOrCreate('user');
+
+        $admin = User::factory()->create();
+        $admin->assignRole('system_admin');
+
+        $this->actingAs($admin)->post(route('admin.users.invitations.store'), [
+            'first_name' => 'Scoped',
+            'last_name' => 'User',
+            'email' => 'scoped@example.com',
+            'segment_access' => [
+                SegmentScope::RECRUITING => 'view',
+                SegmentScope::ACADEMIC => 'edit',
+                SegmentScope::MINISTRY => 'none',
+            ],
+        ])->assertRedirect();
+
+        $user = User::where('email', 'scoped@example.com')->firstOrFail();
+        $invitation = $user->pendingInvitation;
+
+        $this->assertTrue($user->canViewSegment(SegmentScope::RECRUITING));
+        $this->assertFalse($user->canEditSegment(SegmentScope::RECRUITING));
+        $this->assertTrue($user->canEditSegment(SegmentScope::ACADEMIC));
+        $this->assertFalse($user->canViewSegment(SegmentScope::MINISTRY));
+        $this->assertSame([SegmentScope::RECRUITING], $invitation->view_segment_scopes);
+        $this->assertSame([SegmentScope::ACADEMIC], $invitation->segment_scopes);
+    }
+
+    public function test_system_admin_can_assign_role_presets_and_direct_permissions(): void
+    {
+        $admin = User::factory()->withRole('system_admin')->create();
+
+        $this->actingAs($admin)->post(route('admin.users.invitations.store'), [
+            'first_name' => 'Data',
+            'last_name' => 'Editor',
+            'email' => 'data-editor@example.com',
+            'roles' => ['people_editor'],
+            'permissions' => [PermissionCatalog::PEOPLE_DELETE],
+        ])->assertRedirect();
+
+        $user = User::where('email', 'data-editor@example.com')->firstOrFail();
+        $invitation = $user->pendingInvitation;
+
+        $this->assertTrue($user->hasRole('people_editor'));
+        $this->assertTrue($user->hasPermissionTo(PermissionCatalog::PEOPLE_EDIT));
+        $this->assertTrue($user->hasDirectPermission(PermissionCatalog::PEOPLE_DELETE));
+        $this->assertSame([PermissionCatalog::PEOPLE_DELETE], $invitation->permissions);
+    }
+
+    public function test_user_manager_cannot_grant_authority_they_do_not_have(): void
+    {
+        $manager = User::factory()->withRole('user_manager')->create();
+
+        $this->actingAs($manager)->get(route('admin.users.index'))->assertOk();
+
+        $this->actingAs($manager)->post(route('admin.users.invitations.store'), [
+            'first_name' => 'Escalated',
+            'last_name' => 'User',
+            'email' => 'escalated@example.com',
+            'roles' => ['system_admin'],
+            'permissions' => [PermissionCatalog::PEOPLE_DELETE],
+        ])->assertSessionHasErrors(['roles.0', 'permissions.0']);
+
+        $this->assertDatabaseMissing('users', ['email' => 'escalated@example.com']);
+    }
+
+    public function test_user_manager_cannot_manage_a_user_with_greater_effective_authority(): void
+    {
+        $manager = User::factory()->withoutSegmentAccess()->withRole('user')->withRole('user_manager')->create();
+        $target = User::factory()->withoutSegmentAccess()->withRole('user')->withPermissions(PermissionCatalog::PEOPLE_DELETE)->create();
+
+        $this->actingAs($manager)
+            ->get(route('admin.users.drawer.edit', $target))
+            ->assertForbidden();
+
+        $this->actingAs($manager)
+            ->patch(route('admin.users.status.update', $target), ['disabled' => true])
+            ->assertForbidden();
+
+        $this->assertNull($target->fresh()->disabled_at);
+    }
+
+    public function test_user_manager_cannot_manage_users_outside_their_segment_or_campaign_authority(): void
+    {
+        $manager = User::factory()->withoutSegmentAccess()->withRole('user')->withRole('user_manager')->create();
+        $segmentTarget = User::factory()->withSegmentEdit(SegmentScope::ACADEMIC)->withRole('user')->create();
+        $campaignTarget = User::factory()->withoutSegmentAccess()->withRole('user')->create();
+        $campaign = Campaign::create(['name' => 'Restricted Campaign', 'slug' => 'restricted-campaign', 'status' => 'active']);
+        $campaign->callers()->attach($campaignTarget, ['added_by' => $manager->id]);
+
+        $this->actingAs($manager)
+            ->get(route('admin.users.drawer.edit', $segmentTarget))
+            ->assertForbidden();
+
+        $this->actingAs($manager)
+            ->get(route('admin.users.drawer.edit', $campaignTarget))
+            ->assertForbidden();
+    }
+
+    public function test_user_manager_cannot_revoke_an_invitation_with_greater_authority(): void
+    {
+        $manager = User::factory()->withoutSegmentAccess()->withRole('user')->withRole('user_manager')->create();
+        $invitation = UserInvitation::create([
+            'email' => 'privileged@example.com',
+            'token_hash' => UserInvitation::hashToken(UserInvitation::generateToken()),
+            'roles' => ['user'],
+            'permissions' => [PermissionCatalog::PEOPLE_DELETE],
+            'invited_by' => $manager->id,
+            'expires_at' => now()->addDay(),
+        ]);
+
+        $this->actingAs($manager)
+            ->delete(route('admin.users.invitations.destroy', $invitation))
+            ->assertForbidden();
+
+        $this->assertDatabaseHas('user_invitations', ['id' => $invitation->id]);
+    }
+
+    public function test_segment_access_sync_removes_view_and_edit_overlap(): void
+    {
+        $user = User::factory()->create();
+
+        $user->syncSegmentAccess(
+            [SegmentScope::RECRUITING, SegmentScope::ACADEMIC],
+            [SegmentScope::ACADEMIC],
+        );
+
+        $this->assertSame([SegmentScope::ACADEMIC], $user->editableSegmentScopeKeys());
+        $this->assertEqualsCanonicalizing(
+            [SegmentScope::RECRUITING, SegmentScope::ACADEMIC],
+            $user->viewableSegmentScopeKeys(),
+        );
+        $this->assertSame([SegmentScope::RECRUITING], $user->viewSegmentScopeKeys()->all());
+        $this->assertTrue($user->canAccessSegment(SegmentScope::RECRUITING));
     }
 
     public function test_new_user_requires_first_and_last_name(): void
@@ -223,6 +363,29 @@ class UserManagementTest extends TestCase
         $this->assertTrue($user->hasAllRoles(['user']));
         $this->assertFalse($user->hasRole('recruiting'));
         $this->assertTrue($user->hasSegmentScope(SegmentScope::RECRUITING));
+    }
+
+    public function test_editing_system_admin_without_segment_fields_preserves_explicit_assignments(): void
+    {
+        Role::findOrCreate('system_admin');
+        Role::findOrCreate('user');
+
+        $admin = User::factory()->create();
+        $admin->assignRole('system_admin');
+        $user = User::factory()->create();
+        $user->assignRole('system_admin');
+        $user->syncSegmentAccess([SegmentScope::RECRUITING], [SegmentScope::ACADEMIC]);
+
+        $this->actingAs($admin)->patch(route('admin.users.update', $user), [
+            'first_name' => $user->first_name,
+            'last_name' => $user->last_name,
+            'email' => $user->email,
+            'roles' => ['system_admin'],
+        ])->assertRedirect();
+
+        $user->refresh();
+        $this->assertSame([SegmentScope::ACADEMIC], $user->segmentScopeKeys()->all());
+        $this->assertSame([SegmentScope::RECRUITING], $user->viewSegmentScopeKeys()->all());
     }
 
     public function test_invited_user_can_set_password_for_existing_account(): void

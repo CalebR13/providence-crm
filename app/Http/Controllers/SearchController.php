@@ -6,6 +6,7 @@ use App\Models\Church;
 use App\Models\Person;
 use App\Models\SegmentScope;
 use App\Support\GlobalSearch;
+use App\Support\PermissionCatalog;
 use App\Support\PhoneNumber;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -101,7 +102,7 @@ class SearchController extends Controller
         $people = $queryTooShort
             ? collect()
             : Person::query()
-                ->visibleToUser($request->user())
+                ->when(! $request->user()->can(PermissionCatalog::EVENT_ATTENDANCE_EDIT), fn ($builder) => $builder->visibleToUser($request->user()))
                 ->select(['id', 'first_name', 'last_name', 'maiden_name', 'birthday', 'home_church_id'])
                 ->with([
                     'homeChurch' => fn ($query) => $query->select(['churches.id', 'name', 'senior_pastor_id', 'pastor', 'address_city', 'address_state']),
@@ -175,7 +176,7 @@ class SearchController extends Controller
     {
         $query = trim((string) $request->query('q', ''));
         $selected = (string) $request->query('selected', '');
-        $canCreateMinistryProfile = (bool) $request->user()?->canAccessSegment(SegmentScope::MINISTRY);
+        $canCreateMinistryProfile = (bool) $request->user()?->canEditSegment(SegmentScope::MINISTRY);
 
         $ministryPeople = mb_strlen($query) < 2
             ? collect()

@@ -43,6 +43,9 @@
 ])
 
 @php
+    $canExport = auth()->user()?->can(App\Support\PermissionCatalog::DATA_EXPORT);
+    $bulkEmailUrl = $canExport ? $bulkEmailUrl : '';
+    $bulkExportUrl = $canExport ? $bulkExportUrl : '';
     $filterHeading ??= $allLabel;
     $printTitle ??= $allLabel;
     $printFilters = collect($printFilters ?? $activeFilters);
@@ -166,7 +169,7 @@
                         <div class="flex items-center gap-2">
                             <select name="visibility" class="crm-select-dense">
                                 <option value="private">Private</option>
-                                <option value="public">Shared</option>
+                                @can(App\Support\PermissionCatalog::SHARED_VIEWS_PUBLISH)<option value="public">Shared</option>@endcan
                             </select>
                             <button class="crm-button-primary shrink-0" type="submit">Save</button>
                         </div>
@@ -343,8 +346,10 @@
                         @if ($bulkCampaignUrl && $campaignEnrollmentCampaigns->isNotEmpty())
                             <button type="button" class="block w-full px-3 py-2 text-left font-semibold hover:bg-slate-50" @click="bulkCampaignOpen = true; bulkActionsOpen = false">Add to campaign</button>
                         @endif
-                        <button type="button" class="block w-full px-3 py-2 text-left font-semibold hover:bg-slate-50" @click="copySelectedEmails()" x-text="bulkCopyMessage || 'Copy emails'"></button>
-                        <button type="button" class="block w-full px-3 py-2 text-left font-semibold hover:bg-slate-50" @click="exportSelectedCsv()">Export CSV</button>
+                        @if ($canExport)
+                            <button type="button" class="block w-full px-3 py-2 text-left font-semibold hover:bg-slate-50" @click="copySelectedEmails()" x-text="bulkCopyMessage || 'Copy emails'"></button>
+                            <button type="button" class="block w-full px-3 py-2 text-left font-semibold hover:bg-slate-50" @click="exportSelectedCsv()">Export CSV</button>
+                        @endif
                     </div>
                     <button type="button" class="font-semibold text-slate-300 hover:text-white" @click="clearSelection()">Clear</button>
                 </div>

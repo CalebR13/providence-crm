@@ -65,6 +65,11 @@ class User extends Authenticatable
         return $this->belongsToMany(SegmentScope::class)->withTimestamps();
     }
 
+    public function viewSegmentScopes(): BelongsToMany
+    {
+        return $this->belongsToMany(SegmentScope::class, 'segment_scope_user_view')->withTimestamps();
+    }
+
     public function scopeAssignableRecruiters(Builder $query): Builder
     {
         return $query
@@ -92,9 +97,31 @@ class User extends Authenticatable
 
     public function accessibleSegmentScopeKeys(): array
     {
-        return $this->isSystemAdmin()
-            ? SegmentScope::keys()
-            : $this->segmentScopeKeys()->all();
+        return $this->viewableSegmentScopeKeys();
+    }
+
+    public function editableSegmentScopeKeys(): array
+    {
+        return $this->isSystemAdmin() ? SegmentScope::keys() : $this->segmentScopeKeys()->all();
+    }
+
+    public function viewableSegmentScopeKeys(): array
+    {
+        if ($this->isSystemAdmin()) {
+            return SegmentScope::keys();
+        }
+
+        $viewKeys = $this->relationLoaded('viewSegmentScopes')
+            ? $this->viewSegmentScopes->pluck('key')
+            : $this->viewSegmentScopes()->pluck('key');
+
+        return $this->segmentScopeKeys()
+            ->merge($viewKeys)
+            ->map(fn (mixed $scope) => SegmentScope::normalizeKey((string) $scope))
+            ->filter()
+            ->unique()
+            ->values()
+            ->all();
     }
 
     public function hasSegmentScope(string $scope): bool
@@ -110,15 +137,40 @@ class User extends Authenticatable
 
     public function canAccessSegment(string $scope): bool
     {
-        return $this->isSystemAdmin() || $this->hasSegmentScope($scope);
+        return $this->canViewSegment($scope);
     }
 
     public function canAccessAnySegment(array $scopes): bool
     {
+        return $this->canViewAnySegment($scopes);
+    }
+
+    public function canViewSegment(string $scope): bool
+    {
+        $scope = SegmentScope::normalizeKey($scope);
+
+        return $scope !== null && in_array($scope, $this->viewableSegmentScopeKeys(), true);
+    }
+
+    public function canEditSegment(string $scope): bool
+    {
+        $scope = SegmentScope::normalizeKey($scope);
+
+        return $scope !== null && in_array($scope, $this->editableSegmentScopeKeys(), true);
+    }
+
+    public function canViewAnySegment(array $scopes): bool
+    {
         $scopes = SegmentScope::normalizeKeys($scopes);
 
-        return $this->isSystemAdmin()
-            || collect($scopes)->contains(fn (string $scope) => $this->hasSegmentScope($scope));
+        return array_intersect($scopes, $this->viewableSegmentScopeKeys()) !== [];
+    }
+
+    public function canEditAnySegment(array $scopes): bool
+    {
+        $scopes = SegmentScope::normalizeKeys($scopes);
+
+        return array_intersect($scopes, $this->editableSegmentScopeKeys()) !== [];
     }
 
     public function firstAccessibleSegmentScopeKey(): ?string
@@ -131,25 +183,72 @@ class User extends Authenticatable
 
     public function canAccessPerson(Person $person): bool
     {
+        return $this->canViewPerson($person);
+    }
+
+    public function canViewPerson(Person $person): bool
+    {
         return $this->isSystemAdmin()
-            || $person->hasAnySegmentScopeProfile($this->accessibleSegmentScopeKeys());
+            || $person->hasAnySegmentScopeProfile($this->viewableSegmentScopeKeys());
+    }
+
+    public function canEditPerson(Person $person): bool
+    {
+        return $this->isSystemAdmin()
+            || $person->hasAnySegmentScopeProfile($this->editableSegmentScopeKeys());
     }
 
     public function canAccessPersonProfile(Person $person, string $scope): bool
     {
-        return $this->canAccessSegment($scope)
+        return $this->canViewPersonProfile($person, $scope);
+    }
+
+    public function canViewPersonProfile(Person $person, string $scope): bool
+    {
+        return $this->canViewSegment($scope)
+            && $person->hasSegmentScopeProfile($scope);
+    }
+
+    public function canEditPersonProfile(Person $person, string $scope): bool
+    {
+        return $this->canEditSegment($scope)
             && $person->hasSegmentScopeProfile($scope);
     }
 
     public function syncSegmentScopes(array $scopes): void
     {
-        $keys = SegmentScope::normalizeKeys($scopes);
-        $ids = SegmentScope::query()
-            ->whereIn('key', $keys)
-            ->pluck('id')
-            ->all();
+        $this->syncSegmentAccess(
+            $this->viewSegmentScopeKeys()->all(),
+            $scopes,
+        );
+    }
 
-        $this->segmentScopes()->sync($ids);
+    public function viewSegmentScopeKeys(): Collection
+    {
+        $keys = $this->relationLoaded('viewSegmentScopes')
+            ? $this->viewSegmentScopes->pluck('key')
+            : $this->viewSegmentScopes()->pluck('key');
+
+        return $keys
+            ->map(fn (mixed $scope) => SegmentScope::normalizeKey((string) $scope))
+            ->filter()
+            ->unique()
+            ->values();
+    }
+
+    public function syncSegmentAccess(array $viewScopes, array $editScopes): void
+    {
+        $editKeys = SegmentScope::normalizeKeys($editScopes);
+        $viewKeys = array_values(array_diff(SegmentScope::normalizeKeys($viewScopes), $editKeys));
+        $scopeIds = SegmentScope::query()
+            ->whereIn('key', array_values(array_unique([...$viewKeys, ...$editKeys])))
+            ->pluck('id', 'key');
+
+        $this->segmentScopes()->sync(collect($editKeys)->map(fn (string $key) => $scopeIds->get($key))->filter()->all());
+        $this->viewSegmentScopes()->sync(collect($viewKeys)->map(fn (string $key) => $scopeIds->get($key))->filter()->all());
+
+        $this->unsetRelation('segmentScopes');
+        $this->unsetRelation('viewSegmentScopes');
     }
 
     public function pendingInvitation(): HasOne

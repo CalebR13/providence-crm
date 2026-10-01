@@ -5,11 +5,14 @@ namespace App\Support;
 use App\Models\ActivityTarget;
 use App\Models\Church;
 use App\Models\EventAttendanceStatusEvent;
+use App\Models\Person;
+use App\Models\User;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 
 class ChurchTimeline
 {
-    public function itemsFor(Church $church): Collection
+    public function itemsFor(Church $church, ?User $user = null): Collection
     {
         $notes = $church->notes()
             ->with('creator:id,name')
@@ -48,6 +51,9 @@ class ChurchTimeline
         $eventStatuses = EventAttendanceStatusEvent::query()
             ->with('event:id,name,type', 'eventYear:id,event_id,year,name,starts_at', 'person:id,first_name,last_name')
             ->where('church_id', $church->id)
+            ->when($user && ! $user->isSystemAdmin(), fn (Builder $query) => $query->where(function (Builder $query) use ($user): void {
+                $query->whereNull('person_id')->orWhereIn('person_id', Person::query()->visibleToUser($user)->select('id'));
+            }))
             ->get()
             ->toBase()
             ->map(fn (EventAttendanceStatusEvent $event) => [
@@ -61,6 +67,7 @@ class ChurchTimeline
             ]);
 
         $affiliations = $church->affiliations()
+            ->when($user, fn (Builder $query) => $query->whereIn('person_id', Person::query()->visibleToUser($user)->select('id')))
             ->with('person:id,first_name,last_name')
             ->get()
             ->toBase()

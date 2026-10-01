@@ -54,33 +54,74 @@
 
         <section class="rounded-2xl border border-slate-200 p-4">
             <x-input-label :value="'Roles'" />
-            <div class="mt-2 flex flex-wrap gap-3">
+            <p class="mt-1 text-xs text-slate-500">Roles are presets. Their included permissions appear as inherited below.</p>
+            <div class="mt-3 grid gap-3">
                 @foreach ($roles as $role)
                     @php($isOwnSystemAdminRole = auth()->user()->is($user) && $role === 'system_admin')
-                    <label class="inline-flex items-center gap-2 rounded-full border border-slate-200 px-3 py-2 text-sm font-medium text-slate-700">
+                    @php($definition = $roleDefinitions[$role] ?? ['label' => str($role)->headline(), 'description' => '', 'permissions' => []])
+                    <label class="flex items-start gap-3 rounded-xl border border-slate-200 p-3 text-sm text-slate-700">
                         @if ($isOwnSystemAdminRole)
                             <input type="hidden" name="roles[]" value="{{ $role }}">
                         @endif
-                        <input type="checkbox" name="roles[]" value="{{ $role }}" class="rounded border-slate-300 text-sky-600 focus:ring-sky-500 disabled:bg-slate-100" @checked($user->hasRole($role)) @disabled($isOwnSystemAdminRole)>
-                        {{ str($role)->headline() }}
+                        <input type="checkbox" name="roles[]" value="{{ $role }}" class="mt-1 rounded border-slate-300 text-sky-600 focus:ring-sky-500 disabled:bg-slate-100" @checked($user->hasRole($role)) @disabled($isOwnSystemAdminRole)>
+                        <span>
+                            <span class="font-semibold text-slate-950">{{ $definition['label'] }}</span>
+                            @if ($definition['description'])<span class="mt-0.5 block text-xs text-slate-500">{{ $definition['description'] }}</span>@endif
+                            @if ($definition['permissions'])<span class="mt-1 block text-xs text-slate-400">Includes {{ collect($definition['permissions'])->map(fn ($permission) => str($permission)->replace(['.', '_'], ' ')->headline())->join(', ') }}</span>@endif
+                        </span>
                     </label>
                 @endforeach
             </div>
         </section>
 
         <section class="rounded-2xl border border-slate-200 p-4">
+            <x-input-label :value="'Additional Permissions'" />
+            <p class="mt-1 text-xs text-slate-500">Checked permissions are assigned directly. Inherited permissions come from roles.</p>
+            @php($inheritedPermissions = $user->getPermissionsViaRoles()->pluck('name'))
+            <div class="mt-3 space-y-4">
+                @foreach ($permissionDefinitions as $group => $permissions)
+                    <fieldset>
+                        <legend class="text-xs font-semibold uppercase tracking-[0.14em] text-slate-500">{{ $group }}</legend>
+                        <div class="mt-2 grid gap-2 sm:grid-cols-2">
+                            @foreach ($permissions as $permission => [$label, $description])
+                                @php($inherited = $inheritedPermissions->contains($permission))
+                                <label class="flex items-start gap-2 rounded-xl border border-slate-200 p-3 text-sm">
+                                    <input type="checkbox" name="permissions[]" value="{{ $permission }}" class="mt-0.5 rounded border-slate-300 text-sky-600 focus:ring-sky-500" @checked(in_array($permission, old('permissions', $user->getDirectPermissions()->pluck('name')->all()), true))>
+                                    <span>
+                                        <span class="font-semibold text-slate-900">{{ $label }}</span>
+                                        @if ($inherited)<span class="ml-1 rounded-full bg-sky-50 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-sky-700">Inherited</span>@endif
+                                        <span class="mt-0.5 block text-xs text-slate-500">{{ $description }}</span>
+                                    </span>
+                                </label>
+                            @endforeach
+                        </div>
+                    </fieldset>
+                @endforeach
+            </div>
+        </section>
+
+        <section class="rounded-2xl border border-slate-200 p-4">
             <x-input-label :value="'Segment Access'" />
-            <p class="mt-1 text-sm text-slate-500">Controls which profile segments this user can view and edit. System admins can access every segment.</p>
-            <div class="mt-3 flex flex-wrap gap-3">
+            <p class="mt-1 text-sm text-slate-500">Choose No Access, View, or Edit for each segment. Edit also includes viewing. System admins can view and edit every segment; their explicit assignments are retained.</p>
+            <div class="mt-3 space-y-3">
                 @foreach ($segmentScopes as $scope => $label)
-                    <label @class([
-                        'inline-flex items-center gap-2 rounded-full border px-3 py-2 text-sm font-medium',
-                        'border-slate-200 text-slate-700' => ! $user->hasRole('system_admin'),
-                        'border-slate-200 bg-slate-50 text-slate-400' => $user->hasRole('system_admin'),
+                    @php
+                        $savedLevel = $user->hasSegmentScope($scope) ? 'edit' : ($user->viewSegmentScopeKeys()->contains($scope) ? 'view' : 'none');
+                        $level = old("segment_access.$scope", $savedLevel);
+                    @endphp
+                    <fieldset @class([
+                        'grid gap-2 rounded-xl border border-slate-200 p-3 sm:grid-cols-[1fr_auto_auto_auto] sm:items-center',
+                        'bg-slate-50 text-slate-400' => $user->hasRole('system_admin'),
                     ])>
-                        <input type="checkbox" name="segment_scopes[]" value="{{ $scope }}" class="rounded border-slate-300 text-sky-600 focus:ring-sky-500 disabled:bg-slate-100" @checked($user->hasSegmentScope($scope)) @disabled($user->hasRole('system_admin'))>
-                        {{ $label }}
-                    </label>
+                        <legend class="sr-only">{{ $label }} access</legend>
+                        <span class="text-sm font-semibold {{ $user->hasRole('system_admin') ? 'text-slate-500' : 'text-slate-900' }}">{{ $label }}</span>
+                        @foreach (['none' => 'No Access', 'view' => 'View', 'edit' => 'Edit'] as $value => $accessLabel)
+                            <label class="inline-flex items-center gap-2 text-sm">
+                                <input type="radio" name="segment_access[{{ $scope }}]" value="{{ $value }}" class="border-slate-300 text-sky-600 focus:ring-sky-500" @checked($level === $value) @disabled($user->hasRole('system_admin'))>
+                                {{ $accessLabel }}
+                            </label>
+                        @endforeach
+                    </fieldset>
                 @endforeach
             </div>
         </section>

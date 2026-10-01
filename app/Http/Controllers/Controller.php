@@ -23,6 +23,11 @@ abstract class Controller
         abort_unless($request->user()?->canAccessSegment($scope), 403);
     }
 
+    protected function authorizeSegmentEdit(Request $request, string $scope): void
+    {
+        abort_unless($request->user()?->canEditSegment($scope), 403);
+    }
+
     protected function authorizePersonAccess(Request $request, Person $person): void
     {
         abort_unless($request->user()?->canAccessPerson($person), 403);
@@ -30,7 +35,7 @@ abstract class Controller
 
     protected function authorizePersonProfileAccess(Request $request, Person $person, string $scope): void
     {
-        abort_unless($request->user()?->canAccessSegment($scope), 403);
+        abort_unless($request->user()?->canEditSegment($scope), 403);
 
         if ($person->exists) {
             $this->authorizePersonAccess($request, $person);
@@ -39,9 +44,16 @@ abstract class Controller
 
     protected function userCanAccessSavedViewResource(Request $request, string $resource): bool
     {
+        $user = $request->user();
+
+        if ($resource === 'campaign-members') {
+            return (bool) $user?->canAccessSegment(SegmentScope::CAMPAIGNS)
+                || ($user && Campaign::query()->whereHas('callers', fn (Builder $query) => $query->whereKey($user->id))->exists());
+        }
+
         $scope = SegmentScope::resourceKeyToScope($resource);
 
-        return ! $scope || (bool) $request->user()?->canAccessSegment($scope);
+        return ! $scope || (bool) $user?->canAccessSegment($scope);
     }
 
     protected function validateBulkApplyTagRequest(Request $request): array
@@ -58,7 +70,7 @@ abstract class Controller
 
     protected function campaignEnrollmentOptions(Request $request): array
     {
-        if (! $request->user()?->canAccessSegment(SegmentScope::CAMPAIGNS)) {
+        if (! $request->user()?->canEditSegment(SegmentScope::CAMPAIGNS)) {
             return ['campaignEnrollmentCampaigns' => collect(), 'campaignEnrollmentCallers' => collect()];
         }
 
@@ -74,7 +86,7 @@ abstract class Controller
 
     protected function enrollPeopleInCampaign(Request $request, Builder $query, CampaignEnrollmentService $service): RedirectResponse
     {
-        $this->authorizeSegmentAccess($request, SegmentScope::CAMPAIGNS);
+        $this->authorizeSegmentEdit($request, SegmentScope::CAMPAIGNS);
         $validated = $request->validate([
             'selection_mode' => ['required', Rule::in(['explicit', 'all'])],
             'campaign_id' => ['required', 'integer', Rule::exists('campaigns', 'id')->where('status', 'active')],

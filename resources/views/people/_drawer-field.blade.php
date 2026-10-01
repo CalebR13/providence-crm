@@ -83,7 +83,7 @@
             <div class="min-w-0 flex-1">
                 <div class="flex items-center justify-between gap-2">
                     <p class="text-xs font-medium text-slate-500">{{ $fieldMeta['label'] }}</p>
-                    <button type="button" hx-get="{{ route('people.drawer.fields.edit', [$person, $field]) }}" hx-target="#{{ $fieldId }}" hx-swap="outerHTML" class="rounded-md px-1.5 py-0.5 text-[11px] font-semibold text-slate-400 opacity-100 transition hover:bg-white hover:text-sky-700 focus:bg-white focus:text-sky-700 focus:outline-none sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100" aria-label="Edit {{ strtolower($fieldMeta['label']) }}">Edit</button>
+                    @can(App\Support\PermissionCatalog::PEOPLE_EDIT)<button type="button" hx-get="{{ route('people.drawer.fields.edit', [$person, $field]) }}" hx-target="#{{ $fieldId }}" hx-swap="outerHTML" class="rounded-md px-1.5 py-0.5 text-[11px] font-semibold text-slate-400 opacity-100 transition hover:bg-white hover:text-sky-700 focus:bg-white focus:text-sky-700 focus:outline-none sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100" aria-label="Edit {{ strtolower($fieldMeta['label']) }}">Edit</button>@endcan
                 </div>
                 @if ($field === 'phone' && $person->hasTypedPhones())
                     <div class="mt-0.5 space-y-0.5 font-semibold text-slate-950">

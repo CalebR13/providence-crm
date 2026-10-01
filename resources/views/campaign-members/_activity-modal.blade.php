@@ -1,5 +1,10 @@
 @php
-    $stages = $member->campaign->stages->where('is_active', true)->sortBy('position');
+    $stages = $member->campaign->stages->where('is_active', true)
+        ->when(! ($canSuppress ?? false), fn ($stages) => $stages->where('key', '!=', 'do_not_call'))
+        ->sortBy('position');
+    if ($member->isSuppressed() && ! ($canSuppress ?? false)) {
+        $stages = collect();
+    }
     $doNotCallStage = $stages->firstWhere('key', 'do_not_call');
     $selectedType = old('type', array_key_exists('call', $types) ? 'call' : array_key_first($types));
     $selectedStageId = (int) old('stage_id', 0);

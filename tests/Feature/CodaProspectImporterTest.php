@@ -80,6 +80,7 @@ class CodaProspectImporterTest extends TestCase
         $campaign = $this->campaign();
         $person = Person::create(['first_name' => 'John', 'last_name' => 'Smith', 'email' => 'john@example.test', 'phone' => '8475550100']);
         $caller = User::factory()->create(['name' => 'Caller One', 'first_name' => 'Caller', 'last_name' => 'One']);
+        $campaign->callers()->attach($caller->id);
         $rows = [[
             'id' => 'row_123',
             'values' => [
@@ -543,7 +544,7 @@ class CodaProspectImporterTest extends TestCase
 
     private function campaign(): Campaign
     {
-        $campaign = Campaign::create(['name' => 'Old Paths 2026', 'slug' => 'old-paths-2026', 'type' => 'outreach', 'status' => 'active']);
+        $campaign = Campaign::create(['name' => 'Old Paths 2026', 'slug' => 'old-paths-2026', 'status' => 'active']);
         foreach (Campaign::DEFAULT_STAGES as $position => $stage) {
             $campaign->stages()->create(array_merge($stage, ['position' => $position + 1, 'is_terminal' => $stage['is_terminal'] ?? false]));
         }

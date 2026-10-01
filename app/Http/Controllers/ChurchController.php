@@ -40,7 +40,7 @@ class ChurchController extends Controller
 
         $query = Church::query()
             ->with('seniorPastor:id,first_name,last_name,email,phone,mobile_phone,home_phone,preferred_phone_type')
-            ->withCount('homePeople');
+            ->withCount(['homePeople' => fn (Builder $query) => $query->visibleToUser($request->user())]);
 
         return view('churches.index', [
             'churches' => $this->applySort($this->applyIndexFilters($query, $filters), $sort, $sortableColumns)
@@ -289,7 +289,7 @@ class ChurchController extends Controller
 
             return response()->view('churches._drawer', [
                 'church' => $church,
-                'timelineItems' => app(ChurchTimeline::class)->itemsFor($church)->take(6),
+                'timelineItems' => app(ChurchTimeline::class)->itemsFor($church, $request->user())->take(6),
             ]);
         }
 
@@ -304,14 +304,23 @@ class ChurchController extends Controller
             ->with('status', 'Church created successfully.');
     }
 
-    public function show(Church $church): View
+    public function show(Request $request, Church $church): View
     {
+        $visiblePeople = $church->homePeople()
+            ->visibleToUser($request->user())
+            ->with('personRoles')
+            ->orderBy('last_name')
+            ->orderBy('first_name')
+            ->get();
+        $church->load('seniorPastor:id,first_name,last_name,email,phone,mobile_phone,home_phone,preferred_phone_type');
+        if ($church->seniorPastor && ! $request->user()->canViewPerson($church->seniorPastor)) {
+            $church->setRelation('seniorPastor', null);
+        }
+        $church->setRelation('homePeople', $visiblePeople);
+
         return view('churches.show', [
-            'church' => $church->load([
-                'seniorPastor:id,first_name,last_name,email,phone,mobile_phone,home_phone,preferred_phone_type',
-                'homePeople' => fn ($query) => $query->with('personRoles')->orderBy('last_name')->orderBy('first_name'),
-            ]),
-            'timelineItems' => app(ChurchTimeline::class)->itemsFor($church),
+            'church' => $church,
+            'timelineItems' => app(ChurchTimeline::class)->itemsFor($church, $request->user()),
         ]);
     }
 
@@ -322,11 +331,11 @@ class ChurchController extends Controller
         return redirect()->route('churches.show', $church);
     }
 
-    public function drawer(Church $church): View
+    public function drawer(Request $request, Church $church): View
     {
         return view('churches._drawer', [
-            'church' => $this->loadChurchForDrawer($church),
-            'timelineItems' => app(ChurchTimeline::class)->itemsFor($church)->take(6),
+            'church' => $this->loadChurchForDrawer($church, $request),
+            'timelineItems' => app(ChurchTimeline::class)->itemsFor($church, $request->user())->take(6),
         ]);
     }
 
@@ -372,11 +381,11 @@ class ChurchController extends Controller
         }
 
         if ($this->isHtmx($request)) {
-            $church = $this->loadChurchForDrawer($church->fresh());
+            $church = $this->loadChurchForDrawer($church->fresh(), $request);
 
             return response()->view('churches._drawer', [
                 'church' => $church,
-                'timelineItems' => app(ChurchTimeline::class)->itemsFor($church)->take(6),
+                'timelineItems' => app(ChurchTimeline::class)->itemsFor($church, $request->user())->take(6),
             ]);
         }
 
@@ -682,12 +691,18 @@ class ChurchController extends Controller
         return null;
     }
 
-    protected function loadChurchForDrawer(Church $church): Church
+    protected function loadChurchForDrawer(Church $church, ?Request $request = null): Church
     {
         $church->load('seniorPastor:id,first_name,last_name,email,phone,mobile_phone,home_phone,preferred_phone_type');
-        $church->loadCount('homePeople');
+        $user = $request?->user() ?? auth()->user();
+        if ($church->seniorPastor && $user && ! $user->canViewPerson($church->seniorPastor)) {
+            $church->setRelation('seniorPastor', null);
+        }
+        $church->loadCount(['homePeople' => fn (Builder $query) => $user ? $query->visibleToUser($user) : $query->whereRaw('1 = 0')]);
 
         $church->setRelation('homePeople', $church->homePeople()
+            ->when($user, fn (Builder $query) => $query->visibleToUser($user))
+            ->when(! $user, fn (Builder $query) => $query->whereRaw('1 = 0'))
             ->with('personRoles')
             ->orderBy('last_name')
             ->orderBy('first_name')

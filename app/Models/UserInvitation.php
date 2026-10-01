@@ -9,7 +9,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Str;
 
-#[Fillable(['user_id', 'email', 'name', 'token', 'token_hash', 'roles', 'segment_scopes', 'invited_by', 'accepted_at', 'expires_at'])]
+#[Fillable(['user_id', 'email', 'name', 'token', 'token_hash', 'roles', 'permissions', 'segment_scopes', 'view_segment_scopes', 'invited_by', 'accepted_at', 'expires_at'])]
 #[Hidden(['token', 'token_hash'])]
 class UserInvitation extends Model
 {
@@ -19,7 +19,9 @@ class UserInvitation extends Model
     {
         return [
             'roles' => 'array',
+            'permissions' => 'array',
             'segment_scopes' => 'array',
+            'view_segment_scopes' => 'array',
             'accepted_at' => 'datetime',
             'expires_at' => 'datetime',
         ];

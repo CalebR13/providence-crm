@@ -1,5 +1,5 @@
 @php($activeSpeakerCount = $speakerRows->whereNotIn('status', ['cancelled', 'declined'])->count())
-@php($canManageGuestSpeakers = auth()->user()?->canAccessSegment('guest_speakers'))
+@php($canManageGuestSpeakers = auth()->user()?->canEditSegment('guest_speakers'))
 @php($canViewMinistry = $canViewMinistry ?? auth()->user()?->canAccessSegment('ministry'))
 
 <section id="event-speakers-card" class="crm-panel flex flex-col p-4 sm:p-5 xl:h-0 xl:min-h-full" @if ($oob ?? false) hx-swap-oob="outerHTML" @endif>

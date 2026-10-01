@@ -7,6 +7,8 @@
     }
     $removeUrl = route('campaign-members.destroy', array_merge(['campaignMember' => $member->id], $tableContext));
     $profileSummaries = collect($person->profileSummaries($viewer));
+    $editable = $member->campaign->isActive();
+    $canManage = $canManage ?? false;
     $history = collect()
         ->concat($member->stageEvents->map(fn ($event) => ['at' => $event->occurred_at, 'kind' => 'Stage', 'text' => ($event->fromStage?->name ?: 'Added').' to '.($event->toStage?->name ?: 'None'), 'actor' => $event->creator?->name, 'source' => $event->source]))
         ->concat($member->assignmentEvents->map(fn ($event) => ['at' => $event->occurred_at, 'kind' => 'Caller', 'text' => ($event->fromUser?->name ?: 'Unassigned').' to '.($event->toUser?->name ?: 'Unassigned'), 'actor' => $event->creator?->name, 'source' => $event->source]))
@@ -30,7 +32,7 @@
                 </div>
             </div>
             <div class="flex shrink-0 gap-1.5">
-                <a href="{{ route('people.show', $person) }}" class="crm-drawer-icon-button" title="Full profile" aria-label="Open full profile"><x-lucide-external-link class="h-4 w-4" /></a>
+                @if ($canManage)<a href="{{ route('people.show', $person) }}" class="crm-drawer-icon-button" title="Full profile" aria-label="Open full profile"><x-lucide-external-link class="h-4 w-4" /></a>@endif
                 <button type="button" class="crm-drawer-icon-button" onclick="window.crmDrawers?.closeRecordDrawer()" title="Close" aria-label="Close"><x-lucide-x class="h-4 w-4" /></button>
             </div>
         </div>
@@ -41,11 +43,11 @@
             @if ($person->email)
                 <a href="mailto:{{ $person->email }}" class="crm-button-secondary gap-2"><x-lucide-mail class="h-4 w-4" /> Email</a>
             @endif
-            <form method="POST" action="{{ $removeUrl }}" hx-delete="{{ $removeUrl }}" hx-confirm="Permanently remove {{ $person->full_name }} from this campaign? This cannot be undone.">
+            @if ($editable && $canManage)<form method="POST" action="{{ $removeUrl }}" hx-delete="{{ $removeUrl }}" hx-confirm="Permanently remove {{ $person->full_name }} from this campaign? This cannot be undone.">
                 @csrf
                 @method('DELETE')
                 <button type="submit" class="crm-button-secondary gap-2 text-red-600 hover:text-red-700"><x-lucide-user-x class="h-4 w-4" /> Remove from campaign</button>
-            </form>
+            </form>@endif
         </div>
     </header>
 
@@ -81,9 +83,9 @@
                             {{ $member->current_stage_entered_at ? $member->current_stage_entered_at->diffForHumans(now(), true).' in this stage' : 'Stage timing unavailable' }}
                         </p>
                     </div>
-                    <button type="button" hx-get="{{ route('campaign-members.activities.modal', array_merge(['campaignMember' => $member->id], $tableContext)) }}" hx-target="#campaign-member-modal" hx-swap="outerHTML" class="crm-button-primary shrink-0 gap-2 px-4 py-2.5">
+                    @if ($editable)<button type="button" hx-get="{{ route('campaign-members.activities.modal', array_merge(['campaignMember' => $member->id], $tableContext)) }}" hx-target="#campaign-member-modal" hx-swap="outerHTML" class="crm-button-primary shrink-0 gap-2 px-4 py-2.5">
                         <x-lucide-plus class="h-4 w-4" /> Add activity
-                    </button>
+                    </button>@endif
                 </div>
 
                 @if ($member->isSuppressed())
@@ -94,19 +96,22 @@
                 @endif
 
                 <div class="mt-5 grid gap-4 border-t border-slate-200/80 pt-4 sm:grid-cols-3">
-                    <form method="POST" action="{{ route('campaign-members.caller.update', array_merge(['campaignMember' => $member->id], $tableContext)) }}" hx-patch="{{ route('campaign-members.caller.update', array_merge(['campaignMember' => $member->id], $tableContext)) }}" hx-target="#record-drawer" hx-swap="innerHTML">
+                    @if ($editable && $canManage)<form method="POST" action="{{ route('campaign-members.caller.update', array_merge(['campaignMember' => $member->id], $tableContext)) }}" hx-patch="{{ route('campaign-members.caller.update', array_merge(['campaignMember' => $member->id], $tableContext)) }}" hx-target="#record-drawer" hx-swap="innerHTML">
                         @csrf
                         @method('PATCH')
                         <label class="block">
                             <span class="text-xs font-bold uppercase tracking-wide text-slate-400">Caller</span>
                             <select name="assignee_id" class="crm-select-dense mt-1" onchange="this.form.requestSubmit()">
                                 <option value="">Unassigned</option>
+                                @if ($member->currentAssignment && ! $assignees->contains('id', $member->currentAssignment->user_id))
+                                    <option value="{{ $member->currentAssignment->user_id }}" selected disabled>{{ $member->currentAssignment->user?->name ?: 'Unavailable caller' }} (unavailable)</option>
+                                @endif
                                 @foreach ($assignees as $assignee)
                                     <option value="{{ $assignee->id }}" @selected($assignee->id === $member->currentAssignment?->user_id)>{{ $assignee->name }}</option>
                                 @endforeach
                             </select>
                         </label>
-                    </form>
+                    </form>@else<div><p class="text-xs font-bold uppercase tracking-wide text-slate-400">Caller</p><p class="mt-1 font-semibold text-slate-900">{{ $member->currentAssignment?->user?->name ?: 'Unassigned' }}</p></div>@endif
                     <div>
                         <p class="text-xs font-bold uppercase tracking-wide text-slate-400">Last logged call</p>
                         <p class="mt-1 font-semibold text-slate-900">{{ App\Support\LocalDateTime::format($member->last_called_at, 'M j, Y g:i A') ?: 'Never' }}</p>
@@ -128,9 +133,9 @@
                         <p class="text-xs text-slate-500">Context specific to this campaign.</p>
                     </div>
                 </div>
-                <button type="button" hx-get="{{ route('campaign-members.notes.modal', $member) }}" hx-target="#campaign-member-modal" hx-swap="outerHTML" class="inline-flex h-8 w-8 items-center justify-center rounded-full bg-violet-600 text-white shadow-sm transition hover:bg-violet-700" aria-label="Add campaign note" title="Add campaign note">
+                @if ($editable)<button type="button" hx-get="{{ route('campaign-members.notes.modal', $member) }}" hx-target="#campaign-member-modal" hx-swap="outerHTML" class="inline-flex h-8 w-8 items-center justify-center rounded-full bg-violet-600 text-white shadow-sm transition hover:bg-violet-700" aria-label="Add campaign note" title="Add campaign note">
                     <x-lucide-plus class="h-4 w-4" />
-                </button>
+                </button>@endif
             </div>
             <div class="mt-3 space-y-2">
                 @forelse ($member->notes->sortByDesc('created_at') as $note)
@@ -203,7 +208,7 @@
                     <p class="text-xs font-semibold uppercase tracking-[0.16em] text-sky-600">Person context</p>
                     <p class="text-xs text-slate-500">Contact and profile details useful for this conversation.</p>
                 </div>
-                <a href="{{ route('people.show', $person) }}" class="inline-flex items-center gap-1.5 text-xs font-semibold text-sky-700 hover:text-sky-900">Full profile <x-lucide-arrow-up-right class="h-3.5 w-3.5" /></a>
+                @if ($canManage)<a href="{{ route('people.show', $person) }}" class="inline-flex items-center gap-1.5 text-xs font-semibold text-sky-700 hover:text-sky-900">Full profile <x-lucide-arrow-up-right class="h-3.5 w-3.5" /></a>@endif
             </div>
             @if ($profileSummaries->isNotEmpty())
                 <div class="mt-3 flex flex-wrap gap-1.5">

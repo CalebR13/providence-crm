@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Middleware\EnsureSegmentEditScope;
 use App\Http\Middleware\EnsureSegmentScope;
 use App\Http\Middleware\EnsureUserIsActive;
 use Illuminate\Auth\AuthenticationException;
@@ -30,6 +31,8 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->alias([
             'active_user' => EnsureUserIsActive::class,
             'segment' => EnsureSegmentScope::class,
+            'segment.view' => EnsureSegmentScope::class,
+            'segment.edit' => EnsureSegmentEditScope::class,
             'permission' => PermissionMiddleware::class,
             'role' => RoleMiddleware::class,
             'role_or_permission' => RoleOrPermissionMiddleware::class,

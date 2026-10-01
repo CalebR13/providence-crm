@@ -15,9 +15,11 @@
             @if ($noteItems->count() > 1)
                 <span class="crm-chip">{{ $noteItems->count() }}</span>
             @endif
+            @can(App\Support\PermissionCatalog::PEOPLE_EDIT)
             <button type="button" hx-get="{{ route('people.notes.modal.create', $person) }}" hx-target="#person-drawer-modal" hx-swap="outerHTML" class="inline-flex h-8 w-8 items-center justify-center rounded-full bg-amber-500 text-white shadow-sm shadow-amber-900/20 transition hover:bg-amber-600" aria-label="Add note" title="Add note">
                 <x-lucide-plus class="h-4 w-4" />
             </button>
+            @endcan
         </div>
     </div>
 
@@ -25,7 +27,7 @@
         @php($currentUser = auth()->user())
         @forelse ($noteItems as $item)
             <article @class(['group rounded-xl border border-amber-100/80 bg-white transition hover:border-amber-200 hover:bg-amber-50/30', 'px-2.5 py-2' => $compact, 'px-2.5 py-2.5' => ! $compact])>
-                @php($canManage = $currentUser && $item['id'] && ((int) $item['created_by'] === $currentUser->id || $currentUser->hasRole('system_admin')))
+                @php($canManage = $currentUser && $currentUser->can(App\Support\PermissionCatalog::PEOPLE_EDIT) && $item['id'] && ((int) $item['created_by'] === $currentUser->id || $currentUser->can(App\Support\PermissionCatalog::NOTES_MANAGE_ALL)))
                 @php($dateLabel = $item['occurred_at_date'] ?? null)
                 @php($yearLabel = $item['occurred_at_year'] ?? null)
                 @php($timestampLabel = $item['occurred_at_full'] ?? $item['occurred_at_display'] ?? null)

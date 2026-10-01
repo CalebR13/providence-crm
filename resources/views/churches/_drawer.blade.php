@@ -26,7 +26,7 @@
             </div>
         </div>
         <div class="mt-4 flex flex-wrap gap-2">
-            <a href="{{ route('churches.edit', $church) }}" hx-get="{{ route('churches.drawer.edit', $church) }}" hx-target="#record-drawer" hx-swap="innerHTML" class="crm-button-primary">Edit</a>
+            @can(App\Support\PermissionCatalog::CHURCHES_EDIT)<a href="{{ route('churches.edit', $church) }}" hx-get="{{ route('churches.drawer.edit', $church) }}" hx-target="#record-drawer" hx-swap="innerHTML" class="crm-button-primary">Edit</a>@endcan
         </div>
     </div>
 
