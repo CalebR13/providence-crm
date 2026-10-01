@@ -82,6 +82,7 @@ class CampaignController extends Controller
             'event_year_id' => ['nullable', 'integer', 'exists:event_years,id'],
             'status' => ['required', Rule::in(Campaign::STATUSES)],
             'source_campaign_id' => ['nullable', 'integer', 'exists:campaigns,id'],
+            'copy_caller_assignments' => ['nullable', 'boolean', Rule::prohibitedIf(fn () => ! $request->filled('source_campaign_id'))],
             'excluded_stage_ids' => ['nullable', 'array', Rule::prohibitedIf(fn () => ! $request->filled('source_campaign_id'))],
             'excluded_stage_ids.*' => ['integer', 'distinct', 'exists:campaign_stages,id'],
         ]);
@@ -99,10 +100,11 @@ class CampaignController extends Controller
                 'excluded_stage_ids' => 'Every excluded stage must belong to the selected source campaign.',
             ]);
         }
-        unset($validated['source_campaign_id'], $validated['excluded_stage_ids']);
+        $copyCallerAssignments = (bool) ($validated['copy_caller_assignments'] ?? false);
+        unset($validated['source_campaign_id'], $validated['copy_caller_assignments'], $validated['excluded_stage_ids']);
         $importResult = null;
 
-        $campaign = DB::transaction(function () use ($validated, $request, $sourceCampaign, $excludedStageIds, $enrollment, &$importResult) {
+        $campaign = DB::transaction(function () use ($validated, $request, $sourceCampaign, $copyCallerAssignments, $excludedStageIds, $enrollment, &$importResult) {
             $baseSlug = Str::slug($validated['name']) ?: 'campaign';
             $slug = $baseSlug;
             $suffix = 2;
@@ -122,8 +124,7 @@ class CampaignController extends Controller
             }
 
             if ($sourceCampaign) {
-                $people = Person::query()->whereIn('id', CampaignMember::query()
-                    ->select('person_id')
+                $sourceMembers = CampaignMember::query()
                     ->where('campaign_id', $sourceCampaign->id)
                     ->whereNull('inactive_at')
                     ->when($excludedStageIds->isNotEmpty(), fn ($query) => $query->where(
@@ -132,9 +133,37 @@ class CampaignController extends Controller
                     ->when(
                         $sourceCampaign->stages->whereIn('id', $excludedStageIds)->contains('key', 'do_not_call'),
                         fn ($query) => $query->whereNull('suppressed_at'),
-                    ));
+                    );
+                $people = Person::query()->whereIn('id', (clone $sourceMembers)->select('person_id'));
+                $callersByPersonId = [];
+                if ($copyCallerAssignments) {
+                    $callers = $sourceCampaign->callers()
+                        ->whereNull('users.disabled_at')
+                        ->get()
+                        ->keyBy('id');
+                    $campaign->callers()->attach($callers->keys()->mapWithKeys(fn ($callerId) => [
+                        $callerId => ['added_by' => $request->user()->id],
+                    ])->all());
+                    $callersByPersonId = (clone $sourceMembers)
+                        ->with('currentAssignment')
+                        ->get(['id', 'person_id'])
+                        ->mapWithKeys(function (CampaignMember $member) use ($callers): array {
+                            $caller = $callers->get($member->currentAssignment?->user_id);
+
+                            return $caller ? [$member->person_id => $caller] : [];
+                        })
+                        ->all();
+                }
                 $initialStage = $campaign->stages()->where('key', 'not_contacted')->firstOrFail();
-                $importResult = $enrollment->enroll($people, $campaign, $initialStage, null, $request->user(), 'campaign_import');
+                $importResult = $enrollment->enroll(
+                    $people,
+                    $campaign,
+                    $initialStage,
+                    null,
+                    $request->user(),
+                    'campaign_import',
+                    $callersByPersonId,
+                );
             }
 
             return $campaign;

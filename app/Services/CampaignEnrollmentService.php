@@ -13,13 +13,16 @@ class CampaignEnrollmentService
 {
     public function __construct(private CampaignMemberService $members) {}
 
-    /** @return array{added: int, skipped: int, failed: int} */
-    public function enroll(Builder $people, Campaign $campaign, CampaignStage $stage, ?User $caller, User $actor, string $source = 'manual'): array
+    /**
+     * @param  array<int, User>  $callersByPersonId
+     * @return array{added: int, skipped: int, failed: int}
+     */
+    public function enroll(Builder $people, Campaign $campaign, CampaignStage $stage, ?User $caller, User $actor, string $source = 'manual', array $callersByPersonId = []): array
     {
         $campaign->refresh()->ensureActive();
         $result = ['added' => 0, 'skipped' => 0, 'failed' => 0];
 
-        $people->select('people.*')->distinct()->reorder('people.id')->chunkById(200, function ($people) use ($campaign, $stage, $caller, $actor, $source, &$result): void {
+        $people->select('people.*')->distinct()->reorder('people.id')->chunkById(200, function ($people) use ($campaign, $stage, $caller, $actor, $source, $callersByPersonId, &$result): void {
             $existing = CampaignMember::query()
                 ->where('campaign_id', $campaign->id)
                 ->whereIn('person_id', $people->pluck('id'))
@@ -35,8 +38,9 @@ class CampaignEnrollmentService
 
                 try {
                     $member = $this->members->addMember($campaign, $person, $stage, $actor, $source);
-                    if ($caller) {
-                        $this->members->assign($member, $caller, $actor, 'manual');
+                    $assignee = $callersByPersonId[$person->id] ?? $caller;
+                    if ($assignee) {
+                        $this->members->assign($member, $assignee, $actor, $source);
                     }
                     $result['added']++;
                 } catch (Throwable $exception) {

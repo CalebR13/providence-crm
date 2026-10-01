@@ -20,6 +20,7 @@ use App\Services\PersonMergeService;
 use App\Support\PermissionCatalog;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\ValidationException;
 use Spatie\Permission\Models\Role;
@@ -180,6 +181,9 @@ class CampaignDomainTest extends TestCase
         $source = $this->campaign('Source Campaign');
         $service = app(CampaignMemberService::class);
         $included = $service->addMember($source, Person::create(['first_name' => 'Included', 'last_name' => 'Person']));
+        $caller = User::factory()->create();
+        $source->callers()->attach($caller->id, ['added_by' => $admin->id]);
+        $service->assign($included, $caller, $admin);
         $excluded = $service->addMember($source, Person::create(['first_name' => 'Maybe', 'last_name' => 'Person']));
         $service->changeStage($excluded, $source->stages->firstWhere('key', 'maybe'));
         $suppressed = $service->addMember($source, Person::create(['first_name' => 'Suppressed', 'last_name' => 'Person']));
@@ -201,8 +205,73 @@ class CampaignDomainTest extends TestCase
         $this->assertSame([$included->person_id, $reset->person_id], $campaign->members()->orderBy('person_id')->pluck('person_id')->all());
         $this->assertSame(['not_contacted'], $campaign->members()->with('currentStage')->get()->pluck('currentStage.key')->unique()->values()->all());
         $this->assertSame(['campaign_import'], $campaign->members()->pluck('source')->unique()->values()->all());
+        $this->assertFalse($campaign->hasCaller($caller));
+        $this->assertNull($campaign->members()->where('person_id', $included->person_id)->firstOrFail()->currentAssignment);
         $this->assertDatabaseMissing('campaign_members', ['campaign_id' => $campaign->id, 'person_id' => $excluded->person_id]);
         $this->assertDatabaseMissing('campaign_members', ['campaign_id' => $campaign->id, 'person_id' => $suppressed->person_id]);
+    }
+
+    public function test_admin_can_copy_active_callers_and_current_assignments_when_importing_a_campaign(): void
+    {
+        Role::findOrCreate('system_admin');
+        $admin = User::factory()->create();
+        $admin->assignRole('system_admin');
+        $source = $this->campaign('Assigned Source Campaign');
+        $service = app(CampaignMemberService::class);
+        $previousCaller = User::factory()->create();
+        $currentCaller = User::factory()->create();
+        $unusedCaller = User::factory()->create();
+        $disabledCaller = User::factory()->create();
+        $source->callers()->attach(
+            [$previousCaller->id, $currentCaller->id, $unusedCaller->id, $disabledCaller->id],
+            ['added_by' => $admin->id],
+        );
+
+        $assigned = $service->addMember($source, Person::create(['first_name' => 'Currently', 'last_name' => 'Assigned']));
+        $service->assign($assigned, $previousCaller, $admin);
+        $service->assign($assigned, $currentCaller, $admin);
+        $unassigned = $service->addMember($source, Person::create(['first_name' => 'Never', 'last_name' => 'Assigned']));
+        $disabledAssigned = $service->addMember($source, Person::create(['first_name' => 'Disabled', 'last_name' => 'Caller']));
+        $service->assign($disabledAssigned, $disabledCaller, $admin);
+        $disabledCaller->update(['disabled_at' => now()]);
+        $excluded = $service->addMember($source, Person::create(['first_name' => 'Excluded', 'last_name' => 'Assignment']));
+        $service->assign($excluded, $currentCaller, $admin);
+        $service->changeStage($excluded, $source->stages->firstWhere('key', 'maybe'));
+
+        $this->actingAs($admin)->get(route('campaigns.drawer.create'))
+            ->assertOk()
+            ->assertSee('Copy caller assignments too');
+
+        $response = $this->actingAs($admin)->post(route('campaigns.store'), [
+            'name' => 'Assigned Import Campaign',
+            'status' => 'active',
+            'source_campaign_id' => $source->id,
+            'copy_caller_assignments' => '1',
+            'excluded_stage_ids' => [$source->stages->firstWhere('key', 'maybe')->id],
+        ]);
+
+        $campaign = Campaign::query()->where('name', 'Assigned Import Campaign')->firstOrFail();
+        $response->assertRedirect(route('campaign-members.index', ['campaign_id' => $campaign->id]));
+        $this->assertSame(
+            [$previousCaller->id, $currentCaller->id, $unusedCaller->id],
+            $campaign->callers()->orderBy('users.id')->pluck('users.id')->all(),
+        );
+        $this->assertFalse($campaign->hasCaller($disabledCaller));
+        $this->assertSame(
+            $currentCaller->id,
+            $campaign->members()->where('person_id', $assigned->person_id)->firstOrFail()->currentAssignment?->user_id,
+        );
+        $this->assertNull($campaign->members()->where('person_id', $unassigned->person_id)->firstOrFail()->currentAssignment);
+        $this->assertNull($campaign->members()->where('person_id', $disabledAssigned->person_id)->firstOrFail()->currentAssignment);
+        $this->assertDatabaseMissing('campaign_members', ['campaign_id' => $campaign->id, 'person_id' => $excluded->person_id]);
+        $destinationMemberIds = $campaign->members()->pluck('id');
+        $this->assertSame(1, $campaign->members()->whereHas('assignments')->count());
+        $this->assertSame(1, DB::table('campaign_assignment_events')->whereIn('campaign_member_id', $destinationMemberIds)->count());
+        $this->assertDatabaseHas('campaign_assignments', [
+            'campaign_member_id' => $campaign->members()->where('person_id', $assigned->person_id)->value('id'),
+            'user_id' => $currentCaller->id,
+            'source' => 'campaign_import',
+        ]);
     }
 
     public function test_completed_campaign_is_read_only_but_can_be_reactivated(): void
