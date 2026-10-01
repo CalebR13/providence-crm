@@ -1,0 +1,96 @@
+#!/usr/bin/env bash
+
+## Description: Replace the local DDEV database with the production database
+## Usage: db-pull production
+## Example: "ddev db-pull production"
+
+set -euo pipefail
+
+usage() {
+    cat >&2 <<'EOF'
+Usage: ddev db-pull production
+
+Downloads the production database over SSH and destructively replaces the
+local DDEV database. Configure the connection in .ddev/db-sync.env first.
+EOF
+}
+
+if [[ "${1:-}" == "-h" || "${1:-}" == "--help" ]]; then
+    usage
+    exit 0
+fi
+
+if [[ "${1:-}" != "production" || $# -ne 1 ]]; then
+    usage
+    exit 1
+fi
+
+PROJECT_ROOT="${DDEV_APPROOT:-$(pwd)}"
+cd "$PROJECT_ROOT"
+
+if [[ ! -f "$PROJECT_ROOT/.ddev/config.yaml" ]] ||
+    ! grep -Eq '^name:[[:space:]]*bridge-nwbbc-com[[:space:]]*$' "$PROJECT_ROOT/.ddev/config.yaml"; then
+    printf 'ERROR: This command must run from the bridge-nwbbc-com DDEV project.\n' >&2
+    exit 1
+fi
+
+CONFIG_FILE="${DB_SYNC_CONFIG_FILE:-$PROJECT_ROOT/.ddev/db-sync.env}"
+if [[ ! -f "$CONFIG_FILE" ]]; then
+    printf 'ERROR: Configuration not found: %s\n' "$CONFIG_FILE" >&2
+    printf 'Copy .ddev/db-sync.env.template to .ddev/db-sync.env and configure it.\n' >&2
+    exit 1
+fi
+
+set -a
+# shellcheck disable=SC1090
+source "$CONFIG_FILE"
+set +a
+
+SSH_TARGET="${DB_SYNC_PRODUCTION_SSH_TARGET:-}"
+REMOTE_APP_ROOT="${DB_SYNC_PRODUCTION_APP_ROOT:-}"
+SSH_PORT="${DB_SYNC_PRODUCTION_SSH_PORT:-22}"
+
+if [[ -z "$SSH_TARGET" || -z "$REMOTE_APP_ROOT" ]]; then
+    printf 'ERROR: Production SSH target and application root must be configured in .ddev/db-sync.env.\n' >&2
+    exit 1
+fi
+
+if [[ ! "$SSH_PORT" =~ ^[0-9]+$ ]] || (( SSH_PORT < 1 || SSH_PORT > 65535 )); then
+    printf 'ERROR: Invalid SSH port: %s\n' "$SSH_PORT" >&2
+    exit 1
+fi
+
+REMOTE_EXPORT_SCRIPT="$PROJECT_ROOT/ops/database/remote-export.sh"
+if [[ ! -f "$REMOTE_EXPORT_SCRIPT" ]]; then
+    printf 'ERROR: Remote export helper not found: %s\n' "$REMOTE_EXPORT_SCRIPT" >&2
+    exit 1
+fi
+
+umask 077
+DOWNLOAD_DIR="$PROJECT_ROOT/.ddev/.downloads"
+mkdir -p "$DOWNLOAD_DIR"
+TEMP_DUMP="$(mktemp "$DOWNLOAD_DIR/production-db.XXXXXX.sql.gz")"
+trap 'rm -f "$TEMP_DUMP"' EXIT
+
+SSH_ARGS=(
+    -o BatchMode=yes
+    -o ConnectTimeout=15
+    -p "$SSH_PORT"
+    "$SSH_TARGET"
+)
+REMOTE_COMMAND="bash -s -- $(printf '%q' "$REMOTE_APP_ROOT") production"
+
+printf 'Downloading the production database from %s...\n' "$SSH_TARGET"
+ssh "${SSH_ARGS[@]}" "$REMOTE_COMMAND" < "$REMOTE_EXPORT_SCRIPT" | gzip -9 > "$TEMP_DUMP"
+
+gzip -t "$TEMP_DUMP"
+
+if [[ "$(gzip -dc "$TEMP_DUMP" | wc -c)" -eq 0 ]]; then
+    printf 'ERROR: The downloaded database dump is empty.\n' >&2
+    exit 1
+fi
+
+printf 'Replacing the local bridge-nwbbc-com DDEV database...\n'
+ddev import-db --file="$TEMP_DUMP" --no-progress
+
+printf 'Local database replaced successfully.\n'
