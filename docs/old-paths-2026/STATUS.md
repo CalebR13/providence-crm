@@ -24,7 +24,7 @@ Laravel Events, ProcessWire, Coda, or Maverick design.
 | --- | --- | --- | --- |
 | Cross-application ownership ADR | Bridge | Accepted | Keep repository guidance and contracts aligned |
 | Integrated occurrence lookup/link | Bridge / Old Paths | Complete | Deploy inactive, verify the synthetic occurrence, and obtain production activation approval |
-| Pull-based confirmed-speaker feed/import v1 | Bridge / Old Paths | Accepted architecture | Implement feed and idempotent reviewed import |
+| Pull-based confirmed-speaker feed/import v1 | Bridge / Old Paths | Complete | Deploy inactive, rehearse the reviewed fixture import, and obtain production activation approval |
 | Complete registration projections | Old Paths / Bridge | Accepted architecture | Implement asynchronous outbox, consumer receipts, and complete-projection fixtures |
 | Reusable-profile correction proposals | Old Paths / Bridge | Accepted architecture | Approve field ownership and review outcomes |
 | Bridge attendance/group-observation delivery | Old Paths / Bridge | Deferred | Keep basic party/service attendance local to Old Paths |
@@ -42,7 +42,7 @@ Laravel Events, ProcessWire, Coda, or Maverick design.
 
 | Contract | Status |
 | --- | --- |
-| Bridge to Old Paths Proposed v1 | Capability 1 implemented and verified; inactive |
+| Bridge to Old Paths Proposed v1 | Capabilities 1 and 2 implemented and verified; inactive |
 | Old Paths to Bridge Proposed v1 | Accepted architecture; inactive |
 | Old Paths and Volunteers boundary v1 | Accepted architecture; manual links inactive |
 | Events to Bridge v2 | Retired target; historical only |
@@ -72,6 +72,41 @@ Verified 2026-10-02 without deployment or production activation:
 Architecture acceptance does not authorize credentials, deployment, imports,
 migrations, external messages, production changes, or data deletion.
 
+## Capability 2 Evidence
+
+Verified 2026-10-02 without deployment, credential activation, or production import:
+
+- Bridge exposes the scoped, audited, read-only speaker feed at
+  `GET /api/integrations/old-paths/v1/occurrences/{stableId}/speakers`. Durable
+  assignment history and immutable feed snapshots provide occurrence-bound signed
+  cursor pagination, stable assignment/person IDs, complete projections, monotonic
+  revisions, and explicit retained withdrawals.
+- Old Paths provides the admin-only preview and explicit apply workflow in
+  `app/Http/Controllers/SpeakerImportController.php`. Complete paginated previews,
+  runs, per-item outcomes, revision gaps, and sanitized failures are retained;
+  partial reads are not applyable.
+- Import apply is atomic and keyed only by stable assignment ID. Identical and older
+  revisions are no-ops; newer snapshots update Bridge-owned annual snapshot fields;
+  withdrawals disable publication eligibility while retaining local roles,
+  overrides, snapshots, publication and operational history.
+- Additive migrations in both repositories have intentionally non-destructive
+  rollback behavior so imported snapshots and integration audit evidence are not
+  deleted by code rollback. Rollover does not copy occurrence links or annual
+  speaker import state.
+- The approved synthetic two-page fixture covering confirmed, changed, and withdrawn
+  assignments is byte-identical at
+  `tests/Fixtures/bridge-old-paths-speaker-feed-v1/feed.json` in both repositories.
+- Bridge DDEV verification passed: 58 tests, 594 assertions across the occurrence
+  and speaker providers, credentials, event management, and person-merge/data-quality
+  scenarios.
+- Old Paths DDEV verification passed: 68 tests, 521 assertions across speaker import,
+  occurrence workflow, activity safety, event transfer, rollover, and protected data
+  replacement scenarios.
+- Focused Pint checks, fixture comparison, and `git diff --check` passed in both
+  repositories. Outbound registration projections, attendance delivery, correction
+  proposals, webhooks, deployment, credential activation, and production imports
+  remain outside this capability.
+
 ## Capability Gates
 
 Apply only gates relevant to the capability being activated. Pull-only imports do
@@ -80,19 +115,19 @@ receipts. A basic RSVP release does not require Bridge delivery.
 
 Common gates:
 
-- [ ] Ownership and field scope still match the ADR.
-- [ ] Stable IDs and explicit occurrence linkage are verified where required.
-- [ ] Authorization, credential rotation/revocation, and audit behavior are tested.
-- [ ] Logs and fixtures contain no credentials or unnecessary personal data.
-- [ ] Focused provider and consumer scenarios pass through required DDEV commands.
+- [x] Ownership and field scope still match the ADR.
+- [x] Stable IDs and explicit occurrence linkage are verified where required.
+- [x] Authorization, credential rotation/revocation, and audit behavior are tested.
+- [x] Logs and fixtures contain no credentials or unnecessary personal data.
+- [x] Focused provider and consumer scenarios pass through required DDEV commands.
 - [ ] Named owners approve activation and capability-specific rollback.
 
 Pull-based speaker feed/import gates:
 
-- [ ] A complete feed fixture covers confirmed, changed, and withdrawn assignments.
-- [ ] Import reruns are idempotent and never match by mutable names.
-- [ ] Feed revision/cursor and per-assignment outcomes are visible to staff.
-- [ ] Bridge outage leaves the last approved Old Paths snapshot usable.
+- [x] A complete feed fixture covers confirmed, changed, and withdrawn assignments.
+- [x] Import reruns are idempotent and never match by mutable names.
+- [x] Feed revision/cursor and per-assignment outcomes are visible to staff.
+- [x] Bridge outage leaves the last approved Old Paths snapshot usable.
 
 Asynchronous Old Paths-to-Bridge mutation gates:
 

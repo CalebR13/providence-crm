@@ -6,6 +6,7 @@ return [
         'academic_people.write',
         'academic_people.transition',
         'old-paths:occurrences:read',
+        'old-paths:speakers:read',
     ],
 
     'maverick_academic_people' => [
@@ -26,5 +27,9 @@ return [
     'old_paths' => [
         'contract_version' => 'bridge-old-paths-v1',
         'occurrence_schema' => 'bridge-old-paths.occurrence.v1',
+        'speaker_feed_schema' => 'bridge-old-paths.speaker-feed.v1',
+        'default_page_size' => 50,
+        'maximum_page_size' => 100,
+        'cursor_ttl_minutes' => 15,
     ],
 ];

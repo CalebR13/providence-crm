@@ -1,0 +1,93 @@
+{
+    "pages": [
+        {
+            "contract_version": "bridge-old-paths-v1",
+            "request_id": "req_fixture_speaker_page_001",
+            "data": {
+                "schema": "bridge-old-paths.speaker-feed.v1",
+                "occurrence_id": "00000000-0000-4000-8000-000000000701",
+                "occurrence_revision": 4,
+                "feed_revision": 12,
+                "generated_at": "2026-10-15T15:02:11Z",
+                "items": [
+                    {
+                        "assignment_id": "00000000-0000-4000-8000-000000000711",
+                        "assignment_revision": 1,
+                        "status": "confirmed",
+                        "person_id": "00000000-0000-4000-8000-000000000721",
+                        "roles": ["speaker"],
+                        "profile": {
+                            "revision": 1,
+                            "first_name": "Alex",
+                            "last_name": "Example",
+                            "title": null,
+                            "organization": "Example Baptist Church",
+                            "biography": "Approved reusable biography.",
+                            "headshot_asset_id": null,
+                            "email": "alex@example.test",
+                            "phone": "+13125550100",
+                            "preferences": {
+                                "shirt_size": "L",
+                                "snack_notes": "No peanuts"
+                            }
+                        },
+                        "contact_restrictions": {
+                            "email_operational": true,
+                            "sms_operational": false
+                        }
+                    },
+                    {
+                        "assignment_id": "00000000-0000-4000-8000-000000000712",
+                        "assignment_revision": 3,
+                        "status": "confirmed",
+                        "person_id": "00000000-0000-4000-8000-000000000722",
+                        "roles": ["speaker"],
+                        "profile": {
+                            "revision": 3,
+                            "first_name": "Jordan",
+                            "last_name": "Updated",
+                            "title": null,
+                            "organization": null,
+                            "biography": null,
+                            "headshot_asset_id": null,
+                            "email": null,
+                            "phone": null,
+                            "preferences": {
+                                "shirt_size": null,
+                                "snack_notes": null
+                            }
+                        },
+                        "contact_restrictions": {
+                            "email_operational": false,
+                            "sms_operational": false
+                        }
+                    }
+                ],
+                "next_cursor": "synthetic-opaque-cursor-page-2"
+            }
+        },
+        {
+            "contract_version": "bridge-old-paths-v1",
+            "request_id": "req_fixture_speaker_page_002",
+            "data": {
+                "schema": "bridge-old-paths.speaker-feed.v1",
+                "occurrence_id": "00000000-0000-4000-8000-000000000701",
+                "occurrence_revision": 4,
+                "feed_revision": 12,
+                "generated_at": "2026-10-15T15:02:11Z",
+                "items": [
+                    {
+                        "assignment_id": "00000000-0000-4000-8000-000000000713",
+                        "assignment_revision": 2,
+                        "status": "withdrawn",
+                        "person_id": "00000000-0000-4000-8000-000000000723",
+                        "roles": ["speaker"],
+                        "withdrawn_at": "2026-10-14T18:30:00Z",
+                        "withdrawal_reason": "cancelled"
+                    }
+                ],
+                "next_cursor": null
+            }
+        }
+    ]
+}

@@ -3,6 +3,7 @@
 use App\Http\Controllers\Integration\Maverick\V1\AcademicPeopleController;
 use App\Http\Controllers\Integration\Maverick\V1\ChurchController;
 use App\Http\Controllers\Integration\OldPaths\V1\OccurrenceController;
+use App\Http\Controllers\Integration\OldPaths\V1\SpeakerFeedController;
 use App\Http\Middleware\AuthenticateIntegrationCredential;
 use App\Http\Middleware\EnsureIntegrationRequestId;
 use Illuminate\Support\Facades\Route;
@@ -31,11 +32,13 @@ Route::prefix('integrations/maverick/v1')
     });
 
 Route::prefix('integrations/old-paths/v1')
-    ->middleware([
-        EnsureIntegrationRequestId::class,
-        AuthenticateIntegrationCredential::class.':old-paths:occurrences:read',
-    ])
+    ->middleware(EnsureIntegrationRequestId::class)
     ->group(function (): void {
-        Route::get('/occurrences', [OccurrenceController::class, 'index']);
-        Route::get('/occurrences/{stableId}', [OccurrenceController::class, 'show']);
+        Route::middleware(AuthenticateIntegrationCredential::class.':old-paths:occurrences:read')->group(function (): void {
+            Route::get('/occurrences', [OccurrenceController::class, 'index']);
+            Route::get('/occurrences/{stableId}', [OccurrenceController::class, 'show']);
+        });
+
+        Route::get('/occurrences/{stableId}/speakers', [SpeakerFeedController::class, 'show'])
+            ->middleware(AuthenticateIntegrationCredential::class.':old-paths:speakers:read');
     });

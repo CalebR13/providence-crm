@@ -4,6 +4,8 @@ namespace App\Services;
 
 use App\Models\CampaignMember;
 use App\Models\Church;
+use App\Models\EventSpeaker;
+use App\Models\OldPathsSpeakerAssignmentHistory;
 use App\Models\Person;
 use App\Models\PersonMerge;
 use App\Models\User;
@@ -710,8 +712,20 @@ class PersonMergeService
                         'source' => $existing->source ?: $speaker->source,
                         'updated_at' => now(),
                     ]);
-                    DB::table('event_speakers')->where('id', $speaker->id)->delete();
+                    EventSpeaker::query()->findOrFail($speaker->id)->delete();
                     $this->increment($summary, 'event_speakers_deduped');
+                } elseif (OldPathsSpeakerAssignmentHistory::query()->where('assignment_public_uuid', $speaker->public_uuid)->exists()) {
+                    $exported = EventSpeaker::query()->findOrFail($speaker->id);
+                    $exported->delete();
+                    EventSpeaker::query()->create([
+                        'event_id' => $speaker->event_id,
+                        'event_year_id' => $speaker->event_year_id,
+                        'person_id' => $survivor->id,
+                        'status' => $speaker->status,
+                        'notes' => $speaker->notes,
+                        'source' => $speaker->source,
+                    ]);
+                    $this->increment($summary, 'event_speakers');
                 } else {
                     DB::table('event_speakers')->where('id', $speaker->id)->update([
                         'person_id' => $survivor->id,
