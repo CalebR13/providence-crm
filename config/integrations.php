@@ -7,6 +7,8 @@ return [
         'academic_people.transition',
         'old-paths:occurrences:read',
         'old-paths:speakers:read',
+        'old-paths:registrations:write',
+        'old-paths:receipts:read',
     ],
 
     'maverick_academic_people' => [

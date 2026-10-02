@@ -5,6 +5,7 @@ use App\Http\Controllers\Admin\ActivityTypeController as AdminActivityTypeContro
 use App\Http\Controllers\Admin\EventController as AdminEventController;
 use App\Http\Controllers\Admin\GeneralSettingsController;
 use App\Http\Controllers\Admin\IntegrationCredentialController as AdminIntegrationCredentialController;
+use App\Http\Controllers\Admin\OldPathsRegistrationController as AdminOldPathsRegistrationController;
 use App\Http\Controllers\Admin\TagController as AdminTagController;
 use App\Http\Controllers\Admin\UserController as AdminUserController;
 use App\Http\Controllers\CampaignController;
@@ -163,6 +164,7 @@ Route::middleware(['auth', 'active_user'])->group(function () {
     Route::middleware('permission:'.PermissionCatalog::INTEGRATION_CREDENTIALS_MANAGE)->group(function () {
         Route::get('/admin/settings/integration-credentials', [AdminIntegrationCredentialController::class, 'index'])->name('admin.settings.integration-credentials.index');
         Route::post('/admin/settings/integration-credentials', [AdminIntegrationCredentialController::class, 'store'])->name('admin.settings.integration-credentials.store');
+        Route::get('/admin/settings/old-paths-registrations', [AdminOldPathsRegistrationController::class, 'index'])->name('admin.settings.old-paths-registrations.index');
     });
     Route::middleware('permission:'.PermissionCatalog::TAGS_MANAGE)->group(function () {
         Route::get('/admin/settings/tags', [AdminTagController::class, 'index'])->name('admin.settings.tags.index');

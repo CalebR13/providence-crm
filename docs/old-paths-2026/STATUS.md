@@ -25,7 +25,7 @@ Laravel Events, ProcessWire, Coda, or Maverick design.
 | Cross-application ownership ADR | Bridge | Accepted | Keep repository guidance and contracts aligned |
 | Integrated occurrence lookup/link | Bridge / Old Paths | Complete | Deploy inactive, verify the synthetic occurrence, and obtain production activation approval |
 | Pull-based confirmed-speaker feed/import v1 | Bridge / Old Paths | Complete | Deploy inactive, rehearse the reviewed fixture import, and obtain production activation approval |
-| Complete registration projections | Old Paths / Bridge | Accepted architecture | Implement asynchronous outbox, consumer receipts, and complete-projection fixtures |
+| Complete registration projections | Old Paths / Bridge | Complete | Deploy inactive, rehearse the synthetic outbox/receipt lifecycle, and obtain production activation approval |
 | Reusable-profile correction proposals | Old Paths / Bridge | Accepted architecture | Approve field ownership and review outcomes |
 | Bridge attendance/group-observation delivery | Old Paths / Bridge | Deferred | Keep basic party/service attendance local to Old Paths |
 | Manual Old Paths/Volunteers links | Old Paths / Volunteers | Accepted architecture | Add stable reference fields and staff-managed links |
@@ -43,7 +43,7 @@ Laravel Events, ProcessWire, Coda, or Maverick design.
 | Contract | Status |
 | --- | --- |
 | Bridge to Old Paths Proposed v1 | Capabilities 1 and 2 implemented and verified; inactive |
-| Old Paths to Bridge Proposed v1 | Accepted architecture; inactive |
+| Old Paths to Bridge v1 | Registration projections implemented and verified; profile corrections pending; inactive |
 | Old Paths and Volunteers boundary v1 | Accepted architecture; manual links inactive |
 | Events to Bridge v2 | Retired target; historical only |
 | Events to Maverick Draft v1 | Retired target; historical only |
@@ -107,6 +107,48 @@ Verified 2026-10-02 without deployment, credential activation, or production imp
   proposals, webhooks, deployment, credential activation, and production imports
   remain outside this capability.
 
+## Capability 3 Evidence
+
+Verified 2026-10-02 without deployment, credential activation, production migration,
+initial production delivery, or profile-correction implementation:
+
+- The registration v1 wire contract now freezes the authenticated endpoints,
+  required authoritative count buckets, stable UUID formats, canonical body digest,
+  complete linked-member replacement, response outcomes, and receipt/current-state
+  reconciliation shapes in `contracts/old-paths-to-bridge.md`.
+- Old Paths assigns durable event, registration aggregate, and member UUIDs plus
+  monotonic aggregate and member revisions. `RegistrationProjectionPublisher` writes each
+  minimized complete projection to `bridge_registration_outbox` in the owned-change
+  transaction; Bridge availability is not part of local save transactions.
+- Old Paths delivery retries the exact stored message ID and JSON body. Staff with
+  `manage-integrations` can inspect pending, retryable, terminal, and delivered state,
+  safely retry a stored message, and reconcile aggregate IDs/revisions using a
+  separately scoped receipt credential.
+- Bridge accepts only `old-paths:registrations:write`, validates the explicitly
+  exposed occurrence and linked Bridge person UUIDs, and stores credential-independent
+  receipts, canonical body digests, append-only processing attempts, immutable applied
+  history, revision gaps, and current complete projections. It creates neither people
+  nor attendance from registration evidence.
+- Duplicate, changed-body message conflict, stale/out-of-order revision, equal-revision
+  conflict, revision-gap apply, cancellation, empty linked-member clearing, credential
+  rotation/revocation, terminal remediation/retry, transient failure, invalid response,
+  audit sanitation, and staff authorization paths are covered by focused tests.
+- The approved synthetic fixture covering active, changed, cancelled,
+  empty-linked-member, duplicate, stale, revision-gap, terminal-error, and
+  transient-retry cases is byte-identical at
+  `tests/Fixtures/old-paths-bridge-registration-v1/registration-projections.json` in
+  both repositories.
+- Bridge DDEV verification passed: 29 tests, 302 assertions across registration
+  projections, staff state, existing occurrence/speaker providers, and credential
+  management. Old Paths DDEV verification passed: 111 tests, 873 assertions across
+  projection/outbox delivery, guest-data reconciliation, registration/roster,
+  canonical membership, guest onboarding, and speaker-attendance workflows.
+- Focused Pint checks, fixture comparison, and `git diff --check` passed in both
+  repositories. Browser suites, full suites, persistent MariaDB migration rehearsal,
+  deployment, credential activation, production import/delivery, profile corrections,
+  archived corrections, attendance delivery, group observations, program selections,
+  and webhooks remain deferred or outside this capability.
+
 ## Capability Gates
 
 Apply only gates relevant to the capability being activated. Pull-only imports do
@@ -131,10 +173,10 @@ Pull-based speaker feed/import gates:
 
 Asynchronous Old Paths-to-Bridge mutation gates:
 
-- [ ] Complete projection, correction, cancellation, duplicate, stale,
+- [x] Complete projection, correction, cancellation, duplicate, stale,
       out-of-order, and remote-outage fixtures are approved.
-- [ ] Local saves succeed while Bridge is unavailable.
-- [ ] Staff can inspect receipts, reconcile, and retry failed deliveries.
+- [x] Local saves succeed while Bridge is unavailable.
+- [x] Staff can inspect receipts, reconcile, and retry failed deliveries.
 - [ ] Archived corrections retain original facts and reasons.
 
 Manual staffing-link gates:

@@ -1,8 +1,8 @@
 # Old Paths To Bridge Contract
 
-Status: Architecture approved; implementation pending
+Status: Registration projections v1 frozen; implementation pending verification
 
-Contract version: Proposed v1
+Contract version: v1
 
 Provider: Old Paths
 
@@ -31,6 +31,11 @@ Old Paths uses a revocable application credential with narrow scopes:
 Bridge validates the integrated occurrence ID. A credential cannot create occurrence
 links, approve identity promotion, or modify unrelated people.
 
+Registration v1 uses the existing Bridge machine bearer credential in the
+`Authorization: Bearer <token>` header. Registration delivery requires only
+`old-paths:registrations:write`; receipt and current-projection reads require
+`old-paths:receipts:read`.
+
 ## Message Envelope
 
 Each asynchronous mutation includes:
@@ -53,6 +58,33 @@ Old Paths owns the message, aggregate, and monotonic revision. The outbox record
 written in the same transaction as the owned change. Retries retain the same message
 ID and body.
 
+For registration v1, `message_id`, `aggregate_id`, `old_paths_event_id`,
+`integrated_occurrence_id`, `member_id`, and `bridge_person_id` are lowercase UUIDs.
+Revisions are positive integers. `occurred_at` is an RFC 3339 UTC timestamp. The
+concrete message schema, not the illustrative generic schema, is normative. Unknown
+fields are rejected so accidental operational data cannot cross this boundary.
+
+## Registration Transport
+
+Old Paths sends JSON with `Content-Type: application/json` to:
+
+```text
+POST /api/integrations/old-paths/v1/registration-projections
+```
+
+Authorized reconciliation reads are:
+
+```text
+GET /api/integrations/old-paths/v1/receipts/{message_id}
+GET /api/integrations/old-paths/v1/registration-projections/{aggregate_id}
+```
+
+The submission response contains `result`, `receipt_id`, `message_id`,
+`aggregate_id`, `aggregate_revision`, `highest_applied_revision`, and
+`revision_gap`. Receipt and current-projection reads expose only contracted stable
+IDs, revisions, status, counts, linked stable IDs, processing result, retryability,
+sanitized failure evidence, and request IDs. They never expose unrelated CRM data.
+
 ## Complete Registration Projection
 
 Each registration message replaces Bridge's current projection for that party. It
@@ -71,6 +103,14 @@ is not a delta and does not depend on Bridge retaining every intermediate update
   "data": {
     "status": "active",
     "counts": {
+      "adult_total": 2,
+      "men": 1,
+      "ladies": 1,
+      "unspecified_adults": 0,
+      "teens": 1,
+      "children": 0,
+      "nursery": 0,
+      "unknown_age": 0,
       "attending_total": 3,
       "member_total": 3
     },
@@ -93,6 +133,12 @@ The example is synthetic and omits unlinked names and scalar contact snapshots.
   an organizer-person identity, do not imply attendance, and are not sent to Bridge.
 - Old Paths demographic count buckets are the authoritative registration totals;
   partial and unnamed rosters are valid.
+- Every count key shown above is required and is a non-negative integer.
+  `adult_total` equals `men + ladies + unspecified_adults`, and `attending_total`
+  equals `adult_total + teens + children + nursery + unknown_age`. `member_total`
+  is the number of current named roster rows and may be less than
+  `attending_total`; it is evidence about roster completeness, not a demographic
+  total.
 - When named attendees are recorded, `registration_members` is their canonical
   roster. Member rows do not replace or recalculate the aggregate count buckets.
 - Bridge person IDs appear only after approved stable-ID linkage. Bridge never infers
@@ -103,6 +149,11 @@ The example is synthetic and omits unlinked names and scalar contact snapshots.
 - Unlinked member names, children, and contact details do not create Bridge people
   and are not sent.
 - A linked member is registration evidence, not attended status.
+- Each linked member has one unique `member_id` and one unique
+  `bridge_person_id` within the projection. `roles` is a sorted, duplicate-free,
+  non-empty subset of `delegate` and `featured_guest`; it describes the local
+  registration role only and never implies attendance. List order has no identity
+  meaning.
 - Program selections are excluded from v1.
 - `status` is `active` or `cancelled`. Cancellation is a complete higher-revision
   projection, not a hard delete.
@@ -165,9 +216,19 @@ fact scope and `old-paths:archive-corrections:write` and retains the original hi
 
 - Bridge stores message ID, body digest, source aggregate, highest applied revision,
   and processing result.
-- Exact replay returns the original successful outcome.
+- The body digest is SHA-256 over canonical JSON: object keys sorted recursively,
+  array order preserved, no insignificant whitespace, UTF-8 without escaping
+  slashes, and the integer/string/boolean/null types as received after validation.
+- Message identity is global to the Old Paths producer and is independent of the
+  credential, so credential rotation cannot bypass deduplication.
+- Exact replay returns `duplicate` together with the original successful receipt,
+  HTTP status, applied revision, gap evidence, and stable resource IDs. It does not
+  apply business effects or create another receipt.
 - Reusing a message ID with another body returns `409 message_conflict`.
 - An older revision returns `409 stale_revision` and changes nothing.
+- The same aggregate revision under another message ID is `duplicate` only when its
+  canonical body represents the same complete projection; otherwise it returns
+  `409 revision_conflict` and changes nothing.
 - A complete projection can safely follow a revision gap; Bridge records the gap for
   reconciliation but applies the newer current state.
 - Credential rotation does not alter business deduplication.
@@ -182,11 +243,26 @@ fact scope and `old-paths:archive-corrections:write` and retains the original hi
 | Unknown occurrence | `409` | `occurrence_required` |
 | Older aggregate revision | `409` | `stale_revision` |
 | Same message ID, different body | `409` | `message_conflict` |
+| Same aggregate revision, different projection | `409` | `revision_conflict` |
 | Invalid field or semantic claim | `422` | `validation_failed` |
 | Missing scope | `403` | `insufficient_scope` |
 | Temporary failure | `503` | `temporarily_unavailable` |
 
 Every response includes a request ID without exposing unrelated CRM information.
+Validation failures, unknown occurrences or people, stale revisions, revision
+conflicts, and message conflicts are terminal for that body until source data or
+mapping is corrected. Transport errors, timeouts, `429`, and `5xx` responses are
+retryable. A non-contract response is recorded as retryable `invalid_response`.
+
+Bridge persists one durable receipt per message ID with the canonical minimized body
+and digest, aggregate and occurrence IDs, aggregate revision, current processing
+result, first request ID, credential ID, retryability, sanitized failure
+code/evidence, gap bounds, and affected stable resource IDs. Append-only processing
+attempts retain prior terminal outcomes when the exact message is retried after a
+stable occurrence or person mapping is corrected. Applied projection history is immutable.
+The current projection stores the highest applied revision and replaces its current
+linked-member rows atomically; `linked_members: []` therefore clears those rows.
+Neither receipt processing nor linked-member storage creates people or attendance.
 
 ## Reconciliation And Recovery
 

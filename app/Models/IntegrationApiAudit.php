@@ -17,6 +17,8 @@ class IntegrationApiAudit extends Model
         'scope',
         'occurrence_public_uuids',
         'resource_public_uuids',
+        'message_id',
+        'aggregate_id',
         'before_revision',
         'after_revision',
         'changes',

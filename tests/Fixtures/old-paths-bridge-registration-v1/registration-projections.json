@@ -1,0 +1,234 @@
+{
+  "fixture": "old-paths-bridge-registration-v1",
+  "integrated_occurrence_id": "11111111-1111-4111-8111-111111111111",
+  "bridge_people": [
+    "22222222-2222-4222-8222-222222222222",
+    "33333333-3333-4333-8333-333333333333"
+  ],
+  "scenarios": {
+    "active": {
+      "schema": "old-paths-bridge.registration.v1",
+      "message_id": "aaaaaaaa-0001-4000-8000-000000000001",
+      "aggregate_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      "aggregate_revision": 1,
+      "occurred_at": "2027-08-14T20:01:44Z",
+      "old_paths_event_id": "44444444-4444-4444-8444-444444444444",
+      "integrated_occurrence_id": "11111111-1111-4111-8111-111111111111",
+      "type": "registration.projected",
+      "data": {
+        "status": "active",
+        "counts": {
+          "adult_total": 2,
+          "men": 1,
+          "ladies": 1,
+          "unspecified_adults": 0,
+          "teens": 1,
+          "children": 1,
+          "nursery": 0,
+          "unknown_age": 0,
+          "attending_total": 4,
+          "member_total": 2
+        },
+        "linked_members": [
+          {
+            "member_id": "55555555-5555-4555-8555-555555555555",
+            "bridge_person_id": "22222222-2222-4222-8222-222222222222",
+            "roles": ["delegate"]
+          }
+        ]
+      }
+    },
+    "changed": {
+      "schema": "old-paths-bridge.registration.v1",
+      "message_id": "aaaaaaaa-0002-4000-8000-000000000002",
+      "aggregate_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      "aggregate_revision": 2,
+      "occurred_at": "2027-08-15T15:30:00Z",
+      "old_paths_event_id": "44444444-4444-4444-8444-444444444444",
+      "integrated_occurrence_id": "11111111-1111-4111-8111-111111111111",
+      "type": "registration.projected",
+      "data": {
+        "status": "active",
+        "counts": {
+          "adult_total": 3,
+          "men": 2,
+          "ladies": 1,
+          "unspecified_adults": 0,
+          "teens": 1,
+          "children": 1,
+          "nursery": 0,
+          "unknown_age": 0,
+          "attending_total": 5,
+          "member_total": 3
+        },
+        "linked_members": [
+          {
+            "member_id": "55555555-5555-4555-8555-555555555555",
+            "bridge_person_id": "22222222-2222-4222-8222-222222222222",
+            "roles": ["delegate"]
+          },
+          {
+            "member_id": "66666666-6666-4666-8666-666666666666",
+            "bridge_person_id": "33333333-3333-4333-8333-333333333333",
+            "roles": ["featured_guest"]
+          }
+        ]
+      }
+    },
+    "empty_linked_members": {
+      "schema": "old-paths-bridge.registration.v1",
+      "message_id": "aaaaaaaa-0003-4000-8000-000000000003",
+      "aggregate_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      "aggregate_revision": 3,
+      "occurred_at": "2027-08-16T12:00:00Z",
+      "old_paths_event_id": "44444444-4444-4444-8444-444444444444",
+      "integrated_occurrence_id": "11111111-1111-4111-8111-111111111111",
+      "type": "registration.projected",
+      "data": {
+        "status": "active",
+        "counts": {
+          "adult_total": 3,
+          "men": 2,
+          "ladies": 1,
+          "unspecified_adults": 0,
+          "teens": 1,
+          "children": 1,
+          "nursery": 0,
+          "unknown_age": 0,
+          "attending_total": 5,
+          "member_total": 3
+        },
+        "linked_members": []
+      }
+    },
+    "revision_gap": {
+      "schema": "old-paths-bridge.registration.v1",
+      "message_id": "aaaaaaaa-0005-4000-8000-000000000005",
+      "aggregate_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      "aggregate_revision": 5,
+      "occurred_at": "2027-08-18T09:00:00Z",
+      "old_paths_event_id": "44444444-4444-4444-8444-444444444444",
+      "integrated_occurrence_id": "11111111-1111-4111-8111-111111111111",
+      "type": "registration.projected",
+      "data": {
+        "status": "active",
+        "counts": {
+          "adult_total": 2,
+          "men": 1,
+          "ladies": 1,
+          "unspecified_adults": 0,
+          "teens": 0,
+          "children": 0,
+          "nursery": 0,
+          "unknown_age": 0,
+          "attending_total": 2,
+          "member_total": 1
+        },
+        "linked_members": [
+          {
+            "member_id": "55555555-5555-4555-8555-555555555555",
+            "bridge_person_id": "22222222-2222-4222-8222-222222222222",
+            "roles": ["delegate"]
+          }
+        ]
+      }
+    },
+    "stale": {
+      "schema": "old-paths-bridge.registration.v1",
+      "message_id": "aaaaaaaa-0004-4000-8000-000000000004",
+      "aggregate_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      "aggregate_revision": 4,
+      "occurred_at": "2027-08-17T09:00:00Z",
+      "old_paths_event_id": "44444444-4444-4444-8444-444444444444",
+      "integrated_occurrence_id": "11111111-1111-4111-8111-111111111111",
+      "type": "registration.projected",
+      "data": {
+        "status": "active",
+        "counts": {
+          "adult_total": 3,
+          "men": 2,
+          "ladies": 1,
+          "unspecified_adults": 0,
+          "teens": 0,
+          "children": 0,
+          "nursery": 0,
+          "unknown_age": 0,
+          "attending_total": 3,
+          "member_total": 2
+        },
+        "linked_members": []
+      }
+    },
+    "cancelled": {
+      "schema": "old-paths-bridge.registration.v1",
+      "message_id": "aaaaaaaa-0006-4000-8000-000000000006",
+      "aggregate_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      "aggregate_revision": 6,
+      "occurred_at": "2027-08-19T10:00:00Z",
+      "old_paths_event_id": "44444444-4444-4444-8444-444444444444",
+      "integrated_occurrence_id": "11111111-1111-4111-8111-111111111111",
+      "type": "registration.projected",
+      "data": {
+        "status": "cancelled",
+        "counts": {
+          "adult_total": 2,
+          "men": 1,
+          "ladies": 1,
+          "unspecified_adults": 0,
+          "teens": 0,
+          "children": 0,
+          "nursery": 0,
+          "unknown_age": 0,
+          "attending_total": 2,
+          "member_total": 1
+        },
+        "linked_members": [
+          {
+            "member_id": "55555555-5555-4555-8555-555555555555",
+            "bridge_person_id": "22222222-2222-4222-8222-222222222222",
+            "roles": ["delegate"]
+          }
+        ]
+      }
+    },
+    "duplicate": {
+      "message_ref": "active",
+      "expected_result": "duplicate"
+    },
+    "message_conflict": {
+      "message_ref": "active",
+      "replace": {"data.status": "cancelled"},
+      "expected_result": "message_conflict"
+    },
+    "terminal_error": {
+      "schema": "old-paths-bridge.registration.v1",
+      "message_id": "bbbbbbbb-0001-4000-8000-000000000001",
+      "aggregate_id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+      "aggregate_revision": 1,
+      "occurred_at": "2027-08-20T10:00:00Z",
+      "old_paths_event_id": "44444444-4444-4444-8444-444444444444",
+      "integrated_occurrence_id": "99999999-9999-4999-8999-999999999999",
+      "type": "registration.projected",
+      "data": {
+        "status": "active",
+        "counts": {"adult_total": 1, "men": 1, "ladies": 0, "unspecified_adults": 0, "teens": 0, "children": 0, "nursery": 0, "unknown_age": 0, "attending_total": 1, "member_total": 0},
+        "linked_members": []
+      }
+    },
+    "transient_retry": {
+      "schema": "old-paths-bridge.registration.v1",
+      "message_id": "cccccccc-0001-4000-8000-000000000001",
+      "aggregate_id": "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+      "aggregate_revision": 1,
+      "occurred_at": "2027-08-21T10:00:00Z",
+      "old_paths_event_id": "44444444-4444-4444-8444-444444444444",
+      "integrated_occurrence_id": "11111111-1111-4111-8111-111111111111",
+      "type": "registration.projected",
+      "data": {
+        "status": "active",
+        "counts": {"adult_total": 1, "men": 0, "ladies": 0, "unspecified_adults": 1, "teens": 0, "children": 0, "nursery": 0, "unknown_age": 0, "attending_total": 1, "member_total": 0},
+        "linked_members": []
+      }
+    }
+  }
+}
