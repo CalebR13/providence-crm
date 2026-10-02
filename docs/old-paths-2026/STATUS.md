@@ -28,12 +28,12 @@ Laravel Events, ProcessWire, Coda, or Maverick design.
 | Old Paths and Volunteers contract | Old Paths / Volunteers | Accepted architecture | Implement links before optional coverage API |
 | Bridge reusable guest profiles/families | Bridge | Planned | Bridge issues 2 and 3 |
 | Bridge handoff and identity APIs | Bridge | Planned | Bridge issues 4 through 6 |
-| Old Paths identity/annual roles/party model | Old Paths | Planned | Old Paths issues 2 through 5 |
-| Old Paths event context/closeout/preservation | Old Paths | Planned | Old Paths issues 7 through 12 and 22 |
+| Old Paths identity/annual roles/party model | Old Paths | Complete locally | Closed Old Paths issues 2 through 5; deployment is separate |
+| Old Paths event context/closeout/preservation | Old Paths | Partly complete locally | Workspace issue 7 closed; issues 8 through 12 and 22 remain |
 | Old Paths public landing and RSVP | Old Paths | Planned | Old Paths issues 26 and 27 |
-| Old Paths guest portal | Old Paths | Planned | Old Paths issue 28 |
-| Old Paths Bridge delivery | Old Paths | Planned | Old Paths issues 24 and 25 |
-| Volunteer staffing links and coverage | Old Paths / Volunteers | Planned | Volunteers issue 1 and Old Paths issue 29 |
+| Old Paths guest portal | Old Paths | Planned | Issue 28 visit editing, issue 33 published schedules, issue 32 reusable corrections |
+| Old Paths Bridge delivery | Old Paths | Planned | Issues 24/25 speaker handoff and registration/evidence delivery; issue 31 optional identity review; issue 32 profile corrections |
+| Volunteer staffing links and coverage | Old Paths / Volunteers | Planned | Old Paths issue 29 links first; optional coverage in Volunteers issue 1 and Old Paths issue 34 |
 | End-to-end annual rehearsal | All | Planned | Old Paths issue 30 after prerequisites |
 | Laravel Events Old Paths integration | Historical repositories | Retired | Separately review safe code/config retirement |
 | ProcessWire Old Paths intake | Historical repository | Retired target | Plan public transition when Old Paths intake is ready |
@@ -55,7 +55,9 @@ not production credentials, deployments, imports, migrations, or data changes.
 
 ## Activation Gates
 
-Before any new contract becomes Active:
+Before a new contract becomes Active, apply the relevant gates below to the
+capability being enabled. Read-only coverage does not require outbound delivery
+machinery. Link-only staffing does not require the optional coverage API.
 
 - [ ] Stable provider IDs exist for every exchanged aggregate.
 - [ ] The Old Paths event is explicitly mapped to one Bridge `EventYear`.
@@ -72,6 +74,13 @@ Before any new contract becomes Active:
 - [ ] Each repository's focused and regression suites pass using its required DDEV
       commands.
 - [ ] Named operational owners approve activation and rollback.
+
+Use [Old Paths roadmap #1](https://github.com/nbbc/oldpaths.nwbbc.com/issues/1)
+for sequential implementation and verification checkpoints. An issue completes
+after its focused checks; broader checkpoint and release checks remain pending
+until recorded. Speaker handoff need not wait for optional delegate linking or
+profile-correction UI. Basic RSVP need not wait for Bridge delivery. Contract
+semantics remain unchanged; these are separate delivery/activation boundaries.
 
 ## Explicit Decisions Still Deferred
 

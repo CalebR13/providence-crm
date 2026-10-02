@@ -24,6 +24,20 @@ Assign names and backups before rehearsal:
 
 ## Preconditions
 
+Apply these checks to the capabilities included in the release, using the
+[roadmap checkpoints](https://github.com/nbbc/oldpaths.nwbbc.com/issues/1).
+Old Paths issue 29 delivers staffing links; optional coverage (Old Paths issue 34
+and Volunteers issue 1) can be excluded, with coverage-specific checks recorded as
+deferred rather than passed. Optional delegate identity linking is issue 31.
+Guest visit editing, personal schedules, and reusable-profile corrections are
+issues 28, 33, and 32 respectively; track their readiness separately.
+
+Existing focused test results can satisfy the corresponding contract scenarios
+below when they still cover the release revision. Run an integrated outage/recovery
+smoke test and the release regression checks, rather than repeating every failure
+scenario on every device. Resolve affected failures before enabling that capability.
+An independently released basic RSVP does not require live Bridge delivery.
+
 ### Architecture And Contracts
 
 - [ ] The accepted ADR still describes all three implementations.
