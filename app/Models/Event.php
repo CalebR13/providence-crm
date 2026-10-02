@@ -6,6 +6,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasManyThrough;
 use Illuminate\Database\Eloquent\Relations\MorphMany;
+use Illuminate\Support\Str;
 
 class Event extends Model
 {
@@ -14,6 +15,25 @@ class Event extends Model
     public const TARGET_AUDIENCES = ['teens', 'kids', 'men', 'ladies', 'families', 'pastors', 'college', 'general'];
 
     protected $fillable = ['name', 'type', 'target_audience', 'default_location', 'active', 'season', 'starts_at', 'ends_at', 'location', 'source'];
+
+    protected static function booted(): void
+    {
+        static::creating(function (Event $event): void {
+            $event->public_uuid ??= (string) Str::uuid();
+        });
+
+        static::updating(function (Event $event): void {
+            if ($event->getOriginal('public_uuid')) {
+                $event->public_uuid = $event->getOriginal('public_uuid');
+            }
+        });
+
+        static::updated(function (Event $event): void {
+            if ($event->wasChanged(['name', 'default_location'])) {
+                $event->years()->increment('revision');
+            }
+        });
+    }
 
     protected function casts(): array
     {

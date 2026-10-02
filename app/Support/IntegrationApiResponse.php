@@ -7,10 +7,15 @@ use Illuminate\Http\Request;
 
 class IntegrationApiResponse
 {
-    public static function success(Request $request, mixed $data, int $status = 200, array $meta = []): JsonResponse
-    {
+    public static function success(
+        Request $request,
+        mixed $data,
+        int $status = 200,
+        array $meta = [],
+        ?string $contractVersion = null
+    ): JsonResponse {
         $body = [
-            'contract_version' => config('integrations.maverick_academic_people.contract_version'),
+            'contract_version' => $contractVersion ?? self::contractVersion($request),
             'request_id' => self::requestId($request),
             'data' => $data,
         ];
@@ -27,7 +32,8 @@ class IntegrationApiResponse
         int $status,
         string $code,
         string $message,
-        array $details = []
+        array $details = [],
+        ?string $contractVersion = null
     ): JsonResponse {
         $error = [
             'code' => $code,
@@ -39,7 +45,7 @@ class IntegrationApiResponse
         }
 
         return response()->json([
-            'contract_version' => config('integrations.maverick_academic_people.contract_version'),
+            'contract_version' => $contractVersion ?? self::contractVersion($request),
             'request_id' => self::requestId($request),
             'error' => $error,
         ], $status);
@@ -48,5 +54,14 @@ class IntegrationApiResponse
     public static function requestId(Request $request): string
     {
         return (string) $request->attributes->get('integration_request_id', 'unknown');
+    }
+
+    private static function contractVersion(Request $request): string
+    {
+        if ($request->is('api/integrations/old-paths/*')) {
+            return (string) config('integrations.old_paths.contract_version');
+        }
+
+        return (string) config('integrations.maverick_academic_people.contract_version');
     }
 }

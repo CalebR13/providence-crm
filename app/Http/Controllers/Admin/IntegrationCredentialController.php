@@ -16,13 +16,13 @@ class IntegrationCredentialController extends Controller
     {
         return view('admin.settings.integration-credentials.index', [
             'credentials' => IntegrationCredential::query()->latest()->get(),
-            'scopes' => config('integrations.maverick_academic_people.scopes', []),
+            'scopes' => config('integrations.allowed_scopes', []),
         ]);
     }
 
     public function store(Request $request, IntegrationCredentialIssuer $issuer): RedirectResponse
     {
-        $scopes = config('integrations.maverick_academic_people.scopes', []);
+        $scopes = config('integrations.allowed_scopes', []);
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255'],
             'scopes' => ['required', 'array', 'min:1'],

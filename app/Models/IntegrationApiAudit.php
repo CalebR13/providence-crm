@@ -14,6 +14,9 @@ class IntegrationApiAudit extends Model
         'person_public_uuid',
         'request_id',
         'action',
+        'scope',
+        'occurrence_public_uuids',
+        'resource_public_uuids',
         'before_revision',
         'after_revision',
         'changes',
@@ -21,6 +24,10 @@ class IntegrationApiAudit extends Model
 
     protected function casts(): array
     {
-        return ['changes' => 'array'];
+        return [
+            'changes' => 'array',
+            'occurrence_public_uuids' => 'array',
+            'resource_public_uuids' => 'array',
+        ];
     }
 }

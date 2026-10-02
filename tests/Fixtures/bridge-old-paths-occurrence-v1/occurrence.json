@@ -1,0 +1,18 @@
+{
+    "contract_version": "bridge-old-paths-v1",
+    "request_id": "req_fixture_occurrence_001",
+    "data": {
+        "schema": "bridge-old-paths.occurrence.v1",
+        "id": "00000000-0000-4000-8000-000000000701",
+        "revision": 4,
+        "series": {
+            "id": "00000000-0000-4000-8000-000000000700",
+            "name": "National Old Paths Conference"
+        },
+        "name": "National Old Paths Conference 2027",
+        "starts_on": "2027-09-20",
+        "ends_on": "2027-09-23",
+        "timezone": "America/Chicago",
+        "location": "Example Baptist Church"
+    }
+}

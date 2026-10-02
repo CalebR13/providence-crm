@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Integration\Maverick\V1\AcademicPeopleController;
 use App\Http\Controllers\Integration\Maverick\V1\ChurchController;
+use App\Http\Controllers\Integration\OldPaths\V1\OccurrenceController;
 use App\Http\Middleware\AuthenticateIntegrationCredential;
 use App\Http\Middleware\EnsureIntegrationRequestId;
 use Illuminate\Support\Facades\Route;
@@ -27,4 +28,14 @@ Route::prefix('integrations/maverick/v1')
             Route::post('/academic-people/{publicUuid}/transitions/alumni', [AcademicPeopleController::class, 'alumni']);
             Route::post('/academic-people/{publicUuid}/transitions/former-student', [AcademicPeopleController::class, 'former']);
         });
+    });
+
+Route::prefix('integrations/old-paths/v1')
+    ->middleware([
+        EnsureIntegrationRequestId::class,
+        AuthenticateIntegrationCredential::class.':old-paths:occurrences:read',
+    ])
+    ->group(function (): void {
+        Route::get('/occurrences', [OccurrenceController::class, 'index']);
+        Route::get('/occurrences/{stableId}', [OccurrenceController::class, 'show']);
     });

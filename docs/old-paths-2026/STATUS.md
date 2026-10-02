@@ -23,7 +23,7 @@ Laravel Events, ProcessWire, Coda, or Maverick design.
 | Capability | Owners | Status | Next gate |
 | --- | --- | --- | --- |
 | Cross-application ownership ADR | Bridge | Accepted | Keep repository guidance and contracts aligned |
-| Integrated occurrence lookup/link | Bridge / Old Paths | Planned | Approve read fixture and reviewed local-link workflow |
+| Integrated occurrence lookup/link | Bridge / Old Paths | Complete | Deploy inactive, verify the synthetic occurrence, and obtain production activation approval |
 | Pull-based confirmed-speaker feed/import v1 | Bridge / Old Paths | Accepted architecture | Implement feed and idempotent reviewed import |
 | Complete registration projections | Old Paths / Bridge | Accepted architecture | Implement asynchronous outbox, consumer receipts, and complete-projection fixtures |
 | Reusable-profile correction proposals | Old Paths / Bridge | Accepted architecture | Approve field ownership and review outcomes |
@@ -42,11 +42,32 @@ Laravel Events, ProcessWire, Coda, or Maverick design.
 
 | Contract | Status |
 | --- | --- |
-| Bridge to Old Paths Proposed v1 | Accepted architecture; inactive |
+| Bridge to Old Paths Proposed v1 | Capability 1 implemented and verified; inactive |
 | Old Paths to Bridge Proposed v1 | Accepted architecture; inactive |
 | Old Paths and Volunteers boundary v1 | Accepted architecture; manual links inactive |
 | Events to Bridge v2 | Retired target; historical only |
 | Events to Maverick Draft v1 | Retired target; historical only |
+
+## Capability 1 Evidence
+
+Verified 2026-10-02 without deployment or production activation:
+
+- Bridge exposes scoped, audited read-only occurrence list/show endpoints in
+  `routes/integrations.php`, backed by stable immutable IDs, explicit exposure,
+  and occurrence revisions.
+- Old Paths provides an admin-only reviewed link, refresh, and reasoned remap
+  workflow in `app/Http/Controllers/EventOccurrenceController.php`. Reviewed
+  snapshots and prior revisions remain local and durable when Bridge is unavailable.
+- The approved synthetic fixture is mirrored at
+  `tests/Fixtures/bridge-old-paths-occurrence-v1/occurrence.json` in both repositories.
+- Bridge verification passed through DDEV: 44 tests, 522 assertions across the
+  occurrence provider, credential management, existing integration API, and event
+  management scenarios.
+- Old Paths verification passed through DDEV: 29 tests, 285 assertions across the
+  occurrence workflow, event workspace, and rollover scenarios.
+- Focused Pint checks and `git diff --check` passed in both repositories. Speaker
+  import, outbound projections, attendance delivery, deployment, and activation
+  remain outside this capability.
 
 Architecture acceptance does not authorize credentials, deployment, imports,
 migrations, external messages, production changes, or data deletion.

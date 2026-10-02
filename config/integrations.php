@@ -1,6 +1,13 @@
 <?php
 
 return [
+    'allowed_scopes' => [
+        'academic_people.read',
+        'academic_people.write',
+        'academic_people.transition',
+        'old-paths:occurrences:read',
+    ],
+
     'maverick_academic_people' => [
         'contract_version' => 'bridge-maverick-academic-v1',
         'default_page_size' => 50,
@@ -14,5 +21,10 @@ return [
 
     'maverick_church_creation' => [
         'callback_url' => env('MAVERICK_CHURCH_CREATED_CALLBACK_URL'),
+    ],
+
+    'old_paths' => [
+        'contract_version' => 'bridge-old-paths-v1',
+        'occurrence_schema' => 'bridge-old-paths.occurrence.v1',
     ],
 ];

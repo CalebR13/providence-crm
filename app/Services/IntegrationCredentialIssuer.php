@@ -16,7 +16,7 @@ class IntegrationCredentialIssuer
             throw new InvalidArgumentException('Credential name must contain 1-255 characters.');
         }
 
-        $allowedScopes = config('integrations.maverick_academic_people.scopes', []);
+        $allowedScopes = config('integrations.allowed_scopes', []);
         $scopes = collect($scopes)->map(fn (mixed $scope) => trim((string) $scope))->filter()->unique()->values()->all();
         $invalidScopes = array_values(array_diff($scopes, $allowedScopes));
 
