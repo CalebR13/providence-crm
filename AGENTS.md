@@ -4,6 +4,10 @@
 
 Use `ddev` for PHP and npm commands, e.g. `ddev php`, `ddev composer`, `ddev artisan`, and `ddev npm`.
 
+`ddev db-pull production` downloads production data and destructively replaces the
+local DDEV database. Never run it without the user's explicit permission for that
+specific pull. Confirm the target project and protect any needed local data first.
+
 ## Deployment
 
 Run production deploys with `ddev deploy` from a clean `main` branch. The command runs the production build, creates the next release tag, and pushes `main` and the tag to `origin` to trigger Ploi. It is not a dry run and must not be run unless deployment is explicitly requested. See [docs/deployment.md](docs/deployment.md) for release-level options and the full workflow.
@@ -25,9 +29,9 @@ The canonical Old Paths integration documentation is in this repository:
 - `docs/old-paths-2026/ARCHITECTURE.md` - accepted ownership, identity, and lifecycle ADR.
 - `docs/old-paths-2026/README.md` - canonical document index and architecture summary.
 - `docs/old-paths-2026/STATUS.md` - cross-repository status and remaining gates.
-- `docs/old-paths-2026/contracts/bridge-to-old-paths.md` - occurrence and speaker handoff contract.
-- `docs/old-paths-2026/contracts/old-paths-to-bridge.md` - registration, evidence, and correction contract.
-- `docs/old-paths-2026/contracts/old-paths-volunteers.md` - staffing link and coverage contract.
+- `docs/old-paths-2026/contracts/bridge-to-old-paths.md` - integrated occurrence and pull-based speaker feed contract.
+- `docs/old-paths-2026/contracts/old-paths-to-bridge.md` - registration projections, group evidence, and correction contract.
+- `docs/old-paths-2026/contracts/old-paths-volunteers.md` - manually curated staffing links and optional read-only coverage boundary.
 - `docs/old-paths-2026/CUTOVER.md` - rehearsal, acceptance, and cutover runbook.
 
 The older Events, ProcessWire, Coda, and Maverick Old Paths documents and
@@ -39,3 +43,13 @@ and repository instructions:
 - `../volunteers.nwbbc.com` - volunteer applications, staffing, assignments, and workforce agenda.
 
 Do not put credentials or personal data in integration documents or fixtures.
+
+## Proportionate verification
+
+- Verify the behavior changed and its directly affected callers. Add regression tests for meaningful behavior rather than wording, markup, or implementation details.
+- Documentation-only changes need review, not runtime suites. Small visual changes need inspection of the affected rendering; shared HTMX, drawer, authorization, or keyboard behavior needs targeted browser checks.
+- Check access boundaries, data preservation, rollback, and duplicate or stale asynchronous deliveries in the change set or workstream that changes them. Pull-only and read-only capabilities do not need outbox tests.
+- Use focused DDEV test commands and format changed files only. Do not automatically run full suites, install dependencies, build assets, or audit the entire repository for every change.
+- Broaden testing immediately for global authorization, widely used model/schema/request changes, shared contracts, or failures suggesting wider impact. Otherwise run broader suites at agreed workstream checkpoints and before release.
+- A change set can complete after its focused verification. Keep deferred release checks explicit as workstream gates rather than implying they passed.
+- Report changed behavior, verification performed, and remaining or deferred checks.
