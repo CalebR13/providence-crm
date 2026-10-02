@@ -1,9 +1,9 @@
 # Old Paths Cross-Application Status
 
-Last updated: 2026-10-01
+Last updated: 2026-10-02
 
 The accepted target architecture is [ARCHITECTURE.md](ARCHITECTURE.md). This file
-tracks implementation against that decision. It does not reactivate the superseded
+tracks capabilities rather than GitHub issues. It does not reactivate the retired
 Laravel Events, ProcessWire, Coda, or Maverick design.
 
 ## Status Definitions
@@ -14,100 +14,106 @@ Laravel Events, ProcessWire, Coda, or Maverick design.
 | Planned | Scope is defined but implementation has not started |
 | In progress | Active implementation in the owning repository |
 | Review | Implementation exists and awaits acceptance |
-| Complete | Acceptance criteria and verification pass |
-| Active | Approved production exchange is enabled |
-| Retired | No longer a target; cleanup may remain |
+| Complete | Focused acceptance and verification pass |
+| Active | Approved production capability is enabled |
+| Retired | No longer a target; separately reviewed cleanup may remain |
 
-## Program Summary
+## Capability Summary
 
-| Workstream | Owner | Status | Next gate |
+| Capability | Owners | Status | Next gate |
 | --- | --- | --- | --- |
-| Cross-application ownership ADR | Bridge | Accepted | Keep dependent issues aligned |
-| Bridge to Old Paths contract | Bridge / Old Paths | Accepted architecture | Implement and approve fixtures |
-| Old Paths to Bridge contract | Old Paths / Bridge | Accepted architecture | Implement durable outbox and Bridge receipts |
-| Old Paths and Volunteers contract | Old Paths / Volunteers | Accepted architecture | Implement links before optional coverage API |
-| Bridge reusable guest profiles/families | Bridge | Planned | Bridge issues 2 and 3 |
-| Bridge handoff and identity APIs | Bridge | Planned | Bridge issues 4 through 6 |
-| Old Paths identity/annual roles/party model | Old Paths | Complete locally | Closed Old Paths issues 2 through 5; deployment is separate |
-| Old Paths event context/closeout/preservation | Old Paths | Partly complete locally | Workspace issue 7 closed; issues 8 through 12 and 22 remain |
-| Old Paths public landing and RSVP | Old Paths | Planned | Old Paths issues 26 and 27 |
-| Old Paths guest portal | Old Paths | Planned | Issue 28 visit editing, issue 33 published schedules, issue 32 reusable corrections |
-| Old Paths Bridge delivery | Old Paths | Planned | Issues 24/25 speaker handoff and registration/evidence delivery; issue 31 optional identity review; issue 32 profile corrections |
-| Volunteer staffing links and coverage | Old Paths / Volunteers | Planned | Old Paths issue 29 links first; optional coverage in Volunteers issue 1 and Old Paths issue 34 |
-| End-to-end annual rehearsal | All | Planned | Old Paths issue 30 after prerequisites |
+| Cross-application ownership ADR | Bridge | Accepted | Keep repository guidance and contracts aligned |
+| Integrated occurrence lookup/link | Bridge / Old Paths | Planned | Approve read fixture and reviewed local-link workflow |
+| Pull-based confirmed-speaker feed/import v1 | Bridge / Old Paths | Accepted architecture | Implement feed and idempotent reviewed import |
+| Complete registration projections | Old Paths / Bridge | Accepted architecture | Implement asynchronous outbox, consumer receipts, and complete-projection fixtures |
+| Reusable-profile correction proposals | Old Paths / Bridge | Accepted architecture | Approve field ownership and review outcomes |
+| Bridge attendance/group-observation delivery | Old Paths / Bridge | Deferred | Keep basic party/service attendance local to Old Paths |
+| Manual Old Paths/Volunteers links | Old Paths / Volunteers | Accepted architecture | Add stable reference fields and staff-managed links |
+| Read-only staffing coverage | Volunteers / Old Paths | Deferred optional | Define only after manual links have a concrete coverage need |
+| Old Paths annual identity, roles, and party model | Old Paths | Complete locally | Deployment and production acceptance remain separate |
+| Old Paths public landing, RSVP, and guest access | Old Paths | Planned by owning workstreams | Verify each capability independently |
+| End-to-end annual rehearsal | All | Planned | Rehearse only capabilities included in the release |
 | Laravel Events Old Paths integration | Historical repositories | Retired | Separately review safe code/config retirement |
-| ProcessWire Old Paths intake | Historical repository | Retired target | Plan public transition when Old Paths intake is ready |
-| Coda import and synchronization | Bridge / operations | Retired | Separately remove retired code; no import is planned |
-| PBC Maverick lodging integration | Deferred | Planned only if approved later | Define a new Old Paths-owned inventory contract first |
+| ProcessWire Old Paths intake | Historical repository | Retired target | Transition only when Old Paths public intake is accepted |
+| Coda import and synchronization | Bridge / operations | Retired | No new import; cleanup needs separate review |
+| PBC Maverick lodging integration | Deferred | Not approved | Define a new Old Paths-owned contract if needed |
 
 ## Contract Status
 
-| Contract | Status | Provider implementation | Consumer implementation |
-| --- | --- | --- | --- |
-| Bridge to Old Paths Proposed v1 | Accepted architecture | Planned | Planned |
-| Old Paths to Bridge Proposed v1 | Accepted architecture | Planned | Planned |
-| Old Paths and Volunteers Proposed v1 | Accepted architecture | Planned | Planned |
-| Events to Bridge v2 | Retired target | Historical implementation exists | Historical implementation exists |
-| Events to Maverick Draft v1 | Retired target | Historical implementation exists | Historical implementation exists |
+| Contract | Status |
+| --- | --- |
+| Bridge to Old Paths Proposed v1 | Accepted architecture; inactive |
+| Old Paths to Bridge Proposed v1 | Accepted architecture; inactive |
+| Old Paths and Volunteers boundary v1 | Accepted architecture; manual links inactive |
+| Events to Bridge v2 | Retired target; historical only |
+| Events to Maverick Draft v1 | Retired target; historical only |
 
-No Proposed v1 contract is active. Architecture acceptance approves the semantics,
-not production credentials, deployments, imports, migrations, or data changes.
+Architecture acceptance does not authorize credentials, deployment, imports,
+migrations, external messages, production changes, or data deletion.
 
-## Activation Gates
+## Capability Gates
 
-Before a new contract becomes Active, apply the relevant gates below to the
-capability being enabled. Read-only coverage does not require outbound delivery
-machinery. Link-only staffing does not require the optional coverage API.
+Apply only gates relevant to the capability being activated. Pull-only imports do
+not need an outbound outbox. Manual links and read-only coverage do not need message
+receipts. A basic RSVP release does not require Bridge delivery.
 
-- [ ] Stable provider IDs exist for every exchanged aggregate.
-- [ ] The Old Paths event is explicitly mapped to one Bridge `EventYear`.
-- [ ] Both owners approve request, response, error, correction, and retraction
-      fixtures.
-- [ ] Authorization scopes, credential rotation, and audit behavior are tested.
-- [ ] Business idempotency survives retries and credential rotation.
-- [ ] Out-of-order and stale revisions cannot reverse newer state.
-- [ ] Person merge redirects and deletion tombstones are tested.
-- [ ] Archived-event corrections preserve the original facts.
-- [ ] Local saves succeed while the remote application is unavailable.
-- [ ] Staff can see, reconcile, and retry failed deliveries.
+Common gates:
+
+- [ ] Ownership and field scope still match the ADR.
+- [ ] Stable IDs and explicit occurrence linkage are verified where required.
+- [ ] Authorization, credential rotation/revocation, and audit behavior are tested.
 - [ ] Logs and fixtures contain no credentials or unnecessary personal data.
-- [ ] Each repository's focused and regression suites pass using its required DDEV
-      commands.
-- [ ] Named operational owners approve activation and rollback.
+- [ ] Focused provider and consumer scenarios pass through required DDEV commands.
+- [ ] Named owners approve activation and capability-specific rollback.
 
-Use [Old Paths roadmap #1](https://github.com/nbbc/oldpaths.nwbbc.com/issues/1)
-for sequential implementation and verification checkpoints. An issue completes
-after its focused checks; broader checkpoint and release checks remain pending
-until recorded. Speaker handoff need not wait for optional delegate linking or
-profile-correction UI. Basic RSVP need not wait for Bridge delivery. Contract
-semantics remain unchanged; these are separate delivery/activation boundaries.
+Pull-based speaker feed/import gates:
 
-## Explicit Decisions Still Deferred
+- [ ] A complete feed fixture covers confirmed, changed, and withdrawn assignments.
+- [ ] Import reruns are idempotent and never match by mutable names.
+- [ ] Feed revision/cursor and per-assignment outcomes are visible to staff.
+- [ ] Bridge outage leaves the last approved Old Paths snapshot usable.
+
+Asynchronous Old Paths-to-Bridge mutation gates:
+
+- [ ] Complete projection, correction, cancellation, duplicate, stale,
+      out-of-order, and remote-outage fixtures are approved.
+- [ ] Local saves succeed while Bridge is unavailable.
+- [ ] Staff can inspect receipts, reconcile, and retry failed deliveries.
+- [ ] Archived corrections retain original facts and reasons.
+
+Manual staffing-link gates:
+
+- [ ] Staff can add, change, and remove links without changing either owned record.
+- [ ] Destination URLs require normal authenticated authorization.
+- [ ] Broken or stale links are visible and do not block local work.
+
+Optional read-only coverage gates, if later approved:
+
+- [ ] Responses exclude personal, application, note, and signed-link data.
+- [ ] Old Paths distinguishes current, stale, and unavailable coverage from zero.
+- [ ] Coverage cannot mutate or complete Old Paths planning work.
+
+## Deferred Decisions
 
 - Engagement scoring from group evidence.
+- Bridge attendance and group-observation delivery.
 - Public individual check-in.
 - Meal attendance and meal headcounts.
 - Broad CRM replication.
-- PBC Maverick room inventory or placement integration.
-- Production cutover dates and named operators.
+- Program-selection delivery to Bridge.
+- Automated Old Paths/Volunteers link exchange.
+- PBC Maverick room inventory or placement.
+- Production activation dates and named operators.
 
-## Historical Work
+## Historical Record
 
-Previous local implementations and rehearsals for Laravel Events, Coda, and PBC
-Maverick remain useful evidence about idempotency, retry, review, and continuous
-stay concerns. They do not establish current ownership and must not be activated
-for Old Paths under the superseded contracts.
-
-The historical detail is retained in:
-
-- [Events to Bridge](contracts/events-to-bridge.md)
-- [Events to Maverick](contracts/events-to-maverick.md)
-- [Bridge rehearsal](BRIDGE_REHEARSAL.md)
-- Repository history before this architecture decision
+The July Bridge/Coda/Laravel Events rehearsal is preserved in Git history. Its
+procedures and remaining action items are not current instructions. The retained
+historical contracts are evidence only and must not be activated for Old Paths.
 
 ## Update Rules
 
 - Change a status only when the stated evidence exists.
 - Link implementation evidence rather than copying sensitive operational output.
 - Record blockers and ownership changes promptly.
-- Never mark a contract Active based only on generated code or local documentation.
+- Never mark a capability Active based only on generated code or local documentation.

@@ -1,244 +1,195 @@
-# Old Paths Rehearsal And Cutover Guide
+# Old Paths Capability Cutover Guide
 
 Status: Architecture accepted; execution not authorized
 
-Last updated: 2026-10-01
+Last updated: 2026-10-02
 
-This guide governs the future activation of Bridge, Old Paths, and Volunteers
-integration. It does not authorize deployment, production imports, database
-cleanup, public traffic changes, or deletion of legacy data.
+This guide governs future activation of Bridge, Old Paths, and Volunteers
+capabilities. It does not authorize deployment, production imports, database pulls,
+cleanup, public traffic changes, external messages, or deletion of legacy data.
 
-## Owners
+## Principle
 
-Assign names and backups before rehearsal:
+Cut over only the capability included in a release. Do not hold basic Old Paths
+RSVP, manual staffing links, or the pull-based speaker import behind unrelated
+integration work. Record excluded capabilities as not included, not as passed.
 
-| Responsibility | Owner | Backup |
-| --- | --- | --- |
-| Cutover coordinator | Pending | Pending |
-| Bridge deployment and integration | Pending | Pending |
-| Old Paths deployment and public experience | Pending | Pending |
-| Volunteers deployment and staffing links | Pending | Pending |
-| Identity/contact review | Pending | Pending |
-| Registration and hosting acceptance | Pending | Pending |
-| Incident and rollback decision | Pending | Pending |
+Each capability needs named provider/consumer owners, a rollback owner, approved
+fixtures, focused verification, and a production activation decision. Reuse current
+focused results when they still cover the release revision; do not rerun unrelated
+suites merely to fill a universal checklist.
 
-## Preconditions
+## Common Preconditions
 
-Apply these checks to the capabilities included in the release, using the
-[roadmap checkpoints](https://github.com/nbbc/oldpaths.nwbbc.com/issues/1).
-Old Paths issue 29 delivers staffing links; optional coverage (Old Paths issue 34
-and Volunteers issue 1) can be excluded, with coverage-specific checks recorded as
-deferred rather than passed. Optional delegate identity linking is issue 31.
-Guest visit editing, personal schedules, and reusable-profile corrections are
-issues 28, 33, and 32 respectively; track their readiness separately.
+- [ ] The accepted ADR and relevant contract match both implementations.
+- [ ] Stable IDs and field ownership are explicit.
+- [ ] Credentials, if needed, have narrow scopes, rotation/revocation, and audit.
+- [ ] Logs and fixtures exclude credentials and unnecessary personal data.
+- [ ] Local owned workflows continue during remote outage.
+- [ ] Deployment and rollback follow each repository's operational instructions.
+- [ ] Named owners approve capability activation and rollback.
 
-Existing focused test results can satisfy the corresponding contract scenarios
-below when they still cover the release revision. Run an integrated outage/recovery
-smoke test and the release regression checks, rather than repeating every failure
-scenario on every device. Resolve affected failures before enabling that capability.
-An independently released basic RSVP does not require live Bridge delivery.
+## Capability 1: Integrated Occurrence Link
 
-### Architecture And Contracts
+Applies when Old Paths will select and refresh a Bridge occurrence.
 
-- [ ] The accepted ADR still describes all three implementations.
-- [ ] Each required contract has approved provider and consumer fixtures.
-- [ ] The target Old Paths event maps explicitly to the correct Bridge
-      `EventYear` and Volunteers event.
-- [ ] Event dates, location, and mapping revisions agree.
-- [ ] Credential scopes, rotation, revocation, and audit are verified.
-- [ ] Logs and monitoring redact credentials and unnecessary guest details.
+Acceptance:
 
-### Bridge
+- [ ] Bridge exposes only authorized integrated occurrences with stable IDs and
+      revisions.
+- [ ] Staff explicitly selects the intended occurrence; year/name/date do not link
+      automatically.
+- [ ] Old Paths prevents silent remapping and audits a reasoned remap.
+- [ ] Date/location refresh preserves the prior operational snapshot and identifies
+      the Bridge revision used.
+- [ ] An unavailable Bridge leaves the existing local event usable.
 
-- [ ] Reusable guest profiles and family visibility rules are implemented.
-- [ ] Speaker lifecycle distinguishes intent, delivery, response, confirmation,
-      decline, withdrawal, and cancellation.
-- [ ] Annual speaker assignment history survives projection changes.
-- [ ] Person merge redirects and deletion tombstones are available to Old Paths.
-- [ ] Reviewed contact creation is available for eligible delegates and staff.
-- [ ] Speaker handoff and profile-correction review pass focused tests.
-- [ ] Registration and group-evidence receipts preserve their honest semantics.
+Activation and rollback:
 
-### Old Paths
+1. Deploy the read endpoint and inactive Old Paths selection workflow.
+2. Verify one synthetic occurrence, then link the approved production occurrence.
+3. Disable occurrence refresh/select access to roll back; retain the reviewed local
+   link and snapshots unless staff explicitly corrects them.
 
-- [ ] Annual participants support additive roles and optional Bridge links.
-- [ ] Registration parties have one canonical membership path.
-- [ ] The organizer is distinct from attending members.
-- [ ] Lodging and travel can identify member subsets.
-- [ ] Event closeout and append-only archive correction are enforced.
-- [ ] Speaker snapshots, publication, and withdrawal behavior pass acceptance.
-- [ ] The outbound outbox, retries, terminal failures, and reconciliation are
-      visible to staff.
-- [ ] Public landing, RSVP, secure updates, and guest portal pass desktop and
-      mobile acceptance.
-- [ ] Group observations retain retractions and never assert named attendance.
+## Capability 2: Pull-Based Speaker Feed/Import V1
 
-### Volunteers
+Applies when Old Paths will import confirmed speakers from Bridge.
 
-- [ ] The Volunteers event maps explicitly to the same occurrence.
-- [ ] Staffing work can reference selected Old Paths program or responsibility
-      records through stable IDs.
-- [ ] Management URLs require normal authenticated staff access.
-- [ ] Coverage responses exclude names, contact details, applications, notes, and
-      signed response URLs.
-- [ ] Staffing changes do not complete or cancel Old Paths planning records.
-- [ ] Volunteers can continue operating while Old Paths is unavailable.
+Acceptance:
 
-### Legacy Retirement
+- [ ] A complete feed revision covers confirmed, changed, and withdrawn assignments.
+- [ ] Pagination cannot apply a partial feed as complete.
+- [ ] Import preview and apply key by assignment/person IDs, never mutable labels.
+- [ ] Identical and older revisions are idempotent; gaps are visible but safe because
+      items are complete projections.
+- [ ] Old Paths-owned roles, overrides, hosting, schedule, travel, lodging, and
+      publication history survive refresh and withdrawal.
+- [ ] Withdrawal removes public eligibility but retains private operational history.
+- [ ] Import runs expose feed revision, cursor completion, outcomes, and sanitized
+      errors without requiring Bridge receipt callbacks.
 
-- [ ] Staff confirms no active workflow depends on Coda import or synchronization.
-- [ ] Staff confirms Laravel Events is not receiving canonical Old Paths RSVPs.
-- [ ] The public ProcessWire path has an approved transition to Old Paths.
-- [ ] Retired credentials, jobs, commands, and configuration have a separately
-      reviewed removal plan.
-- [ ] Historical records have an approved retention and access policy.
+Rehearsal:
 
-Legacy code or data must not be deleted merely because these checks pass. Removal
-requires its own reviewed change and, where applicable, production authorization.
+1. Link a synthetic occurrence.
+2. Preview and apply one confirmed returning speaker.
+3. Change a reusable profile field and apply the newer projection.
+4. Withdraw the assignment and verify unpublication plus retained local history.
+5. Interrupt a paginated read and verify no partial apply.
+6. Repeat the complete import and verify no duplicate business change.
 
-## Contract Rehearsal
+Activation and rollback:
 
-Use synthetic identities in non-production and exercise at least:
+Enable scheduled or manual pulls only after one reviewed production preview. To roll
+back, disable pulls/import apply while retaining imported annual snapshots and import
+evidence. Bridge delivery workers or outbound queues are not part of this capability.
 
-1. Explicit event mapping and rejection of a same-year unmapped event.
-2. Confirmed returning-speaker handoff with reusable profile revision.
-3. Early speaker handoff followed by withdrawal.
-4. Old Paths publication approval and immediate unpublication after withdrawal.
-5. Accepted reusable-profile correction and stale conflicting proposal.
-6. Reviewed delegate link without creating contacts for ordinary attendees.
-7. Non-attending organizer with separately linked attending member.
-8. Partial mixed linked/unlinked party and mixed-party lodging subset.
-9. Registration cancellation with retained prior facts.
-10. One group observation for a multi-person party with no named attendance.
-11. Observation retraction after event closeout.
-12. Exact message replay and same-key/different-body conflict.
-13. Out-of-order aggregate revision.
-14. Credential rotation without duplicate business facts.
-15. Person merge chain and annual identity collision review.
-16. Bridge outage during RSVP and later outbox recovery.
-17. Volunteers staffing link and coarse coverage update.
-18. Volunteers outage showing stale/unavailable coverage rather than zero.
+## Capability 3: Old Paths Asynchronous Projections
 
-Record request IDs, stable synthetic IDs, revisions, receipts, timings, failures,
-and responsible owners. Do not put guest personal information or credentials in
-this document.
+Registration projections and profile-correction proposals may activate separately if
+their scopes/workers are independently controllable. Bridge attendance and
+group-observation delivery are deferred and are not part of this cutover.
 
-## Annual Operations Rehearsal
+Common asynchronous acceptance:
 
-After contract rehearsal passes:
+- [ ] The outbox is written transactionally with the owned local change.
+- [ ] Exact replay, same-ID/different-body conflict, stale/out-of-order revision,
+      credential rotation, terminal failure, and transient retry are verified.
+- [ ] Old Paths saves locally during Bridge outage and later resumes delivery.
+- [ ] Staff can inspect delivery/receipt state and retry after correcting a problem.
+- [ ] Archived corrections retain original facts, actor, reason, and replacement
+      reference.
 
-1. Create or select the Bridge event series and annual `EventYear`.
-2. Review and map the Old Paths and Volunteers events.
-3. Hand off representative speakers and approve one annual publication snapshot.
-4. Publish a non-production landing page and submit representative RSVP parties.
-5. Exercise hosting, travel, member-subset lodging, attendee schedules, secure
-   guest access, and cancellation.
-6. Link representative Old Paths responsibilities/program items to Volunteers
-   staffing work and verify coverage semantics.
-7. Record and retract group-seen evidence.
-8. Close the event and verify ordinary editing is read-only.
-9. Submit an authorized archived correction and reconcile all receipts.
-10. Simulate each remote application being unavailable, then recover by replay.
+Registration-specific acceptance:
 
-Fix defects in the owning repository and repeat failed scenarios. Do not waive an
-ownership, identity, history, or recovery failure as an operational workaround.
+- [ ] Each message contains counts, the complete approved linked
+      `registration_members` set, and active/cancelled status.
+- [ ] An empty linked-member list clears the current projection safely.
+- [ ] Unlinked names/contact data and program selections are absent.
+- [ ] Scalar registration contact snapshots neither create an organizer-person link
+      nor imply attendance; only `registration_members` form the attendance roster.
 
-## Production Cutover Sequence
+Profile-correction acceptance:
 
-The exact commands must follow each repository's deployment instructions.
+- [ ] Only allowed reusable fields can be proposed.
+- [ ] Bridge review is required; stale source revision never overwrites newer data.
+- [ ] Private event-only details remain in Old Paths.
 
-1. Confirm named owners, backups, rollback authority, monitoring, and support
-   channels are available.
-2. Confirm normal backups and application rollback mechanisms are healthy.
-3. Freeze contract versions and record approved fixture revisions.
-4. Deploy inactive Bridge provider/consumer capabilities and verify scoped
-   credentials with synthetic or approved staff test records.
-5. Deploy inactive Old Paths integration capabilities and verify outbox and receipt
-   dashboards.
-6. Deploy Volunteers links and verify that missing coverage does not block Old
-   Paths operations.
-7. Map the production occurrences through the reviewed workflow.
-8. Reconcile any approved existing annual speakers and registrations without
-   automatic name matching or Coda import.
-9. Run production-safe smoke scenarios with explicitly identified staff records.
-10. Enable integration delivery while the public RSVP remains unlinked.
-11. Reconcile Bridge, Old Paths, and Volunteers IDs and revisions.
-12. Enable the Old Paths landing page and RSVP.
-13. Change the public website path from the legacy page/form to Old Paths.
-14. Confirm legacy public writes are unavailable or clearly noncanonical.
-15. Monitor failures, registration counts, publication, guest access, and staffing
-    links through the first operating window.
+Activation and rollback:
 
-## Immediate Verification
+1. Deploy consumers and producers inactive.
+2. Verify scoped credentials and synthetic fixtures for the specific message type.
+3. Enable one message type and reconcile its initial operating window before adding
+   another.
+4. To roll back, disable the affected worker/credential without deleting queued
+   messages or receipts. Continue local operations, repair, then replay/reconcile.
 
-- Public landing and RSVP load on desktop and mobile.
-- Confirmation and secure-update links are scoped and revocable.
-- One submission creates one party with the correct organizer/member distinction.
-- Ordinary attendees do not create Bridge contacts.
-- Speaker snapshots show the approved revision and withdraw correctly.
-- Hosting, travel, lodging subsets, and schedules remain available during a Bridge
-  outage.
-- Registration and observation delivery retries are visible and idempotent.
-- Group evidence appears only as party-level evidence in Bridge.
-- Volunteers coverage is current, privacy-safe, and separate from planning status.
-- No canonical Old Paths write is made only to Coda, Laravel Events, or ProcessWire.
+## Capability 4: Manual Old Paths/Volunteers Links
 
-Record the cutover timestamp, first successful IDs and revisions, receipt totals,
-failed-delivery totals, and incidents without recording guest details.
+Acceptance:
 
-## Reconciliation
+- [ ] Staff explicitly selects both stable records.
+- [ ] Add/change/remove actions affect only the local link record.
+- [ ] Destination management URLs require normal authenticated access.
+- [ ] Broken, archived, or stale links remain visible for repair and do not block
+      either application.
+- [ ] Staffing state cannot mutate Old Paths planning completion.
 
-During the initial operating period compare:
+No cross-application credential, outbox, delivery worker, or integrated outage test
+is required. Rollback disables link editing/display while preserving owned Old Paths
+and Volunteers records.
 
-| Fact | Canonical source | Consumer check |
-| --- | --- | --- |
-| Event dates and location | Bridge `EventYear` | Old Paths and Volunteers mapping revisions |
-| Speaker assignment/profile revision | Bridge | Old Paths handoff receipt and snapshot revision |
-| Public speaker publication | Old Paths | Public response and retained approval record |
-| Registration parties/members | Old Paths | Bridge linked facts only |
-| Group observations/retractions | Old Paths | Bridge party-level evidence receipts |
-| Planning responsibilities | Old Paths | No automatic staffing-derived completion |
-| Staffing assignments/responses | Volunteers | Old Paths coarse coverage revision |
+## Capability 5: Optional Read-Only Staffing Coverage
 
-Differences are resolved through replay, explicit correction, or reviewed identity
-mapping. Do not repair discrepancies by editing another system's owned fields.
+This capability is deferred until separately approved. If included later:
 
-## Rollback
+- [ ] Coverage is fetched by an existing stable manual link.
+- [ ] Responses contain counts, revision/observation time, and authenticated
+      management URL only.
+- [ ] Responses exclude names, contact data, applications, notes, declined-person
+      history, and signed links.
+- [ ] Old Paths distinguishes stale, unavailable, and not-configured from zero.
+- [ ] Coverage never mutates planning state.
+- [ ] Volunteers remains usable while Old Paths is unavailable.
 
-### Integration Delivery
+Rollback disables polling and shows unavailable/not configured; there are no queued
+coverage messages or receipts to reconcile.
 
-- Disable the affected credential or delivery worker without deleting queued
-  messages or receipts.
-- Continue valid local operations in the owning application.
-- Preserve message IDs and revisions for later replay.
-- Correct mappings or implementation defects, then reconcile before re-enabling.
+## Public Intake Cutover
 
-### Public Intake
+Public Old Paths landing/RSVP activation is an Old Paths capability, not a prerequisite
+or consequence of Bridge delivery.
 
-- If Old Paths cannot safely accept RSVPs, disable new intake with an explicit
-  public status and support path.
-- Do not reopen Coda, Laravel Events, or a legacy ProcessWire form as a second
-  writable canonical source without a separately approved incident decision and
-  reconciliation plan.
-- Existing Old Paths records remain canonical and are not re-entered elsewhere.
+Before changing public traffic:
 
-### Publication Or Guest Access
+- [ ] Desktop/mobile landing, RSVP, confirmation, secure updates, cancellation, and
+      support paths pass acceptance.
+- [ ] One submission creates one party with scalar contact snapshots and the correct
+      `registration_members` roster.
+- [ ] Ordinary attendees do not create Bridge contacts.
+- [ ] No canonical write goes only to Coda, Laravel Events, or ProcessWire.
+- [ ] Monitoring, support, backup, and rollback owners are available.
 
-- Unpublish affected content or revoke compromised guest tokens without deleting
-  annual snapshots or audit history.
-- Restore from the last approved snapshot only after checking assignment status and
-  profile revision.
+If Old Paths cannot safely accept RSVPs, disable new intake with an explicit public
+status and support path. Do not reopen a retired form as a second writable canonical
+source without a separately approved incident and reconciliation plan.
+
+## Legacy Retirement
+
+Retired Coda, Laravel Events, ProcessWire, or Maverick code, credentials, jobs, and
+data are not removed as part of capability activation. Cleanup requires a separate
+review of active dependencies, retention, data preservation, rollback, and production
+authorization.
 
 ## Acceptance Record
 
-Complete after an authorized production cutover:
+Record per activated capability:
 
-- Cutover date/time: Pending
-- Contract versions: Pending
-- Named owners: Pending
-- First successful handoff message: Pending
-- First successful registration receipt: Pending
-- First successful group-evidence receipt: Pending
-- First successful staffing link: Pending
-- Reconciliation summary: Pending
-- Incidents and resolution: Pending
+- Capability and contract version
+- Activation date/time
+- Named owners and rollback owner
+- Approved fixture/release revision
+- First successful stable IDs or request/message IDs as applicable
+- Focused verification and reconciliation result
+- Incidents, rollback, and resolution
+
+Do not record credentials or guest/volunteer personal data.
