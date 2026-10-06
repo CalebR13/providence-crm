@@ -3,6 +3,7 @@
 use App\Http\Controllers\Integration\Maverick\V1\AcademicPeopleController;
 use App\Http\Controllers\Integration\Maverick\V1\ChurchController;
 use App\Http\Controllers\Integration\OldPaths\V1\OccurrenceController;
+use App\Http\Controllers\Integration\OldPaths\V1\ProfileCorrectionProposalController;
 use App\Http\Controllers\Integration\OldPaths\V1\RegistrationProjectionController;
 use App\Http\Controllers\Integration\OldPaths\V1\SpeakerFeedController;
 use App\Http\Middleware\AuthenticateIntegrationCredential;
@@ -46,8 +47,12 @@ Route::prefix('integrations/old-paths/v1')
         Route::post('/registration-projections', [RegistrationProjectionController::class, 'store'])
             ->middleware(AuthenticateIntegrationCredential::class.':old-paths:registrations:write');
 
+        Route::post('/profile-correction-proposals', [ProfileCorrectionProposalController::class, 'store'])
+            ->middleware(AuthenticateIntegrationCredential::class.':old-paths:profile-corrections:write');
+
         Route::middleware(AuthenticateIntegrationCredential::class.':old-paths:receipts:read')->group(function (): void {
             Route::get('/receipts/{messageId}', [RegistrationProjectionController::class, 'receipt']);
             Route::get('/registration-projections/{aggregateId}', [RegistrationProjectionController::class, 'show']);
+            Route::get('/profile-correction-proposals/{proposalId}', [ProfileCorrectionProposalController::class, 'show']);
         });
     });

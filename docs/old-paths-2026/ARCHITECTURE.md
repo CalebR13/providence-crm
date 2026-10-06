@@ -114,10 +114,17 @@ with its event-series label, dates, timezone, location, and revision.
 - Bridge owns reusable biography, identity, family, contact, and preference data.
 - A speaker feed item is a revisioned snapshot, not a live shared record.
 - Old Paths may store event-specific instructions and approved annual overrides.
-- A proposed reusable correction is an asynchronous field-level proposal containing
-  the observed Bridge revision, source, actor reference, and reason.
-- Bridge accepts, rejects, or supersedes the proposal. Old Paths never overwrites a
+- A proposed reusable correction is an asynchronous one-field proposal containing
+  the observed Bridge profile revision, source, opaque actor reference, and sanitized
+  reason. It requires an explicitly exposed occurrence and a confirmed speaker link
+  for that person and exact occurrence; identity is never inferred or redirected.
+- Bridge accepts, rejects, or supersedes the immutable proposal after field-level
+  review. Acceptance rechecks the observed revision and normalized prior value,
+  applies through existing mutation authorization, and increments Bridge's reusable
+  profile revision. Intake never applies a change, and Old Paths never overwrites a
   Bridge profile through whole-record synchronization.
+- Old Paths polls the minimized proposal outcome after delivery or on demand. Profile
+  corrections have no webhook.
 - Historical Old Paths snapshots remain unchanged unless staff explicitly refreshes
   the annual projection before publication.
 

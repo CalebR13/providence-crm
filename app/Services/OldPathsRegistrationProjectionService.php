@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\EventYear;
 use App\Models\IntegrationCredential;
+use App\Models\OldPathsProfileCorrectionReceipt;
 use App\Models\OldPathsRegistrationProjection;
 use App\Models\OldPathsRegistrationProjectionHistory;
 use App\Models\OldPathsRegistrationReceipt;
@@ -134,6 +135,9 @@ class OldPathsRegistrationProjectionService
 
         return DB::transaction(function () use ($payload, $credential, $requestId, $canonicalBody, $bodyDigest, $projection, $projectionDigest): array {
             $existing = OldPathsRegistrationReceipt::query()->where('message_id', $payload['message_id'])->lockForUpdate()->first();
+            if (! $existing && OldPathsProfileCorrectionReceipt::query()->where('message_id', $payload['message_id'])->exists()) {
+                return $this->unrecordedConflict('message_conflict', null);
+            }
             if ($existing) {
                 if (! hash_equals($existing->body_digest, $bodyDigest)) {
                     return $this->unrecordedConflict('message_conflict', $existing->highest_applied_revision);

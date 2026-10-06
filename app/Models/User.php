@@ -14,6 +14,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Str;
 use Spatie\Permission\Traits\HasRoles;
 
 #[Fillable(['name', 'first_name', 'last_name', 'email', 'password', 'disabled_at', 'mail_from_name', 'mail_from_address'])]
@@ -22,6 +23,19 @@ class User extends Authenticatable
 {
     /** @use HasFactory<UserFactory> */
     use HasFactory, HasRoles, Notifiable;
+
+    protected static function booted(): void
+    {
+        static::creating(function (User $user): void {
+            $user->public_uuid ??= (string) Str::uuid();
+        });
+
+        static::updating(function (User $user): void {
+            if ($user->getOriginal('public_uuid')) {
+                $user->public_uuid = $user->getOriginal('public_uuid');
+            }
+        });
+    }
 
     /**
      * Get the attributes that should be cast.

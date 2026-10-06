@@ -26,7 +26,7 @@ Laravel Events, ProcessWire, Coda, or Maverick design.
 | Integrated occurrence lookup/link | Bridge / Old Paths | Complete | Deploy inactive, verify the synthetic occurrence, and obtain production activation approval |
 | Pull-based confirmed-speaker feed/import v1 | Bridge / Old Paths | Complete | Deploy inactive, rehearse the reviewed fixture import, and obtain production activation approval |
 | Complete registration projections | Old Paths / Bridge | Complete | Deploy inactive, rehearse the synthetic outbox/receipt lifecycle, and obtain production activation approval |
-| Reusable-profile correction proposals | Old Paths / Bridge | Accepted architecture | Approve field ownership and review outcomes |
+| Reusable-profile correction proposals | Old Paths / Bridge | Complete | Deploy inactive, rehearse the synthetic proposal/review lifecycle, and obtain production activation approval |
 | Bridge attendance/group-observation delivery | Old Paths / Bridge | Deferred | Keep basic party/service attendance local to Old Paths |
 | Manual Old Paths/Volunteers links | Old Paths / Volunteers | Accepted architecture | Add stable reference fields and staff-managed links |
 | Read-only staffing coverage | Volunteers / Old Paths | Deferred optional | Define only after manual links have a concrete coverage need |
@@ -43,7 +43,7 @@ Laravel Events, ProcessWire, Coda, or Maverick design.
 | Contract | Status |
 | --- | --- |
 | Bridge to Old Paths Proposed v1 | Capabilities 1 and 2 implemented and verified; inactive |
-| Old Paths to Bridge v1 | Registration projections implemented and verified; profile corrections pending; inactive |
+| Old Paths to Bridge v1 | Registration projections and profile-correction proposals implemented and verified; inactive |
 | Old Paths and Volunteers boundary v1 | Accepted architecture; manual links inactive |
 | Events to Bridge v2 | Retired target; historical only |
 | Events to Maverick Draft v1 | Retired target; historical only |
@@ -110,7 +110,7 @@ Verified 2026-10-02 without deployment, credential activation, or production imp
 ## Capability 3 Evidence
 
 Verified 2026-10-02 without deployment, credential activation, production migration,
-initial production delivery, or profile-correction implementation:
+initial production delivery, or production profile-correction exchange:
 
 - The registration v1 wire contract now freezes the authenticated endpoints,
   required authoritative count buckets, stable UUID formats, canonical body digest,
@@ -145,9 +145,48 @@ initial production delivery, or profile-correction implementation:
   canonical membership, guest onboarding, and speaker-attendance workflows.
 - Focused Pint checks, fixture comparison, and `git diff --check` passed in both
   repositories. Browser suites, full suites, persistent MariaDB migration rehearsal,
-  deployment, credential activation, production import/delivery, profile corrections,
-  archived corrections, attendance delivery, group observations, program selections,
-  and webhooks remain deferred or outside this capability.
+  deployment, credential activation, production import/delivery, archived corrections,
+  attendance delivery, group observations, program selections, and webhooks remain
+  deferred or outside this capability.
+
+The independently deployable reusable-profile correction unit was also verified on
+2026-10-02 without deployment, credential activation, production migration, or
+production delivery:
+
+- The frozen v1 contract defines the five allowed reusable fields, one-field review,
+  stable UUIDs, normalized canonical digests, exact endpoints and scopes, pending and
+  terminal outcome shapes, stale-review behavior, and receipt/outcome polling. The
+  approved synthetic fixture is byte-identical in both repositories at
+  `tests/Fixtures/old-paths-bridge-profile-correction-v1/profile-corrections.json`
+  with SHA-256
+  `98a1191ce39ac17dbbe430c583efcf5b937ec7ea8c056ebe7014a7292c9f7ddc`.
+- Old Paths writes each immutable minimized proposal body and local correction
+  submission in the annual save transaction, never calls Bridge synchronously, and
+  keeps event-only and private operational fields local. Admin staff can inspect
+  stable delivery IDs and revisions, retry the exact stored message, and reconcile
+  pending, accepted, rejected, or superseded outcomes through the existing receipt
+  credential.
+- Bridge requires `old-paths:profile-corrections:write`, an exposed occurrence, and
+  the exact confirmed occurrence/person link. Intake stores pending evidence without
+  changing the person. Authorized review rechecks the reusable profile revision and
+  prior normalized value; accepted changes use Bridge mutation rules, while rejected,
+  superseded, stale, and concurrent decisions preserve immutable proposal and review
+  history.
+- Exact replay, cross-capability message conflicts, aggregate stale/revision conflicts,
+  unknown occurrence/person, forbidden fields, credential rotation/revocation/expiry,
+  terminal remediation, Bridge outage, invalid/transient responses, safe audits,
+  append-only attempts, staff authorization, profile revision advancement, and
+  registration/speaker regressions are covered by focused tests.
+- Bridge DDEV verification passed: 42 tests, 454 assertions across profile corrections,
+  registration projections, speaker feeds, credential management, registration state,
+  and existing phone review. Old Paths DDEV verification passed: 69 tests, 619
+  assertions across proposal production/delivery, registration production/delivery,
+  speaker import, and people workflows.
+- Focused Pint checks, byte-for-byte fixture comparison, migration SQL dry runs, and
+  `git diff --check` passed in both repositories. Full suites, browser suites,
+  persistent MariaDB migration rehearsal, deployment, credential activation,
+  production migration/delivery, and archived registration corrections remain
+  deferred.
 
 ## Capability Gates
 

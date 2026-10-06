@@ -9,6 +9,14 @@
     <div class="crm-shell space-y-3">
         @include('admin.data-quality._tabs', ['tabs' => $tabs])
 
+        <a href="{{ route('admin.data-quality.profile-corrections.index') }}" class="crm-panel flex items-center justify-between p-5 transition hover:-translate-y-0.5 hover:shadow-xl">
+            <div>
+                <p class="text-xs font-semibold uppercase tracking-[0.2em] text-sky-600">Old Paths</p>
+                <h3 class="mt-1 text-lg font-semibold text-slate-950">Profile correction proposals</h3>
+            </div>
+            <span class="text-sm font-semibold text-sky-700">Open queue</span>
+        </a>
+
         <div class="grid gap-6 md:grid-cols-2 xl:grid-cols-3">
             @foreach ($categories as $category)
                 <a href="{{ $category['href'] }}" class="crm-panel p-6 transition hover:-translate-y-0.5 hover:shadow-2xl">

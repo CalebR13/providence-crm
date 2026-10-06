@@ -1,0 +1,335 @@
+{
+  "fixture": "old-paths-bridge-profile-correction-v1",
+  "ids": {
+    "integrated_occurrence_id": "11111111-1111-4111-8111-111111111111",
+    "old_paths_event_id": "22222222-2222-4222-8222-222222222222",
+    "bridge_person_id": "33333333-3333-4333-8333-333333333333",
+    "reviewer_id": "44444444-4444-4444-8444-444444444444"
+  },
+  "bodies": {
+    "pending": {
+      "schema": "old-paths-bridge.profile-correction.v1",
+      "message_id": "a0000001-0001-4000-8000-000000000001",
+      "aggregate_id": "a1000001-0001-4000-8000-000000000001",
+      "aggregate_revision": 1,
+      "occurred_at": "2027-07-03T16:00:00Z",
+      "old_paths_event_id": "22222222-2222-4222-8222-222222222222",
+      "integrated_occurrence_id": "11111111-1111-4111-8111-111111111111",
+      "type": "profile-correction.proposed",
+      "data": {
+        "bridge_person_id": "33333333-3333-4333-8333-333333333333",
+        "observed_profile_revision": 5,
+        "source_record_id": "a2000001-0001-4000-8000-000000000001",
+        "actor": {
+          "type": "guest_capability",
+          "reference_id": "a3000001-0001-4000-8000-000000000001"
+        },
+        "changes": {
+          "field": "email",
+          "from": "before@example.invalid",
+          "to": "after@example.invalid"
+        },
+        "reason": "Synthetic correction submitted for review"
+      }
+    },
+    "accepted": {
+      "schema": "old-paths-bridge.profile-correction.v1",
+      "message_id": "a0000002-0002-4000-8000-000000000002",
+      "aggregate_id": "a1000002-0002-4000-8000-000000000002",
+      "aggregate_revision": 1,
+      "occurred_at": "2027-07-04T16:00:00Z",
+      "old_paths_event_id": "22222222-2222-4222-8222-222222222222",
+      "integrated_occurrence_id": "11111111-1111-4111-8111-111111111111",
+      "type": "profile-correction.proposed",
+      "data": {
+        "bridge_person_id": "33333333-3333-4333-8333-333333333333",
+        "observed_profile_revision": 7,
+        "source_record_id": "a2000002-0002-4000-8000-000000000002",
+        "actor": {
+          "type": "staff",
+          "reference_id": "a3000002-0002-4000-8000-000000000002"
+        },
+        "changes": {
+          "field": "first_name",
+          "from": "Before",
+          "to": "After"
+        },
+        "reason": "Synthetic reusable profile correction"
+      }
+    },
+    "rejected": {
+      "schema": "old-paths-bridge.profile-correction.v1",
+      "message_id": "a0000003-0003-4000-8000-000000000003",
+      "aggregate_id": "a1000003-0003-4000-8000-000000000003",
+      "aggregate_revision": 1,
+      "occurred_at": "2027-07-05T16:00:00Z",
+      "old_paths_event_id": "22222222-2222-4222-8222-222222222222",
+      "integrated_occurrence_id": "11111111-1111-4111-8111-111111111111",
+      "type": "profile-correction.proposed",
+      "data": {
+        "bridge_person_id": "33333333-3333-4333-8333-333333333333",
+        "observed_profile_revision": 9,
+        "source_record_id": "a2000003-0003-4000-8000-000000000003",
+        "actor": {
+          "type": "staff",
+          "reference_id": "a3000003-0003-4000-8000-000000000003"
+        },
+        "changes": {
+          "field": "biography",
+          "from": "Synthetic prior biography",
+          "to": "Synthetic proposed biography"
+        },
+        "reason": "Synthetic biography correction"
+      }
+    },
+    "superseded": {
+      "schema": "old-paths-bridge.profile-correction.v1",
+      "message_id": "a0000004-0004-4000-8000-000000000004",
+      "aggregate_id": "a1000004-0004-4000-8000-000000000004",
+      "aggregate_revision": 1,
+      "occurred_at": "2027-07-06T16:00:00Z",
+      "old_paths_event_id": "22222222-2222-4222-8222-222222222222",
+      "integrated_occurrence_id": "11111111-1111-4111-8111-111111111111",
+      "type": "profile-correction.proposed",
+      "data": {
+        "bridge_person_id": "33333333-3333-4333-8333-333333333333",
+        "observed_profile_revision": 11,
+        "source_record_id": "a2000004-0004-4000-8000-000000000004",
+        "actor": {
+          "type": "guest_capability",
+          "reference_id": "a3000004-0004-4000-8000-000000000004"
+        },
+        "changes": {
+          "field": "phone",
+          "from": "+13125550100",
+          "to": "+13125550111"
+        },
+        "reason": "Synthetic phone correction"
+      }
+    },
+    "stale_observed": {
+      "schema": "old-paths-bridge.profile-correction.v1",
+      "message_id": "a0000005-0005-4000-8000-000000000005",
+      "aggregate_id": "a1000005-0005-4000-8000-000000000005",
+      "aggregate_revision": 1,
+      "occurred_at": "2027-07-07T16:00:00Z",
+      "old_paths_event_id": "22222222-2222-4222-8222-222222222222",
+      "integrated_occurrence_id": "11111111-1111-4111-8111-111111111111",
+      "type": "profile-correction.proposed",
+      "data": {
+        "bridge_person_id": "33333333-3333-4333-8333-333333333333",
+        "observed_profile_revision": 4,
+        "source_record_id": "a2000005-0005-4000-8000-000000000005",
+        "actor": {
+          "type": "staff",
+          "reference_id": "a3000005-0005-4000-8000-000000000005"
+        },
+        "changes": {
+          "field": "last_name",
+          "from": "Before",
+          "to": "After"
+        },
+        "reason": "Synthetic correction observed at an older revision"
+      }
+    },
+    "same_revision_semantic_duplicate": {
+      "schema": "old-paths-bridge.profile-correction.v1",
+      "message_id": "a0000006-0006-4000-8000-000000000006",
+      "aggregate_id": "a1000001-0001-4000-8000-000000000001",
+      "aggregate_revision": 1,
+      "occurred_at": "2027-07-08T16:00:00Z",
+      "old_paths_event_id": "22222222-2222-4222-8222-222222222222",
+      "integrated_occurrence_id": "11111111-1111-4111-8111-111111111111",
+      "type": "profile-correction.proposed",
+      "data": {
+        "bridge_person_id": "33333333-3333-4333-8333-333333333333",
+        "observed_profile_revision": 5,
+        "source_record_id": "a2000001-0001-4000-8000-000000000001",
+        "actor": {
+          "type": "guest_capability",
+          "reference_id": "a3000001-0001-4000-8000-000000000001"
+        },
+        "changes": {
+          "field": "email",
+          "from": "before@example.invalid",
+          "to": "after@example.invalid"
+        },
+        "reason": "Synthetic correction submitted for review"
+      }
+    },
+    "same_id_conflict": {
+      "schema": "old-paths-bridge.profile-correction.v1",
+      "message_id": "a0000001-0001-4000-8000-000000000001",
+      "aggregate_id": "a1000001-0001-4000-8000-000000000001",
+      "aggregate_revision": 1,
+      "occurred_at": "2027-07-03T16:00:00Z",
+      "old_paths_event_id": "22222222-2222-4222-8222-222222222222",
+      "integrated_occurrence_id": "11111111-1111-4111-8111-111111111111",
+      "type": "profile-correction.proposed",
+      "data": {
+        "bridge_person_id": "33333333-3333-4333-8333-333333333333",
+        "observed_profile_revision": 5,
+        "source_record_id": "a2000001-0001-4000-8000-000000000001",
+        "actor": {
+          "type": "guest_capability",
+          "reference_id": "a3000001-0001-4000-8000-000000000001"
+        },
+        "changes": {
+          "field": "email",
+          "from": "before@example.invalid",
+          "to": "conflict@example.invalid"
+        },
+        "reason": "Synthetic correction submitted for review"
+      }
+    },
+    "revision_conflict": {
+      "schema": "old-paths-bridge.profile-correction.v1",
+      "message_id": "a0000007-0007-4000-8000-000000000007",
+      "aggregate_id": "a1000001-0001-4000-8000-000000000001",
+      "aggregate_revision": 1,
+      "occurred_at": "2027-07-09T16:00:00Z",
+      "old_paths_event_id": "22222222-2222-4222-8222-222222222222",
+      "integrated_occurrence_id": "11111111-1111-4111-8111-111111111111",
+      "type": "profile-correction.proposed",
+      "data": {
+        "bridge_person_id": "33333333-3333-4333-8333-333333333333",
+        "observed_profile_revision": 5,
+        "source_record_id": "a2000001-0001-4000-8000-000000000001",
+        "actor": {
+          "type": "guest_capability",
+          "reference_id": "a3000001-0001-4000-8000-000000000001"
+        },
+        "changes": {
+          "field": "email",
+          "from": "before@example.invalid",
+          "to": "conflict@example.invalid"
+        },
+        "reason": "Synthetic correction submitted for review"
+      }
+    },
+    "stale_aggregate": {
+      "schema": "old-paths-bridge.profile-correction.v1",
+      "message_id": "a0000008-0008-4000-8000-000000000008",
+      "aggregate_id": "a1000008-0008-4000-8000-000000000008",
+      "aggregate_revision": 1,
+      "occurred_at": "2027-07-10T16:00:00Z",
+      "old_paths_event_id": "22222222-2222-4222-8222-222222222222",
+      "integrated_occurrence_id": "11111111-1111-4111-8111-111111111111",
+      "type": "profile-correction.proposed",
+      "data": {
+        "bridge_person_id": "33333333-3333-4333-8333-333333333333",
+        "observed_profile_revision": 6,
+        "source_record_id": "a2000008-0008-4000-8000-000000000008",
+        "actor": {
+          "type": "staff",
+          "reference_id": "a3000008-0008-4000-8000-000000000008"
+        },
+        "changes": {
+          "field": "biography",
+          "from": "Synthetic earlier text",
+          "to": "Synthetic stale text"
+        },
+        "reason": "Synthetic stale aggregate revision"
+      }
+    },
+    "unknown_occurrence": {
+      "schema": "old-paths-bridge.profile-correction.v1",
+      "message_id": "a0000009-0009-4000-8000-000000000009",
+      "aggregate_id": "a1000009-0009-4000-8000-000000000009",
+      "aggregate_revision": 1,
+      "occurred_at": "2027-07-11T16:00:00Z",
+      "old_paths_event_id": "22222222-2222-4222-8222-222222222222",
+      "integrated_occurrence_id": "99999999-9999-4999-8999-999999999999",
+      "type": "profile-correction.proposed",
+      "data": {
+        "bridge_person_id": "33333333-3333-4333-8333-333333333333",
+        "observed_profile_revision": 6,
+        "source_record_id": "a2000009-0009-4000-8000-000000000009",
+        "actor": {
+          "type": "staff",
+          "reference_id": "a3000009-0009-4000-8000-000000000009"
+        },
+        "changes": {
+          "field": "biography",
+          "from": "Synthetic prior text",
+          "to": "Synthetic proposed text"
+        },
+        "reason": "Synthetic correction for mapping remediation"
+      }
+    },
+    "unknown_person": {
+      "schema": "old-paths-bridge.profile-correction.v1",
+      "message_id": "a0000010-0010-4000-8000-000000000010",
+      "aggregate_id": "a1000010-0010-4000-8000-000000000010",
+      "aggregate_revision": 1,
+      "occurred_at": "2027-07-12T16:00:00Z",
+      "old_paths_event_id": "22222222-2222-4222-8222-222222222222",
+      "integrated_occurrence_id": "11111111-1111-4111-8111-111111111111",
+      "type": "profile-correction.proposed",
+      "data": {
+        "bridge_person_id": "88888888-8888-4888-8888-888888888888",
+        "observed_profile_revision": 6,
+        "source_record_id": "a2000010-0010-4000-8000-000000000010",
+        "actor": {
+          "type": "staff",
+          "reference_id": "a3000010-0010-4000-8000-000000000010"
+        },
+        "changes": {
+          "field": "biography",
+          "from": "Synthetic prior text",
+          "to": "Synthetic proposed text"
+        },
+        "reason": "Synthetic correction for an unknown person"
+      }
+    },
+    "forbidden_field": {
+      "schema": "old-paths-bridge.profile-correction.v1",
+      "message_id": "a0000011-0011-4000-8000-000000000011",
+      "aggregate_id": "a1000011-0011-4000-8000-000000000011",
+      "aggregate_revision": 1,
+      "occurred_at": "2027-07-13T16:00:00Z",
+      "old_paths_event_id": "22222222-2222-4222-8222-222222222222",
+      "integrated_occurrence_id": "11111111-1111-4111-8111-111111111111",
+      "type": "profile-correction.proposed",
+      "data": {
+        "bridge_person_id": "33333333-3333-4333-8333-333333333333",
+        "observed_profile_revision": 6,
+        "source_record_id": "a2000011-0011-4000-8000-000000000011",
+        "actor": {
+          "type": "staff",
+          "reference_id": "a3000011-0011-4000-8000-000000000011"
+        },
+        "changes": {
+          "field": "date_of_birth",
+          "from": "2000-01-01",
+          "to": "2000-01-02"
+        },
+        "reason": "Synthetic forbidden-field correction"
+      }
+    }
+  },
+  "scenarios": {
+    "pending": {"body_ref": "pending", "http": 202, "result": "review_required", "status": "pending"},
+    "accepted": {"body_ref": "accepted", "status": "accepted", "field_decision": "accepted", "prior_profile_revision": 7, "resulting_profile_revision": 8},
+    "rejected": {"body_ref": "rejected", "status": "rejected", "field_decision": "rejected"},
+    "superseded": {"body_ref": "superseded", "status": "superseded", "field_decision": "superseded"},
+    "stale_observed": {"body_ref": "stale_observed", "submission_http": 202, "review_http": 409, "review_code": "profile_revision_conflict", "status": "pending", "current_profile_revision": 5},
+    "exact_duplicate": {"body_ref": "pending", "http": 200, "result": "duplicate", "same_proposal": true},
+    "same_revision_semantic_duplicate": {"body_ref": "same_revision_semantic_duplicate", "http": 200, "result": "duplicate", "same_proposal": true},
+    "same_id_conflict": {"first_body_ref": "pending", "body_ref": "same_id_conflict", "http": 409, "code": "message_conflict"},
+    "revision_conflict": {"first_body_ref": "pending", "body_ref": "revision_conflict", "http": 409, "code": "revision_conflict"},
+    "stale_aggregate": {"body_ref": "stale_aggregate", "highest_aggregate_revision": 2, "http": 409, "code": "stale_revision"},
+    "unknown_occurrence": {"body_ref": "unknown_occurrence", "http": 409, "code": "occurrence_required"},
+    "unknown_person": {"body_ref": "unknown_person", "http": 422, "code": "validation_failed", "detail_code": "unknown_person"},
+    "forbidden_field": {"body_ref": "forbidden_field", "http": 422, "code": "validation_failed", "detail_code": "forbidden_field"},
+    "credential_rotation": {"body_ref": "pending", "credential_state": "rotated", "http": 200, "result": "duplicate", "same_proposal": true},
+    "credential_revocation": {"body_ref": "pending", "credential_state": "revoked", "http": 401, "code": "authentication_failed"},
+    "terminal_remediation_retry": {"body_ref": "unknown_occurrence", "attempt_codes": ["occurrence_required", "review_required"], "append_attempt": true, "same_message": true},
+    "already_reviewed": {"body_ref": "accepted", "http": 409, "code": "already_reviewed", "status": "accepted"},
+    "outage": {"body_ref": "pending", "delivery_state": "unavailable", "retryable": true},
+    "invalid_response": {"body_ref": "pending", "delivery_state": "invalid_response", "retryable": true},
+    "transient_retry": {"body_ref": "pending", "attempt_http": [503, 202], "retryable": true, "same_message": true},
+    "poll_after_delivery": {"body_ref": "pending", "poll_trigger": "delivery", "status": "pending"},
+    "poll_on_demand": {"body_ref": "pending", "poll_trigger": "manual", "status": "pending"}
+  }
+}

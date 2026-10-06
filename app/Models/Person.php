@@ -26,11 +26,17 @@ class Person extends Model
     {
         static::creating(function (Person $person): void {
             $person->public_uuid ??= (string) Str::uuid();
+            $person->profile_revision ??= 1;
         });
 
         static::updating(function (Person $person): void {
             if ($person->getOriginal('public_uuid')) {
                 $person->public_uuid = $person->getOriginal('public_uuid');
+            }
+
+            if (! $person->isDirty('profile_revision') && $person->isDirty(['first_name', 'last_name', 'email', 'phone'])) {
+                $persistedRevision = (int) static::query()->whereKey($person->getKey())->value('profile_revision');
+                $person->profile_revision = max($persistedRevision, (int) ($person->getOriginal('profile_revision') ?? 1)) + 1;
             }
         });
 
@@ -210,6 +216,7 @@ class Person extends Model
             'mailing_list' => 'boolean',
             'is_minor' => 'boolean',
             'searchable' => 'boolean',
+            'profile_revision' => 'integer',
             'unsubscribe' => 'array',
         ];
     }

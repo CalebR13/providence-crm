@@ -11,6 +11,21 @@ class GuestSpeakerProfile extends Model
 {
     protected $fillable = ['person_id', 'bio', 'headshot_path', 'snack_preferences', 'shirt_size'];
 
+    protected static function booted(): void
+    {
+        static::created(function (self $profile): void {
+            if (filled($profile->bio)) {
+                Person::query()->whereKey($profile->person_id)->increment('profile_revision');
+            }
+        });
+
+        static::updated(function (self $profile): void {
+            if ($profile->wasChanged('bio')) {
+                Person::query()->whereKey($profile->person_id)->increment('profile_revision');
+            }
+        });
+    }
+
     public function person(): BelongsTo
     {
         return $this->belongsTo(Person::class);

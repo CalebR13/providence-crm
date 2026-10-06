@@ -175,7 +175,7 @@ class OldPathsSpeakerFeedService
             'person_id' => $person->public_uuid,
             'roles' => ['speaker'],
             'profile' => [
-                'revision' => $revision,
+                'revision' => $person->profile_revision,
                 'first_name' => $person->first_name,
                 'last_name' => $person->last_name,
                 'title' => null,

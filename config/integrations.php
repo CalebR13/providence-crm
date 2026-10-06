@@ -8,6 +8,7 @@ return [
         'old-paths:occurrences:read',
         'old-paths:speakers:read',
         'old-paths:registrations:write',
+        'old-paths:profile-corrections:write',
         'old-paths:receipts:read',
     ],
 

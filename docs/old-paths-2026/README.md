@@ -20,7 +20,7 @@ repository code remains authoritative for current implementation.
 - [Bridge to Old Paths](contracts/bridge-to-old-paths.md): integrated occurrence
   lookup and pull-based confirmed-speaker feed/import v1.
 - [Old Paths to Bridge](contracts/old-paths-to-bridge.md): asynchronous complete
-  registration projections and correction proposals.
+  registration projections and reusable profile-correction proposals v1.
 - [Old Paths and Volunteers](contracts/old-paths-volunteers.md): manually curated
   stable links and a possible later read-only coverage endpoint.
 - [Cutover](CUTOVER.md): capability-specific rehearsal, activation, and rollback.
@@ -46,7 +46,8 @@ canonical owner of lodging intent and guest-facing lodging workflows.
 2. Old Paths pulls a complete v1 feed of confirmed speaker assignments and imports
    reviewed projections. Bridge does not push speaker messages to Old Paths.
 3. Old Paths can asynchronously deliver complete current registration projections
-   and field-level reusable-profile proposals to Bridge.
+   and one-field reusable-profile proposals to Bridge for explicit review and
+   pull-based outcome polling.
 4. Staff manually maintain stable Old Paths/Volunteers links. A privacy-safe,
    read-only coverage lookup may be added later without creating bidirectional
    messaging.

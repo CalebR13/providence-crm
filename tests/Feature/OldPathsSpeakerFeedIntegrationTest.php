@@ -111,6 +111,7 @@ class OldPathsSpeakerFeedIntegrationTest extends TestCase
             ->assertJsonPath('data.items.0.assignment_id', $assignmentId)
             ->assertJsonPath('data.items.0.person_id', $personId)
             ->assertJsonPath('data.items.0.assignment_revision', 1)
+            ->assertJsonPath('data.items.0.profile.revision', 2)
             ->assertJsonPath('data.items.0.profile.title', null)
             ->assertJsonPath('data.items.0.profile.organization', 'Example Baptist Church')
             ->assertJsonPath('data.items.0.profile.headshot_asset_id', null)
@@ -159,6 +160,31 @@ class OldPathsSpeakerFeedIntegrationTest extends TestCase
         )->assertOk();
         $this->assertNull($third->json('data.next_cursor'));
         $this->assertSame(3, collect([$first, $second, $third])->sum(fn ($page) => count($page->json('data.items'))));
+    }
+
+    public function test_biography_creation_and_update_each_increment_profile_revision_once_and_feed_emits_it(): void
+    {
+        $occurrence = $this->occurrence();
+        $person = $this->person('Biography', 'Speaker');
+        $this->speaker($occurrence, $person, 'confirmed');
+
+        $this->assertSame(1, $person->fresh()->profile_revision);
+        $profile = GuestSpeakerProfile::query()->create([
+            'person_id' => $person->id,
+            'bio' => 'Initial represented biography.',
+        ]);
+        $this->assertSame(2, $person->fresh()->profile_revision);
+        $this->withHeaders($this->headers())->getJson($this->path($occurrence))
+            ->assertOk()
+            ->assertJsonPath('data.items.0.profile.revision', 2)
+            ->assertJsonPath('data.items.0.profile.biography', 'Initial represented biography.');
+
+        $profile->update(['bio' => 'Updated represented biography.']);
+        $this->assertSame(3, $person->fresh()->profile_revision);
+        $this->withHeaders($this->headers())->getJson($this->path($occurrence))
+            ->assertOk()
+            ->assertJsonPath('data.items.0.profile.revision', 3)
+            ->assertJsonPath('data.items.0.profile.biography', 'Updated represented biography.');
     }
 
     public function test_all_invalid_cursor_classes_return_feed_revision_expired(): void
@@ -224,6 +250,7 @@ class OldPathsSpeakerFeedIntegrationTest extends TestCase
         $changed = $this->withHeaders($this->headers())->getJson($this->path($occurrence))->assertOk();
         $this->assertSame(2, $changed->json('data.feed_revision'));
         $this->assertSame(2, $changed->json('data.items.0.assignment_revision'));
+        $this->assertSame(2, $changed->json('data.items.0.profile.revision'));
 
         $speaker->update(['status' => 'cancelled']);
         $withdrawn = $this->withHeaders($this->headers())->getJson($this->path($occurrence))->assertOk();

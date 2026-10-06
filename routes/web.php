@@ -6,6 +6,7 @@ use App\Http\Controllers\Admin\EventController as AdminEventController;
 use App\Http\Controllers\Admin\GeneralSettingsController;
 use App\Http\Controllers\Admin\IntegrationCredentialController as AdminIntegrationCredentialController;
 use App\Http\Controllers\Admin\OldPathsRegistrationController as AdminOldPathsRegistrationController;
+use App\Http\Controllers\Admin\ProfileCorrectionReviewController;
 use App\Http\Controllers\Admin\TagController as AdminTagController;
 use App\Http\Controllers\Admin\UserController as AdminUserController;
 use App\Http\Controllers\CampaignController;
@@ -216,6 +217,10 @@ Route::middleware(['auth', 'active_user'])->group(function () {
         Route::post('/admin/data-quality/duplicates/{groupKey}/dismiss', [DataQualityController::class, 'dismiss'])->middleware('permission:'.PermissionCatalog::DATA_QUALITY_REVIEW)->name('admin.data-quality.duplicates.dismiss');
         Route::get('/admin/data-quality/no-church', [DataQualityController::class, 'noChurch'])->name('admin.data-quality.no-church');
         Route::get('/admin/data-quality/phone-reviews', [DataQualityController::class, 'phoneReviews'])->name('admin.data-quality.phone-reviews.index');
+        Route::get('/admin/data-quality/profile-corrections', [ProfileCorrectionReviewController::class, 'index'])->name('admin.data-quality.profile-corrections.index');
+        Route::post('/admin/data-quality/profile-corrections/{proposal}', [ProfileCorrectionReviewController::class, 'review'])
+            ->middleware(['permission:'.PermissionCatalog::DATA_QUALITY_REVIEW, 'permission:'.PermissionCatalog::PEOPLE_EDIT])
+            ->name('admin.data-quality.profile-corrections.review');
         Route::post('/admin/data-quality/phone-reviews/refresh', [DataQualityController::class, 'refreshPhoneReviews'])->middleware('permission:'.PermissionCatalog::DATA_QUALITY_REVIEW)->name('admin.data-quality.phone-reviews.refresh');
         Route::post('/admin/data-quality/phone-reviews/{phoneReview}', [DataQualityController::class, 'reviewPhone'])->middleware('permission:'.PermissionCatalog::DATA_QUALITY_REVIEW)->name('admin.data-quality.phone-reviews.review');
         Route::post('/admin/data-quality/churches-without-pastor/{church}/link', [DataQualityController::class, 'linkSeniorPastor'])->middleware('permission:'.PermissionCatalog::DATA_QUALITY_REVIEW)->name('admin.data-quality.churches.link');
