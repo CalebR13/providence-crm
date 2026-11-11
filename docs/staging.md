@@ -89,7 +89,11 @@ nginx gates `/mailpit/` with `auth_request` (snippet:
 - **403**: signed in but not allowed.
 
 Both routes answer 404 outside staging. Mailpit itself listens only on
-localhost.
+localhost and keeps its own login (`~/…/ui-auth`), so other programs on the
+server can't read it either. nginx sends that login to Mailpit only after the
+session check passes (`proxy_set_header Authorization`), so users never see it.
+After changing a Mailpit password, update that header and restart the Mailpit
+process (`pkill -u <site user> -x mailpit`; the Ploi daemon starts it again).
 
 | | Bridge staging | Maverick staging |
 |---|---|---|
@@ -98,16 +102,17 @@ localhost.
 | Server and user | nw-production, `bridge-staging` | nw-general-apps, `guest-cn1e2` |
 | Install directory | `~/mailpit` | `~/staging-mailpit` |
 | SMTP / UI (localhost only) | `127.0.0.1:1125` / `127.0.0.1:8125` | `127.0.0.1:1126` / `127.0.0.1:8126` |
-| Ploi daemon | 235501 (no Mailpit login) | 235500 (Mailpit login until the gate is live) |
+| Ploi daemon | 235498 (with login); 235501 is a leftover duplicate | 235500 |
 
 Each Mailpit keeps the newest 5,000 messages. `ops/staging/install-mailpit.sh`
 installs or upgrades the pinned, checksum-verified binary (run it as the site
-user; set `MAILPIT_HOME` for a non-default directory). On first run it also
-creates an optional login file, `ui-auth`; a daemon uses it only when started
-with `--ui-auth-file`.
+user; set `MAILPIT_HOME` for a non-default directory) and creates the login
+file on first run.
 
-The Ploi API token in use cannot delete or restart daemons
-(`daemons-delete`), so daemon changes are made in the Ploi UI.
+Bridge daemon 235501 runs the same Mailpit without `--ui-auth-file`. It can't
+start while 235498 holds the ports, and if it ever wins the ports after a reboot
+the gate still works. Delete it in Ploi when convenient: the Ploi API token in
+use cannot delete or restart daemons (`daemons-delete`).
 
 ## Maverick staging connection
 
