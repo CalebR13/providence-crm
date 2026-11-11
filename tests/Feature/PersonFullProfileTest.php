@@ -83,7 +83,7 @@ class PersonFullProfileTest extends TestCase
                 'is_minor' => '1',
                 'searchable' => '0',
                 'visibility' => 'private',
-                'unsubscribe_flags' => "email\nsms",
+                'unsubscribe_flags' => "Email\nSMS",
             ])
             ->assertOk()
             ->assertSee('Mailing list')

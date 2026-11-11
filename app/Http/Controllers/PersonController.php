@@ -2086,7 +2086,7 @@ class PersonController extends Controller
             $validated['searchable'] = $request->boolean('searchable');
             $validated['visibility'] = trim((string) ($validated['visibility'] ?? '')) ?: 'normal';
             $validated['unsubscribe'] = collect(preg_split('/[,\n]+/', (string) ($validated['unsubscribe_flags'] ?? '')) ?: [])
-                ->map(fn (string $flag) => trim($flag))
+                ->map(fn (string $flag) => mb_strtolower(trim($flag)))
                 ->filter()
                 ->unique()
                 ->values()
