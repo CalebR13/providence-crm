@@ -15,6 +15,7 @@ class GeneralSettingsController extends Controller
         return view('admin.settings.general', [
             'schoolYearStartsOn' => AppSetting::schoolYearStartsOn(),
             'eventsNwbbcBlockedEmails' => AppSetting::eventsNwbbcBlockedEmailsText(),
+            'broadcastPostalAddress' => AppSetting::broadcastPostalAddress(),
         ]);
     }
 
@@ -23,6 +24,7 @@ class GeneralSettingsController extends Controller
         $validated = $request->validate([
             'school_year_starts_on' => ['required', 'date_format:m-d'],
             'events_nwbbc_blocked_emails' => ['nullable', 'string', 'max:10000'],
+            'broadcast_postal_address' => ['nullable', 'string', 'max:500'],
         ]);
 
         AppSetting::set(AppSetting::SCHOOL_YEAR_STARTS_ON, $validated['school_year_starts_on']);
@@ -30,6 +32,7 @@ class GeneralSettingsController extends Controller
             AppSetting::EVENTS_NWBBC_BLOCKED_EMAILS,
             AppSetting::normalizeEventsNwbbcBlockedEmailsText($validated['events_nwbbc_blocked_emails'] ?? '')
         );
+        AppSetting::set(AppSetting::BROADCAST_POSTAL_ADDRESS, trim((string) ($validated['broadcast_postal_address'] ?? '')) ?: null);
 
         return back()->with('status', 'Settings updated.');
     }

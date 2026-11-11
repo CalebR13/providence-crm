@@ -30,6 +30,7 @@
     'bulkApplyTagUrl' => '',
     'bulkTagOptions' => collect(),
     'bulkCampaignUrl' => '',
+    'bulkBroadcastUrl' => '',
     'campaignEnrollmentCampaigns' => collect(),
     'campaignEnrollmentCallers' => collect(),
     'selectable' => false,
@@ -46,6 +47,7 @@
     $canExport = auth()->user()?->can(App\Support\PermissionCatalog::DATA_EXPORT);
     $bulkEmailUrl = $canExport ? $bulkEmailUrl : '';
     $bulkExportUrl = $canExport ? $bulkExportUrl : '';
+    $bulkBroadcastUrl = auth()->user()?->can(App\Support\PermissionCatalog::BROADCASTS_SEND) ? $bulkBroadcastUrl : '';
     $filterHeading ??= $allLabel;
     $printTitle ??= $allLabel;
     $printFilters = collect($printFilters ?? $activeFilters);
@@ -77,7 +79,9 @@
         'bulkExportUrl' => $bulkExportUrl,
         'bulkApplyTagUrl' => $bulkApplyTagUrl,
         'bulkCampaignUrl' => $bulkCampaignUrl,
+        'bulkBroadcastUrl' => $bulkBroadcastUrl,
         'bulkFilters' => $filters,
+        'bulkFilterLabels' => $printFilters->values()->all(),
     ];
 @endphp
 
@@ -345,6 +349,9 @@
                         @endif
                         @if ($bulkCampaignUrl && $campaignEnrollmentCampaigns->isNotEmpty())
                             <button type="button" class="block w-full px-3 py-2 text-left font-semibold hover:bg-slate-50" @click="bulkCampaignOpen = true; bulkActionsOpen = false">Add to campaign</button>
+                        @endif
+                        @if ($bulkBroadcastUrl)
+                            <button type="button" class="block w-full px-3 py-2 text-left font-semibold hover:bg-slate-50" @click="submitBulkBroadcast()">Send email</button>
                         @endif
                         @if ($canExport)
                             <button type="button" class="block w-full px-3 py-2 text-left font-semibold hover:bg-slate-50" @click="copySelectedEmails()" x-text="bulkCopyMessage || 'Copy emails'"></button>

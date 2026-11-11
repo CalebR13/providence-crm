@@ -23,6 +23,11 @@ return Application::configure(basePath: dirname(__DIR__))
         __DIR__.'/../app/Console/Commands',
     ])
     ->withMiddleware(function (Middleware $middleware): void {
+        // Mail clients send RFC 8058 one-click unsubscribe POSTs without a session.
+        $middleware->validateCsrfTokens(except: [
+            'email/unsubscribe/*',
+        ]);
+
         $middleware->encryptCookies(except: [
             'crm_table_density',
             'crm_table_per_page',

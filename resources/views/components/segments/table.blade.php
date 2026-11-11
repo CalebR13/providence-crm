@@ -34,6 +34,7 @@
     'bulkStageOptions' => [],
     'bulkDeactivateUrl' => null,
     'bulkRemoveUrl' => null,
+    'bulkBroadcastUrl' => null,
     'bulkInactiveReasons' => [],
     'bulkRecruiterOptions' => collect(),
     'bulkAssigneeLabel' => 'Recruiter',
@@ -69,6 +70,7 @@
     $bulkRemoveUrl = $canEditSegment ? $bulkRemoveUrl : null;
     $bulkEmailUrl = $canExport ? $bulkEmailUrl : null;
     $bulkExportUrl = $canExport ? $bulkExportUrl : null;
+    $bulkBroadcastUrl = auth()->user()?->can(App\Support\PermissionCatalog::BROADCASTS_SEND) ? $bulkBroadcastUrl : null;
     $clearParams = array_merge([
         'per_page' => $perPage,
         'columns' => $selectedColumns,
@@ -86,7 +88,7 @@
 @endif
 
 <section
-    x-data='powerTable({ rowsId: @json($rowsId), initialNextUrl: @json($records->nextPageUrl()), resource: @json($resource), createUrl: @json($createUrl), createDrawerUrl: @json($createDrawerUrl), createDrawerKey: @json($createDrawerKey), initialDensity: @json($density), densityCookieName: @json($densityCookieName), perPageCookieName: @json($perPageCookieName), preferenceCookieScope: @json($preferenceCookieScope), filterDrawerUrl: @json($filterDrawerUrl), initialTotal: @json($records->total()), initialFrom: @json($records->firstItem() ?? 0), initialTo: @json($records->lastItem() ?? 0), resultLabel: @json($resultLabel), visibleColumns: @json($selectedColumns), exportColumns: @json($exportColumns), bulkEmailUrl: @json($bulkEmailUrl), bulkExportUrl: @json($bulkExportUrl), bulkApplyTagUrl: @json($bulkApplyTagUrl), bulkCampaignUrl: @json($bulkCampaignUrl), bulkRecruiterUrl: @json($bulkRecruiterUrl), bulkStageUrl: @json($bulkStageUrl), bulkDeactivateUrl: @json($bulkDeactivateUrl), bulkRemoveUrl: @json($bulkRemoveUrl), bulkFilters: @json($filters), bulkRecordLabel: @json($bulkRecordLabel), refreshUrl: @json($refreshUrl) })'
+    x-data='powerTable({ rowsId: @json($rowsId), initialNextUrl: @json($records->nextPageUrl()), resource: @json($resource), createUrl: @json($createUrl), createDrawerUrl: @json($createDrawerUrl), createDrawerKey: @json($createDrawerKey), initialDensity: @json($density), densityCookieName: @json($densityCookieName), perPageCookieName: @json($perPageCookieName), preferenceCookieScope: @json($preferenceCookieScope), filterDrawerUrl: @json($filterDrawerUrl), initialTotal: @json($records->total()), initialFrom: @json($records->firstItem() ?? 0), initialTo: @json($records->lastItem() ?? 0), resultLabel: @json($resultLabel), visibleColumns: @json($selectedColumns), exportColumns: @json($exportColumns), bulkEmailUrl: @json($bulkEmailUrl), bulkExportUrl: @json($bulkExportUrl), bulkApplyTagUrl: @json($bulkApplyTagUrl), bulkCampaignUrl: @json($bulkCampaignUrl), bulkRecruiterUrl: @json($bulkRecruiterUrl), bulkStageUrl: @json($bulkStageUrl), bulkDeactivateUrl: @json($bulkDeactivateUrl), bulkRemoveUrl: @json($bulkRemoveUrl), bulkBroadcastUrl: @json($bulkBroadcastUrl), bulkFilters: @json($filters), bulkFilterLabels: @json($printFilters->values()), bulkRecordLabel: @json($bulkRecordLabel), refreshUrl: @json($refreshUrl) })'
     x-effect="syncBulkCheckbox(selectionCount())"
     @keydown.window="handleShortcut($event)"
     @campaign-members-changed.window="refreshAfterMutation($event.detail)"
@@ -357,6 +359,9 @@
                     @endif
                     @if ($bulkCampaignUrl && $campaignEnrollmentCampaigns->isNotEmpty())
                         <button type="button" class="block w-full px-3 py-2 text-left font-semibold hover:bg-slate-50" @click="bulkCampaignOpen = true; bulkActionsOpen = false">Add to campaign</button>
+                    @endif
+                    @if ($bulkBroadcastUrl)
+                        <button type="button" class="block w-full px-3 py-2 text-left font-semibold hover:bg-slate-50" @click="submitBulkBroadcast()">Send email</button>
                     @endif
                     @if ($canExport)
                         <button type="button" class="block w-full px-3 py-2 text-left font-semibold hover:bg-slate-50" @click="copySelectedEmails()" x-text="bulkCopyMessage || 'Copy emails'"></button>

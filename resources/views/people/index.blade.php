@@ -138,6 +138,7 @@
             :bulk-email-url="route('people.bulk-emails')"
             :bulk-export-url="route('people.bulk-export')"
             :bulk-apply-tag-url="route('people.bulk-apply-tag')"
+            :bulk-broadcast-url="route('people.bulk-broadcast')"
             :bulk-tag-options="$tagOptions"
             :bulk-campaign-url="route('people.bulk-campaign')"
             :campaign-enrollment-campaigns="$campaignEnrollmentCampaigns"

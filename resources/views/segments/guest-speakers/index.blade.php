@@ -67,6 +67,7 @@
         bulk-email-url="{{ route('segments.guest-speakers.bulk-emails') }}"
         bulk-export-url="{{ route('segments.guest-speakers.bulk-export') }}"
         bulk-apply-tag-url="{{ route('segments.guest-speakers.bulk-apply-tag') }}"
+        bulk-broadcast-url="{{ route('segments.guest-speakers.bulk-broadcast') }}"
         bulk-campaign-url="{{ route('segments.guest-speakers.bulk-campaign') }}"
         :campaign-enrollment-campaigns="$campaignEnrollmentCampaigns"
         :campaign-enrollment-callers="$campaignEnrollmentCallers"

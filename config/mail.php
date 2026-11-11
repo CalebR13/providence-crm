@@ -61,6 +61,12 @@ return [
             // ],
         ],
 
+        // Bulk email (Bridge Broadcasts) must use Postmark's broadcast stream.
+        'postmark_broadcast' => [
+            'transport' => 'postmark',
+            'message_stream_id' => env('POSTMARK_BROADCAST_STREAM', 'broadcast'),
+        ],
+
         'resend' => [
             'transport' => 'resend',
         ],

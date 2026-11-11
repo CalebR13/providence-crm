@@ -172,6 +172,7 @@
         bulk-email-url="{{ route('recruiting.bulk-emails') }}"
         bulk-export-url="{{ route('recruiting.bulk-export') }}"
         bulk-apply-tag-url="{{ route('recruiting.bulk-apply-tag') }}"
+        bulk-broadcast-url="{{ route('recruiting.bulk-broadcast') }}"
         :bulk-tag-options="$tagOptions"
         bulk-campaign-url="{{ route('recruiting.bulk-campaign') }}"
         :campaign-enrollment-campaigns="$campaignEnrollmentCampaigns"

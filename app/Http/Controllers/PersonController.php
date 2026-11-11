@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\AcademicProfile;
 use App\Models\Campaign;
 use App\Models\Church;
+use App\Models\EmailBroadcast;
 use App\Models\EventYear;
 use App\Models\Person;
 use App\Models\RecruitingProfile;
@@ -216,6 +217,18 @@ class PersonController extends Controller
             'people-export-'.now()->format('Y-m-d-His').'.csv',
             fn (Builder $query) => $query->orderBy('last_name')->orderBy('first_name')
         );
+    }
+
+    public function bulkBroadcast(Request $request): RedirectResponse
+    {
+        $filters = $this->resolvePeopleFilters($request);
+        $query = $this->bulkSelectionQuery(
+            $request,
+            Person::query()->visibleToUser($request->user()),
+            fn (Builder $query) => $this->applyIndexFilters($query, $filters),
+        );
+
+        return $this->startBroadcast($request, EmailBroadcast::SOURCE_PEOPLE, $this->bulkBroadcastSummary($request), $query);
     }
 
     public function bulkApplyTag(Request $request): RedirectResponse

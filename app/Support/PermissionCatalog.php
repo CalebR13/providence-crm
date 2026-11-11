@@ -48,6 +48,10 @@ final class PermissionCatalog
 
     public const INTEGRATION_CREDENTIALS_MANAGE = 'integration_credentials.manage';
 
+    public const BROADCASTS_SEND = 'broadcasts.send';
+
+    public const BROADCASTS_VIEW_ALL = 'broadcasts.view_all';
+
     public static function definitions(): array
     {
         return [
@@ -74,6 +78,10 @@ final class PermissionCatalog
                 self::DATA_QUALITY_VIEW => ['View data quality', 'View data-quality reports and review queues.'],
                 self::DATA_QUALITY_REVIEW => ['Review data quality', 'Complete data-quality review actions, excluding merges.'],
                 self::SHARED_VIEWS_PUBLISH => ['Publish shared views', 'Create and update views visible to other users.'],
+            ],
+            'Communications' => [
+                self::BROADCASTS_SEND => ['Send email broadcasts', 'Manage email templates, and compose, test, and send bulk email to people the user can see.'],
+                self::BROADCASTS_VIEW_ALL => ['View all broadcasts', 'View email broadcasts and their recipients created by other users.'],
             ],
             'Configuration' => [
                 self::TAGS_MANAGE => ['Manage tags', 'Create and maintain tags for editable segments.'],
@@ -135,6 +143,11 @@ final class PermissionCatalog
                 'label' => 'Configuration Manager',
                 'description' => 'Maintains tags and activity types.',
                 'permissions' => [self::TAGS_MANAGE, self::ACTIVITY_TYPES_MANAGE],
+            ],
+            'broadcaster' => [
+                'label' => 'Email Broadcaster',
+                'description' => 'Sends bulk email broadcasts to people the user can see.',
+                'permissions' => [self::BROADCASTS_SEND],
             ],
             'recruiter' => [
                 'label' => 'Recruiter',

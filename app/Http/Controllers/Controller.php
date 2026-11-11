@@ -9,12 +9,15 @@ use App\Models\SegmentScope;
 use App\Models\Tag;
 use App\Models\User;
 use App\Services\CampaignEnrollmentService;
+use App\Services\EmailBroadcasts\BroadcastAudienceService;
 use App\Services\PersonHistoryRecorder;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 abstract class Controller
 {
@@ -66,6 +69,96 @@ abstract class Controller
             'exclude_ids' => ['nullable', 'array'],
             'exclude_ids.*' => ['integer'],
         ]);
+    }
+
+    /**
+     * The people a bulk action applies to: the explicitly selected ids, or
+     * everyone matching the list's filters minus any excluded ids.
+     */
+    protected function bulkSelectionQuery(Request $request, Builder $query, \Closure $applyFilters): Builder
+    {
+        $request->validate([
+            'selection_mode' => ['required', Rule::in(['explicit', 'all'])],
+            'ids' => ['nullable', 'array'],
+            'ids.*' => ['integer'],
+            'exclude_ids' => ['nullable', 'array'],
+            'exclude_ids.*' => ['integer'],
+        ]);
+
+        if ($request->input('selection_mode') === 'all') {
+            $excludedIds = $this->selectedIds($request, 'exclude_ids');
+
+            return ($applyFilters($query) ?? $query)
+                ->when($excludedIds->isNotEmpty(), fn (Builder $query) => $query->whereKeyNot($excludedIds->all()));
+        }
+
+        $ids = $this->selectedIds($request, 'ids');
+
+        if ($ids->isEmpty()) {
+            throw ValidationException::withMessages(['selection' => 'Select at least one person.']);
+        }
+
+        return $query->whereKey($ids->all());
+    }
+
+    /**
+     * Describes a bulk selection for a broadcast's audience card. In "all"
+     * mode the list's active filter labels (as shown in its filter chips and
+     * print header) are posted with the selection.
+     *
+     * @return list<string>
+     */
+    protected function bulkBroadcastSummary(Request $request): array
+    {
+        if ($request->input('selection_mode') !== 'all') {
+            $count = $this->selectedIds($request, 'ids')->count();
+
+            return [number_format($count).' selected '.($count === 1 ? 'person' : 'people')];
+        }
+
+        $summary = collect((array) $request->input('filter_labels', []))
+            ->filter(fn (mixed $label) => is_string($label))
+            ->map(fn (string $label) => trim(mb_substr($label, 0, 255)))
+            ->filter(fn (string $label) => $label !== '')
+            ->unique()
+            ->take(25)
+            ->values();
+
+        if ($summary->isEmpty()) {
+            $summary->push('All matching people');
+        }
+
+        $excludedCount = $this->selectedIds($request, 'exclude_ids')->count();
+
+        if ($excludedCount > 0) {
+            $summary->push('Excluded '.number_format($excludedCount));
+        }
+
+        return $summary->all();
+    }
+
+    protected function startBroadcast(Request $request, string $source, array $summary, Builder $query): RedirectResponse
+    {
+        try {
+            $broadcast = app(BroadcastAudienceService::class)->createDraft($request->user(), $source, $summary, $query);
+        } catch (ValidationException $exception) {
+            return back()->withErrors($exception->errors());
+        }
+
+        $count = (int) $broadcast->recipient_count;
+
+        return redirect()
+            ->route('broadcasts.edit', $broadcast)
+            ->with('status', 'Captured '.number_format($count).' '.($count === 1 ? 'person' : 'people').'. Choose a template, preview, and send a test.');
+    }
+
+    protected function selectedIds(Request $request, string $key): Collection
+    {
+        return collect($request->input($key, []))
+            ->map(fn (mixed $id) => (int) $id)
+            ->filter()
+            ->unique()
+            ->values();
     }
 
     protected function campaignEnrollmentOptions(Request $request): array

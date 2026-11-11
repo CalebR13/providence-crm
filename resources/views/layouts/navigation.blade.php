@@ -107,6 +107,12 @@
                         <span data-crm-sidebar-expanded x-show="!$store.shell.sidebarCollapsed">Campaigns</span>
                     </a>
                 @endif
+                @if ($currentUser?->can(App\Support\PermissionCatalog::BROADCASTS_SEND))
+                    <a href="{{ route('broadcasts.index') }}" data-crm-sidebar-link class="crm-sidebar-link {{ request()->routeIs('broadcasts.*') ? 'crm-sidebar-link-active' : '' }}" :class="$store.shell.sidebarCollapsed ? '!justify-center !px-0' : ''" :title="$store.shell.sidebarCollapsed ? 'Broadcasts' : ''">
+                        <span class="crm-sidebar-icon"><x-lucide-send class="h-4 w-4" /></span>
+                        <span data-crm-sidebar-expanded x-show="!$store.shell.sidebarCollapsed">Broadcasts</span>
+                    </a>
+                @endif
             </div>
         </div>
 
@@ -173,6 +179,9 @@
                 @endcan
                 @if ($canAccessCampaigns)
                     <x-responsive-nav-link :href="route('campaigns.index')" :active="request()->routeIs('campaigns.*') || request()->routeIs('campaign-members.*')">{{ __('Campaigns') }}</x-responsive-nav-link>
+                @endif
+                @if ($currentUser?->can(App\Support\PermissionCatalog::BROADCASTS_SEND))
+                    <x-responsive-nav-link :href="route('broadcasts.index')" :active="request()->routeIs('broadcasts.*')">{{ __('Broadcasts') }}</x-responsive-nav-link>
                 @endif
                 @if ($canAccessSettings)
                     <x-responsive-nav-link :href="route('admin.settings.index')" :active="request()->routeIs('admin.settings.*')">{{ __('Settings') }}</x-responsive-nav-link>

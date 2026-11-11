@@ -14,6 +14,12 @@ Run production deploys with `ddev deploy` from a clean `main` branch. The comman
 
 Staging is https://staging-bridge.nwbbc.com (see [docs/staging.md](docs/staging.md)). `ddev deploy-staging [branch]` force-pushes a branch to `staging` and deploys it; it never touches `main` or production. `ddev staging-refresh` destructively replaces the staging database with production data (production is only read) and keeps staging's own integration credentials; run it only when the user asks for a staging refresh. All staging mail goes to Mailpit at `/mailpit/` on the staging site.
 
+## Email Broadcasts
+
+Bulk email is sent from Bridge through Postmark's `broadcast` stream; see
+[docs/broadcasts.md](docs/broadcasts.md). Never send bulk mail through the
+transactional stream, and never compile uploaded email templates as Blade.
+
 ## Database Safety
 
 Never run fresh migrations, database wipes, or seed commands that could wipe or overwrite data without asking first.

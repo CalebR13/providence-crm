@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Church;
+use App\Models\EmailBroadcast;
 use App\Models\Event;
 use App\Models\EventSpeaker;
 use App\Models\EventYear;
@@ -106,6 +107,18 @@ class GuestSpeakerController extends Controller
             'guest-speakers-export-'.now()->format('Y-m-d-His').'.csv',
             fn (Builder $query) => $query->orderBy('last_name')->orderBy('first_name')
         );
+    }
+
+    public function bulkBroadcast(Request $request): RedirectResponse
+    {
+        $filters = $this->resolveFilters($request, $this->filterDefaults());
+        $query = $this->bulkSelectionQuery(
+            $request,
+            $this->withSpeakerMetrics(Person::query()->whereHas('guestSpeakerProfile'), $filters),
+            fn (Builder $query) => $this->applyFilters($query, $filters),
+        );
+
+        return $this->startBroadcast($request, EmailBroadcast::SOURCE_GUEST_SPEAKERS, $this->bulkBroadcastSummary($request), $query);
     }
 
     public function bulkApplyTag(Request $request): RedirectResponse

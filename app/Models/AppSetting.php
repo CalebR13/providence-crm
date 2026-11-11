@@ -10,6 +10,8 @@ class AppSetting extends Model
 
     public const EVENTS_NWBBC_BLOCKED_EMAILS = 'events_nwbbc_blocked_emails';
 
+    public const BROADCAST_POSTAL_ADDRESS = 'broadcast_postal_address';
+
     public const DEFAULT_EVENTS_NWBBC_BLOCKED_EMAILS = [
         'n/a',
         'na',
@@ -55,6 +57,16 @@ class AppSetting extends Model
         }
 
         return self::parseEventsNwbbcBlockedEmails($value);
+    }
+
+    /**
+     * The physical mailing address required in the footer of every broadcast.
+     */
+    public static function broadcastPostalAddress(): ?string
+    {
+        $value = trim((string) self::get(self::BROADCAST_POSTAL_ADDRESS, ''));
+
+        return $value !== '' ? $value : null;
     }
 
     public static function eventsNwbbcBlockedEmailsText(): string

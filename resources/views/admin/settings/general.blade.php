@@ -34,6 +34,13 @@
                     <x-input-error :messages="$errors->get('events_nwbbc_blocked_emails')" class="mt-2" />
                 </div>
 
+                <div class="max-w-2xl border-t border-slate-200 pt-5">
+                    <x-input-label for="broadcast_postal_address" :value="'Email broadcast postal address'" />
+                    <textarea id="broadcast_postal_address" name="broadcast_postal_address" rows="3" class="crm-input" placeholder="Organization name&#10;Street address&#10;City, State ZIP">{{ old('broadcast_postal_address', $broadcastPostalAddress) }}</textarea>
+                    <p class="mt-2 text-xs text-slate-500">Shown in the footer of every email broadcast, as anti-spam law requires. Broadcasts cannot be sent until this is set.</p>
+                    <x-input-error :messages="$errors->get('broadcast_postal_address')" class="mt-2" />
+                </div>
+
                 <button type="submit" class="crm-button-primary">Save settings</button>
             </form>
         </section>

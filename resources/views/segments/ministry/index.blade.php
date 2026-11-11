@@ -82,6 +82,7 @@
         bulk-email-url="{{ route('segments.ministry.bulk-emails') }}"
         bulk-export-url="{{ route('segments.ministry.bulk-export') }}"
         bulk-apply-tag-url="{{ route('segments.ministry.bulk-apply-tag') }}"
+        bulk-broadcast-url="{{ route('segments.ministry.bulk-broadcast') }}"
         bulk-campaign-url="{{ route('segments.ministry.bulk-campaign') }}"
         :campaign-enrollment-campaigns="$campaignEnrollmentCampaigns"
         :campaign-enrollment-callers="$campaignEnrollmentCallers"

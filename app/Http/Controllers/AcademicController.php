@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\AcademicProfile;
 use App\Models\Church;
+use App\Models\EmailBroadcast;
 use App\Models\Person;
 use App\Models\Tag;
 use App\Services\CampaignEnrollmentService;
@@ -111,6 +112,18 @@ class AcademicController extends Controller
             'academic-export-'.now()->format('Y-m-d-His').'.csv',
             fn (Builder $query) => $query->orderBy('last_name')->orderBy('first_name')
         );
+    }
+
+    public function bulkBroadcast(Request $request): RedirectResponse
+    {
+        $filters = $this->resolveAcademicFilters($request);
+        $query = $this->bulkSelectionQuery(
+            $request,
+            Person::query()->whereHas('academicProfile', fn (Builder $query) => $query->active()),
+            fn (Builder $query) => $this->applyFilters($query, $filters),
+        );
+
+        return $this->startBroadcast($request, EmailBroadcast::SOURCE_ACADEMIC, $this->bulkBroadcastSummary($request), $query);
     }
 
     public function bulkApplyTag(Request $request): RedirectResponse

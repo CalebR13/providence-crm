@@ -14,6 +14,9 @@ use App\Http\Controllers\CampaignMemberController;
 use App\Http\Controllers\ChurchController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DataQualityController;
+use App\Http\Controllers\EmailBroadcastController;
+use App\Http\Controllers\EmailTemplateController;
+use App\Http\Controllers\EmailUnsubscribeController;
 use App\Http\Controllers\EventAttendanceController;
 use App\Http\Controllers\EventController;
 use App\Http\Controllers\EventYearController;
@@ -41,6 +44,13 @@ Route::get('/staging/mailpit/check', [StagingMailpitController::class, 'check'])
 Route::get('/staging/mailpit', [StagingMailpitController::class, 'open'])
     ->middleware(['auth', 'active_user'])
     ->name('staging.mailpit');
+
+// Public broadcast unsubscribe. GET only confirms (link scanners must not unsubscribe);
+// POST unsubscribes and also accepts RFC 8058 one-click posts (CSRF-exempt in bootstrap/app.php).
+Route::middleware('throttle:30,1')->group(function () {
+    Route::get('/email/unsubscribe/{token}', [EmailUnsubscribeController::class, 'show'])->name('email.unsubscribe.show');
+    Route::post('/email/unsubscribe/{token}', [EmailUnsubscribeController::class, 'store'])->name('email.unsubscribe.store');
+});
 
 Route::middleware(['auth', 'active_user'])->group(function () {
     Route::get('/dashboard', DashboardController::class)->name('dashboard');
@@ -76,6 +86,7 @@ Route::middleware(['auth', 'active_user'])->group(function () {
         Route::get('/segments/recruiting/church-options', [RecruitingController::class, 'churchOptions'])->name('recruiting.church-options');
         Route::get('/segments/recruiting/bulk/emails', [RecruitingController::class, 'bulkEmails'])->middleware('permission:'.PermissionCatalog::DATA_EXPORT)->name('recruiting.bulk-emails');
         Route::post('/segments/recruiting/bulk/export', [RecruitingController::class, 'bulkExport'])->middleware('permission:'.PermissionCatalog::DATA_EXPORT)->name('recruiting.bulk-export');
+        Route::post('/segments/recruiting/bulk/broadcast', [RecruitingController::class, 'bulkBroadcast'])->middleware('permission:'.PermissionCatalog::BROADCASTS_SEND)->name('recruiting.bulk-broadcast');
     });
     Route::middleware('segment.edit:recruiting')->group(function () {
         Route::get('/segments/recruiting/new/drawer', [RecruitIntakeController::class, 'drawerCreate'])->name('recruiting.intake.drawer.create');
@@ -90,6 +101,7 @@ Route::middleware(['auth', 'active_user'])->group(function () {
         Route::get('/segments/academic/filters', [AcademicController::class, 'filters'])->name('segments.academic.filters');
         Route::get('/segments/academic/bulk/emails', [AcademicController::class, 'bulkEmails'])->middleware('permission:'.PermissionCatalog::DATA_EXPORT)->name('segments.academic.bulk-emails');
         Route::post('/segments/academic/bulk/export', [AcademicController::class, 'bulkExport'])->middleware('permission:'.PermissionCatalog::DATA_EXPORT)->name('segments.academic.bulk-export');
+        Route::post('/segments/academic/bulk/broadcast', [AcademicController::class, 'bulkBroadcast'])->middleware('permission:'.PermissionCatalog::BROADCASTS_SEND)->name('segments.academic.bulk-broadcast');
     });
     Route::middleware('segment.edit:academic')->group(function () {
         Route::post('/segments/academic/bulk/apply-tag', [AcademicController::class, 'bulkApplyTag'])->name('segments.academic.bulk-apply-tag');
@@ -101,6 +113,7 @@ Route::middleware(['auth', 'active_user'])->group(function () {
         Route::get('/segments/ministry/church-options', [MinistryController::class, 'churchOptions'])->name('segments.ministry.church-options');
         Route::get('/segments/ministry/bulk/emails', [MinistryController::class, 'bulkEmails'])->middleware('permission:'.PermissionCatalog::DATA_EXPORT)->name('segments.ministry.bulk-emails');
         Route::post('/segments/ministry/bulk/export', [MinistryController::class, 'bulkExport'])->middleware('permission:'.PermissionCatalog::DATA_EXPORT)->name('segments.ministry.bulk-export');
+        Route::post('/segments/ministry/bulk/broadcast', [MinistryController::class, 'bulkBroadcast'])->middleware('permission:'.PermissionCatalog::BROADCASTS_SEND)->name('segments.ministry.bulk-broadcast');
     });
     Route::middleware('segment.edit:ministry')->group(function () {
         Route::post('/segments/ministry/bulk/apply-tag', [MinistryController::class, 'bulkApplyTag'])->name('segments.ministry.bulk-apply-tag');
@@ -111,6 +124,7 @@ Route::middleware(['auth', 'active_user'])->group(function () {
         Route::get('/segments/guest-speakers/filters', [GuestSpeakerController::class, 'filters'])->name('segments.guest-speakers.filters');
         Route::get('/segments/guest-speakers/bulk/emails', [GuestSpeakerController::class, 'bulkEmails'])->middleware('permission:'.PermissionCatalog::DATA_EXPORT)->name('segments.guest-speakers.bulk-emails');
         Route::post('/segments/guest-speakers/bulk/export', [GuestSpeakerController::class, 'bulkExport'])->middleware('permission:'.PermissionCatalog::DATA_EXPORT)->name('segments.guest-speakers.bulk-export');
+        Route::post('/segments/guest-speakers/bulk/broadcast', [GuestSpeakerController::class, 'bulkBroadcast'])->middleware('permission:'.PermissionCatalog::BROADCASTS_SEND)->name('segments.guest-speakers.bulk-broadcast');
     });
     Route::middleware('segment.edit:guest_speakers')->group(function () {
         Route::post('/segments/guest-speakers/bulk/apply-tag', [GuestSpeakerController::class, 'bulkApplyTag'])->name('segments.guest-speakers.bulk-apply-tag');
@@ -269,6 +283,7 @@ Route::middleware(['auth', 'active_user'])->group(function () {
     Route::get('/people/church-options', [PersonController::class, 'churchOptions'])->name('people.church-options');
     Route::get('/people/bulk/emails', [PersonController::class, 'bulkEmails'])->middleware('permission:'.PermissionCatalog::DATA_EXPORT)->name('people.bulk-emails');
     Route::post('/people/bulk/export', [PersonController::class, 'bulkExport'])->middleware('permission:'.PermissionCatalog::DATA_EXPORT)->name('people.bulk-export');
+    Route::post('/people/bulk/broadcast', [PersonController::class, 'bulkBroadcast'])->middleware('permission:'.PermissionCatalog::BROADCASTS_SEND)->name('people.bulk-broadcast');
     Route::post('/people/bulk/apply-tag', [PersonController::class, 'bulkApplyTag'])->middleware('permission:'.PermissionCatalog::PEOPLE_EDIT)->name('people.bulk-apply-tag');
     Route::post('/people/bulk/campaign', [PersonController::class, 'bulkCampaign'])->middleware(['permission:'.PermissionCatalog::PEOPLE_EDIT, 'segment.edit:campaigns'])->name('people.bulk-campaign');
     Route::middleware('permission:'.PermissionCatalog::PEOPLE_EDIT)->group(function () {
@@ -347,6 +362,29 @@ Route::middleware(['auth', 'active_user'])->group(function () {
     Route::post('/saved-views/{savedView}/duplicate', [SavedViewController::class, 'duplicate'])->name('saved-views.duplicate');
     Route::post('/saved-views/{savedView}/default', [SavedViewController::class, 'setDefault'])->name('saved-views.default');
     Route::resource('saved-views', SavedViewController::class)->only(['store', 'update', 'destroy']);
+    Route::middleware('permission:'.PermissionCatalog::BROADCASTS_SEND)->group(function () {
+        Route::get('/broadcasts/templates', [EmailTemplateController::class, 'index'])->name('broadcasts.templates.index');
+        Route::get('/broadcasts/templates/create', [EmailTemplateController::class, 'create'])->name('broadcasts.templates.create');
+        Route::post('/broadcasts/templates', [EmailTemplateController::class, 'store'])->name('broadcasts.templates.store');
+        Route::get('/broadcasts/templates/{template}/edit', [EmailTemplateController::class, 'edit'])->whereNumber('template')->name('broadcasts.templates.edit');
+        Route::patch('/broadcasts/templates/{template}', [EmailTemplateController::class, 'update'])->whereNumber('template')->name('broadcasts.templates.update');
+        Route::post('/broadcasts/templates/{template}/archive', [EmailTemplateController::class, 'archive'])->whereNumber('template')->name('broadcasts.templates.archive');
+        Route::post('/broadcasts/templates/{template}/restore', [EmailTemplateController::class, 'restore'])->whereNumber('template')->name('broadcasts.templates.restore');
+        Route::get('/broadcasts/templates/{template}/preview', [EmailTemplateController::class, 'preview'])->whereNumber('template')->name('broadcasts.templates.preview');
+
+        Route::get('/broadcasts', [EmailBroadcastController::class, 'index'])->name('broadcasts.index');
+        Route::get('/broadcasts/{broadcast}', [EmailBroadcastController::class, 'show'])->whereNumber('broadcast')->name('broadcasts.show');
+        Route::get('/broadcasts/{broadcast}/edit', [EmailBroadcastController::class, 'edit'])->whereNumber('broadcast')->name('broadcasts.edit');
+        Route::patch('/broadcasts/{broadcast}', [EmailBroadcastController::class, 'update'])->whereNumber('broadcast')->name('broadcasts.update');
+        Route::delete('/broadcasts/{broadcast}', [EmailBroadcastController::class, 'destroy'])->whereNumber('broadcast')->name('broadcasts.destroy');
+        Route::get('/broadcasts/{broadcast}/preview', [EmailBroadcastController::class, 'preview'])->whereNumber('broadcast')->name('broadcasts.preview');
+        Route::get('/broadcasts/{broadcast}/recipients', [EmailBroadcastController::class, 'recipients'])->whereNumber('broadcast')->name('broadcasts.recipients');
+        Route::get('/broadcasts/{broadcast}/progress', [EmailBroadcastController::class, 'progress'])->whereNumber('broadcast')->name('broadcasts.progress');
+        Route::post('/broadcasts/{broadcast}/test', [EmailBroadcastController::class, 'sendTest'])->whereNumber('broadcast')->name('broadcasts.test');
+        Route::post('/broadcasts/{broadcast}/send', [EmailBroadcastController::class, 'send'])->whereNumber('broadcast')->name('broadcasts.send');
+        Route::post('/broadcasts/{broadcast}/cancel', [EmailBroadcastController::class, 'cancel'])->whereNumber('broadcast')->name('broadcasts.cancel');
+        Route::post('/broadcasts/{broadcast}/retry-failed', [EmailBroadcastController::class, 'retryFailed'])->whereNumber('broadcast')->name('broadcasts.retry-failed');
+    });
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
     Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');

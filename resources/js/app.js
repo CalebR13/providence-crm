@@ -1635,7 +1635,7 @@ Alpine.data('infiniteTable', (rowsId, initialNextUrl = '') => ({
     },
 }));
 
-Alpine.data('powerTable', ({ rowsId, initialNextUrl = '', resource = 'table', createUrl = '', createDrawerUrl = '', createDrawerKey = '', initialDensity = 'compact', densityCookieName = '', perPageCookieName = '', preferenceCookieScope = 'guest', filterDrawerUrl = '', filterDrawerTarget = '#filter-drawer', initialTotal = 0, initialFrom = 0, initialTo = 0, resultLabel = 'records', visibleColumns = [], exportColumns = {}, bulkEmailUrl = '', bulkExportUrl = '', bulkApplyTagUrl = '', bulkCampaignUrl = '', bulkRecruiterUrl = '', bulkStageUrl = '', bulkDeactivateUrl = '', bulkRemoveUrl = '', bulkFilters = {}, bulkRecordLabel = 'recruits', refreshUrl = '' }) => ({
+Alpine.data('powerTable', ({ rowsId, initialNextUrl = '', resource = 'table', createUrl = '', createDrawerUrl = '', createDrawerKey = '', initialDensity = 'compact', densityCookieName = '', perPageCookieName = '', preferenceCookieScope = 'guest', filterDrawerUrl = '', filterDrawerTarget = '#filter-drawer', initialTotal = 0, initialFrom = 0, initialTo = 0, resultLabel = 'records', visibleColumns = [], exportColumns = {}, bulkEmailUrl = '', bulkExportUrl = '', bulkApplyTagUrl = '', bulkCampaignUrl = '', bulkRecruiterUrl = '', bulkStageUrl = '', bulkDeactivateUrl = '', bulkRemoveUrl = '', bulkBroadcastUrl = '', bulkFilters = {}, bulkFilterLabels = [], bulkRecordLabel = 'recruits', refreshUrl = '' }) => ({
     rowsId,
     resource,
     createUrl,
@@ -1683,7 +1683,9 @@ Alpine.data('powerTable', ({ rowsId, initialNextUrl = '', resource = 'table', cr
     bulkStageUrl,
     bulkDeactivateUrl,
     bulkRemoveUrl,
+    bulkBroadcastUrl,
     bulkFilters,
+    bulkFilterLabels,
     bulkRecordLabel,
     refreshUrl,
     refreshingRows: false,
@@ -2103,7 +2105,7 @@ Alpine.data('powerTable', ({ rowsId, initialNextUrl = '', resource = 'table', cr
     },
 
     hasVirtualBulkActions() {
-        return Boolean(this.bulkEmailUrl || this.bulkExportUrl || this.bulkApplyTagUrl || this.bulkCampaignUrl || this.bulkRecruiterUrl || this.bulkStageUrl || this.bulkDeactivateUrl || this.bulkRemoveUrl);
+        return Boolean(this.bulkEmailUrl || this.bulkExportUrl || this.bulkApplyTagUrl || this.bulkCampaignUrl || this.bulkRecruiterUrl || this.bulkStageUrl || this.bulkDeactivateUrl || this.bulkRemoveUrl || this.bulkBroadcastUrl);
     },
 
     syncBulkCheckbox() {
@@ -2297,6 +2299,40 @@ Alpine.data('powerTable', ({ rowsId, initialNextUrl = '', resource = 'table', cr
 
         if (this.selectionMode === 'all') {
             Object.entries(this.bulkFilters ?? {}).forEach(([key, value]) => this.appendFilterInput(form, key, value));
+
+            this.excludedRows.forEach((id) => this.appendHiddenInput(form, 'exclude_ids[]', id));
+        } else {
+            this.selectedRows.forEach((id) => this.appendHiddenInput(form, 'ids[]', id));
+        }
+
+        document.body.appendChild(form);
+        form.submit();
+        form.remove();
+    },
+
+    submitBulkBroadcast() {
+        this.bulkActionsOpen = false;
+
+        if (!this.bulkBroadcastUrl || this.selectionCount() === 0) {
+            return;
+        }
+
+        const form = document.createElement('form');
+        form.method = 'POST';
+        form.action = this.bulkBroadcastUrl;
+        form.className = 'hidden';
+
+        const token = document.querySelector('meta[name="csrf-token"]')?.content;
+
+        if (token) {
+            this.appendHiddenInput(form, '_token', token);
+        }
+
+        this.appendHiddenInput(form, 'selection_mode', this.selectionMode);
+
+        if (this.selectionMode === 'all') {
+            Object.entries(this.bulkFilters ?? {}).forEach(([key, value]) => this.appendFilterInput(form, key, value));
+            (this.bulkFilterLabels ?? []).forEach((label) => this.appendHiddenInput(form, 'filter_labels[]', label));
 
             this.excludedRows.forEach((id) => this.appendHiddenInput(form, 'exclude_ids[]', id));
         } else {
