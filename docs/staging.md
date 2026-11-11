@@ -75,22 +75,39 @@ Maverick match the Bridge staging records.
 ## Mailpit
 
 All staging mail goes to Mailpit, a mail catcher that never delivers. Its web
-UI is behind its own login (the htpasswd file `~/mailpit/ui-auth` of the site
-user).
+UI opens with the staging app's own session: no separate Mailpit login.
+
+nginx gates `/mailpit/` with `auth_request` (snippet:
+`ops/staging/nginx-mailpit.conf`). Before proxying each request it asks the app
+`GET /staging/mailpit/check`:
+
+- **204**: allowed. On Bridge that's an active user with `users.manage`. On
+  Maverick it's the staging testing team, including while they "Test as"
+  someone else.
+- **401**: not signed in. nginx redirects to `/staging/mailpit`, which signs the
+  user in and returns them to Mailpit.
+- **403**: signed in but not allowed.
+
+Both routes answer 404 outside staging. Mailpit itself listens only on
+localhost.
 
 | | Bridge staging | Maverick staging |
 |---|---|---|
 | UI | https://staging-bridge.nwbbc.com/mailpit/ | https://staging.pbcmaverick.com/mailpit/ |
+| Who may open it | `users.manage` | the staging testing team (`STAGING_TEST_AS_*`) |
 | Server and user | nw-production, `bridge-staging` | nw-general-apps, `guest-cn1e2` |
 | Install directory | `~/mailpit` | `~/staging-mailpit` |
 | SMTP / UI (localhost only) | `127.0.0.1:1125` / `127.0.0.1:8125` | `127.0.0.1:1126` / `127.0.0.1:8126` |
-| Ploi daemon | 235498 | 235500 |
+| Ploi daemon | 235501 (no Mailpit login) | 235500 (Mailpit login until the gate is live) |
 
 Each Mailpit keeps the newest 5,000 messages. `ops/staging/install-mailpit.sh`
 installs or upgrades the pinned, checksum-verified binary (run it as the site
-user; set `MAILPIT_HOME` for a non-default directory) and creates the login on
-first run. To reset a password, delete `ui-auth`, rerun the script, and restart
-the daemon in Ploi.
+user; set `MAILPIT_HOME` for a non-default directory). On first run it also
+creates an optional login file, `ui-auth`; a daemon uses it only when started
+with `--ui-auth-file`.
+
+The Ploi API token in use cannot delete or restart daemons
+(`daemons-delete`), so daemon changes are made in the Ploi UI.
 
 ## Maverick staging connection
 
