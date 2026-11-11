@@ -1141,12 +1141,7 @@ class PipedriveMigrateCommand extends Command
             $payload['phone'] = PhoneNumber::normalizeForStorage($payload['phone']);
         }
 
-        foreach (['unsubscribe'] as $jsonField) {
-            if (is_array($payload[$jsonField] ?? null)) {
-                $payload[$jsonField] = json_encode($payload[$jsonField], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
-            }
-        }
-
+        // The payload is saved through Person, whose array cast encodes `unsubscribe`.
         return $payload;
     }
 
@@ -1443,7 +1438,18 @@ class PipedriveMigrateCommand extends Command
 
         $stringValue = trim((string) $value);
 
-        return $options[$stringValue] ?? $value;
+        if (array_key_exists($stringValue, $options)) {
+            return $options[$stringValue];
+        }
+
+        // Pipedrive returns a multi-option "set" field as comma-separated option IDs ("63,64").
+        $optionIds = preg_split('/\s*,\s*/', $stringValue) ?: [];
+
+        if (count($optionIds) > 1 && collect($optionIds)->every(fn (string $optionId) => array_key_exists($optionId, $options))) {
+            return array_map(fn (string $optionId) => $options[$optionId], $optionIds);
+        }
+
+        return $value;
     }
 
     protected function splitName(array $person): array

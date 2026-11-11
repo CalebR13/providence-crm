@@ -212,6 +212,47 @@ class PipedriveMigrateCommandTest extends TestCase
         File::deleteDirectory($archivePath);
     }
 
+    public function test_import_resolves_comma_separated_set_field_option_ids(): void
+    {
+        $archivePath = storage_path('framework/testing/pipedrive-migrate-set-fields');
+        File::deleteDirectory($archivePath);
+        File::ensureDirectoryExists($archivePath.'/metadata');
+        File::ensureDirectoryExists($archivePath.'/records');
+
+        $this->writeJsonLines($archivePath.'/metadata/organizationFields.jsonl', []);
+        $this->writeJsonLines($archivePath.'/metadata/personFields.jsonl', [
+            ['key' => 'unsubscribe_key', 'name' => 'Unsubscribe', 'field_type' => 'set', 'options' => [
+                ['id' => 63, 'label' => 'Email'],
+                ['id' => 64, 'label' => 'Mail'],
+            ]],
+            ['key' => 'supporter_key', 'name' => 'Supporter', 'field_type' => 'set', 'options' => [
+                ['id' => 253, 'label' => 'PBC'],
+                ['id' => 254, 'label' => 'NBBM'],
+            ]],
+        ]);
+        $this->writeJsonLines($archivePath.'/records/organizations.jsonl', []);
+        $this->writeJsonLines($archivePath.'/records/persons.jsonl', [
+            ['id' => 201, 'first_name' => 'Multi', 'last_name' => 'Select', 'unsubscribe_key' => '63,64', 'supporter_key' => '253,254'],
+            ['id' => 202, 'first_name' => 'Single', 'last_name' => 'Select', 'unsubscribe_key' => '63', 'supporter_key' => '254'],
+            ['id' => 203, 'first_name' => 'Unknown', 'last_name' => 'Option', 'unsubscribe_key' => '63,99'],
+        ]);
+
+        $this->artisan('pipedrive:migrate', ['--archive' => $archivePath])
+            ->assertSuccessful();
+
+        $multi = $this->personByPipedriveId(201)->load('tags');
+        $this->assertSame(['Email', 'Mail'], $multi->unsubscribe);
+        $this->assertSame(['NBBM Supporter', 'PBC Supporter'], $multi->tags->pluck('name')->sort()->values()->all());
+
+        $single = $this->personByPipedriveId(202)->load('tags');
+        $this->assertSame(['Email'], $single->unsubscribe);
+        $this->assertSame(['NBBM Supporter'], $single->tags->pluck('name')->all());
+
+        $this->assertSame(['63', '99'], $this->personByPipedriveId(203)->unsubscribe);
+
+        File::deleteDirectory($archivePath);
+    }
+
     public function test_import_matches_existing_records_by_external_references(): void
     {
         $church = Church::create([
