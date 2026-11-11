@@ -126,6 +126,51 @@ class OldPathsSpeakerFeedIntegrationTest extends TestCase
         $this->assertStringNotContainsString('private/headshot.jpg', $json);
     }
 
+    public function test_contact_restrictions_read_legacy_and_mixed_case_unsubscribe_flags(): void
+    {
+        $occurrence = $this->occurrence();
+        // Raw `people.unsubscribe` column JSON; the Pipedrive import stored its values double-encoded.
+        $cases = [
+            'title-case email' => ['["Email"]', false, true],
+            'double-encoded import' => ['"[\"Email\"]"', false, true],
+            'double-encoded pipedrive option ids' => ['"[\"63\",\"64\"]"', false, true],
+            'double-encoded postal mail only' => ['"[\"Mail\"]"', true, true],
+            'double-encoded unrecognized value' => ['"{\"value\":\"1\"}"', true, true],
+            'staff re-save of double-encoded ids' => ['["[\"63\"","\"64\"]"]', false, true],
+            'upper-case sms' => ['[" SMS "]', true, false],
+            'flag map' => ['{"Email":true,"sms":false}', false, true],
+            'no flags' => [null, true, true],
+        ];
+
+        $personIds = [];
+        foreach (array_keys($cases) as $index => $label) {
+            $person = $this->person('Speaker', (string) $index, [
+                'email' => "speaker{$index}@example.test",
+                'mobile_phone' => '+1312555010'.$index,
+                'preferred_phone_type' => 'mobile',
+            ]);
+            DB::table('people')->where('id', $person->id)->update(['unsubscribe' => $cases[$label][0]]);
+            $this->speaker($occurrence, $person, 'confirmed');
+            $personIds[$person->public_uuid] = $label;
+        }
+
+        $items = $this->withHeaders($this->headers())
+            ->getJson($this->path($occurrence))
+            ->assertOk()
+            ->assertJsonCount(count($cases), 'data.items')
+            ->json('data.items');
+
+        foreach ($items as $item) {
+            $label = $personIds[$item['person_id']];
+            [, $emailOperational, $smsOperational] = $cases[$label];
+
+            $this->assertSame([
+                'email_operational' => $emailOperational,
+                'sms_operational' => $smsOperational,
+            ], $item['contact_restrictions'], $label);
+        }
+    }
+
     public function test_pagination_is_immutable_while_a_new_feed_revision_is_generated(): void
     {
         $occurrence = $this->occurrence();

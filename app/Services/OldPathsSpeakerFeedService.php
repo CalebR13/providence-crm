@@ -166,7 +166,6 @@ class OldPathsSpeakerFeedService
     private function confirmedProjection(EventSpeaker $speaker, Person $person, int $revision): array
     {
         $profile = $person->guestSpeakerProfile;
-        $unsubscribed = $person->unsubscribe ?? [];
 
         return [
             'assignment_id' => $speaker->public_uuid,
@@ -190,8 +189,8 @@ class OldPathsSpeakerFeedService
                 ],
             ],
             'contact_restrictions' => [
-                'email_operational' => filled($person->email) && ! in_array('email', $unsubscribed, true),
-                'sms_operational' => filled($person->mobile_phone) && ! in_array('sms', $unsubscribed, true),
+                'email_operational' => filled($person->email) && ! $person->isUnsubscribedFrom('email'),
+                'sms_operational' => filled($person->mobile_phone) && ! $person->isUnsubscribedFrom('sms'),
             ],
         ];
     }

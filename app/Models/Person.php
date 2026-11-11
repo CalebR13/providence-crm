@@ -54,6 +54,15 @@ class Person extends Model
         self::PHONE_TYPE_HOME,
     ];
 
+    /**
+     * Options of the Pipedrive "Unsubscribe" set field. The import stored a
+     * person's raw option IDs when more than one option was selected ("63,64").
+     */
+    private const PIPEDRIVE_UNSUBSCRIBE_OPTIONS = [
+        '63' => 'email',
+        '64' => 'mail',
+    ];
+
     public const ROLES = [
         'Pastor',
         'Associate Pastor',
@@ -259,6 +268,67 @@ class Person extends Model
     public function isPhoneUnclassified(): bool
     {
         return filled($this->phone) && ! $this->hasTypedPhones();
+    }
+
+    /**
+     * Whether the stored unsubscribe flags opt this person out of a channel
+     * such as "email" or "sms". Flags are matched case-insensitively and may be
+     * stored as a list (["Email"]) or as a map of flag => enabled ({"email": true}).
+     */
+    public function isUnsubscribedFrom(string $channel): bool
+    {
+        return in_array(Str::lower(trim($channel)), $this->unsubscribedChannels(), true);
+    }
+
+    /**
+     * @return list<string>
+     */
+    public function unsubscribedChannels(): array
+    {
+        return collect(self::decodeUnsubscribeFlags($this->unsubscribe))
+            ->map(function (mixed $value, int|string $key): ?string {
+                if (is_string($key)) {
+                    $enabled = filter_var($value, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE) ?? filled($value);
+
+                    return $enabled ? $key : null;
+                }
+
+                return is_scalar($value) ? (string) $value : null;
+            })
+            ->filter()
+            ->map(function (string $flag): string {
+                // Brackets and quotes survive when staff re-save a double-encoded value as text.
+                $flag = Str::lower(trim($flag, " \t\n\r\0\x0B[]\""));
+
+                return self::PIPEDRIVE_UNSUBSCRIBE_OPTIONS[$flag] ?? $flag;
+            })
+            ->filter()
+            ->unique()
+            ->values()
+            ->all();
+    }
+
+    /**
+     * The Pipedrive import JSON-encoded flags before the array cast encoded them
+     * again, so stored rows can come back from the cast as a JSON string.
+     */
+    private static function decodeUnsubscribeFlags(mixed $flags): array
+    {
+        for ($attempt = 0; is_string($flags) && $attempt < 3; $attempt++) {
+            $decoded = json_decode($flags, true);
+
+            if (json_last_error() !== JSON_ERROR_NONE) {
+                return preg_split('/[,\n]+/', $flags) ?: [];
+            }
+
+            $flags = $decoded;
+        }
+
+        if (is_array($flags)) {
+            return $flags;
+        }
+
+        return is_scalar($flags) ? [$flags] : [];
     }
 
     protected function materializePreferredPhone(): void
