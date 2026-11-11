@@ -42,3 +42,7 @@ The command requires a clean `main` branch and calculates from release tags on `
 Use `ddev deploy --skip-build` only when the local production build check is intentionally being skipped. The command still creates and pushes the release tag, so do not use it as a dry run.
 
 After completion, verify the pushed branch and tag, then confirm the deployment in Ploi.
+
+## Staging
+
+To test a branch before release, deploy it to https://staging-bridge.nwbbc.com with `ddev deploy-staging [branch]`. See [staging.md](staging.md).

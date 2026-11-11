@@ -1,0 +1,88 @@
+#!/usr/bin/env bash
+
+## Description: Replace the staging database with a fresh copy of production
+## Usage: staging-refresh [--yes]
+## Example: "ddev staging-refresh"
+
+set -euo pipefail
+
+usage() {
+    cat >&2 <<'EOF'
+Usage: ddev staging-refresh [--yes]
+
+Exports the production database over SSH (read-only, same helper as
+`ddev db-pull production`) and destructively replaces the staging database on
+staging-bridge.nwbbc.com. Staging's own integration credentials are kept, and
+production credentials are removed. Production and the local database are not
+changed. A backup of the previous staging database is kept on the staging server.
+
+Options:
+  --yes   Skip the typed confirmation.
+EOF
+}
+
+ASSUME_YES=false
+for arg in "$@"; do
+    case "$arg" in
+        --yes) ASSUME_YES=true ;;
+        -h|--help) usage; exit 0 ;;
+        *) printf 'Unknown option: %s\n' "$arg" >&2; usage; exit 1 ;;
+    esac
+done
+
+PROJECT_ROOT="${DDEV_APPROOT:-$(pwd)}"
+cd "$PROJECT_ROOT"
+
+CONFIG_FILE="${DB_SYNC_CONFIG_FILE:-$PROJECT_ROOT/.ddev/db-sync.env}"
+if [[ -f "$CONFIG_FILE" ]]; then
+    set -a
+    # shellcheck disable=SC1090
+    source "$CONFIG_FILE"
+    set +a
+fi
+
+PRODUCTION_TARGET="${DB_SYNC_PRODUCTION_SSH_TARGET:-connect-nwbbc@bridge.nwbbc.com}"
+PRODUCTION_ROOT="${DB_SYNC_PRODUCTION_APP_ROOT:-/home/connect-nwbbc/bridge.nwbbc.com}"
+PRODUCTION_PORT="${DB_SYNC_PRODUCTION_SSH_PORT:-22}"
+STAGING_TARGET="${DB_SYNC_STAGING_SSH_TARGET:-bridge-staging@staging-bridge.nwbbc.com}"
+STAGING_ROOT="${DB_SYNC_STAGING_APP_ROOT:-/home/bridge-staging/staging-bridge.nwbbc.com}"
+STAGING_PORT="${DB_SYNC_STAGING_SSH_PORT:-22}"
+
+if [[ "$STAGING_TARGET" == "$PRODUCTION_TARGET" || "$STAGING_ROOT" == "$PRODUCTION_ROOT" ]]; then
+    printf 'ERROR: The staging target must differ from production.\n' >&2
+    exit 1
+fi
+
+EXPORT_SCRIPT="$PROJECT_ROOT/ops/database/remote-export.sh"
+IMPORT_SCRIPT="$PROJECT_ROOT/ops/database/staging-import.sh"
+for script in "$EXPORT_SCRIPT" "$IMPORT_SCRIPT"; do
+    [[ -f "$script" ]] || { printf 'ERROR: Helper not found: %s\n' "$script" >&2; exit 1; }
+done
+
+if [[ "$ASSUME_YES" != true ]]; then
+    printf 'This replaces the STAGING database at %s:%s with production data.\n' "$STAGING_TARGET" "$STAGING_ROOT"
+    read -r -p 'Type "staging-bridge" to continue: ' ANSWER
+    [[ "$ANSWER" == "staging-bridge" ]] || { printf 'Aborted.\n' >&2; exit 1; }
+fi
+
+umask 077
+DOWNLOAD_DIR="$PROJECT_ROOT/.ddev/.downloads"
+mkdir -p "$DOWNLOAD_DIR"
+TEMP_DUMP="$(mktemp "$DOWNLOAD_DIR/staging-refresh.XXXXXX.sql.gz")"
+trap 'rm -f "$TEMP_DUMP"' EXIT
+
+SSH_OPTIONS=(-o BatchMode=yes -o ConnectTimeout=15)
+
+printf 'Exporting production from %s...\n' "$PRODUCTION_TARGET"
+ssh "${SSH_OPTIONS[@]}" -p "$PRODUCTION_PORT" "$PRODUCTION_TARGET" \
+    "bash -s -- $(printf '%q' "$PRODUCTION_ROOT") production" < "$EXPORT_SCRIPT" | gzip -9 > "$TEMP_DUMP"
+
+gzip -t "$TEMP_DUMP"
+if [[ "$(gzip -dc "$TEMP_DUMP" | wc -c)" -eq 0 ]]; then
+    printf 'ERROR: The production dump is empty.\n' >&2
+    exit 1
+fi
+
+printf 'Importing into staging at %s...\n' "$STAGING_TARGET"
+ssh "${SSH_OPTIONS[@]}" -p "$STAGING_PORT" "$STAGING_TARGET" \
+    "bash -c $(printf '%q' "$(cat "$IMPORT_SCRIPT")") staging-import $(printf '%q' "$STAGING_ROOT")" < "$TEMP_DUMP"

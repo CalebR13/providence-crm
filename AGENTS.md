@@ -12,6 +12,8 @@ specific pull. Confirm the target project and protect any needed local data firs
 
 Run production deploys with `ddev deploy` from a clean `main` branch. The command runs the production build, creates the next release tag, and pushes `main` and the tag to `origin` to trigger Ploi. It is not a dry run and must not be run unless deployment is explicitly requested. See [docs/deployment.md](docs/deployment.md) for release-level options and the full workflow.
 
+Staging is https://staging-bridge.nwbbc.com (see [docs/staging.md](docs/staging.md)). `ddev deploy-staging [branch]` force-pushes a branch to `staging` and deploys it; it never touches `main` or production. `ddev staging-refresh` destructively replaces the staging database with production data (production is only read) and keeps staging's own integration credentials; run it only when the user asks for a staging refresh. All staging mail goes to Mailpit at `/mailpit/` on the staging site.
+
 ## Database Safety
 
 Never run fresh migrations, database wipes, or seed commands that could wipe or overwrite data without asking first.
