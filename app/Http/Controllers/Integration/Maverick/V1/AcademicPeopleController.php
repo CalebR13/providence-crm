@@ -6,6 +6,7 @@ use App\Exceptions\AcademicPeopleIntegrationException;
 use App\Http\Controllers\Controller;
 use App\Services\AcademicPeopleIntegrationService;
 use App\Services\IntegrationIdempotencyService;
+use App\Services\PersonMatchIntegrationService;
 use App\Support\IntegrationApiResponse;
 use App\Support\PhoneNumber;
 use Closure;
@@ -34,6 +35,8 @@ class AcademicPeopleController extends Controller
     ];
 
     private const ACADEMIC_FIELDS = ['pbc_grad_year', 'major_studied'];
+
+    private const MATCH_FIELDS = ['first_name', 'last_name', 'email', 'phone', 'birthday', 'home_church_public_uuid'];
 
     public function index(Request $request, AcademicPeopleIntegrationService $service): JsonResponse
     {
@@ -112,6 +115,59 @@ class AcademicPeopleController extends Controller
                 $resource = $service->create($validated, $request);
 
                 return $this->resourceResponse($request, $resource, 201);
+            }
+        ));
+    }
+
+    public function matches(Request $request, PersonMatchIntegrationService $service): JsonResponse
+    {
+        $validated = $this->validate($request, [
+            'contract_version' => ['required', Rule::in([$this->contractVersion()])],
+            'person' => ['required', 'array:'.implode(',', self::MATCH_FIELDS)],
+            'person.first_name' => ['required', 'string', 'not_regex:/^\s*$/', 'max:100'],
+            'person.last_name' => ['required', 'string', 'not_regex:/^\s*$/', 'max:100'],
+            'person.email' => ['sometimes', 'nullable', 'email:rfc', 'max:255'],
+            'person.phone' => ['sometimes', 'nullable', 'string', 'max:50', $this->phoneRule()],
+            'person.birthday' => ['sometimes', 'nullable', 'date', 'before_or_equal:today'],
+            'person.home_church_public_uuid' => ['sometimes', 'nullable', 'uuid', 'exists:churches,public_uuid'],
+            'limit' => ['sometimes', 'integer', 'min:1', 'max:'.PersonMatchIntegrationService::MAX_LIMIT],
+        ], ['contract_version', 'person', 'limit']);
+
+        if ($validated instanceof JsonResponse) {
+            return $validated;
+        }
+
+        return IntegrationApiResponse::success(
+            $request,
+            $service->match($validated['person'], (int) ($validated['limit'] ?? PersonMatchIntegrationService::DEFAULT_LIMIT))
+        );
+    }
+
+    public function attach(
+        Request $request,
+        string $publicUuid,
+        AcademicPeopleIntegrationService $service,
+        IntegrationIdempotencyService $idempotency
+    ): JsonResponse {
+        $validated = $this->validate($request, [
+            'contract_version' => ['required', Rule::in([$this->contractVersion()])],
+            'maverick_origin_id' => ['required', 'uuid'],
+            'academic_profile' => ['sometimes', 'array:'.implode(',', self::ACADEMIC_FIELDS)],
+            'academic_profile.pbc_grad_year' => ['sometimes', 'nullable', 'integer', 'min:1900', 'max:'.(now()->year + 10)],
+            'academic_profile.major_studied' => ['sometimes', 'nullable', 'string', 'max:255'],
+        ], ['contract_version', 'maverick_origin_id', 'academic_profile']);
+
+        if ($validated instanceof JsonResponse) {
+            return $validated;
+        }
+
+        return $this->respond($request, fn (): JsonResponse => $idempotency->handle(
+            $request,
+            'academic_people.attach:'.$publicUuid,
+            function () use ($request, $publicUuid, $service, $validated): JsonResponse {
+                $resource = $service->attach($publicUuid, $validated, $request);
+
+                return $this->resourceResponse($request, $resource);
             }
         ));
     }
@@ -217,25 +273,7 @@ class AcademicPeopleController extends Controller
             'person.first_name' => [$create ? 'required' : 'sometimes', 'string', 'not_regex:/^\s*$/', 'max:100'],
             'person.last_name' => [$create ? 'required' : 'sometimes', 'string', 'not_regex:/^\s*$/', 'max:100'],
             'person.email' => ['sometimes', 'nullable', 'email:rfc', 'max:255'],
-            'person.phone' => [
-                'sometimes',
-                'nullable',
-                'string',
-                'max:50',
-                function (string $attribute, mixed $value, Closure $fail): void {
-                    if (! is_string($value)) {
-                        return;
-                    }
-
-                    $valid = PhoneNumber::isInternational($value)
-                        ? PhoneNumber::isValidInternationalNumber($value)
-                        : PhoneNumber::isValidUsNumber($value);
-
-                    if (! $valid) {
-                        $fail('The phone must be a valid 10-digit US number or 7-15 digit international number.');
-                    }
-                },
-            ],
+            'person.phone' => ['sometimes', 'nullable', 'string', 'max:50', $this->phoneRule()],
             'person.gender' => ['sometimes', 'nullable', Rule::in(['male', 'female'])],
             'person.birthday' => ['sometimes', 'nullable', 'date', 'before_or_equal:today'],
             'person.address_street' => ['sometimes', 'nullable', 'string', 'max:255'],
@@ -261,17 +299,35 @@ class AcademicPeopleController extends Controller
         );
     }
 
+    private function phoneRule(): Closure
+    {
+        return function (string $attribute, mixed $value, Closure $fail): void {
+            if (! is_string($value)) {
+                return;
+            }
+
+            $valid = PhoneNumber::isInternational($value)
+                ? PhoneNumber::isValidInternationalNumber($value)
+                : PhoneNumber::isValidUsNumber($value);
+
+            if (! $valid) {
+                $fail('The phone must be a valid 10-digit US number or 7-15 digit international number.');
+            }
+        };
+    }
+
     private function validate(Request $request, array $rules, array $allowedRootKeys, bool $query = false): array|JsonResponse
     {
         $input = $query ? $request->query() : $request->all();
         $validator = Validator::make($input, $rules);
         $unexpected = array_values(array_diff(array_keys($input), $allowedRootKeys));
+        $validationFailed = $validator->fails();
 
         foreach ($unexpected as $key) {
             $validator->errors()->add($key, 'This field is not permitted by the contract.');
         }
 
-        if ($validator->fails() || $unexpected !== []) {
+        if ($validationFailed || $unexpected !== []) {
             return IntegrationApiResponse::error(
                 $request,
                 422,

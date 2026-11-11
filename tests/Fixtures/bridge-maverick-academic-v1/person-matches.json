@@ -1,0 +1,37 @@
+{
+    "contract_version": "bridge-maverick-academic-v1",
+    "request_id": "req_fixture_person_matches_001",
+    "data": [
+        {
+            "id": "00000000-0000-4000-8000-000000000101",
+            "display_name": "Jane Student",
+            "city": "Elgin, IL",
+            "birth_year": 2007,
+            "church": {
+                "id": "00000000-0000-4000-8000-000000000201",
+                "name": "Example Baptist Church",
+                "city": "Elgin",
+                "state": "IL"
+            },
+            "score": 100,
+            "signals": [
+                {
+                    "type": "name_birthday",
+                    "label": "same name and birthday"
+                },
+                {
+                    "type": "email",
+                    "label": "same email"
+                },
+                {
+                    "type": "name",
+                    "label": "same normalized name"
+                },
+                {
+                    "type": "name_church",
+                    "label": "same name and church"
+                }
+            ]
+        }
+    ]
+}

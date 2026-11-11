@@ -9,6 +9,7 @@ return [
             'academic_people.read',
             'academic_people.write',
             'academic_people.transition',
+            'academic_people.match',
         ],
     ],
 

@@ -221,6 +221,114 @@ class AcademicPeopleIntegrationService
         });
     }
 
+    public function attach(string $publicUuid, array $data, Request $request): array
+    {
+        return DB::transaction(function () use ($publicUuid, $data, $request): array {
+            $existingReference = ExternalReference::query()
+                ->where('source', self::MAVERICK_SOURCE)
+                ->where('external_id', $data['maverick_origin_id'])
+                ->where('referencable_type', Person::class)
+                ->lockForUpdate()
+                ->first();
+
+            $person = Person::query()->where('public_uuid', $publicUuid)->lockForUpdate()->first();
+
+            if (! $person) {
+                $merge = PersonMerge::query()->where('duplicate_public_uuid', $publicUuid)->first();
+                if ($merge) {
+                    throw new AcademicPeopleIntegrationException(409, 'person_merged', 'The Bridge person was merged into another person.', [
+                        'merged_into' => $merge->survivor_public_uuid ? ['id' => $this->finalSurvivorUuid($merge->survivor_public_uuid)] : null,
+                    ]);
+                }
+
+                throw new AcademicPeopleIntegrationException(404, 'person_not_found', 'Bridge person was not found.');
+            }
+
+            if ($existingReference && (int) $existingReference->referencable_id !== (int) $person->id) {
+                throw new AcademicPeopleIntegrationException(
+                    409,
+                    'origin_identity_conflict',
+                    'The Maverick origin identity is already attached to a different Bridge person.'
+                );
+            }
+
+            $profile = $person->academicProfile()->lockForUpdate()->first();
+
+            if ($existingReference && $profile) {
+                $resource = $this->resource($person);
+                $this->audit($request, 'academic_person.attach_recovered', $person, $resource['source_revision'], $resource['source_revision'], [
+                    'maverick_origin_id' => $data['maverick_origin_id'],
+                ]);
+
+                return $resource;
+            }
+
+            if ($profile && ($profile->inactive_at || $profile->student_status !== 'application_submitted')) {
+                throw new AcademicPeopleIntegrationException(409, 'academic_profile_exists', 'The Bridge person already has an academic profile that cannot take a new application.', [
+                    'record_state' => $profile->inactive_at ? 'inactive' : 'active',
+                    'student_status' => $this->studentStatus($profile->student_status),
+                ]);
+            }
+
+            $before = $profile ? $this->resource($person) : null;
+            $academicData = $data['academic_profile'] ?? [];
+
+            if ($profile) {
+                $profile->fill($academicData)->save();
+            } else {
+                $profile = $person->academicProfile()->create(array_merge($academicData, [
+                    'student_status' => 'application_submitted',
+                    'completion_status' => null,
+                    'inactive_at' => null,
+                    'inactive_reason' => null,
+                ]));
+            }
+
+            $recruiting = $person->recruitingProfile()->active()->lockForUpdate()->first();
+            $recruitingStageFrom = $recruiting?->engagement_stage;
+            $recruiting?->fill([
+                'engagement_stage' => 'applied',
+                'inactive_at' => now(),
+                'inactive_reason' => 'converted_to_academic',
+            ])->save();
+
+            if (! $existingReference) {
+                $person->externalReferences()->create([
+                    'source' => self::MAVERICK_SOURCE,
+                    'external_id' => $data['maverick_origin_id'],
+                    'last_synced_at' => now(),
+                ]);
+            }
+
+            $person->unsetRelation('recruitingProfile')
+                ->unsetRelation('activeRecruitingProfile')
+                ->unsetRelation('externalReferences')
+                ->load(['academicProfile', 'homeChurch', 'ministryProfile']);
+            $this->syncLifecycleRoles($person, ['Prospect']);
+            app(PersonHistoryRecorder::class)->record(
+                $person,
+                $recruiting ? 'recruiting_converted_to_academic' : 'academic_application_attached',
+                $recruiting
+                    ? $person->full_name.' applied through Maverick and was converted from recruiting to academic onboarding.'
+                    : $person->full_name.' applied through Maverick and was added to academic onboarding.',
+                subject: $profile,
+                source: 'maverick',
+            );
+            $resource = $this->resource($person->refresh());
+
+            $this->audit($request, 'academic_person.attached', $person, $before['source_revision'] ?? null, $resource['source_revision'], [
+                'academic_profile' => $before ? 'existing_application_submitted' : 'created',
+                'changed_fields' => [
+                    'academic_profile' => array_keys($academicData),
+                ],
+                'recruiting_stage' => $recruiting ? ['from' => $recruitingStageFrom, 'to' => 'applied'] : null,
+                'maverick_origin_id' => $data['maverick_origin_id'],
+            ]);
+
+            return $resource;
+        });
+    }
+
     public function patch(string $publicUuid, string $expectedRevision, array $data, Request $request): array
     {
         return DB::transaction(function () use ($publicUuid, $expectedRevision, $data, $request): array {
@@ -458,10 +566,11 @@ class AcademicPeopleIntegrationService
         );
     }
 
-    private function syncLifecycleRoles(Person $person): void
+    private function syncLifecycleRoles(Person $person, array $alsoDerived = []): void
     {
+        $derived = [...self::LIFECYCLE_ROLES, ...$alsoDerived];
         $roles = $person->personRoles()->pluck('role')
-            ->reject(fn (string $role) => in_array($role, self::LIFECYCLE_ROLES, true))
+            ->reject(fn (string $role) => in_array($role, $derived, true))
             ->merge($person->derivedRoles())
             ->unique()
             ->values()
