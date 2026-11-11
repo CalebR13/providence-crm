@@ -28,12 +28,19 @@ use App\Http\Controllers\RecruitingController;
 use App\Http\Controllers\RecruitIntakeController;
 use App\Http\Controllers\SavedViewController;
 use App\Http\Controllers\SearchController;
+use App\Http\Controllers\StagingMailpitController;
 use App\Models\SegmentScope;
 use App\Support\PermissionCatalog;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
 Route::redirect('/', '/dashboard');
+
+// Staging only (404 elsewhere): nginx auth_request gate and login landing for /mailpit/.
+Route::get('/staging/mailpit/check', [StagingMailpitController::class, 'check'])->name('staging.mailpit.check');
+Route::get('/staging/mailpit', [StagingMailpitController::class, 'open'])
+    ->middleware(['auth', 'active_user'])
+    ->name('staging.mailpit');
 
 Route::middleware(['auth', 'active_user'])->group(function () {
     Route::get('/dashboard', DashboardController::class)->name('dashboard');
