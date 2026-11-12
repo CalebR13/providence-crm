@@ -169,9 +169,29 @@ if [[ "$PREPARED_TAG" == "false" ]]; then
     git tag -a "$RELEASE_TAG" -m "Release v$NEW_VERSION"
 fi
 
-printf "Pushing main, production and %s together (Ploi deploys production)...\n" "$RELEASE_TAG"
+# Ploi's automatic deploy is off for production (its branch setting still says
+# main and must not be changed: it can reset the site). Its deploy script deploys
+# origin/production, and this command starts it through the Ploi API.
+PLOI_SERVER_ID="${PLOI_PRODUCTION_SERVER_ID:-112025}"
+PLOI_SITE_ID="${PLOI_PRODUCTION_SITE_ID:-385585}"
+PLOI_SECRETS_FILE="${PLOI_SECRETS_FILE:-$HOME/repos/nw-organization/org-infrastructure/secrets/ploi.sops.yaml}"
+PLOI_TOKEN="${PLOI_API_TOKEN:-}"
+if [[ -z "$PLOI_TOKEN" ]]; then
+    PLOI_TOKEN="$(sops -d --extract '["ploi"]["api_token"]' "$PLOI_SECRETS_FILE" 2>/dev/null || true)"
+fi
+if [[ -z "$PLOI_TOKEN" ]]; then
+    printf "ERROR: no Ploi API token (set PLOI_API_TOKEN or PLOI_SECRETS_FILE); nothing was pushed.\n" >&2
+    exit 1
+fi
+
+printf "Pushing main, production and %s together...\n" "$RELEASE_TAG"
 git push --atomic origin main HEAD:refs/heads/production "refs/tags/$RELEASE_TAG"
 
+printf "Starting the production deploy in Ploi...\n"
+curl -fsS -X POST "https://ploi.io/api/servers/$PLOI_SERVER_ID/sites/$PLOI_SITE_ID/deploy" \
+    -H "Authorization: Bearer $PLOI_TOKEN" -H "Accept: application/json" >/dev/null
+
 printf "Deploy command complete.\n"
-printf '%s\n' "- production now points at $(git rev-parse --short HEAD); Ploi deploys it."
+printf '%s\n' "- production now points at $(git rev-parse --short HEAD); Ploi is deploying it."
 printf '%s\n' "- Release tag pushed: $RELEASE_TAG"
+printf '%s\n' "- Check the deployment log in Ploi."

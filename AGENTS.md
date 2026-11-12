@@ -10,7 +10,7 @@ specific pull. Confirm the target project and protect any needed local data firs
 
 ## Deployment
 
-`main` deploys to staging and `production` deploys to production, both through Ploi on push. Run production releases with `ddev deploy` from a clean `main` branch: it runs the production build check, creates the next release tag, moves `production` to `main`, and pushes `main`, `production`, and the tag together. It is not a dry run and must not be run unless deployment is explicitly requested. Never commit to `production` directly. See [docs/deployment.md](docs/deployment.md).
+`main` deploys to staging through Ploi on every push. `production` deploys to production only through `ddev deploy`. Run production releases with `ddev deploy` from a clean `main` branch: it runs the production build check, creates the next release tag, moves `production` to `main`, and pushes `main`, `production`, and the tag together, then starts the Ploi production deploy. It is not a dry run and must not be run unless deployment is explicitly requested. Never commit to `production` directly. See [docs/deployment.md](docs/deployment.md).
 
 Staging is https://staging-bridge.nwbbc.com (see [docs/staging.md](docs/staging.md)). Pushing `main` deploys staging; `ddev deploy-staging` pushes `main` and waits for staging to run it. `ddev staging-refresh` destructively replaces the staging database with production data (production is only read) and keeps staging's own integration credentials; run it only when the user asks for a staging refresh. All staging mail goes to Mailpit at `/mailpit/` on the staging site.
 
