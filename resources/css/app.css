@@ -596,3 +596,93 @@
         print-color-adjust: exact;
     }
 }
+
+/* Guest pages: landing, login and the other auth screens. */
+@layer components {
+    .guest-backdrop {
+        @apply relative isolate min-h-screen overflow-hidden bg-slate-950;
+        background-image:
+            radial-gradient(56rem 36rem at 50% -8%, rgba(83, 198, 242, 0.13), transparent 62%),
+            radial-gradient(48rem 40rem at 105% 105%, rgba(44, 46, 132, 0.38), transparent 60%),
+            radial-gradient(36rem 30rem at -10% 90%, rgba(58, 104, 173, 0.14), transparent 60%);
+    }
+
+    .guest-backdrop::before {
+        content: '';
+        @apply pointer-events-none absolute inset-0 -z-10;
+        background-image: radial-gradient(rgba(148, 163, 184, 0.16) 1px, transparent 1px);
+        background-size: 28px 28px;
+        -webkit-mask-image: radial-gradient(ellipse 70% 60% at 50% 35%, #000 20%, transparent 75%);
+        mask-image: radial-gradient(ellipse 70% 60% at 50% 35%, #000 20%, transparent 75%);
+    }
+
+    .guest-card {
+        @apply relative overflow-hidden rounded-3xl border border-white/10 bg-slate-900/70 shadow-2xl shadow-black/40 backdrop-blur-xl;
+    }
+
+    .guest-card::before {
+        content: '';
+        @apply pointer-events-none absolute inset-x-10 top-0 h-px bg-gradient-to-r from-transparent via-cyan-200/60 to-transparent;
+    }
+
+    .guest-input {
+        @apply block h-11 w-full rounded-xl border-white/10 bg-slate-950/60 pl-10 pr-4 text-sm text-slate-100 shadow-inner shadow-black/20 transition placeholder:text-slate-600 hover:border-white/20 focus:border-cyan-400/70 focus:bg-slate-950/80 focus:ring-4 focus:ring-cyan-400/10;
+    }
+
+    .guest-button {
+        @apply inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-gradient-to-b from-cyan-300 to-cyan-500 px-5 text-sm font-semibold text-slate-950 shadow-lg shadow-cyan-500/20 ring-1 ring-inset ring-white/30 transition hover:from-cyan-200 hover:to-cyan-400 hover:shadow-cyan-400/30 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-200 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-950 active:translate-y-px;
+    }
+
+    .guest-link {
+        @apply rounded text-sm text-slate-400 underline decoration-slate-700 underline-offset-4 transition hover:text-white hover:decoration-cyan-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-900;
+    }
+}
+
+.guest-rise {
+    opacity: 0;
+    animation: guest-rise 0.9s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    animation-delay: var(--rise-delay, 0ms);
+}
+
+.bridge-draw {
+    stroke-dasharray: 1;
+    stroke-dashoffset: 1;
+    animation: bridge-draw 2.2s cubic-bezier(0.65, 0, 0.35, 1) forwards;
+}
+
+.bridge-node {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: bridge-breathe 6s ease-in-out infinite;
+}
+
+.bridge-pulse {
+    opacity: 0;
+    animation: guest-fade 1.2s ease-out 2.2s forwards;
+}
+
+@keyframes guest-rise {
+    from { opacity: 0; transform: translateY(10px); }
+    to { opacity: 1; transform: none; }
+}
+
+@keyframes guest-fade {
+    to { opacity: 1; }
+}
+
+@keyframes bridge-draw {
+    to { stroke-dashoffset: 0; }
+}
+
+@keyframes bridge-breathe {
+    0%, 100% { opacity: 0.35; transform: scale(0.85); }
+    50% { opacity: 1; transform: scale(1.15); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .guest-rise,
+    .bridge-pulse { animation: none; opacity: 1; }
+    .bridge-draw { animation: none; stroke-dashoffset: 0; }
+    .bridge-node { animation: none; }
+    .bridge-pulse { display: none; }
+}
