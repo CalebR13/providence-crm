@@ -1,34 +1,30 @@
 #!/usr/bin/env bash
 
-## Description: Deploy a branch to staging-bridge.nwbbc.com
-## Usage: deploy-staging [branch] [--no-wait]
-## Example: "ddev deploy-staging", "ddev deploy-staging feature/apply-church"
+## Description: Push main so Ploi deploys it to staging-bridge.nwbbc.com, then wait for it
+## Usage: deploy-staging [--no-wait]
+## Example: "ddev deploy-staging"
 
 set -euo pipefail
 
 usage() {
     cat >&2 <<'EOF'
-Usage: ddev deploy-staging [branch] [--no-wait]
+Usage: ddev deploy-staging [--no-wait]
 
-Force-pushes the given local branch (default: the current branch) to the
-`staging` branch on origin, then triggers the Ploi deploy webhook for
-https://staging-bridge.nwbbc.com (STAGING_DEPLOY_WEBHOOK_URL in
-.ddev/db-sync.env). This never touches `main`, release tags or production.
-Only committed changes are deployed.
+Staging follows `main`. This pushes local `main` to origin (Ploi deploys every
+push to `main` to https://staging-bridge.nwbbc.com) and waits until staging
+reports the pushed commit. It never touches the `production` branch.
 
 Options:
   --no-wait   Return after the push instead of waiting for staging to update.
 EOF
 }
 
-BRANCH=""
 WAIT=true
 for arg in "$@"; do
     case "$arg" in
         --no-wait) WAIT=false ;;
         -h|--help) usage; exit 0 ;;
-        -*) printf 'Unknown option: %s\n' "$arg" >&2; usage; exit 1 ;;
-        *) [[ -z "$BRANCH" ]] || { usage; exit 1; }; BRANCH="$arg" ;;
+        *) printf 'Unknown option: %s\n' "$arg" >&2; usage; exit 1 ;;
     esac
 done
 
@@ -43,37 +39,27 @@ if [[ -f "$CONFIG_FILE" ]]; then
     set +a
 fi
 
-WEBHOOK="${STAGING_DEPLOY_WEBHOOK_URL:-}"
-if [[ -z "$WEBHOOK" ]]; then
-    printf 'ERROR: STAGING_DEPLOY_WEBHOOK_URL is not set in %s.\n' "$CONFIG_FILE" >&2
-    printf '   Copy the deploy webhook URL from the staging-bridge.nwbbc.com site in Ploi.\n' >&2
-    exit 1
+[[ "$(git branch --show-current)" == "main" ]] || { printf 'ERROR: switch to main first.\n' >&2; exit 1; }
+if [[ -n "$(git status --porcelain)" ]]; then
+    printf 'NOTE: uncommitted changes are not deployed.\n'
 fi
 
-BRANCH="${BRANCH:-$(git branch --show-current)}"
-[[ -n "$BRANCH" ]] || { printf 'ERROR: detached HEAD; name a branch.\n' >&2; exit 1; }
+git fetch -q origin main
+git merge-base --is-ancestor origin/main main || {
+    printf 'ERROR: origin/main has commits you do not have; run git pull --rebase origin main first.\n' >&2
+    exit 1
+}
 
-COMMIT="$(git rev-parse --verify "$BRANCH^{commit}")"
-if [[ "$BRANCH" == "$(git branch --show-current)" && -n "$(git status --porcelain)" ]]; then
-    printf 'NOTE: uncommitted changes are not deployed.\n'
+COMMIT="$(git rev-parse main)"
+printf 'Pushing main (%s) to origin; Ploi deploys it to staging...\n' "${COMMIT:0:7}"
+git push origin main
+
+if [[ "$WAIT" != true ]]; then
+    exit 0
 fi
 
 STAGING_TARGET="${DB_SYNC_STAGING_SSH_TARGET:-bridge-staging@staging-bridge.nwbbc.com}"
 STAGING_ROOT="${DB_SYNC_STAGING_APP_ROOT:-/home/bridge-staging/staging-bridge.nwbbc.com}"
-
-printf 'Pushing %s (%s) to origin/staging...\n' "$BRANCH" "${COMMIT:0:7}"
-git push --force origin "$COMMIT:refs/heads/staging"
-
-ssh -o BatchMode=yes -o ConnectTimeout=10 "$STAGING_TARGET" \
-    "rm -f $(printf '%q' "$STAGING_ROOT")/storage/framework/deployed-commit" || true
-
-printf 'Triggering the Ploi staging deploy...\n'
-curl -fsS -X POST "$WEBHOOK" >/dev/null
-
-if [[ "$WAIT" != true ]]; then
-    printf 'Deploy queued in Ploi.\n'
-    exit 0
-fi
 
 printf 'Waiting for staging to run %s' "${COMMIT:0:7}"
 for _ in $(seq 1 60); do

@@ -11,7 +11,7 @@ touching production.
 | System user | `bridge-staging` (production is `connect-nwbbc`; neither can read the other's files) |
 | App root | `/home/bridge-staging/staging-bridge.nwbbc.com` |
 | Database | MariaDB `bridge_staging`, user `bridge_staging` (password only in the staging `.env`) |
-| Branch | `staging`, deployed by `ddev deploy-staging` |
+| Branch | `main`; Ploi deploys every push to `main` |
 | Environment | `APP_ENV=staging`, `APP_DEBUG=false`, own `APP_KEY` and session cookie |
 | Mail | Mailpit, https://staging-bridge.nwbbc.com/mailpit/ |
 | Queue | Ploi queue worker, `database` connection, as `bridge-staging` |
@@ -22,18 +22,19 @@ Outbound integrations are disabled on staging: the Postmark, Pipedrive, Events,
 Coda and AWS keys are empty. `MAVERICK_CHURCH_CREATED_CALLBACK_URL` points at
 Maverick staging.
 
-## Deploying a branch
+## Deploying to staging
+
+Staging follows `main`. Every push to `origin/main` deploys to staging through
+Ploi's automatic deploy, so merging to `main` is how work reaches staging.
 
 ```bash
-ddev deploy-staging                 # current branch
-ddev deploy-staging feature/branch  # a named local branch
+ddev deploy-staging   # push local main and wait until staging runs it
 ```
 
-The command force-pushes the commit to `origin/staging`, calls the site's Ploi
-deploy webhook (`STAGING_DEPLOY_WEBHOOK_URL` in `.ddev/db-sync.env`), and waits
-until staging reports that commit. Only committed changes are deployed. It never
-touches `main`, release tags or production. Staging may run migrations that
-production does not have yet; the next refresh reapplies them.
+`ddev deploy-staging` pushes `main` and waits until staging reports that commit
+(`storage/framework/deployed-commit`). It never touches the `production` branch.
+Staging may run migrations that production does not have yet; the next refresh
+reapplies them. Try unmerged branches locally, not on staging.
 
 The Ploi deploy script is kept in `ops/staging/ploi-deploy-script.sh`. Ploi
 holds the live copy, so update both together. It refuses to run unless the

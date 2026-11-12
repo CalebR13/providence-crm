@@ -1,13 +1,13 @@
 # Ploi deploy script for staging-bridge.nwbbc.com (Ploi site 433182, server nw-production).
 # Kept in the repository for reference; Ploi holds the live copy. Update both together.
-# Staging deploys whatever is on the `staging` branch (see `ddev deploy-staging`).
+# Staging follows `main`: Ploi deploys every push to `main` (auto deploy on).
 cd /home/bridge-staging/staging-bridge.nwbbc.com
 set -e
 
 grep -q '^APP_ENV=staging$' .env || { echo "ERROR: APP_ENV is not staging"; exit 1; }
 
-git fetch origin staging
-git reset --hard origin/staging
+git fetch origin main
+git reset --hard origin/main
 
 composer install --no-interaction --prefer-dist --optimize-autoloader --no-dev
 php artisan migrate --force

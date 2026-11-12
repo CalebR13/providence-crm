@@ -1,48 +1,54 @@
 # Deployment
 
-Production deploys are performed from the `main` branch with the project-specific DDEV command:
+Bridge has two long-lived branches, the same model as Maverick:
+
+| Branch | Deploys to | How |
+|---|---|---|
+| `main` | Staging, https://staging-bridge.nwbbc.com | Ploi deploys every push to `main` |
+| `production` | Production, https://bridge.nwbbc.com | Ploi deploys every push to `production`; only `ddev deploy` moves it |
+
+Work lands on `main`, is checked on staging, and is then released to production.
+`production` only ever fast-forwards to a commit already on `main`; never commit
+to it directly.
+
+## Staging
 
 ```bash
-ddev deploy
+ddev deploy-staging
 ```
 
-Before running it:
+Pushes `main` and waits until staging runs it. See [staging.md](staging.md).
 
-- Commit all intended changes.
-- Confirm the working tree is clean with `git status`.
-- Confirm the current branch is `main`.
-- Make sure `origin/main` contains the code you intend to deploy.
-
-The command performs these steps:
-
-1. Pulls the latest `main` from `origin` with fast-forward-only behavior.
-2. Fetches release tags and calculates the next patch version.
-3. Runs `ddev npm ci --include=dev --no-audit --no-fund` and `ddev npm run build`.
-4. Creates and pushes an annotated release tag such as `v1.2.3`.
-5. Pushes `main` and the release tag to `origin`, which triggers the Ploi deployment.
-
-Use a different release level when needed:
+## Production
 
 ```bash
-ddev deploy patch
+ddev deploy          # patch release
 ddev deploy minor
 ddev deploy major
 ```
 
-To prepare a local release tag without pushing or deploying, run:
+Run it from a clean `main`. The command:
 
-```bash
-ddev bump patch
-ddev bump minor
-ddev bump major
-```
+1. Pulls the latest `main` from `origin` (fast-forward only) and fetches tags.
+2. Checks that `origin/production` is an ancestor of `main` and lists the commits
+   being released. If production already runs `main`, it stops.
+3. Runs `ddev npm ci --include=dev --no-audit --no-fund` and `ddev npm run build`
+   as a local build check.
+4. Creates the next annotated release tag, such as `v1.2.3`.
+5. Pushes `main`, `production` (moved to `main`) and the tag in one atomic push.
+   Ploi then deploys `production` to production.
 
-The command requires a clean `main` branch and calculates from release tags on `origin`. A later `ddev deploy` with the same release level reuses the prepared local tag. Use `--dry-run` to print the next version without creating a tag.
+`ddev deploy --skip-build` skips only the local build check; it still releases,
+so it is not a dry run. To prepare a tag without pushing, use `ddev bump patch`
+(or `minor`/`major`); a later `ddev deploy` with the same level reuses it. Use
+`ddev bump --dry-run` to print the next version.
 
-Use `ddev deploy --skip-build` only when the local production build check is intentionally being skipped. The command still creates and pushes the release tag, so do not use it as a dry run.
+After a release, confirm the deployment in Ploi.
 
-After completion, verify the pushed branch and tag, then confirm the deployment in Ploi.
+## Ploi settings this relies on
 
-## Staging
-
-To test a branch before release, deploy it to https://staging-bridge.nwbbc.com with `ddev deploy-staging [branch]`. See [staging.md](staging.md).
+- Production site `bridge.nwbbc.com`: repository branch `production`, automatic
+  deploy on push enabled.
+- Staging site `staging-bridge.nwbbc.com`: repository branch `main`, automatic
+  deploy on push enabled, deploy script as in
+  `ops/staging/ploi-deploy-script.sh`.

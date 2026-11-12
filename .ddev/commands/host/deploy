@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 
-## Description: Validate locally, create a release tag, and push main for Ploi deployment
+## Description: Release main to production: tag it, move the production branch to it, and push (Ploi deploys production)
 ## Usage: deploy [major|minor|patch] [--skip-build]
 ## Example: "ddev deploy", "ddev deploy minor", "ddev deploy --skip-build"
 
@@ -22,9 +22,9 @@ Build options:
   --skip-build          Skip local production build check
 
 Examples:
-  ddev deploy           Patch release; push main for Ploi
-  ddev deploy minor     Minor release; push main for Ploi
-  ddev deploy major     Major release; push main for Ploi
+  ddev deploy           Patch release of main to production
+  ddev deploy minor     Minor release of main to production
+  ddev deploy major     Major release of main to production
   ddev deploy --skip-build
 EOF
 }
@@ -71,6 +71,23 @@ fi
 printf "Pulling latest main from origin...\n"
 git pull --ff-only origin main
 git fetch --tags origin
+
+if ! git ls-remote --exit-code --heads origin production >/dev/null 2>&1; then
+    printf "ERROR: origin has no production branch; see docs/deployment.md.\n" >&2
+    exit 1
+fi
+git fetch -q origin production
+if ! git merge-base --is-ancestor origin/production HEAD; then
+    printf "ERROR: origin/production has commits that are not on main.\n" >&2
+    printf "   Merge them into main first, then deploy again.\n" >&2
+    exit 1
+fi
+if [[ "$(git rev-parse origin/production)" == "$(git rev-parse HEAD)" ]]; then
+    printf "Production already runs main (%s); nothing to release.\n" "$(git rev-parse --short HEAD)"
+    exit 0
+fi
+printf "Releasing to production:\n"
+git log --oneline origin/production..HEAD
 
 CURRENT_TAG="v0.0.0"
 CURRENT_VERSION="0.0.0"
@@ -152,12 +169,9 @@ if [[ "$PREPARED_TAG" == "false" ]]; then
     git tag -a "$RELEASE_TAG" -m "Release v$NEW_VERSION"
 fi
 
-printf "Pushing main to origin (this triggers Ploi deploy)...\n"
-git push origin main
-
-printf "Pushing release tag %s to origin...\n" "$RELEASE_TAG"
-git push origin "$RELEASE_TAG"
+printf "Pushing main, production and %s together (Ploi deploys production)...\n" "$RELEASE_TAG"
+git push --atomic origin main HEAD:refs/heads/production "refs/tags/$RELEASE_TAG"
 
 printf "Deploy command complete.\n"
-printf '%s\n' "- Ploi deploy should now run server-side build and release."
+printf '%s\n' "- production now points at $(git rev-parse --short HEAD); Ploi deploys it."
 printf '%s\n' "- Release tag pushed: $RELEASE_TAG"
