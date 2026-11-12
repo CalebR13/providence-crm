@@ -56,7 +56,7 @@
                     ])
                 </section>
 
-                @include('broadcasts.templates._merge-tags')
+                @include('broadcasts.templates._merge-tags', ['showContentSlot' => true])
 
                 <details class="group">
                     <summary class="crm-button-secondary cursor-pointer list-none gap-2">

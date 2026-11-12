@@ -1,7 +1,8 @@
 # Email broadcasts
 
-Broadcasts send one designed HTML email to a list of people captured from a
-Bridge list (People, Recruiting, Academic, Ministry or Guest Speakers). Mail goes
+Broadcasts send an HTML email to a list of people captured from a Bridge list
+(People, Recruiting, Academic, Ministry or Guest Speakers). A shared template
+supplies the design, and each broadcast writes its own message into it. Mail goes
 through Postmark's **broadcast** message stream, never the transactional stream
 used for invitations.
 
@@ -27,25 +28,70 @@ have both. Grant the role (or the permission directly) in Settings → Users.
    HTML email. The page has an LLM brief to paste into Claude or ChatGPT with the
    design request. Bridge removes scripts, forms, iframes, external stylesheets
    and event handlers, inlines the CSS, and reports unknown merge tags as errors.
+   Put `{{ content }}` once, on its own inside a table cell, where each
+   broadcast's message goes (the **message area**). A template without it is
+   sent exactly as designed.
 2. **Audience.** On a list page, filter or select people, then choose
    **Actions → Send email**. The selected people are captured into a new draft;
    later changes to the list do not change the draft.
-3. **Compose.** Pick the template and set the subject and preview text. The
-   audience card shows who will receive it and who is skipped and why. Preview
-   the email as any of the first eligible recipients.
+3. **Compose.** Pick the template, set the subject and preview text, and write
+   the message (see below). The audience card shows who will receive it and who
+   is skipped and why. Preview the email as any of the first eligible recipients.
 4. **Test.** Send a test to your own account address. A test is required for the
-   current content; changing the template, subject or preview text requires a new
-   test.
+   current content; changing the template, subject, preview text or message
+   requires a new test.
 5. **Send.** Review the counts and confirm. Sending runs on the queue in chunks
    of 100 and the broadcast page updates as it goes. It can be cancelled while
    recipients are still pending.
+
+### The message
+
+The compose page has a formatting editor for the message: headings 1–3, bold,
+italic, strikethrough, bulleted and numbered lists, links and pictures, plus a
+**Merge tag** menu that inserts tags at the cursor. It is stored as Markdown on
+the broadcast (`body_markdown`) and rendered by `BroadcastBodyRenderer`:
+
+- Raw HTML typed into the message is shown as text, and unsafe links
+  (`javascript:` and similar) are dropped.
+- Every element gets inline styles. Font family, colour, size and line height
+  are copied from the elements around `{{ content }}`, so the message matches
+  the template.
+- A template with a message area needs a message, and a message can't be sent
+  with a template that has no message area. Pictures must use `https://` URLs.
+
+### Pictures in the message
+
+The picture button uploads to `POST /broadcasts/{broadcast}/images` (drafts
+only). `BroadcastImageStore` accepts JPEG, PNG, GIF and WebP up to 15 MB. It
+re-encodes JPEG, PNG and WebP to remove photo metadata such as GPS location,
+applies the camera's rotation and caps the width at 1200 px. GIFs are stored
+as uploaded so animation survives. The file name carries the size
+(`…-1200x800.jpg`), which gives Outlook a `width` of at most 560 px.
+
+Emails link to the pictures, so they must stay online as long as anyone might
+open an old email. **Bridge never deletes them.** The production upload key
+has no delete right, but through B2's S3 API a delete *hides* the file (its
+URL returns 404) instead of removing it. The bucket has no lifecycle rules,
+so every version is kept: an admin key can restore a hidden picture by
+deleting its hide marker (`b2_delete_file_version` on the `hide` version).
+Tested 2026-11-11 on a `qa-checks/` file.
+
+| Environment | Disk | Where |
+|---|---|---|
+| Production | `broadcast_images` | Public Backblaze B2 bucket `nbbc-bridge-email-images` (created 2026-11-11) |
+| DDEV, staging | `public` (default) | `storage/app/public/broadcasts`, served from `/storage` (run `artisan storage:link`) |
+
+Staging can use the B2 bucket too, with `EMAIL_BROADCAST_IMAGE_DIRECTORY=staging/broadcasts`
+so its uploads stay apart from production's.
 
 ### Merge tags
 
 `{{ first_name }}`, `{{ last_name }}`, `{{ full_name }}`, `{{ email }}`,
 `{{ home_church }}`, `{{ recruiter_name }}`, `{{ recruiter_email }}`,
 `{{ sender_name }}`, `{{ sender_email }}`, `{{ postal_address }}`,
-`{{ unsubscribe_url }}`. A fallback is written
+`{{ unsubscribe_url }}`. They work in the subject, preview text, message and
+template. `{{ content }}` is the template's message area, not a merge tag. A
+fallback is written
 `{{ first_name | default: "friend" }}`. Values are HTML-escaped. Templates are
 never compiled as Blade.
 
@@ -105,6 +151,11 @@ on each. Staff can remove the flag on the person's profile.
 | `EMAIL_BROADCAST_SENDER_DOMAINS` | Domain of `MAIL_FROM_ADDRESS` | Comma-separated domains verified in Postmark |
 | `EMAIL_BROADCAST_QUEUE` | `default` | Queue for send jobs |
 | `EMAIL_BROADCAST_MAX_RECIPIENTS` | `10000` | Largest audience one broadcast may capture |
+| `EMAIL_BROADCAST_IMAGE_DISK` | `public` | Disk for message pictures; `broadcast_images` in production |
+| `EMAIL_BROADCAST_IMAGE_DIRECTORY` | `broadcasts` | Folder for message pictures on that disk |
+| `BROADCAST_IMAGES_B2_KEY_ID`, `BROADCAST_IMAGES_B2_APPLICATION_KEY` | — | B2 application key `bridge-email-images` (that bucket only; list, read and write, no delete). Stored in `org-infrastructure` `secrets/b2.sops.yaml` as `b2.bridge_email_images` |
+| `BROADCAST_IMAGES_URL` | `https://f001.backblazeb2.com/file/nbbc-bridge-email-images` | Public base URL in emails. Can point to a custom domain in front of the bucket |
+| `BROADCAST_IMAGES_B2_BUCKET`, `_REGION`, `_ENDPOINT` | `nbbc-bridge-email-images`, `us-west-001`, `https://s3.us-west-001.backblazeb2.com` | Bucket and S3 endpoint |
 
 On DDEV and staging, broadcasts go to Mailpit through the default mailer.
 
@@ -170,4 +221,4 @@ staging until the next refresh.
 
 Postmark webhooks and delivery/bounce stats, sending a template to one person
 from their profile, broadcasts on the person timeline, Campaign Members as an
-audience, Markdown-written emails, scheduling and cadences.
+audience, scheduling and cadences.

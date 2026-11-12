@@ -103,6 +103,33 @@
                             <x-input-error :messages="$errors->get('preheader')" class="mt-2" />
                         </div>
 
+                        @php
+                            $currentTemplate = $broadcast->template;
+                            $templateHasMessageArea = $currentTemplate && \App\Services\EmailBroadcasts\MergeTags::hasContentSlot((string) $currentTemplate->html);
+                        @endphp
+                        <div>
+                            <x-input-label for="body_markdown" :value="'Message'" />
+                            @if ($currentTemplate && ! $templateHasMessageArea)
+                                <p class="mt-2 flex items-start gap-2 rounded-2xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+                                    <x-lucide-triangle-alert class="mt-0.5 h-4 w-4 shrink-0" />
+                                    <span>The “{{ $currentTemplate->name }}” template has no message area, so it is sent exactly as designed. Leave this blank, or choose a template that has a message area.</span>
+                                </p>
+                            @endif
+                            <x-markdown-editor
+                                id="body_markdown"
+                                name="body_markdown"
+                                :value="old('body_markdown', $broadcast->body_markdown)"
+                                :rows="12"
+                                :email="true"
+                                :image-upload-url="route('broadcasts.images.store', $broadcast)"
+                                placeholder="Write the message for this broadcast…"
+                            />
+                            <p class="mt-2 text-xs text-slate-500">
+                                Goes in the template’s message area. Use the toolbar for headings, lists, links and pictures, and <strong>Merge tag</strong> to personalize it.
+                            </p>
+                            <x-input-error :messages="$errors->get('body_markdown')" class="mt-2" />
+                        </div>
+
                         <div class="flex items-center justify-end gap-3">
                             <p class="text-xs text-slate-500">Save to update the preview.</p>
                             <button type="submit" class="crm-button-primary gap-2">

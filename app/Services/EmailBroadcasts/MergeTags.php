@@ -13,6 +13,14 @@ use App\Models\Person;
 final class MergeTags
 {
     /**
+     * Template-only tag marking where each broadcast's own message goes. It
+     * is not a recipient value and is replaced before merge tags are filled.
+     */
+    public const CONTENT_SLOT = 'content';
+
+    private const CONTENT_SLOT_PATTERN = '/\{\{\s*content\s*\}\}/i';
+
+    /**
      * Matches a supported tag. The default's quotes may be literal or HTML
      * escaped as &quot; (as produced by DOM serialization or e()).
      */
@@ -171,16 +179,54 @@ final class MergeTags
     }
 
     /**
+     * Tag names that are not recipient merge tags. {{ content }} counts as
+     * unknown unless $allowContentSlot (templates only).
+     *
      * @return list<string>
      */
-    public static function unknownTags(string $template): array
+    public static function unknownTags(string $template, bool $allowContentSlot = false): array
     {
         $definitions = self::definitions();
 
         return array_values(array_filter(
             self::tagNames($template),
-            fn (string $name) => ! array_key_exists($name, $definitions),
+            fn (string $name) => ! array_key_exists($name, $definitions)
+                && ! ($allowContentSlot && $name === self::CONTENT_SLOT),
         ));
+    }
+
+    /**
+     * Remove Markdown backslash escapes inside tags. The message editor
+     * writes {{ first_name }} as {{ first\_name }}.
+     */
+    public static function unescapeMarkdown(string $markdown): string
+    {
+        return preg_replace_callback(
+            '/\{\{[^{}]*\}\}/',
+            fn (array $match) => preg_replace('/\\\\([!-\/:-@\[-`{-~])/', '$1', $match[0]) ?? $match[0],
+            $markdown,
+        ) ?? $markdown;
+    }
+
+    /**
+     * Number of {{ content }} slots in a template.
+     */
+    public static function contentSlotCount(string $template): int
+    {
+        return preg_match_all(self::CONTENT_SLOT_PATTERN, $template);
+    }
+
+    public static function hasContentSlot(string $template): bool
+    {
+        return self::contentSlotCount($template) > 0;
+    }
+
+    /**
+     * Put $html where the template's {{ content }} slot is.
+     */
+    public static function fillContentSlot(string $template, string $html): string
+    {
+        return preg_replace_callback(self::CONTENT_SLOT_PATTERN, fn () => $html, $template, 1) ?? $template;
     }
 
     /**

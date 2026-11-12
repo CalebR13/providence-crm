@@ -55,7 +55,7 @@ final class TemplateSanitizer
 
         $errors = [];
 
-        if ($unknown = MergeTags::unknownTags($sourceHtml)) {
+        if ($unknown = MergeTags::unknownTags($sourceHtml, allowContentSlot: true)) {
             $errors[] = 'Unknown merge tags: '.implode(', ', array_map(fn ($tag) => '{{ '.$tag.' }}', $unknown))
                 .'. Use only the merge tags listed on this page.';
         }
@@ -63,6 +63,10 @@ final class TemplateSanitizer
         if ($malformed = MergeTags::malformedTags($sourceHtml)) {
             $errors[] = 'Merge tag syntax not recognized: '.implode(', ', $malformed)
                 .'. Use {{ tag }} or {{ tag | default: "fallback" }}.';
+        }
+
+        if (MergeTags::contentSlotCount($sourceHtml) > 1) {
+            $errors[] = 'Use {{ content }} only once. It marks the single place where each broadcast\'s message goes.';
         }
 
         if ($errors !== []) {
@@ -112,6 +116,7 @@ final class TemplateSanitizer
         $removed = $this->mergeCounts($removed, $this->cleanAttributes($document));
         $warnings = array_merge($warnings, $this->describeRemovals($removed));
         $warnings = array_merge($warnings, $this->imageWarnings($document));
+        $warnings = array_merge($warnings, $this->contentSlotWarnings($document, $tokens));
 
         $output = $document->saveHTML($document->documentElement);
 
@@ -318,6 +323,50 @@ final class TemplateSanitizer
         }
 
         return $warnings;
+    }
+
+    /**
+     * The message is inserted as block HTML (paragraphs, headings, lists),
+     * so the slot must sit on its own in a block container such as a <td>.
+     *
+     * @param  array<string, string>  $tokens
+     * @return list<string>
+     */
+    private function contentSlotWarnings(DOMDocument $document, array $tokens): array
+    {
+        $slotTokens = array_keys(array_filter($tokens, fn (string $tag) => MergeTags::hasContentSlot($tag)));
+
+        if ($slotTokens === []) {
+            return [];
+        }
+
+        $token = $slotTokens[0];
+        $xpath = new DOMXPath($document);
+
+        foreach ($xpath->query('//@*') ?: [] as $attribute) {
+            if (str_contains($attribute->nodeValue ?? '', $token)) {
+                return ['{{ content }} is inside an HTML attribute, so the message will not show. Put it in the body, on its own inside a table cell or <div>.'];
+            }
+        }
+
+        foreach ($xpath->query('//text()') ?: [] as $text) {
+            if (! str_contains($text->textContent, $token)) {
+                continue;
+            }
+
+            $parent = $text->parentNode;
+            $name = $parent instanceof DOMElement ? strtolower($parent->nodeName) : '';
+
+            if (! in_array($name, ['td', 'th', 'div', 'body', 'section', 'article', 'main', 'center'], true)) {
+                return ['{{ content }} is inside a <'.$name.'>. The message adds its own paragraphs, headings and lists, so put {{ content }} on its own inside a table cell or <div>.'];
+            }
+
+            if (trim(str_replace($token, '', $text->textContent)) !== '') {
+                return ['{{ content }} shares a line with other text. Put it on its own inside a table cell or <div> so the message lays out cleanly.'];
+            }
+        }
+
+        return [];
     }
 
     /**

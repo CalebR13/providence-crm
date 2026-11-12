@@ -32,7 +32,7 @@
             </div>
 
             <div class="min-w-0">
-                @include('broadcasts.templates._merge-tags')
+                @include('broadcasts.templates._merge-tags', ['showContentSlot' => true])
             </div>
         </div>
     </div>

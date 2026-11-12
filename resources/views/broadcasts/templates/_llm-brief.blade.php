@@ -13,9 +13,10 @@
     $unsubscribeTag = $tag('unsubscribe_url');
     $postalTag = $tag('postal_address');
     $senderTag = $tag('sender_name');
+    $contentTag = $tag('content');
 
     $brief = <<<BRIEF
-You are designing a marketing email that will be sent from our CRM, Bridge. Follow these technical rules exactly. After the rules, I will describe the email I want.
+You are designing a reusable email template (the "shell") for our CRM, Bridge. Each email we send from it writes its own message, which Bridge places inside the template. Follow these technical rules exactly. After the rules, I will describe the design I want.
 
 OUTPUT
 - Output a single, complete HTML email document, starting with <!DOCTYPE html> and ending with </html>.
@@ -34,8 +35,14 @@ IMAGES
 - Use images only with absolute https:// URLs. Always set width (and height where known) and a meaningful alt attribute, plus style="display:block; max-width:100%; height:auto;".
 - If I do not provide image URLs, use https://placehold.co placeholder URLs; I will replace them.
 
+MESSAGE AREA (REQUIRED)
+- Do not write the message itself. Put the tag {$contentTag} exactly once, where each email's message goes. Bridge replaces it with that email's message: paragraphs, h1-h3 headings, bulleted and numbered lists, links and pictures.
+- Put {$contentTag} on its own inside a table cell (<td>), with nothing else in that cell. Never put it inside a <p>, heading, link or attribute.
+- Set font-family, font-size, line-height and color on that <td>. The message copies them, so it matches the design.
+- Everything around the message area (logo, header image, sign-off, call-to-action button, footer) stays the same in every email.
+
 PERSONALIZATION (MERGE TAGS)
-Use ONLY these merge tags, with exactly this syntax. Do not invent any other placeholders, variables or template syntax.
+Besides {$contentTag}, use ONLY these merge tags, with exactly this syntax. Do not invent any other placeholders, variables or template syntax.
 {$tagLines}
 
 To show a fallback when a value is blank, write: {$firstNameTag}
@@ -64,8 +71,11 @@ SKELETON TO START FROM
         <table role="presentation" class="container" width="600" cellpadding="0" cellspacing="0" border="0" style="width:600px; max-width:600px; background-color:#ffffff;">
           <tr>
             <td class="px" style="padding:32px; font-family:Arial, Helvetica, sans-serif; font-size:16px; line-height:24px; color:#1e293b;">
-              <p style="margin:0 0 16px;">Hi {$firstNameTag},</p>
-              <p style="margin:0 0 16px;">Body copy goes here.</p>
+              {$contentTag}
+            </td>
+          </tr>
+          <tr>
+            <td class="px" style="padding:0 32px 32px; font-family:Arial, Helvetica, sans-serif; font-size:16px; line-height:24px; color:#1e293b;">
               <p style="margin:0;">{$senderTag}</p>
             </td>
           </tr>
@@ -82,8 +92,8 @@ SKELETON TO START FROM
 </body>
 </html>
 
-MY EMAIL
-(Describe the purpose, audience, sections, wording, colors, images and call-to-action links here.)
+MY TEMPLATE
+(Describe the look here: who it is from, logo or header image URL, colors, sign-off, any fixed call-to-action button and its link.)
 BRIEF;
 @endphp
 
@@ -92,7 +102,7 @@ BRIEF;
         <div>
             <p class="text-sm font-semibold uppercase tracking-[0.2em] text-sky-600">Design with AI</p>
             <h3 class="mt-2 text-lg font-semibold text-slate-950">Brief for Claude or ChatGPT</h3>
-            <p class="mt-1 max-w-2xl text-sm text-slate-500">Copy this brief, paste it into Claude or ChatGPT, replace the last section with what you want, then paste the HTML it returns here.</p>
+            <p class="mt-1 max-w-2xl text-sm text-slate-500">Copy this brief, paste it into Claude or ChatGPT, replace the last section with the look you want, then paste the HTML it returns here. Each broadcast writes its own message into the template's <code class="rounded bg-slate-100 px-1 text-xs">@{{ content }}</code> area.</p>
         </div>
         <button type="button" @click="copy()" class="crm-button-secondary shrink-0 gap-2">
             <x-lucide-copy class="h-4 w-4" x-show="! copied" />

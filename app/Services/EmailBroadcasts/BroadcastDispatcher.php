@@ -26,11 +26,12 @@ class BroadcastDispatcher
         private readonly BroadcastEligibility $eligibility,
         private readonly BroadcastRenderer $renderer,
         private readonly BroadcastProgress $progress,
+        private readonly BroadcastBodyRenderer $body,
     ) {}
 
     /**
      * Hash of everything that changes what recipients receive: template id,
-     * template html and updated_at, subject, and preheader. A test send is
+     * template html and updated_at, subject, preheader and message. A test send is
      * "current" when broadcasts.test_content_hash equals this value.
      */
     public function contentHash(EmailBroadcast $broadcast): string
@@ -43,6 +44,7 @@ class BroadcastDispatcher
             $template?->updated_at?->toIso8601String(),
             (string) $broadcast->subject,
             (string) $broadcast->preheader,
+            (string) $broadcast->body_markdown,
         ]));
     }
 
@@ -71,6 +73,7 @@ class BroadcastDispatcher
             $errors[] = 'Enter a subject.';
         }
 
+        array_push($errors, ...$this->messageErrors($broadcast));
         array_push($errors, ...$this->mergeTagErrors($broadcast));
 
         if (AppSetting::broadcastPostalAddress() === null) {
@@ -78,7 +81,7 @@ class BroadcastDispatcher
         }
 
         if ($broadcast->test_sent_at === null || ! hash_equals($this->contentHash($broadcast), (string) $broadcast->test_content_hash)) {
-            $errors[] = 'Send a test of the current template, subject and preview text before sending.';
+            $errors[] = 'Send a test of the current template, subject, preview text and message before sending.';
         }
 
         if ($this->eligibility->summarize($broadcast)['eligible'] < 1) {
@@ -119,6 +122,7 @@ class BroadcastDispatcher
             $errors[] = 'Enter a subject before sending a test.';
         }
 
+        array_push($errors, ...$this->messageErrors($broadcast));
         array_push($errors, ...$this->mergeTagErrors($broadcast));
 
         if (! filter_var($user->email, FILTER_VALIDATE_EMAIL)) {
@@ -184,7 +188,7 @@ class BroadcastDispatcher
                 'from_name' => $sender->fromName,
                 'from_address' => $sender->fromAddress,
                 'reply_to' => $sender->replyTo,
-                'html_snapshot' => $this->renderer->shell((string) $locked->template->html, $locked->preheader),
+                'html_snapshot' => $this->renderer->shell((string) $locked->template->html, $locked->preheader, $locked->body_markdown),
                 'status' => EmailBroadcast::STATUS_SENDING,
                 'sent_by' => $user->id,
                 'queued_at' => now(),
@@ -292,6 +296,39 @@ class BroadcastDispatcher
     }
 
     /**
+     * Whether the message fits the template: a template with a {{ content }}
+     * slot needs a message, one without it would silently drop the message,
+     * and message images must load over https.
+     *
+     * @return list<string>
+     */
+    public function messageErrors(EmailBroadcast $broadcast): array
+    {
+        $template = $broadcast->template;
+        $body = trim((string) $broadcast->body_markdown);
+
+        if (! $template) {
+            return [];
+        }
+
+        $hasSlot = MergeTags::hasContentSlot((string) $template->html);
+
+        if ($hasSlot && $body === '') {
+            return ['Write the message.'];
+        }
+
+        if (! $hasSlot && $body !== '') {
+            return ['The "'.$template->name.'" template has no message area ({{ content }}), so the message would not be sent. Choose a template with a message area, or clear the message.'];
+        }
+
+        if ($insecure = $this->body->insecureImageUrls($body)) {
+            return ['Pictures in the message must use https:// links: '.implode(', ', array_map(fn ($url) => Str::limit($url, 80), $insecure)).'.'];
+        }
+
+        return [];
+    }
+
+    /**
      * @return list<string>
      */
     private function mergeTagErrors(EmailBroadcast $broadcast): array
@@ -299,12 +336,13 @@ class BroadcastDispatcher
         $sources = [
             'subject' => (string) $broadcast->subject,
             'preview text' => (string) $broadcast->preheader,
+            'message' => MergeTags::unescapeMarkdown((string) $broadcast->body_markdown),
             'template' => (string) $broadcast->template?->html,
         ];
         $errors = [];
 
         foreach ($sources as $label => $source) {
-            $unknown = array_values(array_unique(MergeTags::unknownTags($source)));
+            $unknown = array_values(array_unique(MergeTags::unknownTags($source, allowContentSlot: $label === 'template')));
             $malformed = MergeTags::malformedTags($source);
 
             if ($unknown !== []) {
@@ -324,7 +362,7 @@ class BroadcastDispatcher
         $useSnapshot = ! $broadcast->isDraft() && $broadcast->html_snapshot !== null;
         $shell = $useSnapshot
             ? (string) $broadcast->html_snapshot
-            : $this->renderer->shell((string) $broadcast->template?->html, $broadcast->preheader);
+            : $this->renderer->shell((string) $broadcast->template?->html, $broadcast->preheader, $broadcast->body_markdown);
         $sender = $this->senderFor($broadcast, $viewer);
 
         $context = [

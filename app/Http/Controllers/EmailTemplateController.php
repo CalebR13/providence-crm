@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\AppSetting;
 use App\Models\EmailTemplate;
+use App\Services\EmailBroadcasts\BroadcastBodyRenderer;
 use App\Services\EmailBroadcasts\BroadcastRenderer;
 use App\Services\EmailBroadcasts\MergeTags;
 use App\Services\EmailBroadcasts\TemplateSanitizer;
@@ -111,7 +112,7 @@ class EmailTemplateController extends Controller
         $user = $request->user();
 
         $rendered = $renderer->render(
-            $renderer->shell($template->html, $template->preheader),
+            $renderer->shell($template->html, $template->preheader, BroadcastBodyRenderer::SAMPLE_MARKDOWN),
             (string) $template->subject,
             MergeTags::sampleVariables([
                 'sender_name' => $user->mailFromName(),

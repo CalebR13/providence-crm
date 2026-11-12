@@ -47,4 +47,28 @@ return [
     // Recipients claimed for sending longer ago than this are reported as "unknown".
     'stale_sending_minutes' => 15,
 
+    /*
+    |--------------------------------------------------------------------------
+    | Message Images
+    |--------------------------------------------------------------------------
+    |
+    | Pictures added to a broadcast's message are uploaded here and linked
+    | from the email, so they must stay publicly readable for as long as
+    | anyone might open an old email. Bridge never deletes them. Production
+    | uses the "broadcast_images" disk (a public Backblaze B2 bucket); local
+    | and staging default to the "public" disk. Use a separate directory per
+    | environment if several share a bucket.
+    |
+    */
+
+    'images' => [
+        'disk' => env('EMAIL_BROADCAST_IMAGE_DISK', 'public'),
+        'directory' => trim((string) env('EMAIL_BROADCAST_IMAGE_DIRECTORY', 'broadcasts'), '/'),
+        'max_upload_kb' => 15 * 1024,
+        // Stored width; twice the display width so pictures stay sharp on phones.
+        'max_width' => 1200,
+        // The width attribute Outlook uses; other clients scale with max-width:100%.
+        'display_width' => 560,
+    ],
+
 ];

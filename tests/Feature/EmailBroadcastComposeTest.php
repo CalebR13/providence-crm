@@ -11,6 +11,8 @@ use App\Services\EmailBroadcasts\BroadcastDispatcher;
 use App\Services\EmailBroadcasts\RenderedEmail;
 use App\Support\PermissionCatalog;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Mockery\MockInterface;
@@ -232,6 +234,97 @@ class EmailBroadcastComposeTest extends TestCase
             'email_template_id' => $kept->id,
         ])->assertSessionHasNoErrors();
         $this->assertSame('Renamed', $broadcast->fresh()->name);
+    }
+
+    public function test_update_saves_the_message_and_rejects_bad_merge_tags_in_it(): void
+    {
+        $user = $this->sender();
+        $broadcast = $this->broadcast($user);
+
+        $this->actingAs($user)->patch(route('broadcasts.update', $broadcast), [
+            'name' => 'With message',
+            'body_markdown' => "Hi {{ first\\_name }},\r\n\r\n**See you soon.**\r\n",
+        ])->assertSessionHasNoErrors();
+
+        $this->assertSame("Hi {{ first_name }},\n\n**See you soon.**", $broadcast->fresh()->body_markdown);
+
+        $this->actingAs($user)->patch(route('broadcasts.update', $broadcast), [
+            'name' => 'With message',
+            'body_markdown' => 'Hi {{ nickname }} {{ content }}',
+        ])->assertSessionHasErrors('body_markdown');
+
+        $this->actingAs($user)->patch(route('broadcasts.update', $broadcast), [
+            'name' => 'With message',
+            'body_markdown' => '   ',
+        ])->assertSessionHasNoErrors();
+
+        $this->assertNull($broadcast->fresh()->body_markdown);
+    }
+
+    public function test_edit_shows_the_message_editor_and_warns_when_the_template_has_no_message_area(): void
+    {
+        $user = $this->sender();
+        $broadcast = $this->broadcast($user, [
+            'email_template_id' => $this->template('Fully designed')->id,
+            'body_markdown' => 'Saved **message**',
+        ]);
+        $this->mockDispatcher(function (MockInterface $mock) {
+            $mock->shouldReceive('contentHash')->andReturn('hash');
+            $mock->shouldReceive('sendRequirementErrors')->andReturn([]);
+        });
+
+        $this->actingAs($user)->get(route('broadcasts.edit', $broadcast))
+            ->assertOk()
+            ->assertSee('data-markdown-image-upload-url="'.route('broadcasts.images.store', $broadcast).'"', false)
+            ->assertSee('Saved **message**')
+            ->assertSee('has no message area');
+
+        $broadcast->update(['email_template_id' => $this->template('Shell', ['html' => '<table><tr><td>{{ content }}</td></tr></table>'])->id]);
+
+        $this->actingAs($user)->get(route('broadcasts.edit', $broadcast))
+            ->assertOk()
+            ->assertDontSee('has no message area');
+    }
+
+    public function test_message_pictures_upload_to_the_image_disk_without_metadata(): void
+    {
+        Storage::fake('broadcast-test-images');
+        config([
+            'email_broadcasts.images.disk' => 'broadcast-test-images',
+            'email_broadcasts.images.directory' => 'staging/broadcasts',
+            'email_broadcasts.images.max_width' => 1200,
+        ]);
+        $user = $this->sender();
+        $broadcast = $this->broadcast($user);
+
+        $response = $this->actingAs($user)
+            ->postJson(route('broadcasts.images.store', $broadcast), ['image' => UploadedFile::fake()->image('choir.jpg', 2400, 1600)])
+            ->assertOk()
+            ->assertJson(['width' => 1200, 'height' => 800]);
+
+        $url = $response->json('url');
+        $this->assertMatchesRegularExpression('#/staging/broadcasts/\d{4}/\d{2}/[0-9a-z]{26}-1200x800\.jpg$#', $url);
+
+        $files = Storage::disk('broadcast-test-images')->allFiles();
+        $this->assertCount(1, $files);
+        [$width, $height, $type] = getimagesizefromstring(Storage::disk('broadcast-test-images')->get($files[0]));
+        $this->assertSame([1200, 800, IMAGETYPE_JPEG], [$width, $height, $type]);
+
+        $this->actingAs($user)
+            ->postJson(route('broadcasts.images.store', $broadcast), ['image' => UploadedFile::fake()->create('notes.pdf', 10, 'application/pdf')])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('image');
+
+        $this->actingAs($this->sender())
+            ->postJson(route('broadcasts.images.store', $broadcast), ['image' => UploadedFile::fake()->image('x.png')])
+            ->assertForbidden();
+
+        $broadcast->update(['status' => EmailBroadcast::STATUS_SENT]);
+        $this->actingAs($user)
+            ->postJson(route('broadcasts.images.store', $broadcast), ['image' => UploadedFile::fake()->image('x.png')])
+            ->assertUnprocessable();
+
+        $this->assertCount(1, Storage::disk('broadcast-test-images')->allFiles());
     }
 
     public function test_update_and_destroy_refuse_non_drafts(): void

@@ -266,6 +266,26 @@
         @apply list-decimal pl-5;
     }
 
+    .crm-markdown-editor .milkdown .ProseMirror h1 {
+        @apply mb-2 mt-4 text-2xl font-bold leading-8;
+    }
+
+    .crm-markdown-editor .milkdown .ProseMirror h2 {
+        @apply mb-2 mt-4 text-xl font-bold leading-7;
+    }
+
+    .crm-markdown-editor .milkdown .ProseMirror h3 {
+        @apply mb-1 mt-3 text-base font-bold leading-6;
+    }
+
+    .crm-markdown-editor .milkdown .ProseMirror img {
+        @apply my-2 block h-auto max-w-full rounded-lg;
+    }
+
+    .crm-markdown-editor .milkdown .ProseMirror img.ProseMirror-selectednode {
+        @apply ring-2 ring-sky-500;
+    }
+
     .crm-markdown-editor .milkdown .ProseMirror blockquote {
         @apply my-2 border-l-4 border-slate-300 pl-4 italic text-slate-600;
     }

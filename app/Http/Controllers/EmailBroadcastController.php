@@ -8,17 +8,21 @@ use App\Models\EmailTemplate;
 use App\Models\SegmentScope;
 use App\Services\EmailBroadcasts\BroadcastDispatcher;
 use App\Services\EmailBroadcasts\BroadcastEligibility;
+use App\Services\EmailBroadcasts\BroadcastImageStore;
 use App\Services\EmailBroadcasts\BroadcastProgress;
 use App\Services\EmailBroadcasts\MergeTags;
 use App\Services\EmailBroadcasts\SenderIdentity;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Pagination\Paginator;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
+use InvalidArgumentException;
 use Throwable;
 
 /**
@@ -141,13 +145,17 @@ class EmailBroadcastController extends Controller
             ],
             'subject' => ['nullable', 'string', 'max:255'],
             'preheader' => ['nullable', 'string', 'max:255'],
+            'body_markdown' => ['nullable', 'string', 'max:100000'],
         ], [
             'email_template_id.exists' => 'Choose an active template.',
         ]);
 
+        $validated['body_markdown'] = MergeTags::unescapeMarkdown(
+            trim(str_replace(["\r\n", "\r"], "\n", (string) ($validated['body_markdown'] ?? ''))),
+        );
         $errors = [];
 
-        foreach (['subject', 'preheader'] as $field) {
+        foreach (['subject', 'preheader', 'body_markdown'] as $field) {
             $value = (string) ($validated[$field] ?? '');
             $messages = [];
 
@@ -171,6 +179,7 @@ class EmailBroadcastController extends Controller
         $templateId = isset($validated['email_template_id']) ? (int) $validated['email_template_id'] : null;
         $subject = trim((string) ($validated['subject'] ?? ''));
         $preheader = trim((string) ($validated['preheader'] ?? ''));
+        $body = $validated['body_markdown'];
 
         if ($templateId !== null && $templateId !== (int) $currentTemplateId) {
             $template = EmailTemplate::query()->find($templateId);
@@ -189,11 +198,54 @@ class EmailBroadcastController extends Controller
             'email_template_id' => $templateId,
             'subject' => $subject !== '' ? $subject : null,
             'preheader' => $preheader !== '' ? $preheader : null,
+            'body_markdown' => $body !== '' ? $body : null,
         ]);
 
         return redirect()
             ->route('broadcasts.edit', $broadcast)
             ->with('status', 'Broadcast saved.');
+    }
+
+    /**
+     * Upload a picture for the draft's message. Returns its public URL for
+     * the editor to insert.
+     */
+    public function uploadImage(Request $request, EmailBroadcast $broadcast, BroadcastImageStore $images): JsonResponse
+    {
+        $this->authorizeBroadcast($request, $broadcast);
+
+        if (! $broadcast->isDraft()) {
+            return response()->json(['message' => 'Only draft broadcasts can be edited.'], 422);
+        }
+
+        // This app renders validation errors as JSON only under api/*, so
+        // answer the editor's fetch with JSON here.
+        $validator = Validator::make($request->all(), [
+            'image' => ['required', 'file', 'mimes:jpg,jpeg,png,gif,webp', 'max:'.(int) config('email_broadcasts.images.max_upload_kb')],
+        ], [
+            'image.required' => 'Choose a picture to upload.',
+            'image.mimes' => 'Upload a JPEG, PNG, GIF or WebP picture.',
+            'image.max' => 'That picture is too big. Use one under :max KB.',
+        ]);
+
+        if ($validator->fails()) {
+            return response()->json([
+                'message' => $validator->errors()->first('image'),
+                'errors' => $validator->errors()->toArray(),
+            ], 422);
+        }
+
+        try {
+            $image = $images->store($request->file('image'));
+        } catch (InvalidArgumentException $exception) {
+            return response()->json(['message' => $exception->getMessage()], 422);
+        } catch (Throwable $exception) {
+            report($exception);
+
+            return response()->json(['message' => "The picture couldn't be uploaded. Try again."], 500);
+        }
+
+        return response()->json($image);
     }
 
     public function destroy(Request $request, EmailBroadcast $broadcast): RedirectResponse

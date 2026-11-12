@@ -21,13 +21,23 @@ final class BroadcastRenderer
 
     private const SKIPPED_ELEMENTS = ['head', 'style', 'script', 'title', 'noscript', 'template'];
 
+    private BroadcastBodyRenderer $body;
+
+    public function __construct(?BroadcastBodyRenderer $body = null)
+    {
+        $this->body = $body ?? new BroadcastBodyRenderer;
+    }
+
     /**
-     * Add the hidden preheader and any missing compliance footer pieces.
+     * Put the broadcast's message in the template's {{ content }} slot, then
+     * add the hidden preheader and any missing compliance footer pieces.
      * Merge tags are left as tags.
      */
-    public function shell(string $templateHtml, ?string $preheader): string
+    public function shell(string $templateHtml, ?string $preheader, ?string $bodyMarkdown = null): string
     {
-        $html = $templateHtml;
+        $html = MergeTags::hasContentSlot($templateHtml)
+            ? MergeTags::fillContentSlot($templateHtml, $this->body->render($templateHtml, (string) $bodyMarkdown))
+            : $templateHtml;
         $preheader = trim((string) $preheader);
 
         if ($preheader !== '') {
@@ -135,6 +145,23 @@ final class BroadcastRenderer
             }
 
             return $label === '' || $label === $href ? $href : $label.' ('.$href.')';
+        }
+
+        if ($name === 'li') {
+            $parent = $node->parentNode;
+            $marker = '- ';
+
+            if ($parent instanceof DOMElement && strtolower($parent->nodeName) === 'ol') {
+                $position = 1;
+
+                for ($sibling = $node->previousSibling; $sibling; $sibling = $sibling->previousSibling) {
+                    $position += $sibling instanceof DOMElement && strtolower($sibling->nodeName) === 'li' ? 1 : 0;
+                }
+
+                $marker = ((int) ($parent->getAttribute('start') ?: 1) + $position - 1).'. ';
+            }
+
+            return "\n".$marker.trim($inner);
         }
 
         if ($name === 'td' || $name === 'th') {

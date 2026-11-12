@@ -10,7 +10,7 @@ const markdownEditors = new WeakMap();
 const initializingMarkdownEditors = new WeakSet();
 let crepeImport;
 
-const callCommand = (ctx, commandsCtx, command) => ctx.get(commandsCtx).call(command.key);
+const callCommand = (ctx, commandsCtx, command, payload) => ctx.get(commandsCtx).call(command.key, payload);
 
 const isMarkActive = (ctx, markType, commandsCtx, editorViewCtx, isMarkSelectedCommand) => {
     const commands = ctx.get(commandsCtx);
@@ -40,6 +40,12 @@ const isNodeActive = (ctx, nodeName, editorViewCtx) => {
     }
 
     return false;
+};
+
+const isHeadingActive = (ctx, level, editorViewCtx) => {
+    const { parent } = ctx.get(editorViewCtx).state.selection.$from;
+
+    return parent.type.name === 'heading' && parent.attrs.level === level;
 };
 
 const updateMarkdownEditorSelectionState = (wrapper, editorRoot) => {
@@ -72,6 +78,124 @@ const toggleMarkdownBulletList = (ctx, tools) => {
     }
 };
 
+const toggleMarkdownOrderedList = (ctx, tools) => {
+    if (!isNodeActive(ctx, 'ordered_list', tools.editorViewCtx)) {
+        callCommand(ctx, tools.commandsCtx, tools.commonmark.wrapInOrderedListCommand);
+        return;
+    }
+
+    if (!callCommand(ctx, tools.commandsCtx, tools.commonmark.liftListItemCommand)) {
+        callCommand(ctx, tools.commandsCtx, tools.commonmark.liftFirstListItemCommand);
+    }
+};
+
+const toggleMarkdownHeading = (ctx, tools, level) => {
+    // Level 0 turns the heading back into a paragraph.
+    const next = isHeadingActive(ctx, level, tools.editorViewCtx) ? 0 : level;
+
+    callCommand(ctx, tools.commandsCtx, tools.commonmark.wrapInHeadingCommand, next);
+};
+
+const showMarkdownEditorError = (wrapper, message) => {
+    const error = wrapper.querySelector('[data-markdown-editor-error]');
+
+    if (!error) {
+        if (message) {
+            window.crmToast?.show(message, 'error');
+        }
+
+        return;
+    }
+
+    error.textContent = message || '';
+    error.classList.toggle('hidden', !message);
+};
+
+const setMarkdownMergeMenuOpen = (wrapper, open) => {
+    const menu = wrapper.querySelector('[data-markdown-merge-menu]');
+    const button = wrapper.querySelector('[data-markdown-command="merge-tags"]');
+
+    if (!menu || !button) {
+        return;
+    }
+
+    menu.classList.toggle('hidden', !open);
+    button.setAttribute('aria-expanded', open ? 'true' : 'false');
+    button.classList.toggle('crm-markdown-editor-toolbar-button-active', open);
+};
+
+const insertMarkdownText = (crepe, tools, text) => {
+    crepe.editor.action((ctx) => {
+        const view = ctx.get(tools.editorViewCtx);
+
+        view.focus();
+        view.dispatch(view.state.tr.insertText(text).scrollIntoView());
+    });
+};
+
+const uploadMarkdownImage = async (wrapper, crepe, tools, file) => {
+    const url = wrapper.dataset.markdownImageUploadUrl;
+    const button = wrapper.querySelector('[data-markdown-command="image"]');
+
+    if (!url || !file) {
+        return;
+    }
+
+    const setBusy = (busy) => {
+        button?.toggleAttribute('disabled', busy);
+        button?.setAttribute('aria-busy', busy ? 'true' : 'false');
+        button?.querySelector('[data-markdown-image-idle]')?.classList.toggle('hidden', busy);
+        button?.querySelector('[data-markdown-image-busy]')?.classList.toggle('hidden', !busy);
+    };
+
+    const body = new FormData();
+    body.append('image', file);
+
+    setBusy(true);
+    showMarkdownEditorError(wrapper, '');
+
+    try {
+        const response = await fetch(url, {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: {
+                Accept: 'application/json',
+                'X-Requested-With': 'XMLHttpRequest',
+                'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content ?? '',
+            },
+            body,
+        });
+        const data = await response.json().catch(() => ({}));
+
+        if (!response.ok || !data.url) {
+            throw new Error(data.errors?.image?.[0] || data.message || "The picture couldn't be uploaded. Try again.");
+        }
+
+        const alt = window.prompt('Describe the picture in a few words. Email apps show this when pictures are turned off.', '') ?? '';
+
+        crepe.editor.action((ctx) => {
+            const view = ctx.get(tools.editorViewCtx);
+            const { $from } = view.state.selection;
+
+            view.focus();
+
+            // Give the picture its own paragraph instead of joining the text.
+            if ($from.parent.type.name === 'paragraph' && $from.parent.content.size > 0) {
+                const end = $from.end();
+                const tr = view.state.tr.split(end);
+
+                view.dispatch(tr.setSelection(tools.TextSelection.create(tr.doc, end + 2)));
+            }
+
+            callCommand(ctx, tools.commandsCtx, tools.commonmark.insertImageCommand, { src: data.url, alt: alt.trim() });
+        });
+    } catch (error) {
+        showMarkdownEditorError(wrapper, error.message);
+    } finally {
+        setBusy(false);
+    }
+};
+
 const updateMarkdownEditorToolbar = (wrapper, editorRoot, crepe, tools) => {
     const toolbar = wrapper.querySelector('[data-markdown-editor-toolbar]');
 
@@ -87,12 +211,21 @@ const updateMarkdownEditorToolbar = (wrapper, editorRoot, crepe, tools) => {
             italic: isMarkActive(ctx, tools.commonmark.emphasisSchema.type(ctx), tools.commandsCtx, tools.editorViewCtx, tools.commonmark.isMarkSelectedCommand),
             strikethrough: isMarkActive(ctx, tools.gfm.strikethroughSchema.type(ctx), tools.commandsCtx, tools.editorViewCtx, tools.commonmark.isMarkSelectedCommand),
             'bullet-list': isNodeActive(ctx, 'bullet_list', tools.editorViewCtx),
+            'ordered-list': isNodeActive(ctx, 'ordered_list', tools.editorViewCtx),
+            'heading-1': isHeadingActive(ctx, 1, tools.editorViewCtx),
+            'heading-2': isHeadingActive(ctx, 2, tools.editorViewCtx),
+            'heading-3': isHeadingActive(ctx, 3, tools.editorViewCtx),
             link: isMarkActive(ctx, tools.commonmark.linkSchema.type(ctx), tools.commandsCtx, tools.editorViewCtx, tools.commonmark.isMarkSelectedCommand),
         };
         const hasSelection = hasSelectedMarkdownText(ctx, tools.editorViewCtx);
 
         toolbar.querySelectorAll('[data-markdown-command]').forEach((button) => {
             const command = button.dataset.markdownCommand;
+
+            if (command === 'image' || command === 'merge-tags') {
+                return;
+            }
+
             const isActive = Boolean(active[command]);
 
             button.classList.toggle('crm-markdown-editor-toolbar-button-active', isActive);
@@ -121,6 +254,10 @@ const runMarkdownEditorCommand = (wrapper, editorRoot, crepe, tools, command) =>
             callCommand(ctx, tools.commandsCtx, tools.gfm.toggleStrikethroughCommand);
         } else if (command === 'bullet-list') {
             toggleMarkdownBulletList(ctx, tools);
+        } else if (command === 'ordered-list') {
+            toggleMarkdownOrderedList(ctx, tools);
+        } else if (command.startsWith('heading-')) {
+            toggleMarkdownHeading(ctx, tools, Number(command.slice(8)));
         } else if (command === 'link' && hasSelectedMarkdownText(ctx, tools.editorViewCtx)) {
             callCommand(ctx, tools.commandsCtx, tools.linkTooltip.toggleLinkCommand);
         }
@@ -136,31 +273,91 @@ const initializeMarkdownEditorToolbar = (wrapper, editorRoot, crepe, tools) => {
         return;
     }
 
+    const imageInput = wrapper.querySelector('[data-markdown-image-input]');
+
     const update = () => {
         if (!wrapper.isConnected) {
             document.removeEventListener('selectionchange', update);
+            document.removeEventListener('pointerdown', onDocumentPointerDown);
             editorRoot.removeEventListener('keyup', update);
             editorRoot.removeEventListener('mouseup', update);
             toolbar.removeEventListener('pointerdown', onPointerDown);
+            toolbar.removeEventListener('click', onClick);
+            toolbar.removeEventListener('keydown', onKeyDown);
             return;
         }
 
         updateMarkdownEditorToolbar(wrapper, editorRoot, crepe, tools);
     };
 
-    const onPointerDown = (event) => {
-        const button = event.target.closest('[data-markdown-command]');
+    const activate = (target) => {
+        const mergeTag = target.closest('[data-merge-tag]');
 
-        if (!button || !toolbar.contains(button) || button.hidden) {
-            return;
+        if (mergeTag && toolbar.contains(mergeTag)) {
+            setMarkdownMergeMenuOpen(wrapper, false);
+            insertMarkdownText(crepe, tools, mergeTag.dataset.mergeTag);
+            return true;
         }
 
-        event.preventDefault();
-        event.stopPropagation();
-        runMarkdownEditorCommand(wrapper, editorRoot, crepe, tools, button.dataset.markdownCommand);
+        const button = target.closest('[data-markdown-command]');
+
+        if (!button || !toolbar.contains(button) || button.hidden || button.disabled) {
+            return false;
+        }
+
+        const command = button.dataset.markdownCommand;
+
+        if (command === 'merge-tags') {
+            setMarkdownMergeMenuOpen(wrapper, button.getAttribute('aria-expanded') !== 'true');
+        } else if (command === 'image') {
+            setMarkdownMergeMenuOpen(wrapper, false);
+            imageInput?.click();
+        } else {
+            setMarkdownMergeMenuOpen(wrapper, false);
+            runMarkdownEditorCommand(wrapper, editorRoot, crepe, tools, command);
+        }
+
+        return true;
     };
 
+    // pointerdown keeps the editor's selection; click (detail 0) covers the keyboard.
+    const onPointerDown = (event) => {
+        if (activate(event.target)) {
+            event.preventDefault();
+            event.stopPropagation();
+        }
+    };
+
+    const onClick = (event) => {
+        if (event.detail === 0 && activate(event.target)) {
+            event.preventDefault();
+        }
+    };
+
+    const onKeyDown = (event) => {
+        if (event.key === 'Escape' && wrapper.querySelector('[data-markdown-merge-menu]:not(.hidden)')) {
+            event.stopPropagation();
+            setMarkdownMergeMenuOpen(wrapper, false);
+            wrapper.querySelector('[data-markdown-command="merge-tags"]')?.focus();
+        }
+    };
+
+    const onDocumentPointerDown = (event) => {
+        if (!wrapper.querySelector('[data-markdown-merge-tags]')?.contains(event.target)) {
+            setMarkdownMergeMenuOpen(wrapper, false);
+        }
+    };
+
+    imageInput?.addEventListener('change', () => {
+        const [file] = imageInput.files ?? [];
+        imageInput.value = '';
+        uploadMarkdownImage(wrapper, crepe, tools, file);
+    });
+
     toolbar.addEventListener('pointerdown', onPointerDown);
+    toolbar.addEventListener('click', onClick);
+    toolbar.addEventListener('keydown', onKeyDown);
+    document.addEventListener('pointerdown', onDocumentPointerDown);
     document.addEventListener('selectionchange', update);
     editorRoot.addEventListener('keyup', update);
     editorRoot.addEventListener('mouseup', update);
@@ -182,6 +379,7 @@ const loadCrepe = async () => {
             import('@milkdown/kit/preset/commonmark'),
             import('@milkdown/kit/preset/gfm'),
             import('@milkdown/kit/component/link-tooltip'),
+            import('@milkdown/kit/prose/state'),
         ]).then((modules) => {
             const [
                 builderModule,
@@ -196,6 +394,7 @@ const loadCrepe = async () => {
                 commonmark,
                 gfm,
                 linkTooltip,
+                proseState,
             ] = modules;
 
             return {
@@ -208,6 +407,7 @@ const loadCrepe = async () => {
                     commonmark,
                     gfm,
                     linkTooltip,
+                    TextSelection: proseState.TextSelection,
                 },
             };
         }).catch((error) => {

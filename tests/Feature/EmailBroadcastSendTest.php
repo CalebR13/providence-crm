@@ -81,6 +81,68 @@ class EmailBroadcastSendTest extends TestCase
         $this->assertSame(['No recipients can receive this email.'], $dispatcher->sendRequirementErrors($noOne->fresh()));
     }
 
+    public function test_message_must_match_the_templates_message_area(): void
+    {
+        $shell = EmailTemplate::create([
+            'name' => 'Shell',
+            'source_html' => 'source',
+            'html' => '<html><body><table><tr><td style="color:#111111">{{ content }}</td></tr></table>'
+                .'<a href="{{ unsubscribe_url }}">Unsubscribe</a><p>{{ postal_address }}</p></body></html>',
+        ]);
+        $dispatcher = app(BroadcastDispatcher::class);
+
+        $empty = $this->broadcast([$this->person('Ann', 'ann@example.com')], ['email_template_id' => $shell->id]);
+        $this->assertSame(['Write the message.'], $dispatcher->messageErrors($empty));
+
+        $designed = $this->broadcast([$this->person('Ben', 'ben@example.com')], ['body_markdown' => 'Lost words']);
+        $this->assertStringContainsString('has no message area', implode(' ', $dispatcher->messageErrors($designed)));
+
+        $insecure = $this->broadcast([$this->person('Cat', 'cat@example.com')], [
+            'email_template_id' => $shell->id,
+            'body_markdown' => '![x](http://example.com/x.png)',
+        ]);
+        $this->assertStringContainsString('https://', implode(' ', $dispatcher->messageErrors($insecure)));
+
+        $badTag = $this->broadcast([$this->person('Dan', 'dan@example.com')], [
+            'email_template_id' => $shell->id,
+            'body_markdown' => 'Hi {{ nickname }}',
+        ]);
+        $this->assertStringContainsString('Unknown merge tags in the message: {{ nickname }}', implode(' ', $dispatcher->sendRequirementErrors($badTag)));
+    }
+
+    public function test_message_is_sent_in_the_template_and_changing_it_needs_a_new_test(): void
+    {
+        Mail::fake();
+        Queue::fake();
+        $shell = EmailTemplate::create([
+            'name' => 'Shell',
+            'source_html' => 'source',
+            'html' => '<html><body><table><tr><td style="color:#111111">{{ content }}</td></tr></table>'
+                .'<a href="{{ unsubscribe_url }}">Unsubscribe</a><p>{{ postal_address }}</p></body></html>',
+        ]);
+        $broadcast = $this->broadcast([$this->person('Ann', 'ann@example.com')], [
+            'email_template_id' => $shell->id,
+            'body_markdown' => "## Hi {{ first\\_name }}\n\nSee you **Sunday**.",
+        ]);
+        $dispatcher = app(BroadcastDispatcher::class);
+
+        $dispatcher->sendTest($broadcast, $this->sender);
+
+        Mail::assertSent(EmailBroadcastMail::class, fn (EmailBroadcastMail $mail) => str_contains($mail->rendered->html, '>Hi Ann</h2>')
+            && str_contains($mail->rendered->html, 'See you <strong>Sunday</strong>.')
+            && str_contains($mail->rendered->text, 'See you Sunday.'));
+
+        $broadcast->refresh()->update(['body_markdown' => 'Changed words']);
+        $this->assertStringContainsString('Send a test', implode(' ', $dispatcher->sendRequirementErrors($broadcast->fresh())));
+
+        $dispatcher->sendTest($broadcast->fresh(), $this->sender);
+        $dispatcher->queue($broadcast->fresh(), $this->sender);
+
+        $snapshot = (string) $broadcast->fresh()->html_snapshot;
+        $this->assertStringContainsString('Changed words</p></td>', $snapshot);
+        $this->assertStringNotContainsString('{{ content }}', $snapshot);
+    }
+
     public function test_send_test_mails_the_user_and_records_the_current_content(): void
     {
         Mail::fake();

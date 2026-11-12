@@ -37,7 +37,9 @@ use App\Support\PermissionCatalog;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
-Route::redirect('/', '/dashboard');
+Route::get('/', fn (Request $request) => $request->user()
+    ? redirect()->route('dashboard')
+    : view('welcome'))->name('home');
 
 // Staging only (404 elsewhere): nginx auth_request gate and login landing for /mailpit/.
 Route::get('/staging/mailpit/check', [StagingMailpitController::class, 'check'])->name('staging.mailpit.check');
@@ -378,6 +380,7 @@ Route::middleware(['auth', 'active_user'])->group(function () {
         Route::patch('/broadcasts/{broadcast}', [EmailBroadcastController::class, 'update'])->whereNumber('broadcast')->name('broadcasts.update');
         Route::delete('/broadcasts/{broadcast}', [EmailBroadcastController::class, 'destroy'])->whereNumber('broadcast')->name('broadcasts.destroy');
         Route::get('/broadcasts/{broadcast}/preview', [EmailBroadcastController::class, 'preview'])->whereNumber('broadcast')->name('broadcasts.preview');
+        Route::post('/broadcasts/{broadcast}/images', [EmailBroadcastController::class, 'uploadImage'])->whereNumber('broadcast')->middleware('throttle:60,1')->name('broadcasts.images.store');
         Route::get('/broadcasts/{broadcast}/recipients', [EmailBroadcastController::class, 'recipients'])->whereNumber('broadcast')->name('broadcasts.recipients');
         Route::get('/broadcasts/{broadcast}/progress', [EmailBroadcastController::class, 'progress'])->whereNumber('broadcast')->name('broadcasts.progress');
         Route::post('/broadcasts/{broadcast}/test', [EmailBroadcastController::class, 'sendTest'])->whereNumber('broadcast')->name('broadcasts.test');

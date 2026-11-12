@@ -14,7 +14,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * EmailBroadcast to avoid Laravel's event-broadcasting "Broadcast" facade.
  */
 #[Fillable([
-    'name', 'email_template_id', 'subject', 'preheader', 'status', 'audience_source', 'audience_summary',
+    'name', 'email_template_id', 'subject', 'preheader', 'body_markdown', 'status', 'audience_source', 'audience_summary',
     'audience_captured_at', 'test_sent_at', 'test_content_hash', 'html_snapshot', 'text_snapshot',
     'from_name', 'from_address', 'reply_to', 'recipient_count', 'eligible_count', 'sent_count',
     'failed_count', 'skipped_count', 'unsubscribed_count', 'created_by', 'sent_by', 'queued_at',
