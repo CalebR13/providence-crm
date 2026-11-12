@@ -151,7 +151,7 @@ on each. Staff can remove the flag on the person's profile.
 | `EMAIL_BROADCAST_SENDER_DOMAINS` | Domain of `MAIL_FROM_ADDRESS` | Comma-separated domains verified in Postmark |
 | `EMAIL_BROADCAST_QUEUE` | `default` | Queue for send jobs |
 | `EMAIL_BROADCAST_MAX_RECIPIENTS` | `10000` | Largest audience one broadcast may capture |
-| `EMAIL_BROADCAST_IMAGE_DISK` | `public` | Disk for message pictures; `broadcast_images` in production |
+| `EMAIL_BROADCAST_IMAGE_DISK` | `broadcast_images` in production, `public` elsewhere | Disk for message pictures. Production never falls back to the app server's disk |
 | `EMAIL_BROADCAST_IMAGE_DIRECTORY` | `broadcasts` | Folder for message pictures on that disk |
 | `BROADCAST_IMAGES_B2_KEY_ID`, `BROADCAST_IMAGES_B2_APPLICATION_KEY` | — | B2 application key `bridge-email-images` (that bucket only; list, read and write, no delete). Stored in `org-infrastructure` `secrets/b2.sops.yaml` as `b2.bridge_email_images` |
 | `BROADCAST_IMAGES_URL` | `https://f001.backblazeb2.com/file/nbbc-bridge-email-images` | Public base URL in emails. Can point to a custom domain in front of the bucket |

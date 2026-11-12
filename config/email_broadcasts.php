@@ -62,7 +62,9 @@ return [
     */
 
     'images' => [
-        'disk' => env('EMAIL_BROADCAST_IMAGE_DISK', 'public'),
+        // Production never falls back to the app server's disk: without B2
+        // credentials an upload fails visibly instead.
+        'disk' => env('EMAIL_BROADCAST_IMAGE_DISK', env('APP_ENV') === 'production' ? 'broadcast_images' : 'public'),
         'directory' => trim((string) env('EMAIL_BROADCAST_IMAGE_DIRECTORY', 'broadcasts'), '/'),
         'max_upload_kb' => 15 * 1024,
         // Stored width; twice the display width so pictures stay sharp on phones.
