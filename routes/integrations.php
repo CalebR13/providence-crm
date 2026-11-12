@@ -24,6 +24,11 @@ Route::prefix('integrations/maverick/v1')
         Route::middleware(AuthenticateIntegrationCredential::class.':academic_people.write')->group(function (): void {
             Route::post('/academic-people', [AcademicPeopleController::class, 'store']);
             Route::patch('/academic-people/{publicUuid}', [AcademicPeopleController::class, 'update']);
+            Route::post('/academic-people/{publicUuid}/attach', [AcademicPeopleController::class, 'attach']);
+        });
+
+        Route::middleware(AuthenticateIntegrationCredential::class.':academic_people.match')->group(function (): void {
+            Route::post('/person-matches', [AcademicPeopleController::class, 'matches']);
         });
 
         Route::middleware(AuthenticateIntegrationCredential::class.':academic_people.transition')->group(function (): void {

@@ -6,6 +6,7 @@ use App\Models\Person;
 use App\Models\PersonDuplicateDecision;
 use App\Support\PersonPhone;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Pagination\LengthAwarePaginator as Paginator;
 use Illuminate\Support\Collection;
@@ -20,6 +21,8 @@ class PersonDuplicateFinder
     protected const MIN_DUPLICATE_SCORE = 25;
 
     protected const MAX_CANDIDATE_BLOCK_SIZE = 50;
+
+    protected const MAX_PROBE_CANDIDATES = 500;
 
     protected const KEY_WEIGHTS = [
         'email' => 55,
@@ -144,6 +147,86 @@ class PersonDuplicateFinder
             'high_confidence' => $groups->where('confidence', 'High')->count(),
             'dismissed' => $this->dismissedGroupKeys()->count(),
         ];
+    }
+
+    /**
+     * Score stored people against an unsaved probe using the same blocking
+     * keys, name rules, and signal weights as duplicate review.
+     *
+     * @return Collection<int, array{person: Person, score: int, confidence: string, signals: array}>
+     */
+    public function candidatesFor(Person $probe, int $limit): Collection
+    {
+        $fingerprint = $this->duplicateFingerprint($probe);
+        $probeKeys = $this->blockingKeysFor($fingerprint);
+
+        if ($probeKeys === []) {
+            return collect();
+        }
+
+        return $this->probeCandidateQuery($probe, $fingerprint)
+            ->get()
+            ->map(function (Person $person) use ($fingerprint, $probeKeys): ?array {
+                $candidate = $this->duplicateFingerprint($person);
+
+                if (array_intersect($probeKeys, $this->blockingKeysFor($candidate)) === []) {
+                    return null;
+                }
+
+                $match = $this->matchPair($fingerprint, $candidate);
+
+                if ($match === null) {
+                    return null;
+                }
+
+                return [
+                    'person' => $person,
+                    'score' => $match['score'],
+                    'confidence' => $this->confidence($match['score']),
+                    'signals' => collect($match['signals'])->sortByDesc('weight')->values()->all(),
+                ];
+            })
+            ->filter()
+            ->sortBy([
+                ['score', 'desc'],
+                fn (array $left, array $right) => count($right['signals']) <=> count($left['signals']),
+                fn (array $left, array $right) => $left['person']->id <=> $right['person']->id,
+            ])
+            ->take($limit)
+            ->values();
+    }
+
+    protected function probeCandidateQuery(Person $probe, array $fingerprint): Builder
+    {
+        return Person::query()
+            ->select(['id', 'public_uuid', 'first_name', 'last_name', 'email', 'phone', 'mobile_phone', 'home_phone', 'preferred_phone_type', 'birthday', 'home_church_id', 'address_city', 'address_state'])
+            ->where(function (Builder $query) use ($probe, $fingerprint): void {
+                if ($fingerprint['full_name'] !== null) {
+                    $query->orWhere(fn (Builder $name) => $name
+                        ->whereRaw($this->normalizedNameSql('first_name').' = ?', [$fingerprint['first_name']])
+                        ->whereRaw($this->normalizedNameSql('last_name').' = ?', [$fingerprint['last_name']]));
+                }
+
+                if ($fingerprint['email'] !== null) {
+                    $query->orWhereRaw('LOWER(TRIM(email)) = ?', [$fingerprint['email']]);
+                }
+
+                foreach (PersonPhone::numbers($probe) as $phone) {
+                    $query->orWhere(fn (Builder $phoneQuery) => PersonPhone::whereMatches($phoneQuery, $phone));
+                }
+
+                if ($fingerprint['birthday'] !== null) {
+                    $query->orWhereDate('birthday', $fingerprint['birthday']);
+                }
+            })
+            ->when($probe->exists, fn (Builder $query) => $query->whereKeyNot($probe->getKey()))
+            ->orderBy('id')
+            ->limit(self::MAX_PROBE_CANDIDATES);
+    }
+
+    protected function normalizedNameSql(string $column): string
+    {
+        return "LOWER(REPLACE(REPLACE(REPLACE(REPLACE({$column}, ' ', ''), '-', ''), '''', ''), '.', ''))";
     }
 
     public function groupKey(array $personIds): string
