@@ -161,12 +161,12 @@ or consequence of Bridge delivery.
 
 Before changing public traffic:
 
-- [ ] Desktop/mobile landing, RSVP, confirmation, secure updates, cancellation, and
+- [x] Desktop/mobile landing, RSVP, confirmation, secure updates, cancellation, and
       support paths pass acceptance.
-- [ ] One submission creates one party with scalar contact snapshots and the correct
+- [x] One submission creates one party with scalar contact snapshots and the correct
       `registration_members` roster.
-- [ ] Ordinary attendees do not create Bridge contacts.
-- [ ] No canonical write goes only to Coda, Laravel Events, or ProcessWire.
+- [x] Ordinary attendees do not create Bridge contacts.
+- [x] No canonical write goes only to Coda, Laravel Events, or ProcessWire.
 - [ ] Monitoring, support, backup, and rollback owners are available.
 
 If Old Paths cannot safely accept RSVPs, disable new intake with an explicit public

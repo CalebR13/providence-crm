@@ -1,6 +1,6 @@
 # Old Paths Cross-Application Status
 
-Last updated: 2026-10-02
+Last updated: 2026-10-06
 
 The accepted target architecture is [ARCHITECTURE.md](ARCHITECTURE.md). This file
 tracks capabilities rather than GitHub issues. It does not reactivate the retired
@@ -31,7 +31,7 @@ Laravel Events, ProcessWire, Coda, or Maverick design.
 | Manual Old Paths/Volunteers links | Old Paths / Volunteers | Accepted architecture | Add stable reference fields and staff-managed links |
 | Read-only staffing coverage | Volunteers / Old Paths | Deferred optional | Define only after manual links have a concrete coverage need |
 | Old Paths annual identity, roles, and party model | Old Paths | Complete locally | Deployment and production acceptance remain separate |
-| Old Paths public landing, RSVP, and guest access | Old Paths | Planned by owning workstreams | Verify each capability independently |
+| Old Paths public landing, RSVP, and guest access | Old Paths | Complete locally | Deploy inactive, rehearse the public proxy/mail/rollback path, and obtain production activation approval |
 | End-to-end annual rehearsal | All | Planned | Rehearse only capabilities included in the release |
 | Laravel Events Old Paths integration | Historical repositories | Retired | Separately review safe code/config retirement |
 | ProcessWire Old Paths intake | Historical repository | Retired target | Transition only when Old Paths public intake is accepted |
@@ -187,6 +187,37 @@ production delivery:
   persistent MariaDB migration rehearsal, deployment, credential activation,
   production migration/delivery, and archived registration corrections remain
   deferred.
+
+## Public Intake Evidence
+
+Verified 2026-10-06 without deployment, public proxy cutover, production mail, or
+production activation:
+
+- Old Paths provides administrator-controlled event publication, explicit current
+  homepage selection, stable published annual URLs, ordered annual speaker snapshots,
+  preview, registration-open/closed states, and optimistic publication revisions.
+- The public landing and RSVP workflow creates one local registration party with
+  scalar contact and organization snapshots, a canonical `registration_members`
+  roster, service selections, lodging intent, and an anonymous submission audit. It
+  does not infer or create Bridge people or organizations.
+- Confirmation mail contains a purpose-limited random management credential stored
+  only as a SHA-256 hash. Expiry, revocation, replacement, event/party scoping,
+  stale-write protection, retry keys, throttling, honeypot validation, no-referrer and
+  no-store headers, and staff issue/revoke controls are implemented and tested.
+- Public updates preserve assigned lodging operations, reject unsafe self-provided
+  transitions, release room inventory on cancellation, and become stale after staff
+  lodging, reconciliation, roster-link, or other public aggregate changes.
+- Publication/access history prevents destructive event-package replacement. Local
+  speaker-role withdrawal and final Bridge assignment withdrawal remove public
+  eligibility without deleting private annual or integration evidence.
+- Persistent MariaDB migration and status checks passed, including additive repair of
+  a partially applied outbox index migration. The full Old Paths DDEV suite passed:
+  573 tests and 5,014 assertions. The focused desktop/mobile Playwright public flow
+  passed both scenarios. Focused Pint and `git diff --check` passed.
+- Production remains inactive. Required gates include reviewed `TRUSTED_PROXIES`,
+  canonical `PUBLIC_OLD_PATHS_URL`, full secure-link log redaction at every proxy and
+  origin layer, production mail/support ownership, backup and rollback rehearsal,
+  deployment approval, and explicit traffic activation.
 
 ## Capability Gates
 
