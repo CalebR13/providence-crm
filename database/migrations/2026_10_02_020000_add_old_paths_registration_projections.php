@@ -27,7 +27,7 @@ return new class extends Migration
             $table->unsignedInteger('gap_from_revision')->nullable();
             $table->unsignedInteger('gap_to_revision')->nullable();
             $table->string('first_request_id', 128);
-            $table->foreignId('integration_credential_id')->nullable()->constrained('integration_credentials')->nullOnDelete();
+            $table->foreignId('integration_credential_id')->nullable()->constrained('integration_credentials', indexName: 'old_paths_reg_receipts_credential_foreign')->nullOnDelete();
             $table->json('affected_stable_ids');
             $table->timestamp('created_at')->useCurrent();
         });
@@ -35,7 +35,7 @@ return new class extends Migration
         Schema::create('old_paths_registration_receipt_attempts', function (Blueprint $table): void {
             $table->id();
             $table->foreignId('receipt_id')->constrained('old_paths_registration_receipts')->restrictOnDelete();
-            $table->foreignId('integration_credential_id')->nullable()->constrained('integration_credentials')->nullOnDelete();
+            $table->foreignId('integration_credential_id')->nullable()->constrained('integration_credentials', indexName: 'old_paths_reg_attempts_credential_foreign')->nullOnDelete();
             $table->string('request_id', 128);
             $table->string('processing_result', 40)->index();
             $table->unsignedSmallInteger('response_status');
@@ -55,7 +55,7 @@ return new class extends Migration
             $table->unsignedInteger('aggregate_revision');
             $table->uuid('old_paths_event_id');
             $table->foreignId('event_year_id')->nullable()->constrained('event_years')->nullOnDelete();
-            $table->uuid('occurrence_public_uuid')->index();
+            $table->uuid('occurrence_public_uuid')->index('old_paths_reg_history_occurrence_uuid_index');
             $table->char('projection_digest', 64);
             $table->json('projection');
             $table->timestamp('applied_at');

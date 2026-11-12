@@ -29,7 +29,7 @@ return new class extends Migration
             $table->char('body_digest', 64);
             $table->uuid('aggregate_id')->index();
             $table->unsignedInteger('aggregate_revision');
-            $table->uuid('occurrence_public_uuid')->index();
+            $table->uuid('occurrence_public_uuid')->index('old_paths_corr_receipts_occurrence_uuid_index');
             $table->uuid('person_public_uuid')->index();
             $table->uuid('proposal_public_uuid')->nullable()->index();
             $table->string('processing_result', 40)->index();
@@ -38,16 +38,16 @@ return new class extends Migration
             $table->string('failure_code', 80)->nullable();
             $table->json('failure_evidence')->nullable();
             $table->string('first_request_id', 128);
-            $table->foreignId('integration_credential_id')->nullable()->constrained('integration_credentials')->nullOnDelete();
+            $table->foreignId('integration_credential_id')->nullable()->constrained('integration_credentials', indexName: 'old_paths_corr_receipts_credential_foreign')->nullOnDelete();
             $table->timestamp('created_at')->useCurrent();
         });
 
         Schema::create('old_paths_profile_correction_receipt_attempts', function (Blueprint $table): void {
             $table->id();
             $table->foreignId('receipt_id')->constrained('old_paths_profile_correction_receipts')->restrictOnDelete();
-            $table->foreignId('integration_credential_id')->nullable()->constrained('integration_credentials')->nullOnDelete();
+            $table->foreignId('integration_credential_id')->nullable()->constrained('integration_credentials', indexName: 'old_paths_corr_attempts_credential_foreign')->nullOnDelete();
             $table->string('request_id', 128);
-            $table->string('processing_result', 40)->index();
+            $table->string('processing_result', 40)->index('old_paths_corr_attempts_processing_result_index');
             $table->unsignedSmallInteger('response_status');
             $table->unsignedInteger('highest_applied_revision')->nullable();
             $table->string('failure_code', 80)->nullable();
@@ -63,7 +63,7 @@ return new class extends Migration
             $table->unsignedInteger('aggregate_revision');
             $table->char('proposal_digest', 64);
             $table->foreignId('event_year_id')->nullable()->constrained('event_years')->nullOnDelete();
-            $table->uuid('occurrence_public_uuid')->index();
+            $table->uuid('occurrence_public_uuid')->index('old_paths_corr_proposals_occurrence_uuid_index');
             $table->foreignId('person_id')->nullable()->constrained('people')->nullOnDelete();
             $table->uuid('person_public_uuid')->index();
             $table->unsignedInteger('observed_profile_revision');
