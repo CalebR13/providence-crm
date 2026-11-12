@@ -110,16 +110,61 @@ On DDEV and staging, broadcasts go to Mailpit through the default mailer.
 
 ## Postmark setup (production)
 
-On the `broadcast` message stream:
+Bridge production sends through the Postmark server **"nwbbc.com server"**
+(server ID 5317262). Its **Broadcast** message stream has the stream ID
+`broadcast`, which the `postmark_broadcast` mailer uses by default. It was
+created on 2026-11-11; before that the server had only transactional streams.
 
-- Set unsubscribe handling so Postmark does **not** add its own link; Bridge
-  provides the link and headers.
-- Leave open and link tracking off.
-- Confirm DKIM, Return-Path and DMARC for each sender domain.
+Checked on 2026-11-11:
+
+| Item | State |
+|---|---|
+| Open and link tracking | Off (server settings) |
+| `nwbbc.com` | DKIM and Return-Path verified in Postmark; DMARC `p=none` |
+| `pbcmaverick.com` | DKIM and Return-Path verified in Postmark; DMARC `p=none` |
+
+A user's own From address is used only when its domain is in
+`EMAIL_BROADCAST_SENDER_DOMAINS`. Staff addresses on both domains need
+`EMAIL_BROADCAST_SENDER_DOMAINS=nwbbc.com,pbcmaverick.com`.
+
+### Unsubscribe handling
+
+Postmark requires unsubscribe management on Broadcast streams. Its default,
+**Postmark-managed** handling:
+
+- adds Postmark's own unsubscribe link to the bottom of each email, in
+  addition to Bridge's link;
+- replaces Bridge's `List-Unsubscribe` headers with its own, so a mail
+  client's one-click unsubscribe goes to Postmark rather than Bridge.
+
+Both links work. Bridge's link flags the person in Bridge. Postmark's link and
+one-click unsubscribes suppress the address in Postmark, and Bridge records
+that person as "Suppressed by Postmark" the next time a broadcast is sent to
+them.
+
+To make Bridge the only unsubscribe path, ask Postmark support to enable
+**Custom** unsubscribe handling, explaining how Bridge manages unsubscribes:
+per-recipient links, RFC 8058 one-click headers, and suppression before every
+send. Then set the stream to Custom, for example:
+
+```bash
+curl -X PATCH https://api.postmarkapp.com/message-streams/broadcast \
+  -H "Accept: application/json" -H "Content-Type: application/json" \
+  -H "X-Postmark-Server-Token: <nwbbc.com server token>" \
+  -d '{"SubscriptionManagementConfiguration": {"UnsubscribeHandlingType": "Custom"}}'
+```
 
 Postmark suppresses hard bounces and spam complaints on the stream by itself;
 Bridge records them as "Suppressed by Postmark" when a send is rejected.
 Delivery, bounce and complaint webhooks are not wired yet.
+
+## Staging rehearsal (2026-11-11)
+
+Staging ran a full broadcast through its real queue worker into Mailpit:
+the test send, two sent, one duplicate address and one unsubscribed person
+skipped, then the one-click unsubscribe over HTTPS. The "Staging QA rehearsal"
+broadcast, its template and four `StagingBroadcastQA` test people remain on
+staging until the next refresh.
 
 ## Not built yet
 
