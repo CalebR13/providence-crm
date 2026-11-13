@@ -72,6 +72,7 @@ class GlobalSearch
         $maidenNameReversed = $person->maiden_name ? trim($person->maiden_name.', '.$person->first_name) : null;
         $match = $this->bestMatch($query, [
             'name' => $fullName,
+            'legal name' => $person->legal_first_name ? $person->legal_full_name : null,
             'maiden name' => $person->maiden_name,
             'maiden full name' => $maidenFullName,
             'maiden name reversed' => $maidenNameReversed,
@@ -87,6 +88,7 @@ class GlobalSearch
         $subtitleParts = collect([
             collect($person->roles)->join(', ') ?: null,
             $person->homeChurch?->display_name,
+            $person->legal_first_name ? 'Legal name: '.$person->legal_full_name : null,
             $person->maiden_name ? 'Maiden name: '.$person->maiden_name : null,
             $person->email,
         ])->filter()->values();

@@ -96,6 +96,7 @@
 
                             <div class="mt-4 grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
                                 <div class="sm:col-span-2">@include('people.profile._field', ['person' => $person, 'field' => 'name'])</div>
+                                @include('people.profile._field', ['person' => $person, 'field' => 'legal_first_name'])
                                 @include('people.profile._field', ['person' => $person, 'field' => 'maiden_name'])
                                 @include('people.profile._field', ['person' => $person, 'field' => 'gender'])
                                 @include('people.profile._field', ['person' => $person, 'field' => 'birthday'])

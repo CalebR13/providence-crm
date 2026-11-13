@@ -34,13 +34,18 @@ class Person extends Model
                 $person->public_uuid = $person->getOriginal('public_uuid');
             }
 
-            if (! $person->isDirty('profile_revision') && $person->isDirty(['first_name', 'last_name', 'email', 'phone'])) {
+            if (! $person->isDirty('profile_revision') && $person->isDirty(['first_name', 'legal_first_name', 'last_name', 'email', 'phone'])) {
                 $persistedRevision = (int) static::query()->whereKey($person->getKey())->value('profile_revision');
                 $person->profile_revision = max($persistedRevision, (int) ($person->getOriginal('profile_revision') ?? 1)) + 1;
             }
         });
 
         static::saving(function (Person $person): void {
+            // A legal first name is kept only when it differs from the name the person goes by.
+            $legal = trim((string) $person->legal_first_name);
+            $person->legal_first_name = $legal === '' || mb_strtolower($legal) === mb_strtolower(trim((string) $person->first_name))
+                ? null
+                : $legal;
             $person->materializePreferredPhone();
         });
     }
@@ -185,6 +190,7 @@ class Person extends Model
 
     protected $fillable = [
         'first_name',
+        'legal_first_name',
         'last_name',
         'email',
         'phone',
@@ -376,6 +382,7 @@ class Person extends Model
         $term = '%'.$search.'%';
         $phoneTerm = PhoneNumber::comparisonKey($search) ?? PhoneNumber::normalizeUs($search);
         $firstName = $this->qualifyColumn('first_name');
+        $legalFirstName = $this->qualifyColumn('legal_first_name');
         $lastName = $this->qualifyColumn('last_name');
         $maidenName = $this->qualifyColumn('maiden_name');
         $email = $this->qualifyColumn('email');
@@ -383,12 +390,14 @@ class Person extends Model
         $mobilePhone = $this->qualifyColumn('mobile_phone');
         $homePhone = $this->qualifyColumn('home_phone');
 
-        return $query->where(function (Builder $searchQuery) use ($query, $term, $phoneTerm, $firstName, $lastName, $maidenName, $email, $phone, $mobilePhone, $homePhone) {
+        return $query->where(function (Builder $searchQuery) use ($query, $term, $phoneTerm, $firstName, $legalFirstName, $lastName, $maidenName, $email, $phone, $mobilePhone, $homePhone) {
             $searchQuery
                 ->where($firstName, 'like', $term)
+                ->orWhere($legalFirstName, 'like', $term)
                 ->orWhere($lastName, 'like', $term)
                 ->orWhere($maidenName, 'like', $term)
                 ->orWhereRaw($this->concatForSearch($query, $firstName, ' ', $lastName).' LIKE ?', [$term])
+                ->orWhereRaw($this->concatForSearch($query, $legalFirstName, ' ', $lastName).' LIKE ?', [$term])
                 ->orWhereRaw($this->concatForSearch($query, $firstName, ' ', $maidenName).' LIKE ?', [$term])
                 ->orWhereRaw($this->concatForSearch($query, $maidenName, ', ', $firstName).' LIKE ?', [$term])
                 ->orWhere($email, 'like', $term)
@@ -965,6 +974,14 @@ class Person extends Model
     public function getFullNameAttribute(): string
     {
         return trim($this->first_name.' '.$this->last_name);
+    }
+
+    /**
+     * The legal name for official records; the same as full_name unless the legal first name differs.
+     */
+    public function getLegalFullNameAttribute(): string
+    {
+        return trim(($this->legal_first_name ?: $this->first_name).' '.$this->last_name);
     }
 
     public function getAgeAttribute(): ?int

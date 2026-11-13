@@ -19,6 +19,7 @@ class PersonMergeService
         return [
             ['key' => 'first_name', 'label' => 'First name', 'section' => 'Identity'],
             ['key' => 'last_name', 'label' => 'Last name', 'section' => 'Identity'],
+            ['key' => 'legal_first_name', 'label' => 'Legal first name', 'section' => 'Identity'],
             ['key' => 'maiden_name', 'label' => 'Maiden name', 'section' => 'Identity'],
             ['key' => 'gender', 'label' => 'Gender', 'section' => 'Identity'],
             ['key' => 'birthday', 'label' => 'Birthday', 'section' => 'Identity'],

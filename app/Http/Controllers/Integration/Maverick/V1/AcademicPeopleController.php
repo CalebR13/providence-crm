@@ -22,6 +22,7 @@ class AcademicPeopleController extends Controller
 
     private const PERSON_FIELDS = [
         'first_name',
+        'legal_first_name',
         'last_name',
         'email',
         'phone',
@@ -272,6 +273,7 @@ class AcademicPeopleController extends Controller
             'person' => [$personPresence, 'array:'.implode(',', self::PERSON_FIELDS), ...($create ? [] : ['min:1'])],
             'person.first_name' => [$create ? 'required' : 'sometimes', 'string', 'not_regex:/^\s*$/', 'max:100'],
             'person.last_name' => [$create ? 'required' : 'sometimes', 'string', 'not_regex:/^\s*$/', 'max:100'],
+            'person.legal_first_name' => ['sometimes', 'nullable', 'string', 'max:100'],
             'person.email' => ['sometimes', 'nullable', 'email:rfc', 'max:255'],
             'person.phone' => ['sometimes', 'nullable', 'string', 'max:50', $this->phoneRule()],
             'person.gender' => ['sometimes', 'nullable', Rule::in(['male', 'female'])],

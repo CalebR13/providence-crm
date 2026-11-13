@@ -199,11 +199,15 @@ class PersonDuplicateFinder
     protected function probeCandidateQuery(Person $probe, array $fingerprint): Builder
     {
         return Person::query()
-            ->select(['id', 'public_uuid', 'first_name', 'last_name', 'email', 'phone', 'mobile_phone', 'home_phone', 'preferred_phone_type', 'birthday', 'home_church_id', 'address_city', 'address_state'])
+            ->select(['id', 'public_uuid', 'first_name', 'legal_first_name', 'last_name', 'email', 'phone', 'mobile_phone', 'home_phone', 'preferred_phone_type', 'birthday', 'home_church_id', 'address_city', 'address_state'])
             ->where(function (Builder $query) use ($probe, $fingerprint): void {
                 if ($fingerprint['full_name'] !== null) {
+                    // Either side may hold a legal first name (Raymond) beside the name the person goes by (Max).
+                    $firstNames = array_values(array_filter([$fingerprint['first_name'], $fingerprint['legal_first_name']]));
                     $query->orWhere(fn (Builder $name) => $name
-                        ->whereRaw($this->normalizedNameSql('first_name').' = ?', [$fingerprint['first_name']])
+                        ->where(fn (Builder $first) => $first
+                            ->whereRaw($this->normalizedNameSql('first_name').' IN ('.implode(', ', array_fill(0, count($firstNames), '?')).')', $firstNames)
+                            ->orWhereRaw($this->normalizedNameSql('legal_first_name').' IN ('.implode(', ', array_fill(0, count($firstNames), '?')).')', $firstNames))
                         ->whereRaw($this->normalizedNameSql('last_name').' = ?', [$fingerprint['last_name']]));
                 }
 
@@ -245,7 +249,7 @@ class PersonDuplicateFinder
         }
 
         $query = Person::query()
-            ->select(['id', 'first_name', 'last_name', 'email', 'phone', 'mobile_phone', 'home_phone', 'preferred_phone_type', 'birthday', 'home_church_id', 'updated_at'])
+            ->select(['id', 'first_name', 'legal_first_name', 'last_name', 'email', 'phone', 'mobile_phone', 'home_phone', 'preferred_phone_type', 'birthday', 'home_church_id', 'updated_at'])
             ->orderBy('last_name')
             ->orderBy('first_name');
 
@@ -386,14 +390,20 @@ class PersonDuplicateFinder
     protected function duplicateFingerprint(Person $person): array
     {
         $firstName = $this->normalizedNamePart($person->first_name);
+        $legalFirstName = $this->normalizedNamePart($person->legal_first_name);
         $lastName = $this->normalizedNamePart($person->last_name);
         $fullName = $this->normalizedFullName($person);
+        $legalFullName = $fullName !== null && $this->isUsableNamePart($legalFirstName) && $legalFirstName !== $firstName
+            ? $legalFirstName.'|'.$lastName
+            : null;
 
         return [
             'id' => (int) $person->id,
             'first_name' => $firstName,
+            'legal_first_name' => $legalFullName !== null ? $legalFirstName : null,
             'last_name' => $lastName,
             'full_name' => $fullName,
+            'legal_full_name' => $legalFullName,
             'birthday' => $person->birthday?->toDateString(),
             'church_id' => $person->home_church_id ? (int) $person->home_church_id : null,
             'email' => $this->normalizedEmail($person->email),
@@ -407,6 +417,10 @@ class PersonDuplicateFinder
 
         if ($person['full_name'] !== null) {
             $keys[] = 'name:'.$person['full_name'];
+        }
+
+        if (($person['legal_full_name'] ?? null) !== null) {
+            $keys[] = 'name:'.$person['legal_full_name'];
         }
 
         if ($person['email'] !== null) {
@@ -432,7 +446,8 @@ class PersonDuplicateFinder
 
     protected function matchPair(array $left, array $right): ?array
     {
-        $sameName = $left['full_name'] !== null && $left['full_name'] === $right['full_name'];
+        $sharedName = $this->sharedFullName($left, $right);
+        $sameName = $sharedName !== null;
         $similarName = ! $sameName && $this->similarNames($left, $right);
         $nameCompatible = $sameName || $similarName;
 
@@ -443,7 +458,7 @@ class PersonDuplicateFinder
         $signals = [];
 
         if ($sameName) {
-            $signals[] = $this->signal('name', $left['full_name']);
+            $signals[] = $this->signal('name', $sharedName);
         } else {
             $signals[] = $this->signal('similar_name', $left['full_name'].'|'.$right['full_name']);
         }
@@ -454,12 +469,12 @@ class PersonDuplicateFinder
 
         if ($sameBirthday) {
             $signals[] = $sameName
-                ? $this->signal('name_birthday', $left['full_name'].'|'.$left['birthday'])
+                ? $this->signal('name_birthday', $sharedName.'|'.$left['birthday'])
                 : $this->signal('similar_name_birthday', $left['full_name'].'|'.$right['full_name'].'|'.$left['birthday']);
         }
 
         if ($sameName && $left['church_id'] !== null && $left['church_id'] === $right['church_id']) {
-            $signals[] = $this->signal('name_church', $left['full_name'].'|'.$left['church_id']);
+            $signals[] = $this->signal('name_church', $sharedName.'|'.$left['church_id']);
         }
 
         if ($sameEmail) {
@@ -667,6 +682,17 @@ class PersonDuplicateFinder
     protected function isUsableNamePart(?string $value): bool
     {
         return $value !== null && $value !== '' && ! in_array($value, self::INVALID_CONTACT_VALUES, true);
+    }
+
+    /**
+     * The full name both people share, counting a legal first name on either side.
+     */
+    protected function sharedFullName(array $left, array $right): ?string
+    {
+        $leftNames = array_filter([$left['full_name'], $left['legal_full_name'] ?? null]);
+        $rightNames = array_filter([$right['full_name'], $right['legal_full_name'] ?? null]);
+
+        return array_values(array_intersect($leftNames, $rightNames))[0] ?? null;
     }
 
     protected function similarNames(array $left, array $right): bool

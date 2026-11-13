@@ -204,6 +204,16 @@ Recovery follows create: if the same `maverick_origin_id` is already attached to
 | `409` | `origin_identity_conflict` | The `maverick_origin_id` is already attached to a different Bridge person. |
 | `409` | `academic_profile_exists` | The person already has an inactive academic profile or one whose status is not `application_submitted`. `error.details` has `record_state` and `student_status`. Bridge changes nothing; link the person through show instead, or ask Bridge staff to act. |
 
+## Names
+
+`person.first_name` is the name the person goes by. `person.legal_first_name` is the legal first name when it differs (Raymond for someone who goes by Max). It is optional in this version:
+
+- Bridge includes `legal_first_name` in a resource only when it is set, so the `source_revision` of everyone without one is unchanged.
+- Create and PATCH accept `legal_first_name` (string or `null`). A value equal to `first_name`, or blank, is stored as `null`.
+- Maverick treats a resource without the key as "no change" to its own value.
+- Deploy order: Maverick first (it accepts the optional key), then Bridge.
+- Person matching and the duplicate finder treat either first name as the person's name.
+
 ## Shared-field patch
 
 `PATCH /academic-people/{person_uuid}` accepts any non-empty subset of the create `person` fields and `academic_profile.pbc_grad_year` or `academic_profile.major_studied`. The request must change at least one field; empty `person` and `academic_profile` objects are rejected. Send the current `source_revision` in `If-Match`. Status, completion, inactivity, internal IDs, roles, notes, and all unlisted fields are rejected.

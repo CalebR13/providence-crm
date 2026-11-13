@@ -559,6 +559,52 @@ class MaverickAcademicPeopleIntegrationTest extends TestCase
         );
     }
 
+    public function test_legal_first_name_is_sent_only_when_set_and_patchable(): void
+    {
+        $person = $this->academicPerson('Max', 'Prodehl', 'current_student');
+        $show = $this->withHeaders($this->headers())->getJson($this->basePath().'/'.$person->public_uuid)->assertOk();
+        $this->assertArrayNotHasKey('legal_first_name', $show->json('data.person'));
+        $revision = $show->json('data.source_revision');
+
+        $updated = $this->withHeaders($this->headers(['If-Match' => '"'.$revision.'"']))
+            ->patchJson($this->basePath().'/'.$person->public_uuid, [
+                'contract_version' => 'bridge-maverick-academic-v1',
+                'person' => ['legal_first_name' => 'Raymond'],
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.person.first_name', 'Max')
+            ->assertJsonPath('data.person.legal_first_name', 'Raymond');
+        $this->assertSame('Raymond Prodehl', $person->fresh()->legal_full_name);
+
+        $this->withHeaders($this->headers(['If-Match' => '"'.$updated->json('data.source_revision').'"']))
+            ->patchJson($this->basePath().'/'.$person->public_uuid, [
+                'contract_version' => 'bridge-maverick-academic-v1',
+                'person' => ['legal_first_name' => null],
+            ])
+            ->assertOk();
+        $this->assertNull($person->fresh()->legal_first_name);
+        $this->assertSame($revision, $this->revisionFor($person));
+    }
+
+    public function test_create_stores_a_legal_first_name_and_drops_one_equal_to_first_name(): void
+    {
+        $payload = $this->createPayload();
+        $payload['person']['first_name'] = 'Max';
+        $payload['person']['legal_first_name'] = 'Raymond';
+        $this->withHeaders($this->headers(['Idempotency-Key' => 'legal-name-create-1']))
+            ->postJson($this->basePath(), $payload)
+            ->assertCreated()
+            ->assertJsonPath('data.person.legal_first_name', 'Raymond');
+
+        $same = $this->createPayload();
+        $same['person']['email'] = 'same@example.test';
+        $same['person']['legal_first_name'] = 'jane';
+        $response = $this->withHeaders($this->headers(['Idempotency-Key' => 'legal-name-create-2']))
+            ->postJson($this->basePath(), $same)
+            ->assertCreated();
+        $this->assertArrayNotHasKey('legal_first_name', $response->json('data.person'));
+    }
+
     public function test_mirrored_fixture_declares_the_supported_contract_shape(): void
     {
         $fixture = json_decode(

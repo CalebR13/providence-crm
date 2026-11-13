@@ -53,6 +53,12 @@
             </div>
 
             <div>
+                <x-input-label for="legal_first_name" :value="'Legal first name (only if different)'" />
+                <input id="legal_first_name" name="legal_first_name" type="text" value="{{ old('legal_first_name', $person->legal_first_name) }}" class="crm-input">
+                <x-input-error :messages="$errors->get('legal_first_name')" class="mt-2" />
+            </div>
+
+            <div>
                 <x-input-label for="maiden_name" :value="'Maiden name'" />
                 <input id="maiden_name" name="maiden_name" type="text" value="{{ old('maiden_name', $person->maiden_name) }}" class="crm-input">
                 <x-input-error :messages="$errors->get('maiden_name')" class="mt-2" />

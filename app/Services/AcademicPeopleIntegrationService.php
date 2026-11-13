@@ -436,6 +436,8 @@ class AcademicPeopleIntegrationService
             'merged_into' => null,
             'person' => [
                 'first_name' => $person->first_name,
+                // Sent only when set, so existing source revisions (and Maverick's If-Match values) stay valid.
+                ...($person->legal_first_name !== null ? ['legal_first_name' => $person->legal_first_name] : []),
                 'last_name' => $person->last_name,
                 'email' => $person->email,
                 'phone' => $person->phone,

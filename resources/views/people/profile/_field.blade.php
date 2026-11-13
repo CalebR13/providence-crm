@@ -23,6 +23,7 @@
         'first_name' => 'First name',
         'last_name' => 'Last name',
         'maiden_name' => 'Maiden name',
+        'legal_first_name' => 'Legal first name',
         'gender' => 'Gender',
         'birthday' => 'Birthday',
         'email' => 'Email',
@@ -83,6 +84,11 @@
                 @case('last_name')
                     <input name="last_name" type="text" value="{{ old('last_name', $person->last_name) }}" class="crm-input-dense" required autofocus>
                     <x-input-error :messages="$errors->get('last_name')" />
+                    @break
+
+                @case('legal_first_name')
+                    <input name="legal_first_name" type="text" value="{{ old('legal_first_name', $person->legal_first_name) }}" class="crm-input-dense" placeholder="Same as first name" autofocus>
+                    <x-input-error :messages="$errors->get('legal_first_name')" />
                     @break
 
                 @case('maiden_name')
@@ -306,6 +312,7 @@
                         @case('first_name') {{ $person->first_name ?: 'N/A' }} @break
                         @case('name') {{ $person->full_name ?: 'N/A' }} @break
                         @case('last_name') {{ $person->last_name ?: 'N/A' }} @break
+                        @case('legal_first_name') <span @class(['text-slate-500' => ! $person->legal_first_name])>{{ $person->legal_first_name ?: 'Same as first name' }}</span> @break
                         @case('maiden_name') <span @class(['text-slate-500' => ! $person->maiden_name])>{{ $person->maiden_name ?: 'N/A' }}</span> @break
                         @case('gender') <span @class(['text-slate-500' => ! $person->gender])>{{ $person->gender ? str($person->gender)->title() : 'N/A' }}</span> @break
                         @case('birthday') <span @class(['text-slate-500' => ! $person->birthday])>{{ optional($person->birthday)->format('M j, Y') ?: 'N/A' }}{{ $person->age ? ' · age '.$person->age : '' }}</span> @break
